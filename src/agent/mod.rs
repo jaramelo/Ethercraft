@@ -233,7 +233,7 @@ impl Agent {
             }
         }
         // Uncovered hazard: stop exploring and get back to the base to gear up.
-        if body.hazard_gap() > 0 && body.health() < 80.0 {
+        if !body.is_aboard() && body.hazard_gap() > 0 && body.health() < 80.0 {
             if let Some(home) = self.memory.home {
                 if flat_distance(body.feet(), home.center(chunks.grid)) > 8.0
                     && !matches!(self.job, Job::Walk { .. })
@@ -334,8 +334,10 @@ impl Agent {
 
     // ——— Deciding ———
 
-    fn tiers(&self, chunks: &ChunkStreamer) -> Vec<u8> {
+    fn tiers<B: Body>(&self, body: &B, chunks: &ChunkStreamer) -> Vec<u8> {
         let mut tiers = vec![station::BACKPACK];
+        // Benches installed in the mothership hull (P6).
+        tiers.extend(body.station_tiers());
         for (&block, &cell) in &self.memory.stations {
             if senses::block(chunks, cell).is_some_and(|v| v.id == block) {
                 match block {
@@ -351,6 +353,10 @@ impl Agent {
 
     fn think<B: Body>(&mut self, body: &mut B, chunks: &mut ChunkStreamer, t: f64) {
         self.memory.forgive(t);
+        if body.is_aboard() {
+            self.aboard_think(body, chunks, t);
+            return;
+        }
         self.declutter(body, t);
         let Some(home) = self.memory.home else {
             self.set_goal(t, "escolher um terreno plano e seco para a base".into());
@@ -426,6 +432,22 @@ impl Agent {
         }
         self.set_goal(t, "explorar e colecionar itens novos".into());
         self.wander_and_collect(body, chunks, t);
+    }
+
+    /// Life aboard: walk the tech tree with the hull's benches. There is no
+    /// terrain to mine or furnace to reach from inside the ship.
+    fn aboard_think<B: Body>(&mut self, body: &mut B, chunks: &mut ChunkStreamer, t: f64) {
+        for target in TECH {
+            if body.inventory().slots.iter().any(|s| s.id == target && s.count > 0) {
+                continue;
+            }
+            if self.acquire(body, chunks, target, 1, t) {
+                self.set_goal(t, format!("progressão a bordo: {}", item_name(target)));
+                return;
+            }
+        }
+        self.set_goal(t, "a bordo: sem material para a próxima bancada".into());
+        self.job = Job::Idle;
     }
 
     /// Starts a job for `stage`: first any piece doable with what is in the
@@ -546,10 +568,15 @@ impl Agent {
     /// Plans towards `count` of `target`; starts a job and returns true, or
     /// false when it is held already or impossible.
     fn acquire<B: Body>(&mut self, body: &mut B, chunks: &mut ChunkStreamer, target: u16, count: u32, t: f64) -> bool {
-        let tiers = self.tiers(chunks);
+        let tiers = self.tiers(body, chunks);
         let gave_up = self.memory.gave_up.clone();
         let banned = move |w: &Want| gave_up.contains(&w.label());
         let next = Planner { tiers: &tiers, banned: &banned }.next(target, count, &mut Stock::of(body.inventory()));
+        // Aboard there is no terrain to mine or furnace to walk to: only
+        // what the hull's benches can do with the stock already carried.
+        if body.is_aboard() && matches!(next, Next::Gather(..) | Next::Smelt) {
+            return false;
+        }
         match next {
             Next::Have => false,
             Next::Craft(recipe) if recipe.tier <= station::BACKPACK => {
@@ -578,7 +605,21 @@ impl Agent {
                         self.job = Job::Craft { recipe, at, until: t + 40.0 };
                         true
                     }
-                    None => false,
+                    None => {
+                        // Aboard: the selected hull bench crafts directly.
+                        if !crate::fabrication::satisfies(body.station_tier(chunks, None), recipe.tier) {
+                            body.select_station(recipe.tier);
+                        }
+                        let tier = body.station_tier(chunks, None);
+                        if crate::fabrication::satisfies(tier, recipe.tier)
+                            && crate::crafting::craft_many(body.inventory_mut(), recipe, tier, 1) > 0
+                        {
+                            self.stats.crafted += 1;
+                            self.say(t, format!("fabricou {} a bordo", item_name(recipe.result)));
+                            return true;
+                        }
+                        false
+                    }
                 }
             }
             Next::Smelt => {

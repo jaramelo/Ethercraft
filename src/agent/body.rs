@@ -80,6 +80,16 @@ pub trait Body {
     fn dry(&self, dir: DVec3) -> bool;
     /// Ground radius under `dir` (edits included where loaded).
     fn ground(&self, chunks: &ChunkStreamer, dir: DVec3) -> f64;
+    /// Station codes available where the body stands (benches in the hull).
+    fn station_tiers(&self) -> Vec<u8> {
+        Vec::new()
+    }
+    /// Selects one of `station_tiers` as the active bench.
+    fn select_station(&mut self, _tier: u8) {}
+    /// Standing inside the mothership hull.
+    fn is_aboard(&self) -> bool {
+        false
+    }
 }
 
 impl Body for Game {
@@ -208,6 +218,21 @@ impl Body for Game {
             .map(|c| self.station_key(c))
             .filter(|key| self.stations.map.contains_key(key));
         self.crafting_tier()
+    }
+    fn station_tiers(&self) -> Vec<u8> {
+        if self.mode == crate::game::Mode::Mothership {
+            self.aboard_stations()
+        } else {
+            Vec::new()
+        }
+    }
+    fn select_station(&mut self, tier: u8) {
+        if self.aboard_stations().contains(&tier) {
+            self.aboard_station = Some(tier);
+        }
+    }
+    fn is_aboard(&self) -> bool {
+        self.mode == crate::game::Mode::Mothership
     }
     fn with_station(&mut self, chunks: &ChunkStreamer, cell: Cell, block: u16, work: &mut dyn FnMut(&mut Station, &mut Inventory)) {
         if cell.center(chunks.grid).distance(self.astronaut) > 6.0 {
