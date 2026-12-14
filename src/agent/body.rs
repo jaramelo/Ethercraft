@@ -38,6 +38,16 @@ pub trait Body {
     fn inventory_mut(&mut self) -> &mut Inventory;
     fn health(&self) -> f64;
     fn hunger(&self) -> f64;
+    /// Worst uncovered suit hazard level (0 = fully protected).
+    fn hazard_gap(&self) -> u8 {
+        0
+    }
+    fn oxygen(&self) -> f64 {
+        100.0
+    }
+    fn battery(&self) -> f64 {
+        100.0
+    }
     fn in_water(&self) -> bool;
     fn is_night(&self) -> bool;
     fn drive(&mut self, drive: Drive);
@@ -45,6 +55,10 @@ pub trait Body {
     fn eat(&mut self) -> bool;
     /// Melee strike along the facing direction.
     fn strike(&mut self) -> bool;
+    /// Fires the held ranged weapon along the facing direction.
+    fn fire(&mut self, _chunks: &ChunkStreamer) -> bool {
+        false
+    }
     fn threats(&self) -> Vec<DVec3>;
     fn plants(&self) -> Vec<Sight>;
     /// Loose item drops on the ground: (item, position).
@@ -88,6 +102,19 @@ impl Body for Game {
     fn hunger(&self) -> f64 {
         self.hunger
     }
+    fn hazard_gap(&self) -> u8 {
+        self.environment
+            .hazard_gap()
+            .into_iter()
+            .max()
+            .unwrap_or(0)
+    }
+    fn oxygen(&self) -> f64 {
+        self.environment.oxygen
+    }
+    fn battery(&self) -> f64 {
+        self.environment.battery
+    }
     fn in_water(&self) -> bool {
         self.swimming || self.eye_liquid.is_some()
     }
@@ -128,6 +155,17 @@ impl Body for Game {
     }
     fn strike(&mut self) -> bool {
         self.try_melee(6.0)
+    }
+    fn fire(&mut self, chunks: &ChunkStreamer) -> bool {
+        let range = crate::tools::BLASTER_RANGE_M;
+        let wall = crate::voxel::interaction::raycast(
+            self.eye_position(),
+            self.forward_direction(),
+            chunks,
+            range,
+        )
+        .map_or(f64::MAX, |hit| hit.cell.center(chunks.grid).distance(self.eye_position()));
+        self.try_fire(wall)
     }
     fn threats(&self) -> Vec<DVec3> {
         self.enemies.items.iter().map(|e| e.position).collect()

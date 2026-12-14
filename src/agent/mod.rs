@@ -177,7 +177,7 @@ impl Agent {
         // Explorar ambiente hostil drena a vida sem parar: recua cedo. Só vale
         // a pena se estiver longe de casa (perto dela o Walk chega na hora e
         // isso virava um vaivém Explore ↔ Walk a cada tick).
-        if body.health() < 60.0 {
+        if body.health() < if body.hazard_gap() > 0 { 80.0 } else { 60.0 } {
             if let Job::Explore { .. } = self.job {
                 if let Some(home) = self.memory.home {
                     let longe = flat_distance(body.feet(), home.center(chunks.grid)) > 8.0;
@@ -209,6 +209,41 @@ impl Agent {
                 }
             }
         }
+        // Suit consumables: medkit when badly hurt, O2 canister when suffocating,
+        // RTG cell when the battery is nearly gone.
+        if body.health() < 45.0 {
+            if let Some(i) = body.inventory().slots.iter().position(|s| s.count > 0 && s.id == crate::tools::MEDKIT) {
+                if hold_slot(body, i) && body.eat() {
+                    self.say(t, "usou kit médico");
+                }
+            }
+        }
+        if body.oxygen() < 30.0 {
+            if let Some(i) = body.inventory().slots.iter().position(|s| s.count > 0 && s.id == crate::tools::O2_CANISTER) {
+                if hold_slot(body, i) && body.eat() {
+                    self.say(t, "cilindro de O₂");
+                }
+            }
+        }
+        if body.battery() < 20.0 {
+            if let Some(i) = body.inventory().slots.iter().position(|s| s.count > 0 && s.id == crate::tools::RTG_CELL) {
+                if hold_slot(body, i) && body.eat() {
+                    self.say(t, "célula RTG");
+                }
+            }
+        }
+        // Uncovered hazard: stop exploring and get back to the base to gear up.
+        if body.hazard_gap() > 0 && body.health() < 80.0 {
+            if let Some(home) = self.memory.home {
+                if flat_distance(body.feet(), home.center(chunks.grid)) > 8.0
+                    && !matches!(self.job, Job::Walk { .. })
+                {
+                    self.set_goal(t, "traje insuficiente: voltar e melhorar o traje".into());
+                    self.job = Job::Walk { to: home.center(chunks.grid), near: 4.0, until: t + 90.0 };
+                    return true;
+                }
+            }
+        }
         if body.in_water() {
             let shore = match self.shore {
                 Some((p, until)) if t < until => p,
@@ -228,6 +263,34 @@ impl Agent {
                 let away = eye + (eye - at).normalize_or_zero() * 8.0;
                 body.drive(Drive { to: Some(away), sprint: true, ..Default::default() });
             } else {
+                // Mid range with a loaded blaster: shoot instead of closing in.
+                if d > 3.0 && d < 20.0 {
+                    let blaster = body
+                        .inventory()
+                        .slots
+                        .iter()
+                        .position(|s| s.count > 0 && s.id == crate::tools::BLASTER);
+                    let ammo = body
+                        .inventory()
+                        .slots
+                        .iter()
+                        .any(|s| s.count > 0 && s.id == crate::tools::ENERGY_CELL);
+                    if let (Some(i), true) = (blaster, ammo) {
+                        hold_slot(body, i);
+                        body.drive(Drive { look: Some(at), ..Default::default() });
+                        if body.fire(chunks) {
+                            self.stats.strikes += 1;
+                        }
+                        self.work = None;
+                        return true;
+                    }
+                }
+                // Sword first; an axe or pick still beats bare fists.
+                if best_tool(body.inventory(), crate::tools::ToolKind::Sword).is_none() {
+                    if !hold_best(body, crate::tools::ToolKind::Axe) {
+                        hold_best(body, crate::tools::ToolKind::Pick);
+                    }
+                }
                 hold_best(body, crate::tools::ToolKind::Sword);
                 body.drive(Drive { to: (d > 2.2).then_some(at), look: Some(at), ..Default::default() });
                 if body.strike() {
@@ -1334,8 +1397,8 @@ fn best_tool(inv: &crate::inventory::Inventory, kind: crate::tools::ToolKind) ->
         .max_by(|a, b| a.level.cmp(&b.level).then(a.speed.total_cmp(&b.speed)))
 }
 
-/// Selects the best tool of `kind` (or an empty-handed slot when none).
-fn hold_best<B: Body>(body: &mut B, kind: crate::tools::ToolKind) {
+/// Selects the best tool of `kind`; false when the body owns none.
+fn hold_best<B: Body>(body: &mut B, kind: crate::tools::ToolKind) -> bool {
     let slot = body
         .inventory()
         .slots
@@ -1345,9 +1408,7 @@ fn hold_best<B: Body>(body: &mut B, kind: crate::tools::ToolKind) {
         .filter_map(|(i, s)| crate::tools::tool(s.id).filter(|t| t.kind == kind).map(|t| (i, t.level, t.speed)))
         .max_by(|a, b| a.1.cmp(&b.1).then(a.2.total_cmp(&b.2)))
         .map(|(i, _, _)| i);
-    if let Some(i) = slot {
-        hold_slot(body, i);
-    }
+    slot.is_some_and(|i| hold_slot(body, i))
 }
 
 /// Backpack slot to build a piece of `mat` from: for stone, the most

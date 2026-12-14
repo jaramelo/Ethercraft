@@ -1838,6 +1838,29 @@ impl HudUi {
                         });
                     });
             }
+            if let Some(bot) = &game.bot {
+                // What the in-game bot is doing, while it plays for you.
+                egui::Area::new(egui::Id::new("bot_status"))
+                    .anchor(egui::Align2::RIGHT_TOP, [-14.0, 46.0])
+                    .interactable(false)
+                    .show(ctx, |ui| {
+                        egui::Frame::none()
+                            .fill(egui::Color32::from_black_alpha(170))
+                            .rounding(6.0)
+                            .inner_margin(8.0)
+                            .show(ui, |ui| {
+                                ui.colored_label(AMBER, "BOT");
+                                ui.small(format!("objetivo: {}", bot.agent.goal));
+                                ui.small(format!(
+                                    "{:.0} s · quebrou {} · colocou {} · fabricou {}",
+                                    bot.clock,
+                                    bot.agent.stats.broken,
+                                    bot.agent.stats.placed,
+                                    bot.agent.stats.crafted
+                                ));
+                            });
+                    });
+            }
             if game.hurt_flash > 0.0 {
                 // Red damage flash over the whole view.
                 let alpha = (game.hurt_flash / 0.45 * 110.0) as u8;
