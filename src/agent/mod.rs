@@ -245,15 +245,26 @@ impl Agent {
             }
         }
         if body.in_water() {
-            let shore = match self.shore {
-                Some((p, until)) if t < until => p,
-                _ => {
-                    let p = self.find_shore(body);
-                    self.shore = Some((p, t + 8.0));
-                    p
-                }
-            };
-            body.drive(Drive { to: Some(shore), jump: true, ..Default::default() });
+            // Cross towards the goal while the tank holds air; bail out to the
+            // nearest shore only when oxygen runs low (prevents drowning).
+            if body.oxygen() > 40.0 && self.heading.length() > 1.0 {
+                let rise = self.heading.length() > body.feet().length() + 0.5;
+                body.drive(Drive {
+                    to: Some(self.heading),
+                    jump: rise,
+                    ..Default::default()
+                });
+            } else {
+                let shore = match self.shore {
+                    Some((p, until)) if t < until => p,
+                    _ => {
+                        let p = self.find_shore(body);
+                        self.shore = Some((p, t + 8.0));
+                        p
+                    }
+                };
+                body.drive(Drive { to: Some(shore), jump: true, ..Default::default() });
+            }
             return true;
         }
         let eye = body.eye();
@@ -394,6 +405,22 @@ impl Agent {
                 }
             }
             if self.build_stage(body, chunks, home, stage, t) {
+                return;
+            }
+        }
+        // Multi-objective: with the base standing, walk the tech tree. Each
+        // target is skipped once owned and the first plannable one wins.
+        for target in TECH {
+            if body
+                .inventory()
+                .slots
+                .iter()
+                .any(|s| s.id == target && s.count > 0)
+            {
+                continue;
+            }
+            if self.acquire(body, chunks, target, 1, t) {
+                self.set_goal(t, format!("progressão: {}", item_name(target)));
                 return;
             }
         }
@@ -971,9 +998,25 @@ impl Agent {
                 return false;
             }
         }
-        // Hop up one-block steps before bumping into them.
         let up = body.up();
         let ahead = (aim - feet) - up * (aim - feet).dot(up);
+        // Steep drop ahead while heading down: cut a stair into the cliff
+        // instead of walking off it and taking fall damage.
+        if !indoors && aim.length() < feet.length() - 1.0 {
+            let forward = ahead.normalize_or_zero();
+            let ground = body.ground(chunks, (feet + forward).normalize());
+            let drop = feet.length() - ground;
+            if drop > 5.0 {
+                let below = Cell::at(chunks.grid, feet - up * 1.2);
+                if senses::block(chunks, below).is_some_and(|v| v.blocks_movement())
+                    && !self.house.contains(&below)
+                {
+                    self.work = Some((below, 0.0));
+                    return false;
+                }
+            }
+        }
+        // Hop up one-block steps before bumping into them.
         let knee = feet + up * 0.5 + ahead.normalize_or_zero() * 0.75;
         let step = senses::block(chunks, Cell::at(chunks.grid, knee)).is_some_and(|v| v.blocks_movement());
         body.drive(Drive { to: Some(aim), sprint: dist > 14.0, jump: !indoors && (step || self.stuck.2 >= 1), look: None });
@@ -1376,6 +1419,9 @@ impl Agent {
         false
     }
 }
+
+/// Progression targets in order: better tools, then suit protection.
+const TECH: [u16; 6] = [505, 510, 411, 520, 412, 413];
 
 fn hold_slot<B: Body>(body: &mut B, slot: usize) -> bool {
     let inv = body.inventory_mut();
