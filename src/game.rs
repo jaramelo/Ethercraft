@@ -173,6 +173,9 @@ pub struct Game {
     pub quarter_bank: std::collections::HashMap<u16, u8>,
     pub active_planet: usize,
     pub transfer: Option<crate::travel::Transfer>,
+    /// Planet index the bot asked to travel to; the window turns it into a
+    /// journey and reseeds the world (same path as the NAV panel).
+    pub pending_travel: Option<usize>,
     pub ssto_recall: Option<crate::ssto::Recall>,
     pub ssto_orbiting: bool,
     pub ssto_timewarp: f64,
@@ -371,6 +374,7 @@ impl Game {
             quarter_bank: Default::default(),
             active_planet: 0,
             transfer: None,
+            pending_travel: None,
             ssto_recall: None,
             ssto_orbiting: false,
             ssto_timewarp: 1.0,

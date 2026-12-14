@@ -1192,6 +1192,16 @@ pub fn run(
                         PanelAction::JumpedToSystem { .. } => {}
                     }
                 }
+                // The bot can request a planet change; it takes exactly the
+                // same journey path as picking the planet in the NAV panel.
+                if let Some(planet) = game.pending_travel.take() {
+                    if planet < game.navigation.planets().len() {
+                        let label = game.navigation.body_label(planet);
+                        journey = Some(super::journey::Journey::new(super::journey::Destination::Planet(planet)).labelled(label.clone()));
+                        app_state = AppState::Loading;
+                        eprintln!("[VIAGEM] Bot pediu órbita do planeta {label} (índice {planet}).");
+                    }
+                }
                 for command in viewport.ui.drain_commands() {
                     match command {
                         UiCommand::JumpTo(sector) => {

@@ -1850,6 +1850,9 @@ impl HudUi {
                             .inner_margin(8.0)
                             .show(ui, |ui| {
                                 ui.colored_label(AMBER, "BOT");
+                                if let Some(voyage) = game.voyage_status() {
+                                    ui.small(format!("viagem: {voyage}"));
+                                }
                                 ui.small(format!("objetivo: {}", bot.agent.goal));
                                 ui.small(format!(
                                     "{:.0} s · quebrou {} · colocou {} · fabricou {}",

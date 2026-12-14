@@ -434,6 +434,17 @@ impl Agent {
         self.wander_and_collect(body, chunks, t);
     }
 
+    /// Walks towards `to`; true once within `near` metres (horizontal).
+    /// Used by the voyage layer to reach the SSTO.
+    pub fn go_to<B: Body>(&mut self, body: &mut B, chunks: &mut ChunkStreamer, to: DVec3, near: f64, t: f64) -> bool {
+        if senses::flat_distance(body.feet(), to) <= near {
+            return true;
+        }
+        self.job = Job::Walk { to, near, until: t + 30.0 };
+        self.act(body, chunks, crate::core::clock::STEP_S, t);
+        false
+    }
+
     /// Life aboard: walk the tech tree with the hull's benches. There is no
     /// terrain to mine or furnace to reach from inside the ship.
     fn aboard_think<B: Body>(&mut self, body: &mut B, chunks: &mut ChunkStreamer, t: f64) {

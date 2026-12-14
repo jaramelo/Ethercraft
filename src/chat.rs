@@ -463,7 +463,23 @@ fn execute(game: &mut Game, line: &str) -> String {
                 let on = game.bot.is_none();
                 game.set_bot(on)
             }
-            _ => "Use: /bot on | off | status".into(),
+            other if other.starts_with("viajar") => {
+                let target = other
+                    .split_whitespace()
+                    .nth(1)
+                    .and_then(|n| n.parse::<usize>().ok());
+                if game.bot.is_none() {
+                    "Ligue o bot antes: /bot on".into()
+                } else if game.start_voyage(target) {
+                    format!(
+                        "Bot: indo para a nave{}…",
+                        target.map(|p| format!(" e pedindo o planeta {p}")).unwrap_or_default()
+                    )
+                } else {
+                    "Viagem não iniciada.".into()
+                }
+            }
+            _ => "Use: /bot on | off | status | viajar [planeta]".into(),
         },
         "/seed" => format!("Seed do planeta: {}", game.planet.seed),
         "/coords" => {
