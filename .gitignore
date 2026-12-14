@@ -1,0 +1,16 @@
+/target/
+/saves/
+/*.obj
+# Builds e pacotes gerados (reproduzíveis pelo package-beta.ps1)
+/dist/
+# Logs e capturas de diagnóstico
+*.log
+/aether_crash.log
+# Configuração local de agentes/IDE
+/.claude/
+# Projetos externos/referências que vivem dentro da pasta de trabalho
+/horizon-main/
+/Minecraft-rust-main/
+/nrp_bot/
+/sandbox_v2/
+/livro_alta_fantasia/

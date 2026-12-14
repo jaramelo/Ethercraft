@@ -1,0 +1,110 @@
+// ============================================================================
+//  Aether-Voxel :: asset pack de blocos (data-driven)
+//
+//  Este arquivo define as constantes *de renderização* por material: roughness,
+//  metalness, emissão e o índice da textura no `texture_2d_array` procedural.
+//  Propriedades físicas (densidade, Mohs, carga estrutural) continuam em
+//  `Voxel::properties()` — este registro não altera simulação, só aparência.
+//
+//  ids sem entrada aqui são sintetizados do catálogo de 104 biomas por classe
+//  estrutural (ver `DynamicBlockRegistry::synthesize`), então o pack pode
+//  crescer convencionalmente sem tocar no código do motor.
+// ============================================================================
+[
+    (
+        id: 1,
+        name: "Basalto",
+        category: "Rock_Void",
+        hardness: 6.0,
+        melting_point: 1473.0,
+        roughness: 0.92,
+        metallic: 0.0,
+        emission: 0.0,
+        corrosive_resistance: 0.55,
+        texture_index: 2,
+    ),
+    (
+        id: 2,
+        name: "Chapa de Titânio",
+        category: "Hull_Metal",
+        hardness: 6.5,
+        melting_point: 1941.0,
+        roughness: 0.35,
+        metallic: 1.0,
+        emission: 0.0,
+        corrosive_resistance: 0.95,
+        texture_index: 0,
+    ),
+    (
+        id: 3,
+        name: "Aço Inoxidável",
+        category: "Hull_Metal",
+        hardness: 5.5,
+        melting_point: 1811.0,
+        roughness: 0.55,
+        metallic: 0.95,
+        emission: 0.0,
+        corrosive_resistance: 0.75,
+        texture_index: 1,
+    ),
+    (
+        id: 5,
+        name: "Regolito",
+        category: "Dust_Field",
+        hardness: 3.0,
+        melting_point: 1600.0,
+        roughness: 0.95,
+        metallic: 0.05,
+        emission: 0.0,
+        corrosive_resistance: 0.40,
+        texture_index: 3,
+    ),
+    (
+        id: 10,
+        name: "Gelo",
+        category: "Cryo_Field",
+        hardness: 1.5,
+        melting_point: 273.0,
+        roughness: 0.25,
+        metallic: 0.0,
+        emission: 0.02,
+        corrosive_resistance: 0.85,
+        texture_index: 5,
+    ),
+    (
+        id: 12,
+        name: "Sílica/Quartzo",
+        category: "Crystal_Field",
+        hardness: 7.0,
+        melting_point: 1983.0,
+        roughness: 0.15,
+        metallic: 0.10,
+        emission: 0.0,
+        corrosive_resistance: 0.90,
+        texture_index: 6,
+    ),
+    (
+        id: 18,
+        name: "Lodo Tóxico",
+        category: "Mud_Field",
+        hardness: 0.8,
+        melting_point: 400.0,
+        roughness: 0.98,
+        metallic: 0.0,
+        emission: 0.0,
+        corrosive_resistance: 0.20,
+        texture_index: 7,
+    ),
+    (
+        id: 20,
+        name: "Minério de Ferro",
+        category: "Ore_Vein",
+        hardness: 6.0,
+        melting_point: 1473.0,
+        roughness: 0.80,
+        metallic: 0.60,
+        emission: 0.0,
+        corrosive_resistance: 0.50,
+        texture_index: 4,
+    ),
+]

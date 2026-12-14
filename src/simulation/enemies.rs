@@ -1,0 +1,777 @@
+//! Hostile creatures: they appear in darkness, belong to the local biome and
+//! are kept in memory only (nothing hostile is ever saved).
+use crate::{
+    audio::mix::Clip,
+    core::seed::mix64,
+    tools,
+    universe::{biome::BiomeClass, ecology::spawn_cell, ecology::spawn_role, ecology::SpawnRole},
+};
+use glam::DVec3;
+
+pub const MAX_ENEMIES: usize = 10;
+pub const COMBAT_RANGE_M: f64 = 20.0;
+const SPAWN_EVERY_S: f64 = 3.0;
+const DESPAWN_M: f64 = 72.0;
+const ATTACK_M: f64 = 1.8;
+/// Seconds a hostile survives beyond DESPAWN_M before being removed.
+const DESPAWN_DELAY_S: f64 = 10.0;
+const ATTACK_COOLDOWN_S: f64 = 1.1;
+/// How far a hostile can notice and chase the astronaut.
+const SENSE_M: f64 = 30.0;
+/// Pursuit wears a creature out: after this long it loses interest and stops
+/// attacking even if the astronaut is still in sight.
+const CHASE_LIMIT_S: f64 = 16.0;
+const DISENGAGE_S: f64 = 12.0;
+
+fn chase_limit(kind: EnemyKind) -> f64 {
+    match kind {
+        EnemyKind::BastionTurret => 11.0,
+        EnemyKind::ScoutDrone | EnemyKind::ScrapHound => 13.0,
+        EnemyKind::Wolf | EnemyKind::Spider => 15.0,
+        EnemyKind::Guardian | EnemyKind::EnforcerMech => 22.0,
+        _ => CHASE_LIMIT_S,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EnemyKind {
+    Wendigo,
+    SandStalker,
+    Wolf,
+    LavaBeast,
+    StoneGolem,
+    MeseWraith,
+    MudCrawler,
+    Spider,
+    Ogre,
+    /// Autonomous Égide perimeter hover-drone guarding surface ruins & cities.
+    ScoutDrone,
+    /// Fast quadrupedal mechanical hunter patrolling shattered streets & wrecks.
+    ScrapHound,
+    /// Heavy bipedal Égide security automaton inside bunkers, labs & vaults.
+    EnforcerMech,
+    /// Stationary twin-barrel plasma defense turret guarding ruin approaches.
+    BastionTurret,
+    Guardian,
+}
+
+pub const fn is_robot(kind: EnemyKind) -> bool {
+    matches!(
+        kind,
+        EnemyKind::ScoutDrone
+            | EnemyKind::ScrapHound
+            | EnemyKind::EnforcerMech
+            | EnemyKind::BastionTurret
+            | EnemyKind::Guardian
+    )
+}
+
+pub struct Spec {
+    pub name: &'static str,
+    pub health: f64,
+    pub damage: f64,
+    pub speed: f64,
+    pub size: f32,
+    pub color: [f32; 3],
+    pub angry: &'static [Clip],
+    pub hurt: &'static [Clip],
+    pub xp: u32,
+    pub drop: u16,
+}
+
+macro_rules! f {
+    ($name:literal) => {
+        Clip::File($name)
+    };
+}
+
+pub const fn spec(kind: EnemyKind) -> Spec {
+    match kind {
+        EnemyKind::Wendigo => Spec {
+            name: "Wendigo",
+            health: 28.0,
+            damage: 9.0,
+            speed: 3.6,
+            size: 1.5,
+            color: [0.72, 0.80, 0.88],
+            angry: &[
+                f!("creatures/wendigo_angry1.ogg"),
+                f!("creatures/wendigo_angry2.ogg"),
+            ],
+            hurt: &[f!("creatures/wendigo_angry2.ogg")],
+            xp: 10,
+            drop: tools::MEAT,
+        },
+        EnemyKind::SandStalker => Spec {
+            name: "Espreitador de areia",
+            health: 20.0,
+            damage: 6.0,
+            speed: 3.8,
+            size: 1.1,
+            color: [0.80, 0.66, 0.38],
+            angry: &[
+                f!("monsters/mobs_sandmonster.ogg"),
+                f!("creatures/asp_angry1.ogg"),
+            ],
+            hurt: &[f!("creatures/asp_hurt1.ogg")],
+            xp: 7,
+            drop: tools::COAL_LUMP,
+        },
+        EnemyKind::Wolf => Spec {
+            name: "Lobo ferino",
+            health: 16.0,
+            damage: 5.0,
+            speed: 4.8,
+            size: 0.9,
+            color: [0.30, 0.34, 0.26],
+            angry: &[
+                f!("creatures/wolf_angry1.ogg"),
+                f!("creatures/wolf_angry2.ogg"),
+            ],
+            hurt: &[
+                f!("creatures/wolf_hurt1.ogg"),
+                f!("creatures/wolf_hurt2.ogg"),
+            ],
+            xp: 6,
+            drop: tools::MEAT,
+        },
+        EnemyKind::LavaBeast => Spec {
+            name: "Fera de lava",
+            health: 30.0,
+            damage: 10.0,
+            speed: 2.8,
+            size: 1.3,
+            color: [0.95, 0.36, 0.08],
+            angry: &[
+                f!("monsters/mobs_lavaflan.ogg"),
+                f!("monsters/mobs_fireball.ogg"),
+            ],
+            hurt: &[f!("monsters/mobs_lavaflan.ogg")],
+            xp: 12,
+            drop: tools::COAL_LUMP,
+        },
+        EnemyKind::StoneGolem => Spec {
+            name: "Golem de metal",
+            health: 40.0,
+            damage: 11.0,
+            speed: 2.2,
+            size: 1.6,
+            color: [0.52, 0.54, 0.58],
+            angry: &[f!("monsters/mobs_stonemonster.ogg")],
+            hurt: &[f!("monsters/mobs_stonemonster.ogg")],
+            xp: 14,
+            drop: tools::IRON_LUMP,
+        },
+        EnemyKind::MeseWraith => Spec {
+            name: "Espectro irradiado",
+            health: 22.0,
+            damage: 8.0,
+            speed: 4.0,
+            size: 1.2,
+            color: [0.62, 0.86, 0.22],
+            angry: &[f!("monsters/mobs_mesemonster.ogg")],
+            hurt: &[f!("monsters/mobs_mesemonster.ogg")],
+            xp: 11,
+            drop: 407,
+        },
+        EnemyKind::MudCrawler => Spec {
+            name: "Rastejador de piche",
+            health: 24.0,
+            damage: 7.0,
+            speed: 3.0,
+            size: 1.1,
+            color: [0.20, 0.16, 0.12],
+            angry: &[
+                f!("monsters/mobs_dirtmonster.ogg"),
+                f!("monsters/mobs_treemonster.ogg"),
+            ],
+            hurt: &[f!("monsters/mobs_dirtmonster.ogg")],
+            xp: 8,
+            drop: 401,
+        },
+        EnemyKind::Spider => Spec {
+            name: "Aranha das cavernas",
+            health: 14.0,
+            damage: 5.0,
+            speed: 5.0,
+            size: 0.8,
+            color: [0.18, 0.08, 0.20],
+            angry: &[f!("monsters/mobs_spider.ogg")],
+            hurt: &[f!("monsters/mobs_spider.ogg")],
+            xp: 6,
+            drop: tools::COPPER_LUMP,
+        },
+        EnemyKind::Ogre => Spec {
+            name: "Ogro subterrâneo",
+            health: 46.0,
+            damage: 13.0,
+            speed: 2.4,
+            size: 1.9,
+            color: [0.34, 0.42, 0.22],
+            angry: &[f!("creatures/ogre_angry1.ogg")],
+            hurt: &[f!("creatures/ogre_hurt1.ogg")],
+            xp: 16,
+            drop: tools::GOLD_LUMP,
+        },
+        EnemyKind::ScoutDrone => Spec {
+            name: "Drone Sentinela Égide",
+            health: 18.0,
+            damage: 5.5,
+            speed: 4.4,
+            size: 0.95,
+            color: [0.76, 0.80, 0.85],
+            angry: &[f!("monsters/mobs_mesemonster.ogg")],
+            hurt: &[f!("monsters/mobs_stonemonster.ogg")],
+            xp: 12,
+            drop: tools::ENERGY_CELL,
+        },
+        EnemyKind::ScrapHound => Spec {
+            name: "Cão Mecânico Égide",
+            health: 22.0,
+            damage: 7.0,
+            speed: 5.2,
+            size: 1.0,
+            color: [0.40, 0.44, 0.49],
+            angry: &[f!("monsters/mobs_oerkki.ogg")],
+            hurt: &[f!("monsters/mobs_stonemonster.ogg")],
+            xp: 14,
+            drop: tools::COPPER_INGOT,
+        },
+        EnemyKind::EnforcerMech => Spec {
+            name: "Autômato Executor Égide",
+            health: 48.0,
+            damage: 12.0,
+            speed: 2.7,
+            size: 1.85,
+            color: [0.24, 0.28, 0.34],
+            angry: &[f!("monsters/mobs_stonemonster.ogg")],
+            hurt: &[f!("monsters/mobs_stonemonster.ogg")],
+            xp: 22,
+            drop: tools::IRON_INGOT,
+        },
+        EnemyKind::BastionTurret => Spec {
+            name: "Torreta Bastião Égide",
+            health: 36.0,
+            damage: 7.5,
+            speed: 0.0,
+            size: 1.35,
+            color: [0.32, 0.36, 0.40],
+            angry: &[f!("monsters/mobs_fireball.ogg")],
+            hurt: &[f!("monsters/mobs_stonemonster.ogg")],
+            xp: 18,
+            drop: tools::ENERGY_CELL,
+        },
+        EnemyKind::Guardian => Spec {
+            name: "Colosso Égide da Ruína",
+            health: 140.0,
+            damage: 16.0,
+            speed: 3.0,
+            size: 2.6,
+            color: [0.46, 0.14, 0.52],
+            angry: &[f!("monsters/mobs_dungeonmaster.ogg")],
+            hurt: &[f!("monsters/mobs_dungeonmaster.ogg")],
+            xp: 80,
+            drop: tools::CRYSTAL,
+        },
+    }
+}
+
+pub fn kind_for(class: Option<BiomeClass>, underground: bool, roll: u64) -> EnemyKind {
+    if underground {
+        return if roll % 4 == 0 {
+            EnemyKind::Ogre
+        } else {
+            EnemyKind::Spider
+        };
+    }
+    match class {
+        Some(BiomeClass::OceanIceWorld | BiomeClass::CryoVolatileWorld) => EnemyKind::Wendigo,
+        Some(BiomeClass::HyperAridWorld | BiomeClass::TidalLockedWorld) => EnemyKind::SandStalker,
+        Some(BiomeClass::VolcanicWorld) => EnemyKind::LavaBeast,
+        Some(BiomeClass::MetallicWorld) => EnemyKind::StoneGolem,
+        Some(BiomeClass::RadiationWorld) => EnemyKind::MeseWraith,
+        Some(BiomeClass::HydrocarbonWorld | BiomeClass::DenseAtmosphereWorld) => {
+            EnemyKind::MudCrawler
+        }
+        _ => EnemyKind::Wolf,
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Enemy {
+    pub kind: EnemyKind,
+    pub position: DVec3,
+    pub health: f64,
+    pub cooldown: f64,
+    pub growl: f64,
+    pub flash: f64,
+    pub knock: DVec3,
+    /// Seconds spent pursuing the astronaut. Reaching the kind's limit makes
+    /// the creature break off the chase for a while.
+    pub chase: f64,
+    /// Seconds of lost interest left; while positive the enemy idles and does
+    /// not attack, even at point-blank range.
+    pub disengage: f64,
+    /// Seconds spent beyond DESPAWN_M; removal waits for DESPAWN_DELAY_S.
+    pub away: f64,
+}
+
+/// What a frame of enemy behavior did to the outside world.
+#[derive(Default)]
+pub struct Outcome {
+    pub damage: f64,
+    pub thermal_damage: f64,
+    pub battery_drain: f64,
+    pub attackers: usize,
+    pub last_attacker: Option<usize>,
+    /// Angry calls: clips, base volume and where the creature is.
+    pub growls: Vec<(&'static [Clip], f32, DVec3)>,
+}
+
+pub struct Enemies {
+    pub items: Vec<Enemy>,
+    timer: f64,
+    rng: u64,
+}
+
+impl Default for Enemies {
+    fn default() -> Self {
+        Self {
+            items: Vec::new(),
+            timer: SPAWN_EVERY_S,
+            rng: 0x5ca1_ab1e,
+        }
+    }
+}
+
+pub struct Surroundings {
+    pub player: DVec3,
+    pub class: Option<BiomeClass>,
+    pub night: bool,
+    pub underground: bool,
+    pub peaceful: bool,
+    /// Planet seed, used to decide whether the astronaut's cell is a hostile
+    /// cell. Lifeless planets have no ambient wildlife at all.
+    pub seed: u64,
+    pub living: bool,
+}
+
+impl Enemies {
+    fn roll(&mut self) -> u64 {
+        self.rng = mix64(self.rng.wrapping_add(0x9e37_79b9_7f4a_7c15));
+        self.rng
+    }
+
+    pub fn spawn(&mut self, kind: EnemyKind, position: DVec3) {
+        self.items.push(Enemy {
+            kind,
+            position,
+            health: spec(kind).health,
+            cooldown: ATTACK_COOLDOWN_S,
+            growl: 0.0,
+            flash: 0.0,
+            knock: DVec3::ZERO,
+            chase: 0.0,
+            disengage: 0.0,
+            away: 0.0,
+        });
+    }
+
+    pub const fn knockback_scale(kind: EnemyKind) -> f64 {
+        match kind {
+            EnemyKind::BastionTurret => 0.0,
+            EnemyKind::Guardian => 0.25,
+            EnemyKind::EnforcerMech => 0.35,
+            EnemyKind::StoneGolem | EnemyKind::Ogre => 0.45,
+            _ => 1.0,
+        }
+    }
+
+    pub fn near(&self, player: DVec3) -> bool {
+        self.items
+            .iter()
+            .any(|e| e.position.distance(player) < COMBAT_RANGE_M)
+    }
+
+    /// `ground(direction, start_radius)` finds standing height under a point.
+    pub fn tick(
+        &mut self,
+        dt: f64,
+        s: &Surroundings,
+        ground: impl Fn(DVec3, f64) -> f64,
+    ) -> Outcome {
+        let mut out = Outcome::default();
+        let dark = s.night || s.underground;
+        // Ambient hostiles belong to a small, deterministic set of world cells.
+        // Fauna cells stay peaceful and dead planets get no wild hostiles at all.
+        let hostile_cell =
+            s.living && spawn_role(s.seed, spawn_cell(s.player)) == SpawnRole::Hostile;
+        self.timer -= dt;
+        if self.timer <= 0.0 {
+            // v10 old growth and bone yards are more dangerous; elsewhere
+            // `danger` is exactly 1.0.
+            let danger = crate::universe::ecology_v10::danger(s.seed, s.player, s.player.length());
+            self.timer = SPAWN_EVERY_S / danger.clamp(0.5, 3.0);
+            if dark && !s.peaceful && hostile_cell && self.items.len() < MAX_ENEMIES {
+                let roll = self.roll();
+                let up = s.player.normalize();
+                let side = up.cross(DVec3::Z).try_normalize().unwrap_or(DVec3::X);
+                let other = up.cross(side);
+                let angle = (roll % 360) as f64 * std::f64::consts::PI / 180.0;
+                let distance = 22.0 + ((roll >> 16) % 18) as f64;
+                let at = s.player + (side * angle.cos() + other * angle.sin()) * distance;
+                let d = at.normalize();
+                let height = ground(d, s.player.length() + 6.0);
+                if (height - s.player.length()).abs() < 12.0 {
+                    let kind = kind_for(s.class, s.underground, roll >> 32);
+                    self.spawn(kind, d * height);
+                }
+            }
+        }
+        let player = s.player;
+        let roll = self.roll();
+        for (idx, e) in self.items.iter_mut().enumerate() {
+            let sp = spec(e.kind);
+            e.cooldown = (e.cooldown - dt).max(0.0);
+            e.flash = (e.flash - dt).max(0.0);
+            e.growl -= dt;
+            let delta = player - e.position;
+            let up = e.position.normalize();
+            let flat = delta - up * delta.dot(up);
+            let distance = delta.length();
+            // Pursuit is exhausting: tracking the player builds `chase`, and
+            // once the kind's limit is reached the creature loses the trail
+            // and idles for a while instead of biting forever.
+            if e.disengage > 0.0 {
+                e.disengage = (e.disengage - dt).max(0.0);
+                e.chase = 0.0;
+            } else if !s.peaceful && distance < SENSE_M {
+                e.chase += dt;
+                if e.chase >= chase_limit(e.kind) {
+                    e.chase = 0.0;
+                    e.disengage = DISENGAGE_S;
+                }
+            } else {
+                e.chase = (e.chase - dt * 0.5).max(0.0);
+            }
+            // Beyond sensing range the trail goes cold: stop following instead
+            // of chasing the astronaut across the whole planet.
+            let chasing = e.disengage <= 0.0 && distance < SENSE_M;
+            let hover = if e.kind == EnemyKind::ScoutDrone {
+                1.5
+            } else {
+                0.0
+            };
+            if e.knock.length_squared() > 0.02 && sp.speed > 0.0 {
+                let d = (e.position + e.knock * dt).normalize();
+                e.position = d * (ground(d, e.position.length() + 1.5) + hover);
+                e.knock *= (-8.0 * dt).exp();
+            } else {
+                e.knock = DVec3::ZERO;
+                // Wolves, spiders and mechanical scrap-hounds lunge on final approach.
+                let lunge = matches!(
+                    e.kind,
+                    EnemyKind::Wolf | EnemyKind::Spider | EnemyKind::ScrapHound
+                ) && (2.4..6.2).contains(&distance)
+                    && e.cooldown <= 0.25;
+                let pace = sp.speed * if lunge { 1.65 } else { 1.0 };
+                let stop_m = match e.kind {
+                    EnemyKind::ScoutDrone => 4.2,
+                    _ => ATTACK_M * 0.7,
+                };
+                if chasing && sp.speed > 0.0 && flat.length() > stop_m {
+                    let d = (e.position + flat.normalize() * pace * dt).normalize();
+                    e.position = d * (ground(d, e.position.length() + 1.5) + hover);
+                }
+            }
+            if chasing && distance < ATTACK_M && e.cooldown <= 0.0 && !s.peaceful {
+                e.cooldown = ATTACK_COOLDOWN_S;
+                out.damage += sp.damage;
+                if e.kind == EnemyKind::LavaBeast {
+                    out.thermal_damage += 3.0;
+                }
+                if e.kind == EnemyKind::MeseWraith {
+                    out.battery_drain += 2.5;
+                }
+                out.attackers += 1;
+                out.last_attacker = Some(idx);
+            } else if matches!(
+                e.kind,
+                EnemyKind::Guardian | EnemyKind::ScoutDrone | EnemyKind::BastionTurret
+            ) && e.cooldown <= 0.0
+                && chasing
+                && !s.peaceful
+            {
+                let max_range = match e.kind {
+                    EnemyKind::BastionTurret => 10.5,
+                    EnemyKind::ScoutDrone => 7.5,
+                    _ => 6.5,
+                };
+                if (1.8..max_range).contains(&distance) {
+                    e.cooldown = ATTACK_COOLDOWN_S * 1.30;
+                    out.damage += if e.kind == EnemyKind::Guardian {
+                        6.0
+                    } else {
+                        sp.damage
+                    };
+                    out.battery_drain += 1.0;
+                    out.attackers += 1;
+                    out.last_attacker = Some(idx);
+                }
+            }
+            if chasing && e.growl <= 0.0 && distance < SENSE_M {
+                e.growl = 5.0 + (roll % 7) as f64;
+                out.growls.push((sp.angry, 0.8, e.position));
+            }
+            // Despawn delay: a creature left beyond DESPAWN_M keeps existing
+            // for DESPAWN_DELAY_S, so briefly outrunning it does not erase it.
+            if distance < DESPAWN_M {
+                e.away = 0.0;
+            } else {
+                e.away += dt;
+            }
+        }
+        // Daylight clears nocturnal wildlife once nobody is fighting them, but
+        // autonomous Égide war robots hold their ruin posts day and night.
+        let day = !s.night && !s.underground;
+        self.items.retain(|e| {
+            let far = e.position.distance(player);
+            e.away < DESPAWN_DELAY_S && !(day && !is_robot(e.kind) && far > COMBAT_RANGE_M)
+        });
+        out
+    }
+
+    /// Index of the enemy under the crosshair within `reach` meters.
+    /// Melee version of `aimed`: a swing sweeps an arc, so the hit window is
+    /// wider than a ray (no pixel-hunting while strafing).
+    pub fn swept(&self, eye: DVec3, forward: DVec3, reach: f64) -> Option<usize> {
+        self.items
+            .iter()
+            .enumerate()
+            .filter_map(|(i, e)| {
+                let size = f64::from(spec(e.kind).size);
+                let center = e.position + e.position.normalize() * size * 0.5;
+                let along = (center - eye).dot(forward);
+                let miss = (center - eye - forward * along).length();
+                (along > 0.0 && along <= reach + size * 0.3 && miss < 0.85 + size * 0.6).then_some((i, along + miss))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+    }
+
+    pub fn aimed(&self, eye: DVec3, forward: DVec3, reach: f64) -> Option<usize> {
+        self.items
+            .iter()
+            .enumerate()
+            .filter_map(|(i, e)| {
+                let size = f64::from(spec(e.kind).size);
+                let center = e.position + e.position.normalize() * size * 0.5;
+                let along = (center - eye).dot(forward);
+                let miss = (center - eye - forward * along).length();
+                (along > 0.0 && along <= reach && miss < 0.5 + size * 0.45).then_some((i, along))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const R: f64 = 1000.0;
+
+    fn around(night: bool, peaceful: bool) -> Surroundings {
+        Surroundings {
+            player: DVec3::X * R,
+            class: Some(BiomeClass::ExoticBiosphere),
+            night,
+            underground: false,
+            peaceful,
+            seed: 4242,
+            living: true,
+        }
+    }
+
+    fn flat(_: DVec3, _: f64) -> f64 {
+        R
+    }
+
+    fn run(e: &mut Enemies, s: &Surroundings, seconds: f64) -> Outcome {
+        let mut total = Outcome::default();
+        for _ in 0..(seconds * 20.0) as usize {
+            let o = e.tick(0.05, s, flat);
+            total.damage += o.damage;
+        }
+        total
+    }
+
+    #[test]
+    fn creatures_only_appear_in_darkness_and_respect_the_cap() {
+        let mut day = Enemies::default();
+        run(&mut day, &around(false, false), 30.0);
+        assert!(day.items.is_empty());
+        let mut night_env = around(true, false);
+        let cell = (130_000..130_060)
+            .map(|x| (x, 0, 0))
+            .find(|c| spawn_role(night_env.seed, *c) == SpawnRole::Hostile)
+            .expect("hostile cells exist");
+        night_env.player = (DVec3::new(cell.0 as f64, cell.1 as f64, cell.2 as f64)
+            + DVec3::splat(0.5))
+            * crate::universe::ecology::SPAWN_CELL_M;
+        let ground_m = night_env.player.length();
+        let mut night = Enemies::default();
+        for _ in 0..1200 {
+            night.tick(0.05, &night_env, |_, _| ground_m);
+        }
+        assert!(!night.items.is_empty() && night.items.len() <= MAX_ENEMIES);
+    }
+
+    #[test]
+    fn lifeless_planets_have_no_ambient_hostiles() {
+        let mut nightmare = around(true, false);
+        nightmare.living = false;
+        let mut e = Enemies::default();
+        run(&mut e, &nightmare, 60.0);
+        assert!(e.items.is_empty());
+        // Scripted garrisons cannot leak in either: spawning is the only gate.
+        assert_eq!(run(&mut e, &nightmare, 10.0).damage, 0.0);
+    }
+
+    #[test]
+    fn hostiles_only_spawn_in_their_own_world_cells() {
+        let seed = 4242;
+        let cell_in = |want| {
+            (130_000..130_060)
+                .map(|x| (x, 0, 0))
+                .find(|cell| spawn_role(seed, *cell) == want)
+                .expect("all roles occur")
+        };
+        let spawns_in = |cell: (i64, i64, i64)| {
+            let player = (DVec3::new(cell.0 as f64, cell.1 as f64, cell.2 as f64)
+                + DVec3::splat(0.5))
+                * crate::universe::ecology::SPAWN_CELL_M;
+            let ground_m = player.length();
+            let s = Surroundings {
+                player,
+                class: Some(BiomeClass::ExoticBiosphere),
+                night: true,
+                underground: false,
+                peaceful: false,
+                seed,
+                living: true,
+            };
+            let mut e = Enemies::default();
+            for _ in 0..1200 {
+                e.tick(0.05, &s, |_, _| ground_m);
+            }
+            e.items.len()
+        };
+        assert!(spawns_in(cell_in(SpawnRole::Hostile)) > 0);
+        assert_eq!(spawns_in(cell_in(SpawnRole::Fauna)), 0);
+    }
+
+    #[test]
+    fn pursuit_wears_out_then_the_creature_can_reacquire() {
+        let s = around(false, false);
+        let at = DVec3::new(R, 10.0, 0.0).normalize() * R;
+        let mut e = Enemies::default();
+        e.spawn(EnemyKind::Wolf, at);
+        assert!(run(&mut e, &s, 3.0).damage > 0.0);
+        run(&mut e, &s, 14.0);
+        assert!(e.items[0].disengage > 0.0, "the wolf must lose interest");
+        assert_eq!(run(&mut e, &s, 8.0).damage, 0.0);
+        run(&mut e, &s, 3.0);
+        assert!(
+            run(&mut e, &s, 3.0).damage > 0.0,
+            "it can pick the trail up again"
+        );
+    }
+
+    #[test]
+    fn an_enemy_chases_and_bites_but_not_in_peaceful_mode() {
+        let at = DVec3::new(R, 10.0, 0.0).normalize() * R;
+        let mut e = Enemies::default();
+        e.spawn(EnemyKind::Wolf, at);
+        let hurt = run(&mut e, &around(false, false), 6.0);
+        assert!(hurt.damage >= spec(EnemyKind::Wolf).damage);
+        let mut calm = Enemies::default();
+        calm.spawn(EnemyKind::Wolf, at);
+        assert_eq!(run(&mut calm, &around(false, true), 6.0).damage, 0.0);
+    }
+
+    #[test]
+    fn the_biome_decides_the_creature() {
+        assert_eq!(
+            kind_for(Some(BiomeClass::CryoVolatileWorld), false, 1),
+            EnemyKind::Wendigo
+        );
+        assert_eq!(
+            kind_for(Some(BiomeClass::VolcanicWorld), false, 1),
+            EnemyKind::LavaBeast
+        );
+        assert_eq!(
+            kind_for(Some(BiomeClass::VolcanicWorld), true, 1),
+            EnemyKind::Spider
+        );
+    }
+
+    #[test]
+    fn aim_finds_the_nearest_target_along_the_ray() {
+        let mut e = Enemies::default();
+        e.spawn(EnemyKind::Spider, DVec3::new(R, 3.0, 0.0));
+        e.spawn(EnemyKind::Spider, DVec3::new(R, 8.0, 0.0));
+        let eye = DVec3::new(R, 0.0, 0.0);
+        assert_eq!(e.aimed(eye, DVec3::Y, 30.0), Some(0));
+        assert_eq!(e.aimed(eye, DVec3::Y, 1.0), None);
+        assert_eq!(e.aimed(eye, DVec3::Z, 30.0), None);
+    }
+
+    #[test]
+    fn every_creature_sound_exists_on_disk() {
+        use EnemyKind::*;
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/audio");
+        for kind in [
+            Wendigo,
+            SandStalker,
+            Wolf,
+            LavaBeast,
+            StoneGolem,
+            MeseWraith,
+            MudCrawler,
+            Spider,
+            Ogre,
+            ScoutDrone,
+            ScrapHound,
+            EnforcerMech,
+            BastionTurret,
+            Guardian,
+        ] {
+            let s = spec(kind);
+            for clip in s.angry.iter().chain(s.hurt) {
+                if let Clip::File(name) = clip {
+                    assert!(root.join(name).is_file(), "{name}");
+                }
+            }
+            assert!(crate::items::definition(s.drop).is_some());
+        }
+    }
+
+    #[test]
+    fn egide_robots_persist_in_daylight_and_turrets_hold_position() {
+        let turret_pos = DVec3::new(R, 6.0, 0.0).normalize() * R;
+        let drone_pos = DVec3::new(R, 5.0, 2.0).normalize() * R;
+        let perimeter = DVec3::new(R, 30.0, 0.0).normalize() * R;
+        let mut e = Enemies::default();
+        e.spawn(EnemyKind::BastionTurret, turret_pos);
+        e.spawn(EnemyKind::ScoutDrone, drone_pos);
+        e.spawn(EnemyKind::EnforcerMech, perimeter);
+        e.spawn(EnemyKind::Wolf, perimeter);
+        let out = run(&mut e, &around(false, false), 4.0);
+        // Wolf outside combat range despawns in daylight, while all 3 Égide robots persist.
+        assert_eq!(e.items.len(), 3);
+        assert!(e.items.iter().all(|i| is_robot(i.kind)));
+        assert!(e.items[0].position.distance(turret_pos) < 0.05);
+        assert!(out.damage > 0.0);
+    }
+}

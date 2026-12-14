@@ -1,0 +1,9 @@
+- `src/app/mod.rs` — Orquestra boot e execução principal.
+- `src/app/cli.rs` — Interpreta a linha de comando.
+- `src/app/boot.rs` — Prepara diretório e captura pânicos.
+- `src/app/diagnostics.rs` — Imprime diagnósticos do boot headless.
+- `src/app/launch.rs` — Abre janela interativa do jogo.
+- `src/spawn.rs` — Calcula linha inicial de chunks.
+- `src/rendering/nav_map.rs` — Desenha mapas do painel NAV.
+- `src/game/bot.rs` — Liga e desliga o bot.
+- `src/universe/decor.rs` — Cataloga decorações florais e geológicas.

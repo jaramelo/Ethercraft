@@ -1,0 +1,10 @@
+UNIVERSE SEED: 1794002892906165104  (use este número para reproduzir o mesmo universo)
+surface materials: {1: 8502}
+biome at spawn (+X prime meridian): Vales de Nafta Líquida (mundos de hidrocarbonetos)
+Aether-Voxel | seed=1794002892906165104 | star=RedDwarf
+planet radius=5552881m | gravity=3.07m/s²
+orbit periapsis=63326340795m | titanium material id=2
+surface chunk: 8502/32768 solid voxels | camera-relative=[10.0, 0.0, 0.0]
+diagnostic: 13 greedy quads, 2048 RLE runs
+analytic sample at 1km: 88250Pa, 284K | gravity X=-3.07m/s² | steel integrity=254 | transmittance=0.990
+--play: procedural planet, astronaut, ship and streaming terrain (prototype physics)

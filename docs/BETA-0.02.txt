@@ -1,0 +1,248 @@
+JARAMELOCRAFT — BETA 0.02
+========================
+Windows 10/11 x64. Extraia TODO o ZIP para uma pasta gravável antes de jogar.
+Abra Jaramelocraft.exe ou JOGAR.bat. Não é necessário instalar Rust/Cargo.
+Não rode direto de dentro do ZIP. Mantenha assets/ ao lado do executável.
+A primeira execução pode levar alguns segundos compilando shaders.
+Requer GPU e driver com suporte a Vulkan ou DirectX 12; não há modo CPU.
+
+NOVIDADES 0.02
+- Pouso assistido em terreno seco; picareta de pedra no kit inicial.
+- Receitas de campo para a picareta de aço, sem depender da nave-mãe.
+- Geração de mundo v10 e textos de orientação da Vesper revisados.
+
+CONTROLES
+WASD mover; mouse olhar; Espaço pular; Ctrl correr; Shift agachar.
+Na água: Ctrl + W para nadar rápido, Espaço para subir e Shift para descer.
+No nado rápido, olhar para cima/baixo também direciona a subida/mergulho.
+Nadar rápido gasta stamina; esgotado, recupere até 20% para outra arrancada.
+Configurações: pulo automático, balanço visual e FOV dinâmico são opcionais.
+Os ajustes de conforto persistem ao abrir outro save ou trocar de mundo.
+Botão esquerdo: minerar. Botão direito: colocar, usar ou colher cultivo maduro.
+1–9 / roda: barra rápida. E: mochila, fabricação e equipamentos.
+Na mochila: Shift+clique transfere entre hotbar e mochila; direito divide uma
+pilha. Com uma pilha selecionada, direito em outro slot move uma unidade.
+Organizar mochila agrupa e ordena sem alterar a hotbar.
+Com um baú aberto: Shift+clique na mochila guarda a pilha; Shift+clique no
+baú pega. Botões: Guardar iguais, Guardar tudo (nunca a hotbar), Pegar tudo
+e Organizar.
+Cultivares:
+Cada linhagem tem 7 cultivares (42 ao todo): ancestral, precoce, alpina,
+estival, de várzea, anã e rubra. Sementes e colheitas preservam a variedade.
+Tamanho, pigmentação, crescimento e preferência climática variam; cultivares
+aparecem na natureza conforme o clima e a umidade. Produtos de uma mesma
+linhagem podem substituir uns aos outros nas receitas e na fornalha.
+Cozinha: cada lavoura dá seu produto (trigo, sorgo, amora, mirtilo, maçã,
+ameixa). Na fornalha, grãos viram pão e frutas assam. Na Fabricação há 45
+pratos gerados combinando dois ingredientes (produtos, carne assada, leite,
+cogumelo, água). Pratos alimentam mais, curam e alguns dão efeitos.
+Combate: o dano depende da arma; golpe caindo de um pulo é crítico (x1,5) em
+animais e inimigos hostis. Segurando espada, lança ou escudo compósito, o botão
+direito ergue a guarda defensiva (nos primeiros 0,35 s executa Aparar perfeito,
+reduzindo 90% do dano e atordoando o agressor) e, se combinado com movimento
+lateral ou recuo, realiza uma esquiva curta gastando estamina.
+Animais piscam em vermelho, recuam, tombam ao morrer e soltam 1-4 carnes
+conforme o tamanho (além de fibra, resina ou placas minerais em exemplares
+grandes). Aves e planadores voam acima das copas e pousam quando calmos;
+quelônios retraem-se no casco quando assustados; predadores nativos (raposas,
+linces, monitores) espreitam presas menores e podem ser domesticados com carne
+como companheiros guardiões que defendem você de criaturas noturnas. Na
+pecuária, mamíferos dão leite, aves botam ovos (assáveis na fornalha), répteis
+soltam placas minerais e artrópodes secretam resina; filhotes crescem até a
+idade adulta. Ao levar dano, a tela pisca em vermelho e a câmera inclina.
+Ecologia de spawns: o mundo é dividido em células determinísticas de 48 m.
+Cada célula é de fauna (a maioria), hostil (uma em oito) ou silenciosa: os
+animais só nascem em células de fauna e criaturas hostis ambientais só aparecem
+nas células hostis, sempre no escuro. Planetas sem biosphere não têm criaturas
+hostis ambientais (golems, lobos, wendigos etc.); as máquinas Égide continuam
+guardando ruínas por serem autômatos, não vida local. Perseguir cansa: após
+11-22 s de perseguição conforme a criatura, ela perde o interesse, para de
+atacar e só volta a caçar depois de um descanso de 12 s — ou imediatamente se
+você acertá-la. Uma criatura que fica para trás não some na hora: ela ainda
+existe por 10 s fora de alcance, então fugir por pouco não a apaga.
+Construção e abrigo: tábuas (de tronco), cerca, porta, vidro, escada de pedra,
+leito de abrigo (tábuas + fibra vegetal) e biolâmpada de esporos.
+Escadas, portas e leitos ficam virados para onde você olha; botão direito abre
+e fecha portas, e no leito registra o ponto de retorno local e descansa até o
+amanhecer (sob teto e sem inimigos próximos). Sinais de interruptor + fio
+acionam lâmpadas, abrem portas e travam funis adjacentes.
+Estufas: lavouras sob teto de vidro com luz solar ou biolâmpada/lanterna (nível
+>= 14) mantêm microclima de 18 °C e crescem mesmo à noite ou em mundos áridos,
+gelados ou sem atmosfera.
+Na fabricação: busca por receita/material, filtro de disponíveis e
+Shift+clique para fabricar até 64 lotes enquanto houver materiais e espaço.
+ELEMENTOS, IMPRESSORA 3D DA NAVE E BANCADAS
+Minerar blocos naturais solta também elementos químicos (ferro, cobre, silício,
+alumínio, lítio, titânio…) conforme a química real da rocha e do planeta. O
+scanner geofísico mostra do que é feito o chão sob seus pés.
+A bordo da nave-mãe, a fabricação é a Impressora 3D Fab-Core: ela transforma
+elementos em componentes (filamento, bobinas, baterias, placas de circuito,
+motores, sensores…). Imprima os cabeçotes Mk II, III e IV para liberar peças
+mais avançadas; eles se instalam sozinhos.
+As bancadas ficam na superfície; coloque no chão e abra com o botão direito
+(a até 6 m). Cada uma fabrica a sua especialidade:
+- Bancada de Montagem (estrutura impressa + 2 rochas, na mochila): ferramentas
+  de bronze e as bancadas químicas e de trajes.
+- Forja de Ligas: aço inox, liga de titânio, cerâmica refratária, ferramentas
+  de aço, lança e escudo.
+- Bancada Química: liga alumínio-magnésio, resina epóxi, ácido sulfúrico.
+- Estação de Trajes e Exoesqueleto: as peças do traje.
+- Bancada de Eletrônica e Robótica: disparador e controladores.
+- Refinaria Química; Fabricador de Superligas (superligas, fibra de carbono,
+  ímãs, vidro óptico e ferramentas de cristal); Laboratório de Energia e
+  Isótopos (supercondutores, blindagem, combustível); Engenharia de Salvamento
+  e Salto (circuitos de precisão).
+- Fabricador Mestre de Fronteira: faz tudo o que as outras bancadas fazem.
+A nave-mãe não libera mais as receitas de bancada. Ferramentas, armas e peças
+de traje que você já tinha continuam funcionando normalmente.
+
+TRAJES MARK E PERIGOS DOS PLANETAS
+Cada planeta tem cinco perigos, de 0 a 5: calor, frio, pressão, radiação e
+corrosão. Um traje Mark N, vestido no peito, protege até o nível N em todos.
+- Mark 0 (Bancada de Montagem): o macacão inicial.
+- Mark I a IV (Estação de Trajes): cada um exige materiais de bancadas mais
+  avançadas.
+- Mark V (Fabricador Mestre): protege em qualquer mundo.
+Capacete (+1 pressão e corrosão), refrigeração (+2 calor) e escudo
+antirradiação (+2 radiação) somam à proteção do traje.
+Com traje insuficiente você pode pousar mesmo assim, mas vai se ferir aos
+poucos, acumular radiação e gastar bateria mais rápido. Quanto maior a
+diferença, pior. A Vesper avisa qual perigo falta cobrir. O antigo traje
+térmico vale como Mark I.
+Reparo: selecione a ferramenta na hotbar e use o botão na Fabricação, em
+uma bancada/forja. Uma rocha (pedra), lingote de bronze/aço ou cristal
+recupera até 25% da durabilidade. Cristal exige forja; ferramenta intacta
+não consome material. Não há reparo longe da estação aberta.
+Lança de pedra: 1 rocha + 2 tábuas, alcance de 4,2 m e intervalo de 0,85 s.
+Espadas são mais rápidas; machados também causam dano e gastam durabilidade.
+Uma barra sob a mira indica recuperação do golpe. Use o filtro de categoria
+para separar ferramentas, armas, traje, comida, construção e recursos.
+
+Shift+clique também abastece fornalhas automaticamente (material ou combustível).
+Tábuas servem como combustível de baixa temperatura. A fornalha explica
+quando falta material, combustível quente ou espaço na saída.
+Passe o mouse sobre itens para ver nutrição, cura, efeitos, durabilidade,
+peso e clima das sementes. Receitas mostram as quantidades disponíveis.
+Mira e contorno respeitam lajes, escadas, cercas e portas; apenas as
+travessas realmente presentes nas cercas bloqueiam a passagem.
+F: coletar planta silvestre / entrar ou sair da SSTO.
+M: mapa e destino. N: navegação. K: arquivos recuperados.
+E → SSTO · controle remoto: chamar e pousar, subir à órbita, pousar sob a
+nave ou no marcador do mapa. Em órbita autônoma, ajuste a aceleração do tempo.
+J: repetir orientação de Vesper. Shift+J: silenciar/reativar.
+F11: alternar tela cheia. Esc: pausa, configurações e salvar.
+
+CAMPANHA ("O RASTRO DA TERRA" · ANO 6700) E DUNGEONS
+Após 1.000 anos em criogenia a bordo da nave-mãe Lázaro-09, você é o último
+sobrevivente acordado. No Ano 5700, a Guerra no Céu — rebelião da Malha
+Autônoma Égide — dizimou 99% da humanidade, e o Conselho Solar apagou as
+coordenadas da Terra atrás do Véu de Silêncio enquanto o 1% sobrevivente
+partia a 0,92 c no Comboio Alvorada.
+- Navegue de planeta em planeta (N → SISTEMA) e salte entre estrelas vizinhas
+  seguindo a ★ ROTA DO SINAL DA TERRA (N → GALÁXIA).
+- Use o Scanner Orbital (M → RUÍNAS / DUNGEONS: ON) ou o Dossiê Lázaro-09 (K)
+  para localizar 7 tipos de estruturas e dungeons com salas subterrâneas:
+  Bunkers fortificados, Laboratórios de biosfera, Cidades destruídas com
+  arranha-céus em ruínas e metrô subterrâneo, Silos de comando Égide, Torres
+  de transmissão, Destroços orbitais e Abrigos coloniais.
+- Unidades autônomas da Malha Égide patrulham as ruínas mesmo sob a luz do sol:
+  Drones Batedores, Cães-Sucata, Autômatos Enforcer, Torretas Bastião e o
+  Colosso Égide nos cofres profundos. Recupere as 18 caixas-pretas e forje o
+  Núcleo Estelar para triangular o sinal da Estação Meridiano na Terra!
+
+MARAVILHAS, MUNDOS DE CARNE, CLADOS PÓS-HUMANOS E LIVROS LEGÍVEIS (HARD SCI-FI)
+Sem alienígenas — tudo deriva da história, teologia e bioengenharia humanas:
+- Planetas de Carne (Protocolo Quimera): marcados no painel NAV (N → SISTEMA)
+  como [QUIMERA · MUNDO DE CARNE], com crosta de tecido miogênico, penhascos e
+  arcos de osso calcificado sob névoa hemoglobínica.
+- Árvores Colossais e Leviatãs Marinhos: hiper-sequoias de 44 m com escadaria
+  interna oca e âmbar luminoso, além de baleias/cachalotes/lulas colossais nos
+  mares profundos.
+- Catedrais Antigas e Templos a Baal: Catedrais Ortodoxas (5 cúpulas e
+  iconóstase), Católicas Góticas (torres gêmeas e rosácea) e Protestantes
+  (campanário alto e púlpito) com criptas subterrâneas, além de Zigurates de
+  Baal-Hadad vigiados por máquinas Égide (use M → MARAVILHAS / VILAS: ON).
+- Vilas de Clados Humanos Modificados: Kobolds, Goblins, Gnomos, Fadas e
+  Teriantropos caminham em suas vilas; aperte [F] para conversar ou trocar
+  lingotes, rações e cristais por suprimentos, livros e relíquias!
+- Artefatos Pré-Diluvianos e Livros Legíveis: abra estantes de códices ou
+  clique direito segurando um Livro (8 códices de múltiplas páginas) ou
+  relíquias como Lâmina de Tubal-Caim, Tábua de Gofer, Astrolábio de Enoque e
+  Ânfora do Maná!
+
+NOVOS UNIVERSOS (GERAÇÃO DE MUNDOS V8)
+Universos criados nesta versão usam a nova geração de mundos. Universos salvos
+antes continuam exatamente como eram: nada neles muda, nem planetas nem terreno.
+- Sistemas maiores e variados: 6 a 10 planetas por estrela, organizados em
+  volta da zona habitável. Todo sistema tem ao menos dois mundos de identidade
+  forte, e todos os 60 tipos de planeta aparecem pela galáxia, inclusive os
+  Mundos de Magma e de Fumarolas, antes inacessíveis.
+- Luas pousáveis: gigantes gasosos e sub-Netunos têm de 1 a 3 luas. Algumas
+  escondem oceanos sob o gelo, outras têm lagos de metano ou vulcões aquecidos
+  pela maré. No painel N → SISTEMA elas aparecem recuadas sob o planeta, como
+  "Lua II de Planeta 3".
+- Mais vida: 14 tipos de mundo têm biosfera, incluindo Selva Primitiva,
+  Floresta Temperada, Pantanal, Onírico, Recifes Emersos e Colmeia Fungoide.
+  O painel marca esses mundos com [VIDA].
+- Mundos sem vida com paisagem própria: florestas de cristais gigantes, agulhas
+  de gelo, gêiseres, chaminés de fumarola que soltam vapor, lagos de lava,
+  colunas basálticas, cones de escória, campos de dunas, yardangs, mesas,
+  rochas-cogumelo, veios de minério expostos, crateras com vidro radioativo,
+  poços de piche e campos de nódulos no fundo do mar. As feições altas aparecem
+  de longe no horizonte.
+- Pontos de interesse: meteoritos com o minério de outro mundo no núcleo,
+  destroços do Comboio Alvorada e sondas antigas com farol, os dois com baú
+  de suprimentos.
+- Recursos exclusivos: Quartzo prismático, Silício púrpura, Fluorita luminosa,
+  Bismuto iridescente, Vidro de impacto radioativo e Nódulo de manganês. Cada
+  um nasce no seu tipo de mundo (ou num meteorito). Fluorita e vidro radioativo
+  brilham no escuro.
+- Relevo por tipo de mundo: cânions em degraus, mesas de paredes verticais,
+  campos de crateras, vulcões com caldeira, cordilheiras e planícies geladas
+  com fraturas.
+- Clima e céu por tipo de mundo: chuva de cinzas, chuva de metano, neve de
+  nitrogênio, tempestade elétrica permanente e tempestade iônica (que eleva a
+  dose de radiação: procure abrigo). Cada tipo de mundo tem a cor de céu da
+  sua atmosfera.
+A SSTO desvia o pouso para fora de cristais, mesas e lava automaticamente.
+
+PRIMEIRA EXPEDIÇÃO
+1. Acorde na nave-mãe. Escolha um local de descida pelo mapa e embarque na SSTO.
+2. Na superfície, colete rocha e faça ferramentas. Construa e alimente uma fornalha.
+3. Refine metais; destile gelo e produza oxigênio com a célula de eletrólise.
+4. Plante sementes em solo, sob luz natural. Água próxima acelera o crescimento.
+5. Rastreie uma ruína/dungeon em K ou M, vença os robôs Égide e abra a caixa-preta.
+6. Retorne pela SSTO à nave-mãe para viajar a outros planetas e sistemas estelares.
+
+DADOS
+Saves ficam em saves/, separados por universo. Configurações ficam em config.ron.
+Não apague essas pastas ao atualizar. O ZIP não contém saves do desenvolvedor.
+O estado principal, líquidos e itens largados conservam até duas versões
+anteriores (.bak e .bak2). Se um RON estiver ausente ou ilegível, o jogo tenta
+recuperar uma dessas cópias. Dados ilegíveis são preservados em .corrupt-* ao
+salvar novamente. Isso não substitui um backup completo da pasta saves/:
+as edições de blocos usam arquivos delta separados e não voltam junto do RON.
+Falhas de escrita dos snapshots aparecem em um aviso na tela.
+
+ESTADO DA BETA
+Equilíbrio: parado, andando e correndo gastam comida em ritmos diferentes.
+Cura natural exige ao menos 80% de alimento, gasta comida e pausa no flash
+de dano. Pratos curam 2-8 pontos, além da nutrição e efeitos.
+Expedições e biomas: dois minutos em solo, a pé e vivo em cada planeta distinto
+concedem 50 XP e +2 kg de carga, até oito planetas (+16 kg). Coletar recursos ou
+usar o scanner geofísico cataloga biomas inéditos (+15 XP, até -20% de gasto de
+bateria e alcance de scanner até 96 m). Piscinas termais mornas regeneram vida e
+estamina; sucata metálica natural funde em aço, fragmentos de cristal sintetizam
+cristal lapidável, resinas dobram kits médicos e isótopos geram células RTG.
+Consulte o progresso no inventário; criativo não conta. O bônus persiste no save.
+Alimentos e sementes têm ícones pixel-art; comer e acertar animais emitem
+partículas curtas. Golpes críticos têm partículas douradas.
+Revisão do menu: nave-mãe derivada do modelo 3D orbital, transferências com
+silhueta da mesma nave e menu independente da cena de terreno ao fundo.
+Os recursos exclusivos dos novos universos ainda entram nas receitas só como
+material genérico (sedimento, metal ou radioativo); receitas próprias virão.
+Protótipo jogável em evolução; não é uma versão final. Modelos, equilíbrio,
+transições e desempenho ainda podem mudar. Não há multijogador ou FTL.
+O mobiliário decorativo da nave não implica máquinas funcionais.
+Caso falhe: verifique drivers e guarde aether_crash.log, se criado.
+Consulte CREDITOS.txt, licenses/ e os créditos dentro de assets/.

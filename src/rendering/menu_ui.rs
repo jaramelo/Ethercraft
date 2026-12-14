@@ -1,0 +1,924 @@
+//! CRT-styled terminal overlays: the main menu (nav computer boot screen)
+//! and the pause menu (suit low-power overlay). Both are rendered on top of
+//! the frozen world each frame, with a phosphor-green/amber palette and
+//! scanline noise for the industrial-contaminated feel.
+//!
+//! Widgets mutate `game` directly where possible (FOV, turn rate) so engine
+//! systems react instantly; world-replacing actions (e.g. loading a save)
+//! are pushed as [`MenuCommand`]s handled by the caller after the frame.
+use crate::{game::Game, voxel::chunk::CHUNK_SIZE};
+use egui_wgpu::ScreenDescriptor;
+use std::path::PathBuf;
+use winit::event::WindowEvent;
+
+/// Which CRT mode to show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuMode {
+    MainMenu,
+    Pause,
+    Loading,
+}
+
+/// Deferred commands executed by the caller (world re-seeds, real quit).
+#[derive(Clone, Debug)]
+pub enum MenuCommand {
+    Resume,
+    /// Criar um universo novo: modo criativo ou sobrevivência, e uma seed
+    /// escolhida (texto ou número) ou aleatória.
+    NewGame { creative: bool, seed: Option<u64> },
+    QuitToMenu,
+    LoadSave,
+    Quit,
+    ToggleFullscreen,
+    LoadUniverse(PathBuf),
+    TrashUniverse(PathBuf),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+enum Page {
+    #[default]
+    System,
+    Calibration,
+    Save,
+    Load,
+    Credits,
+    NewUniverse,
+}
+
+const PHOSPHOR: egui::Color32 = egui::Color32::from_rgb(205, 228, 238);
+const AMBER: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xB0, 0x00);
+const DARK_BG: egui::Color32 = egui::Color32::from_rgb(8, 16, 28);
+const DEAD_GREEN: egui::Color32 = egui::Color32::from_rgb(104, 153, 174);
+
+/// Original title illustration, not an alternate terrain map. Noise is
+/// sampled on a sphere, so the coastlines and clouds curve toward the limb.
+fn title_planet() -> egui::ColorImage {
+    use crate::{core::math::Vec3d, universe::planet::value_noise};
+    const SIZE: usize = 512;
+    let mut image = egui::ColorImage::new([SIZE, SIZE], egui::Color32::TRANSPARENT);
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let a = (x as f64 + 0.5) / SIZE as f64 * 2.0 - 1.0;
+            let b = (y as f64 + 0.5) / SIZE as f64 * 2.0 - 1.0;
+            let rr = a * a + b * b;
+            if rr >= 1.0 {
+                continue;
+            }
+            let z = (1.0 - rr).sqrt();
+            let p = Vec3d::new(a, b, z);
+            let n = |salt, scale| value_noise(4242, salt, p, scale);
+            let coast = n(11, 2.8) * 0.7 + n(17, 6.7) * 0.23 + n(19, 17.0) * 0.07;
+            let land = coast > 0.015;
+            let mut c = if land {
+                let arid = ((n(31, 4.0) + 0.2) * 0.7 + b.abs() * 0.4).clamp(0.0, 1.0) as f32;
+                [0.12 + arid * 0.30, 0.27 + arid * 0.12, 0.16 + arid * 0.08]
+            } else {
+                let shelf = (1.0 - ((coast - 0.015).abs() * 14.0).min(1.0)) as f32;
+                [
+                    0.025 + shelf * 0.04,
+                    0.105 + shelf * 0.18,
+                    0.25 + shelf * 0.14,
+                ]
+            };
+            let ice = ((b.abs() - 0.78) * 8.0).clamp(0.0, 1.0) as f32;
+            let cloud =
+                ((n(47, 13.0) * 0.7 + n(53, 35.0) * 0.3 - 0.04) * 3.0).clamp(0.0, 0.9) as f32;
+            let light = (-a * 0.55 - b * 0.35 + z * 0.65).max(0.0) as f32;
+            let rim = (1.0 - z as f32).powf(3.5) * 0.7;
+            for i in 0..3 {
+                c[i] = c[i] * (1.0 - ice) + [0.78, 0.86, 0.9][i] * ice;
+                c[i] = c[i] * (1.0 - cloud) + [0.88, 0.93, 0.98][i] * cloud;
+                c[i] *= 0.035 + light * 1.05;
+                c[i] = c[i] * (1.0 - rim) + [0.16, 0.42, 0.78][i] * rim * light.sqrt();
+            }
+            image.pixels[y * SIZE + x] = egui::Color32::from_rgb(
+                (c[0] * 255.0) as u8,
+                (c[1] * 255.0) as u8,
+                (c[2] * 255.0) as u8,
+            );
+        }
+    }
+    image
+}
+
+/// egui context + winit bridge + wgpu renderer for the CRT overlay.
+pub struct MenuUi {
+    ctx: egui::Context,
+    state: egui_winit::State,
+    renderer: egui_wgpu::Renderer,
+    commands: Vec<MenuCommand>,
+    save_dir: Option<PathBuf>,
+    pub library_root: Option<PathBuf>,
+    library: Vec<crate::universe_library::Entry>,
+    confirm_trash: Option<PathBuf>,
+    pub library_message: String,
+    page: Page,
+    new_seed: String,
+    new_creative: bool,
+    planet_art: Option<egui::TextureHandle>,
+    fps_ema: f64,
+    pub loading_title: String,
+    pub loading_progress: f32,
+    pub loading_elapsed: f32,
+    pub loading_transit: bool,
+    pub loading_status: String,
+    pub loading_tint: [u8; 3],
+}
+
+impl MenuUi {
+    pub fn new(
+        window: &winit::window::Window,
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+    ) -> Self {
+        let ctx = egui::Context::default();
+        let mut visuals = egui::Visuals::dark();
+        visuals.panel_fill = egui::Color32::from_black_alpha(200);
+        visuals.window_fill = DARK_BG;
+        visuals.window_stroke = egui::Stroke::new(2.0_f32, PHOSPHOR);
+        visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(19, 36, 51);
+        visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, PHOSPHOR);
+        visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(30, 67, 86);
+        visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.5_f32, AMBER);
+        visuals.widgets.active.fg_stroke = egui::Stroke::new(2.0_f32, AMBER);
+        visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, DEAD_GREEN);
+        visuals.override_text_color = Some(egui::Color32::from_rgb(222, 232, 238));
+        ctx.set_visuals(visuals);
+        ctx.style_mut(|style| {
+            style.spacing.item_spacing = egui::vec2(10.0, 9.0);
+            style.spacing.button_padding = egui::vec2(14.0, 9.0);
+            style.spacing.interact_size.y = 32.0;
+        });
+        let state = egui_winit::State::new(ctx.clone(), egui::ViewportId::ROOT, window, None, None);
+        let renderer = egui_wgpu::Renderer::new(device, format, None, 1);
+        Self {
+            ctx,
+            state,
+            renderer,
+            commands: Vec::new(),
+            save_dir: None,
+            library_root: None,
+            library: Vec::new(),
+            confirm_trash: None,
+            library_message: String::new(),
+            page: Page::default(),
+            new_seed: String::new(),
+            new_creative: false,
+            planet_art: None,
+            fps_ema: 60.0,
+            loading_title: String::new(),
+            loading_progress: 0.0,
+            loading_elapsed: 0.0,
+            loading_transit: false,
+            loading_status: String::new(),
+            loading_tint: [90, 140, 170],
+        }
+    }
+
+    pub fn set_save_dir(&mut self, dir: Option<PathBuf>) {
+        self.save_dir = dir;
+    }
+    pub fn refresh_library(&mut self) {
+        self.library = self
+            .library_root
+            .as_deref()
+            .map(crate::universe_library::entries)
+            .unwrap_or_default();
+    }
+    pub fn open_library(&mut self) {
+        self.refresh_library();
+        self.page = Page::Load;
+    }
+
+    pub fn on_event(&mut self, window: &winit::window::Window, event: &WindowEvent) -> bool {
+        self.state.on_window_event(window, event).consumed
+    }
+
+    pub fn drain_commands(&mut self) -> Vec<MenuCommand> {
+        std::mem::take(&mut self.commands)
+    }
+
+    /// Shared cinematic backdrop. `tint` is the destination/current planet's
+    /// horizon color, so the front end previews the real seeded atmosphere.
+    fn backdrop(
+        &mut self,
+        ctx: &egui::Context,
+        transit: bool,
+        silhouette: bool,
+        tint: egui::Color32,
+    ) {
+        use egui::{pos2, vec2, Color32, Stroke};
+        let screen = ctx.screen_rect();
+        let p = ctx.layer_painter(egui::LayerId::background());
+        p.rect_filled(screen, 0.0, Color32::from_rgb(3, 6, 14));
+        let fade = |c: Color32, a: f32| {
+            Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (a.clamp(0.0, 1.0) * 255.0) as u8)
+        };
+        let t = self.loading_elapsed;
+        if !transit {
+            // Static star field with a little parallax drift.
+            for i in 0..220u64 {
+                let h = crate::core::seed::mix64(i + 947);
+                let x = ((h & 65535) as f32 / 65535.0 + t * 0.002).fract();
+                let y = ((h >> 16) & 65535) as f32 / 65535.0;
+                let b = 50 + ((h >> 32) & 150) as u8;
+                p.circle_filled(
+                    screen.min + vec2(x * screen.width(), y * screen.height()),
+                    if h & 15 == 0 { 1.4 } else { 0.7 },
+                    Color32::from_gray(b),
+                );
+            }
+            self.planet(
+                &p,
+                pos2(
+                    screen.right() - screen.width() * 0.22,
+                    screen.center().y + 30.0,
+                ),
+                screen.height() * 0.36,
+                tint,
+            );
+            // The same original mothership silhouette used during transfers,
+            // now shown above the planet's limb on the title screen.
+            super::frontend_ship::paint(
+                &p,
+                pos2(
+                    screen.right() - screen.width() * 0.25,
+                    screen.center().y - screen.height() * 0.22,
+                ),
+                screen.width().min(screen.height() * 1.8) * 0.36,
+                silhouette,
+            );
+            // Vignette.
+            for i in 0..10 {
+                let a = 0.05 * (10 - i) as f32 / 10.0;
+                p.rect_stroke(
+                    screen.shrink(i as f32 * 14.0),
+                    0.0,
+                    Stroke::new(14.0_f32, fade(Color32::BLACK, a)),
+                );
+            }
+            return;
+        }
+        // Stylised sublight transfer, not a hyperspace/FTL tunnel.
+        let c = screen.center() - vec2(0.0, screen.height() * 0.06);
+        let reach = screen.width().max(screen.height()) * 0.75;
+        let exit = ((self.loading_progress - 0.65) / 0.35).clamp(0.0, 1.0);
+        for i in 0..130u64 {
+            let h = crate::core::seed::mix64(i * 31 + 5);
+            let speed = 0.25 + ((h >> 16) & 255) as f32 / 255.0 * 0.5;
+            let phase = (t * speed + ((h >> 24) & 1023) as f32 / 1023.0).fract();
+            let at = screen.min
+                + vec2(
+                    phase * screen.width(),
+                    ((h >> 32) & 65535) as f32 / 65535.0 * screen.height(),
+                );
+            let len = 2.0 + speed * 12.0;
+            let warm = (h >> 40) & 3 == 0;
+            let color = if warm {
+                Color32::from_rgb(255, 214, 170)
+            } else {
+                Color32::from_rgb(175, 215, 255)
+            };
+            p.line_segment(
+                [at, at + vec2(len, 0.0)],
+                Stroke::new(0.7_f32, fade(color, 0.35 * (1.0 - exit * 0.75))),
+            );
+        }
+        // Arrival preview; decorative motion does not imply FTL travel.
+        if exit > 0.0 {
+            self.planet(
+                &p,
+                c + vec2(0.0, reach * 0.05),
+                screen.height() * 0.06 + exit * screen.height() * 0.22,
+                tint,
+            );
+        }
+        super::frontend_ship::paint(
+            &p,
+            pos2(c.x, c.y + screen.height() * 0.08),
+            screen.width().min(1100.0) * 0.48,
+            true,
+        );
+    }
+
+    /// Lit sphere: dark disk, offset lit lobes toward the star, atmosphere rim.
+    fn planet(&mut self, p: &egui::Painter, center: egui::Pos2, radius: f32, tint: egui::Color32) {
+        use egui::{vec2, Color32, Stroke};
+        for i in 0..18 {
+            let k = i as f32 / 18.0;
+            let a = (1.0 - k).powi(2) * 0.10;
+            p.circle_stroke(
+                center,
+                radius + 2.0 + k * radius * 0.18,
+                Stroke::new(
+                    radius * 0.012,
+                    Color32::from_rgba_unmultiplied(
+                        tint.r(),
+                        tint.g(),
+                        tint.b(),
+                        (a * 255.0) as u8,
+                    ),
+                ),
+            );
+        }
+        // Precomputed original illustration: no per-frame planet generation.
+        let texture = self.planet_art.get_or_insert_with(|| {
+            p.ctx()
+                .load_texture("title-planet", title_planet(), egui::TextureOptions::LINEAR)
+        });
+        p.image(
+            texture.id(),
+            egui::Rect::from_center_size(center, vec2(radius * 2.0, radius * 2.0)),
+            egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
+            Color32::WHITE,
+        );
+        // Thin bright limb on the day side.
+        p.circle_stroke(
+            center,
+            radius,
+            Stroke::new(
+                1.2_f32,
+                Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), 90),
+            ),
+        );
+    }
+
+    fn style_frontend(ui: &mut egui::Ui) {
+        let accent = egui::Color32::from_rgb(98, 196, 230);
+        let v = ui.visuals_mut();
+        v.widgets.inactive.weak_bg_fill = egui::Color32::from_rgba_unmultiplied(14, 28, 42, 200);
+        v.widgets.inactive.bg_stroke =
+            egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(38, 66, 84));
+        v.widgets.inactive.fg_stroke =
+            egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(210, 228, 238));
+        v.widgets.hovered.weak_bg_fill = egui::Color32::from_rgba_unmultiplied(28, 70, 92, 230);
+        v.widgets.hovered.bg_stroke = egui::Stroke::new(1.5_f32, accent);
+        v.widgets.hovered.fg_stroke = egui::Stroke::new(1.0_f32, egui::Color32::WHITE);
+        v.widgets.active.weak_bg_fill = egui::Color32::from_rgb(40, 100, 128);
+        v.widgets.active.bg_stroke = egui::Stroke::new(2.0_f32, accent);
+        v.widgets.noninteractive.fg_stroke =
+            egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(150, 178, 192));
+        for w in [
+            &mut v.widgets.inactive,
+            &mut v.widgets.hovered,
+            &mut v.widgets.active,
+        ] {
+            w.rounding = egui::Rounding::same(2.0);
+        }
+    }
+
+    fn draw_main(&mut self, ctx: &egui::Context, game: &Game, page: &mut Page) {
+        let horizon = crate::rendering::sky_profile::SkyProfile::for_planet(&game.planet).horizon;
+        let tint = egui::Color32::from_rgb(
+            (horizon[0] * 255.0) as u8,
+            (horizon[1] * 255.0) as u8,
+            (horizon[2] * 255.0) as u8,
+        );
+        self.backdrop(ctx, false, false, tint);
+        let has_save = self.library_root.is_some();
+        egui::Area::new(egui::Id::new("main_frontend"))
+            .anchor(
+                egui::Align2::LEFT_CENTER,
+                [ctx.screen_rect().width() * 0.08, 0.0],
+            )
+            .show(ctx, |ui| {
+                Self::style_frontend(ui);
+                let width = 330.0_f32.min(ctx.screen_rect().width() * 0.75);
+                ui.set_width(width);
+                ui.label(
+                    egui::RichText::new("Jaramelocraft")
+                        .size(42.0)
+                        .color(egui::Color32::from_rgb(228, 240, 246)),
+                );
+                ui.label(
+                    egui::RichText::new("BETA 0.02.1  /  A DIÁSPORA HUMANA")
+                        .size(12.0)
+                        .color(egui::Color32::from_rgb(98, 196, 230)),
+                );
+                ui.add_space(6.0);
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(width, 1.0), egui::Sense::hover());
+                ui.painter()
+                    .rect_filled(rect, 0.0, egui::Color32::from_rgb(38, 66, 84));
+                ui.add_space(14.0);
+                ui.label(
+                    egui::RichText::new(
+                        "Um universo determinístico. Planetas inteiros por explorar.",
+                    )
+                    .size(13.0),
+                );
+                ui.add_space(26.0);
+                let entries = [
+                    (
+                        "CONTINUAR",
+                        "Retomar a nave-mãe e a expedição atual",
+                        MenuCommand::Resume,
+                        true,
+                    ),
+                    (
+                        "NOVO UNIVERSO",
+                        "Escolher o modo e a seed de uma galáxia nova",
+                        MenuCommand::NewGame { creative: false, seed: None },
+                        true,
+                    ),
+                    (
+                        "UNIVERSOS SALVOS",
+                        "Carregar ou excluir universos antigos",
+                        MenuCommand::LoadSave,
+                        has_save,
+                    ),
+                ];
+                for (label, hint, command, enabled) in entries {
+                    let text = egui::RichText::new(format!("  {label}")).size(17.0);
+                    let response = ui.add_enabled(
+                        enabled,
+                        egui::Button::new(text).min_size(egui::vec2(width, 46.0)),
+                    );
+                    if response.clicked() {
+                        if matches!(command, MenuCommand::LoadSave) {
+                            self.refresh_library();
+                            *page = Page::Load;
+                        } else if matches!(command, MenuCommand::NewGame { .. }) {
+                            *page = Page::NewUniverse;
+                        } else {
+                            self.commands.push(command);
+                        }
+                    }
+                    response.on_hover_text(hint);
+                    ui.add_space(6.0);
+                }
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    let half = (width - ui.spacing().item_spacing.x) / 2.0;
+                    if ui
+                        .add_sized([half, 34.0], egui::Button::new("CONFIGURAÇÕES"))
+                        .clicked()
+                    {
+                        *page = Page::Calibration;
+                    }
+                    if ui
+                        .add_sized([half, 34.0], egui::Button::new("SAIR"))
+                        .clicked()
+                    {
+                        self.commands.push(MenuCommand::Quit);
+                    }
+                });
+                ui.add_space(30.0);
+                if ui.button("CRÉDITOS").clicked() {
+                    *page = Page::Credits;
+                }
+                let profile = crate::rendering::sky_profile::SkyProfile::for_planet(&game.planet);
+                ui.label(
+                    egui::RichText::new(format!(
+                        "SISTEMA  {}   ·   {}\nATMOSFERA  {}\nMASTER SEED  {}",
+                        game.navigation.system_name(),
+                        game.navigation.body_label(game.active_planet).to_uppercase(),
+                        profile.name.to_uppercase(),
+                        game.navigation.galaxy_seed()
+                    ))
+                    .size(11.0)
+                    .monospace()
+                    .color(egui::Color32::from_rgb(110, 142, 160)),
+                );
+            });
+        egui::Area::new(egui::Id::new("frontend_version"))
+            .anchor(egui::Align2::RIGHT_BOTTOM, [-18.0, -12.0])
+            .show(ctx, |ui| {
+                ui.label(
+                    egui::RichText::new("Jaramelocraft · Beta 0.02.1")
+                        .size(10.0)
+                        .color(egui::Color32::from_rgb(70, 92, 108)),
+                );
+            });
+    }
+
+    fn draw_loading(&mut self, ctx: &egui::Context) {
+        let tint = egui::Color32::from_rgb(
+            self.loading_tint[0],
+            self.loading_tint[1],
+            self.loading_tint[2],
+        );
+        self.backdrop(
+            ctx,
+            self.loading_transit || std::env::var_os("AETHER_LOADING_SHOT").is_some(),
+            true,
+            tint,
+        );
+        ctx.request_repaint();
+        let width = (ctx.screen_rect().width() * 0.62).min(620.0);
+        egui::Area::new(egui::Id::new("journey_overlay"))
+            .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -ctx.screen_rect().height() * 0.07])
+            .show(ctx, |ui| {
+                egui::Frame::none()
+                    .fill(egui::Color32::from_rgba_unmultiplied(4, 10, 20, 205))
+                    .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(38, 66, 84)))
+                    .inner_margin(egui::Margin::symmetric(22.0, 16.0))
+                    .show(ui, |ui| {
+                        ui.set_width(width);
+                        ui.label(egui::RichText::new(&self.loading_title).size(22.0).color(egui::Color32::from_rgb(228, 240, 246)));
+                        ui.add_space(6.0);
+                        ui.label(egui::RichText::new(&self.loading_status).size(13.0).color(egui::Color32::from_rgb(160, 190, 205)));
+                        ui.add_space(12.0);
+                        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 4.0), egui::Sense::hover());
+                        ui.painter().rect_filled(rect, 0.0, egui::Color32::from_rgb(20, 36, 50));
+                        let mut fill = rect;
+                        fill.set_width(rect.width() * self.loading_progress.clamp(0.0, 1.0));
+                        ui.painter().rect_filled(fill, 0.0, egui::Color32::from_rgb(98, 196, 230));
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new("NAVE-MÃE · viagens e base orbital     SSTO · superfície e retorno").size(10.5).color(egui::Color32::from_rgb(90, 120, 138)));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.label(egui::RichText::new(format!("{:.0}%", self.loading_progress * 100.0)).size(11.0).monospace());
+                            });
+                        });
+                    });
+            });
+    }
+
+    /// Show the overlay if the game is in a menu state; the 3D world behind
+    /// is untouched (the sim is simply not stepped while paused).
+    #[allow(clippy::too_many_arguments)]
+    pub fn render(
+        &mut self,
+        target_size: [u32; 2],
+        window: &winit::window::Window,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &wgpu::TextureView,
+        game: &mut Game,
+        fps_ema: f64,
+        mode: MenuMode,
+    ) {
+        self.fps_ema = self.fps_ema * 0.9 + fps_ema * 0.1;
+        self.ctx.set_zoom_factor(game.ui_scale);
+        let raw_input = self.state.take_egui_input(window);
+        let save_dir = self.save_dir.clone();
+        // Load page only makes sense in the main menu; fall back otherwise.
+        if (self.page == Page::Load) && mode == MenuMode::Pause {
+            self.page = Page::System;
+        }
+        let mut page = self.page;
+
+        // Frozen-world dimmer + CRT scanlines, painted behind the window.
+        let ctx = self.ctx.clone();
+        let full_output = ctx.run(raw_input, |ctx| {
+            if mode == MenuMode::Loading {
+                self.draw_loading(ctx);
+                return;
+            }
+            if mode == MenuMode::MainMenu && page == Page::System {
+                self.draw_main(ctx, game, &mut page);
+                return;
+            }
+            let screen = ctx.screen_rect();
+            let background = ctx.layer_painter(egui::LayerId::new(
+                egui::Order::Background,
+                egui::Id::new("crt_backdrop"),
+            ));
+            background.rect_filled(screen, 0.0, egui::Color32::from_black_alpha(168));
+            let mut y = screen.top();
+            while y < screen.bottom() {
+                background.hline(screen.x_range(), y, egui::Stroke::new(1.0_f32, egui::Color32::from_black_alpha(48)));
+                y += 4.0;
+            }
+            // Amber warning frame in pause mode.
+            if mode == MenuMode::Pause {
+                background.rect_stroke(screen.shrink(2.0), 0.0, egui::Stroke::new(3.0_f32, AMBER));
+            } else {
+                background.rect_stroke(screen.shrink(2.0), 0.0, egui::Stroke::new(3.0_f32, PHOSPHOR));
+            }
+
+            egui::Window::new(match mode {
+                MenuMode::MainMenu => "Jaramelocraft · Beta 0.02.1",
+                MenuMode::Pause => "MODO DE BAIXA ENERGIA :: PAUSA",
+                MenuMode::Loading => unreachable!(),
+            })
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .default_width(520.0)
+            .resizable(false)
+            .collapsible(false)
+            .show(ctx, |ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                ui.monospace(match mode {
+                    MenuMode::MainMenu => "SYSTEM BOOT SEQUENCE — awaiting operator",
+                    MenuMode::Pause => "EXTERNAL SIMULATION FROZEN // SUIT UPLINK LIVE",
+                    MenuMode::Loading => unreachable!(),
+                });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut page, Page::System, "SISTEMAS");
+                    ui.selectable_value(&mut page, Page::Calibration, "CONFIGURAÇÕES");
+                    ui.selectable_value(&mut page, Page::Credits, "CRÉDITOS");
+                    ui.selectable_value(&mut page, Page::Save, "SALVAR");
+                    if mode == MenuMode::MainMenu {
+                        ui.selectable_value(&mut page, Page::Load, "CARREGAR");
+                    }
+                });
+                ui.separator();
+
+                match page {
+                    Page::NewUniverse => {
+                        ui.heading("Novo universo");
+                        ui.add_space(6.0);
+                        ui.label("Modo de jogo");
+                        ui.radio_value(&mut self.new_creative, false, "Sobrevivência · traje, fome, O₂, inimigos, fabricação e progressão");
+                        ui.radio_value(&mut self.new_creative, true, "Criativo · blocos infinitos, voo, sem dano, catálogo completo e construtor");
+                        ui.small("Dá para trocar depois com /gamemode, mas o modo escolhido aqui é o do começo.");
+                        ui.add_space(8.0);
+                        ui.label("Seed (vazio = aleatória; aceita número ou texto)");
+                        ui.text_edit_singleline(&mut self.new_seed);
+                        ui.add_space(10.0);
+                        ui.horizontal(|ui| {
+                            if ui.button(egui::RichText::new("► CRIAR UNIVERSO").monospace()).clicked() {
+                                let text = self.new_seed.trim();
+                                let seed = (!text.is_empty()).then(|| text.parse::<u64>().unwrap_or_else(|_| seed_from_text(text)));
+                                self.commands.push(MenuCommand::NewGame { creative: self.new_creative, seed });
+                                page = Page::System;
+                            }
+                            if ui.button("Voltar").clicked() {
+                                page = Page::System;
+                            }
+                        });
+                    }
+                    Page::Credits => {
+                        ui.heading("Jaramelocraft");
+                        ui.label("Beta 0.02.1 · uma jornada pela diáspora humana");
+                        ui.separator();
+                        ui.label(egui::RichText::new("sua mãe").size(26.0).color(PHOSPHOR));
+                        ui.label("Agradecimentos especiais");
+                        ui.separator();
+                        ui.label("Construído com Rust · wgpu · winit · egui · rodio");
+                        ui.label("Arte procedural original e recursos de terceiros creditados em licenses/ no pacote.");
+                        ui.small("Sem multijogador, alienígenas ou viagens acima da velocidade da luz.");
+                    }
+                    Page::System => {
+                        ui.monospace(format!(
+                            "ASTRONAUTA: HP {:.0}   ST {:.0}\nALT: {:.1} m\nMODO: {:?}   BLOCOS: {}\nFPS: {:.0}\nSEED MUNDO: {}",
+                            game.health,
+                            game.stamina,
+                            altitude_of(game),
+                            game.mode,
+                            game.inventory.slots.iter().map(|s| s.count as u64).sum::<u64>(),
+                            self.fps_ema,
+                            game.generator.seed(),
+                        ));
+                        ui.separator();
+                        let (commit_label, commit_cmd) = match mode {
+                            MenuMode::MainMenu => ("► INICIALIZAR SISTEMA", MenuCommand::Resume),
+                            MenuMode::Pause => ("► RETORNAR AO FLUXO ATIVO", MenuCommand::Resume),
+                            MenuMode::Loading => unreachable!(),
+                        };
+                        if ui.button(egui::RichText::new(commit_label).monospace()).clicked() {
+                            self.commands.push(commit_cmd);
+                        }
+                        ui.separator();
+                        match mode {
+                            MenuMode::Loading => unreachable!(),
+                            MenuMode::Pause => {
+                                if ui
+                                    .button(egui::RichText::new("► ABANDONAR PARA O MENU INICIAL").monospace())
+                                    .clicked()
+                                {
+                                    self.commands.push(MenuCommand::QuitToMenu);
+                                }
+                            }
+                            MenuMode::MainMenu => {
+                                if ui
+                                    .button(egui::RichText::new("► NOVO JOGO (NOVA SEED)").monospace())
+                                    .clicked()
+                                {
+                                    page = Page::NewUniverse;
+                                }
+                                if ui
+                                    .button(egui::RichText::new("► ABORTAR OPERAÇÃO").monospace())
+                                    .clicked()
+                                {
+                                    self.commands.push(MenuCommand::Quit);
+                                }
+                            }
+                        }
+                    }
+                    Page::Calibration => {
+                        ui.monospace("CALIBRAÇÃO DO VISOR".to_string());
+                        ui.separator();
+                        ui.horizontal(|ui| {
+                            ui.monospace("FOV");
+                            ui.add(egui::Slider::new(&mut game.fov_deg, 55.0..=95.0).suffix("°"));
+                        });
+                        ui.horizontal(|ui| {
+                            ui.monospace("YAW RATE");
+                            ui.add(egui::Slider::new(&mut game.turn_rate, 0.9..=3.6).suffix(" rad/s"));
+                        });
+                        ui.horizontal(|ui| {
+                            ui.monospace("QUALIDADE");
+                            use crate::graphics::{Graphics, Preset};
+                            egui::ComboBox::from_id_source("graphics_preset")
+                                .selected_text(game.graphics.preset.label())
+                                .show_ui(ui, |ui| {
+                                    for preset in Preset::CHOICES {
+                                        if ui.selectable_label(game.graphics.preset == preset, preset.label()).clicked() {
+                                            let (graphics, chunks) = Graphics::preset(preset);
+                                            game.graphics = graphics;
+                                            game.stream_radius = chunks;
+                                        }
+                                    }
+                                });
+                        });
+                        let before = (game.graphics, game.stream_radius);
+                        ui.horizontal(|ui| {
+                            ui.monospace("CHUNKS");
+                            ui.add(egui::Slider::new(&mut game.stream_radius, 1..=6));
+                        });
+                        ui.horizontal(|ui| {
+                            ui.monospace("LIMITE DE FPS");
+                            egui::ComboBox::from_id_source("fps_limit")
+                                .selected_text(crate::graphics::Graphics::fps_label(game.graphics.fps_limit))
+                                .show_ui(ui, |ui| {
+                                    for limit in crate::graphics::Graphics::FPS_CHOICES {
+                                        ui.selectable_value(&mut game.graphics.fps_limit, limit, crate::graphics::Graphics::fps_label(limit));
+                                    }
+                                });
+                        });
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut game.graphics.shadows, "Sombras do sol");
+                            ui.checkbox(&mut game.graphics.clouds, "Nuvens volumétricas");
+                            ui.checkbox(&mut game.graphics.ground_cover, "Grama e vegetação rasteira");
+                        });
+                        // The FPS cap is not part of a quality preset.
+                        let quality = crate::graphics::Graphics { fps_limit: before.0.fps_limit, ..game.graphics };
+                        if (quality, game.stream_radius) != before {
+                            game.graphics.preset = crate::graphics::Preset::Custom;
+                        }
+                        ui.separator();
+                        if ui.button("Alternar tela cheia / janela · F11").clicked() {
+                            self.commands.push(MenuCommand::ToggleFullscreen);
+                        }
+                         ui.add(egui::Slider::new(&mut game.volume, 0.0..=1.0).text("Volume geral"));
+                         ui.add(egui::Slider::new(&mut game.music_volume, 0.0..=1.0).text("Música"));
+                         ui.add(egui::Slider::new(&mut game.effects_volume, 0.0..=1.0).text("Efeitos e criaturas"));
+                         ui.add(egui::Slider::new(&mut game.ambience_volume, 0.0..=1.0).text("Ambiente e clima"));
+                         ui.checkbox(&mut game.auto_jump, "Pulo automático em obstáculos");
+                         ui.checkbox(&mut game.dynamic_fov, "FOV dinâmico ao correr/nadar");
+                         ui.add(egui::Slider::new(&mut game.view_bob, 0.0..=1.0).text("Balanço visual"));
+                         // Applied when the slider is released, so the menu does not resize under the cursor.
+                         let mut scale = game.ui_scale;
+                         let slider = ui.add(egui::Slider::new(&mut scale, 0.75..=2.0).step_by(0.05).text("Escala da interface"));
+                         if slider.drag_stopped() || (slider.changed() && !slider.dragged()) { game.ui_scale = scale; }
+                         ui.checkbox(&mut game.show_compass, "Bússola no topo da tela");
+                         ui.checkbox(&mut game.full_hud, "Interface completa desde o início (sem revelar aos poucos)");
+                         if ui.button("Ver controles").clicked() { game.controls_open = true; }
+                        let mut tutorial = !game.vesper.muted;
+                        if ui.checkbox(&mut tutorial, "Orientação de Vesper").changed() { game.vesper.muted = !tutorial; }
+                        ui.label("Configurações salvas automaticamente. VSync ativado.");
+                        ui.small(format!("Chunks de {}³ blocos · raio maior exige mais memória e processamento.", CHUNK_SIZE));
+                    }
+                    Page::Save => {
+                        ui.monospace("SINCRONIZAR LOG LOCAL".to_string());
+                        ui.separator();
+                        ui.monospace(format!(
+                            "Destino: {}",
+                            save_dir
+                                .as_deref()
+                                .map(|path| path.display().to_string())
+                                .unwrap_or_else(|| "(sem --save-dir)".to_string())
+                        ));
+                        ui.separator();
+                        if ui
+                            .button(egui::RichText::new("► SALVAR E SINCRONIZAR").monospace())
+                            .clicked()
+                        {
+                            crate::session_save::save(game, save_dir.as_deref(), true);
+                            eprintln!("[SAVE] mothership.ron sincronizado; deltas de chunks gravados a cada edição.");
+                        }
+                    }
+                    Page::Load => {
+                        if ui.button("Atualizar biblioteca").clicked() {self.refresh_library();}
+                        ui.label("Excluir move para .trash e pode ser recuperado manualmente. O universo ativo está protegido.");
+                        if self.library.is_empty() {ui.label("Nenhum universo salvo nesta biblioteca.");}
+                        for entry in self.library.clone() {
+                            let active=self.save_dir.as_ref()==Some(&entry.path);
+                            ui.group(|ui| {
+                                ui.label(format!("Universo {}{}{}",entry.seed,if entry.legacy {" · legado"} else {""},if active {" · EM USO"} else {""}));
+                                ui.small(entry.path.display().to_string());
+                                egui::CollapsingHeader::new(format!("Dados · {}",entry.seed)).show(ui,|ui| {ui.monospace(describe_save_logs(&entry.path));});
+                                ui.horizontal(|ui| {
+                                    if ui.button("Carregar").clicked() {self.commands.push(MenuCommand::LoadUniverse(entry.path.clone()));}
+                                    if ui.add_enabled(!active,egui::Button::new("Excluir...")).clicked() {self.confirm_trash=Some(entry.path.clone());}
+                                });
+                                if self.confirm_trash.as_ref()==Some(&entry.path) {
+                                    ui.colored_label(AMBER,"Confirmar exclusão deste universo da biblioteca?");
+                                    if entry.legacy {ui.label("Legado: somente o registro será arquivado. Dados auxiliares serão preservados.");}
+                                    ui.horizontal(|ui| {
+                                        if ui.button("SIM, MOVER PARA LIXEIRA").clicked() {
+                                            self.commands.push(MenuCommand::TrashUniverse(entry.path.clone()));
+                                            self.confirm_trash=None;
+                                        }
+                                        if ui.button("Cancelar").clicked() {self.confirm_trash=None;}
+                                    });
+                                }
+                            });
+                        }
+                        ui.label(&self.library_message);
+                    }
+                }
+            });
+        });
+        self.page = page;
+
+        // Paint over the frozen 3D frame.
+        self.state
+            .handle_platform_output(window, full_output.platform_output);
+        for (id, image_delta) in &full_output.textures_delta.set {
+            self.renderer
+                .update_texture(device, queue, *id, image_delta);
+        }
+        for id in &full_output.textures_delta.free {
+            self.renderer.free_texture(id);
+        }
+        let paint_jobs = ctx.tessellate(full_output.shapes, full_output.pixels_per_point);
+        let screen = ScreenDescriptor {
+            size_in_pixels: target_size,
+            pixels_per_point: full_output.pixels_per_point,
+        };
+        self.renderer
+            .update_buffers(device, queue, encoder, &paint_jobs, &screen);
+        {
+            let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("crt menu overlay pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            self.renderer.render(&mut render_pass, &paint_jobs, &screen);
+        }
+    }
+}
+
+/// A text seed, hashed the same way every time (FNV-1a, 64 bit).
+fn seed_from_text(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
+}
+
+fn altitude_of(game: &Game) -> f64 {
+    game.altitude_grounded(None)
+}
+
+/// Summarize a save directory without touching deltas: mothership.ron plus
+/// world-v2/<world_hex>/<planet_hex>/ delta counts.
+fn describe_save_logs(save_dir: &std::path::Path) -> String {
+    use std::fs;
+    let mut out = String::new();
+    out.push_str(&format!("Diretório: {}\n", save_dir.display()));
+    let mothership = save_dir.join("mothership.ron");
+    out.push_str(&format!(
+        "mothership.ron: {}\n",
+        if mothership.exists() {
+            "PRESENTE"
+        } else {
+            "ausente"
+        }
+    ));
+    let mut delta_groups = Vec::new();
+    let world_root = save_dir.join("world-v2");
+    if let Ok(worlds) = fs::read_dir(&world_root) {
+        for world in worlds.flatten() {
+            if let Ok(planets) = fs::read_dir(world.path()) {
+                for planet in planets.flatten() {
+                    if let Ok(chunks) = fs::read_dir(planet.path()) {
+                        let count = chunks
+                            .flatten()
+                            .filter(|entry| {
+                                entry.path().extension().is_some_and(|ext| ext == "delta")
+                            })
+                            .count();
+                        delta_groups.push((
+                            format!(
+                                "w:{} p:{}",
+                                world.file_name().to_string_lossy(),
+                                planet.file_name().to_string_lossy()
+                            ),
+                            count,
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    if delta_groups.is_empty() {
+        out.push_str("world-v2: nenhum delta gravado\n");
+    } else {
+        for (label, count) in delta_groups {
+            out.push_str(&format!("world-v2 {label}: {count} deltas\n"));
+        }
+    }
+    out
+}

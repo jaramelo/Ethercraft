@@ -1,0 +1,123 @@
+//! Presentation state for real destination streaming, not a timer-based load.
+//! The minimum duration only keeps the transit cinematic readable; the
+//! arrival gate in `window.rs` still waits for generated chunks and meshes.
+use crate::universe::galaxy::GalaxyCell;
+
+#[derive(Clone, Copy, Debug)]
+pub enum Destination {
+    Current,
+    NewUniverse(u64),
+    Saved,
+    Planet(usize),
+    System(GalaxyCell),
+}
+
+pub struct Journey {
+    pub destination: Destination,
+    pub started: std::time::Instant,
+    pub applied: bool,
+    /// Body name for planet transfers ("Lua II de Planeta 3").
+    pub label: Option<String>,
+}
+
+impl Journey {
+    pub fn new(destination: Destination) -> Self {
+        Self {
+            destination,
+            started: std::time::Instant::now(),
+            applied: false,
+            label: None,
+        }
+    }
+
+    pub fn labelled(mut self, label: String) -> Self {
+        self.label = Some(label);
+        self
+    }
+
+    pub fn title(&self) -> String {
+        match self.destination {
+            Destination::System(s) => {
+                format!("VIAGEM RELATIVÍSTICA  ·  SETOR [{}, {}, {}]", s.x, s.y, s.z)
+            }
+            Destination::Planet(i) => format!(
+                "TRANSFERÊNCIA INTERPLANETÁRIA  ·  {}",
+                self.label
+                    .clone()
+                    .unwrap_or_else(|| format!("Planeta {i}"))
+                    .to_uppercase()
+            ),
+            Destination::NewUniverse(_) => "GERANDO NOVO UNIVERSO".into(),
+            Destination::Saved => "RESTAURANDO EXPEDIÇÃO".into(),
+            Destination::Current => "PREPARANDO EXPEDIÇÃO".into(),
+        }
+    }
+
+    pub fn in_transit(&self) -> bool {
+        matches!(
+            self.destination,
+            Destination::System(_) | Destination::Planet(_)
+        )
+    }
+
+    pub fn minimum_seconds(&self) -> f32 {
+        match self.destination {
+            Destination::System(_) => 6.0,
+            Destination::Planet(_) => 4.0,
+            _ => 1.2,
+        }
+    }
+
+    /// Narrative phase. Never reports "arrived" before the terrain is ready.
+    pub fn phase(&self, elapsed: f32, ready: bool) -> &'static str {
+        let t = elapsed / self.minimum_seconds();
+        match self.destination {
+            Destination::System(_) => match () {
+                _ if t < 0.18 => "SSTO recolhida · astronauta entra na câmara criogênica",
+                _ if t < 0.75 => "Hibernação · cruzeiro a 92% da velocidade da luz, sem atalhos",
+                _ if !ready => "Despertar · frenagem e mapeamento do planeta de chegada",
+                _ => "Inserção orbital concluída · 250 km de altitude",
+            },
+            Destination::Planet(_) => match () {
+                _ if t < 0.25 => "Queima de ejeção orbital",
+                _ if t < 0.75 => "Cruzeiro interplanetário",
+                _ if !ready => "Inserção orbital · escaneando a superfície",
+                _ => "Órbita estável · SSTO pronta para descida",
+            },
+            Destination::NewUniverse(_) => {
+                if ready {
+                    "Universo pronto"
+                } else {
+                    "Ano 5700: a Guerra no Céu extinguiu quase toda a humanidade. Restam estações, naves-mãe e mundos abandonados"
+                }
+            }
+            Destination::Saved => {
+                if ready {
+                    "Expedição restaurada"
+                } else {
+                    "Lendo casco, inventário e edições do terreno"
+                }
+            }
+            Destination::Current => {
+                if ready {
+                    "Sistemas prontos"
+                } else {
+                    "Gerando terreno ao redor da nave-mãe"
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn transit_phases_never_claim_arrival_before_terrain_is_ready() {
+        let j = Journey::new(Destination::System(GalaxyCell::ORIGIN));
+        assert!(j.in_transit());
+        assert!(!j.phase(60.0, false).contains("concluída"));
+        assert!(j.phase(60.0, true).contains("concluída"));
+        assert!(!Journey::new(Destination::Saved).in_transit());
+    }
+}

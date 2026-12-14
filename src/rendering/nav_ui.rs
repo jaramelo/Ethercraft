@@ -1,0 +1,396 @@
+//! egui overlay for the mothership navigation panel.
+//!
+//! Rendering happens on top of the 3D pass, in the same surface view, with
+//! [`wgpu::LoadOp::Load`] so the rest of the frame stays intact. Widgets
+//! mutate the [`MothershipNavigationController`] directly for orbit toggles
+//! and push [`UiCommand::JumpTo`] for system jumps — the caller re-seeds the
+//! world for jumps (it needs the chunk streamer and the viewport).
+use crate::{
+    game::Game,
+    navigation::{MothershipNavigationController, NavTab, PanelAction},
+    universe::galaxy::GalaxyCell,
+};
+use egui_wgpu::ScreenDescriptor;
+use winit::event::WindowEvent;
+
+/// Commands deferred to the caller (things the UI can't do itself).
+#[derive(Clone, Copy, Debug)]
+pub enum UiCommand {
+    /// Warp the mothership to this sector and re-seed the world there.
+    JumpTo(GalaxyCell),
+}
+
+/// egui context + winit bridge + wgpu renderer for the nav panel.
+pub struct NavUi {
+    ctx: egui::Context,
+    state: egui_winit::State,
+    renderer: egui_wgpu::Renderer,
+    commands: Vec<UiCommand>,
+    panel_actions: Vec<PanelAction>,
+    save_dir: Option<std::path::PathBuf>,
+    scanner: super::planet_scanner::PlanetScanner,
+}
+
+impl NavUi {
+    pub fn new(
+        window: &winit::window::Window,
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+    ) -> Self {
+        let ctx = egui::Context::default();
+        let state = egui_winit::State::new(ctx.clone(), egui::ViewportId::ROOT, window, None, None);
+        let renderer = egui_wgpu::Renderer::new(device, format, None, 1);
+        Self {
+            ctx,
+            state,
+            renderer,
+            commands: Vec::new(),
+            panel_actions: Vec::new(),
+            save_dir: None,
+            scanner: Default::default(),
+        }
+    }
+
+    pub fn set_save_dir(&mut self, dir: Option<std::path::PathBuf>) {
+        self.save_dir = dir;
+    }
+    pub fn scanner_open(&self) -> bool {
+        self.scanner.open
+    }
+
+    /// M: abre o mapa centrado no jogador, ou fecha se ja estiver aberto.
+    pub fn toggle_map(&mut self, direction: glam::DVec3) {
+        if self.scanner.open {
+            self.scanner.open = false;
+        } else {
+            self.scanner.open_map(direction);
+        }
+    }
+
+    pub fn open_scanner(&mut self) {
+        self.scanner.open = true;
+    }
+    pub fn open_scanner_region(&mut self, direction: glam::DVec3) {
+        self.scanner.focus_region(direction);
+    }
+
+    /// Feed a window event to egui; returns whether egui consumed it.
+    pub fn on_event(&mut self, window: &winit::window::Window, event: &WindowEvent) -> bool {
+        self.state.on_window_event(window, event).consumed
+    }
+
+    /// Drain pending deferred commands (the caller applies them).
+    pub fn drain_commands(&mut self) -> Vec<UiCommand> {
+        std::mem::take(&mut self.commands)
+    }
+
+    /// Drain pending panel actions (orbit toggle / planet selection) that the
+    /// caller applies to re-seed the world.
+    pub fn drain_panel_actions(&mut self) -> Vec<PanelAction> {
+        std::mem::take(&mut self.panel_actions)
+    }
+
+    /// Draw the panel on top of `view`, if it should be visible. Takes &mut
+    /// Game because buttons toggle orbits directly; jumps are pushed as
+    /// deferred commands.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render(
+        &mut self,
+        target_size: [u32; 2],
+        window: &winit::window::Window,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &wgpu::TextureView,
+        game: &mut Game,
+    ) {
+        if !game.navigation.panel_open() && !self.scanner.open {
+            return;
+        }
+        self.ctx.set_zoom_factor(game.ui_scale);
+        let raw_input = self.state.take_egui_input(window);
+        let ctx = self.ctx.clone();
+        let _save_dir = self.save_dir.clone();
+        let mut jump: Option<GalaxyCell> = None;
+
+        let full_output = ctx.run(raw_input, |ctx| {
+            let sector = galaxy_sector_of(&game.navigation);
+            if game.navigation.panel_open() { egui::Window::new("Nave Mãe — Painel NAV")
+                .default_pos([24.0, 24.0])
+                .default_width(400.0)
+                .collapsible(false)
+                .resizable(true)
+                .show(ctx, |ui| {
+                    ui.label(format!(
+                        "Setor [{}, {}, {}]   ·   Sistema {}",
+                        sector.x,
+                        sector.y,
+                        sector.z,
+                        game.navigation.system_name()
+                    ));
+                    let (camp_title, _, camp_dir) =
+                        crate::campaign::status(&game.progress, game.has_star_core());
+                    ui.colored_label(
+                        egui::Color32::from_rgb(255, 190, 80),
+                        format!(
+                            "{camp_title}  ·  Planetas {}/5 · Arquivos {}/18",
+                            game.progress.ruin_planets.len(),
+                            game.progress.archives.len()
+                        ),
+                    );
+                    ui.small(camp_dir);
+                    ui.separator();
+                    ui.label(format!(
+                        "Planeta ativo: {} | seed {}",
+                        game.active_planet, game.planet.seed
+                    ));
+                    if ui
+                        .add_enabled(
+                            game.altitude() > 120.0 && game.transfer.is_none(),
+                            egui::Button::new("SCANNER PLANETÁRIO · BIOMAS E LOCAL DE POUSO"),
+                        )
+                        .clicked()
+                    {
+                        self.scanner.open = true;
+                    }
+                    if game.transfer.is_some() {
+                        if let Some(t) = &game.transfer {
+                            ui.label(format!(
+                                "SSTO: {} ({:.0}%)",
+                                t.phase(),
+                                t.progress() * 100.0
+                            ));
+                        }
+                    } else {
+                        if game.mode != crate::game::Mode::Mothership
+                            && ui
+                                .button("RETORNAR E ACOPLAR À NAVE-MÃE (automático)")
+                                .clicked()
+                        {
+                            self.panel_actions.push(PanelAction::LaunchToOrbit);
+                        }
+                        if game.altitude() > 120.0
+                            && ui.button("DESCER PARA A SUPERFICIE - SSTO (8 s)").clicked()
+                        {
+                            self.panel_actions.push(PanelAction::LandSsto);
+                        }
+                    }
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        if ui
+                            .selectable_label(game.navigation.tab() == NavTab::System, "SISTEMA")
+                            .clicked()
+                            && game.navigation.tab() != NavTab::System
+                        {
+                            game.navigation.toggle_tab();
+                        }
+                        if ui
+                            .selectable_label(game.navigation.tab() == NavTab::Galaxy, "GALÁXIA")
+                            .clicked()
+                            && game.navigation.tab() != NavTab::Galaxy
+                        {
+                            game.navigation.toggle_tab();
+                        }
+                    });
+                    ui.separator();
+                    match game.navigation.tab() {
+                        NavTab::System => {
+                            let system = game.navigation.active_system();
+                            if system.generation_version >= 2 {
+                                let star = crate::universe::formation::StarPhysics::new(system.system_seed, system.star_kind);
+                                ui.small(format!("Estrela: {:.2} M☉ · {:.3} L☉ · {:.1} Ga · [Fe/H] {:+.2}", star.mass_solar, star.luminosity_solar, star.age_gyr, star.metallicity_dex));
+                                ui.small(format!("Linha de gelo de referência: {:.2} UA · formação simplificada, não censo astronômico", star.snow_line_au()));
+                            }
+                            ui.label(
+                                "NAVE-MÃE · transferência interplanetária (o SSTO segue acoplado):",
+                            );
+                            let planets = game.navigation.planets().to_vec();
+                            let busy = game.transfer.is_some()
+                                || game.mode != crate::game::Mode::Mothership;
+                            if busy {
+                                ui.label("Reacople o SSTO à nave-mãe para viajar.");
+                            }
+                            if let Some(index) = crate::rendering::nav_map::system_map(
+                                ui,
+                                &planets,
+                                game.navigation.selected(),
+                                game.active_planet,
+                            ) {
+                                game.navigation.set_selected(index);
+                            }
+                            let selected = game.navigation.selected();
+                            if let Some(planet) = planets.get(selected) {
+                                let hazards = crate::simulation::environment::planet_hazards(planet);
+                                let mark = hazards.iter().copied().max().unwrap_or(0).min(5);
+                                let roman = ["0", "I", "II", "III", "IV", "V"][usize::from(mark)];
+                                ui.group(|ui| {
+                                    ui.strong(game.navigation.body_label(selected));
+                                    ui.small(format!(
+                                        "{} · R {:.0} km · g {:.1} m/s² · {:.2} UA",
+                                        planet.class().name,
+                                        planet.radius_m / 1_000.0,
+                                        planet.surface_gravity_m_s2,
+                                        planet.semi_major_axis_m / crate::universe::formation::AU
+                                    ));
+                                    ui.small(format!(
+                                        "Perigos C/F/P/R/Co: {}/{}/{}/{}/{} · traje Mark {} recomendado",
+                                        hazards[0], hazards[1], hazards[2], hazards[3], hazards[4], roman
+                                    ));
+                                });
+                            }
+                            for index in crate::navigation::display_order(&planets) {
+                                let planet = &planets[index];
+                                let here = index == game.active_planet;
+                                let life_tag = if crate::universe::ecology::biosphere(planet.seed) {
+                                    "  [VIDA]"
+                                } else {
+                                    ""
+                                };
+                                let flesh_tag =
+                                    if crate::universe::formation::is_flesh_world(planet.seed) {
+                                        "  [QUIMERA · MUNDO DE CARNE]"
+                                    } else {
+                                        ""
+                                    };
+                                let ruin_tag = if !planet.landable() {
+                                    ""
+                                } else if game.progress.ruin_planets.contains(&planet.seed) {
+                                    "  [RUÍNAS INVESTIGADAS ✓]"
+                                } else {
+                                    "  [SINAL DE RUÍNAS]"
+                                };
+                                let label = format!(
+                                    "{}{} {} · R {:.0} km · g {:.1} m/s² · {}{} · {:.2} UA{}{}{}",
+                                    if planet.is_moon() { "      ↳ " } else { "" },
+                                    if here { "●" } else { "→" },
+                                    crate::navigation::body_label(&planets, index),
+                                    planet.radius_m / 1_000.0,
+                                    planet.surface_gravity_m_s2,
+                                    planet.class().name,
+                                    if here { "  [ATUAL]" } else { "" },
+                                    planet.semi_major_axis_m / crate::universe::formation::AU,
+                                    life_tag,
+                                    flesh_tag,
+                                    ruin_tag
+                                );
+                                if ui
+                                    .add_enabled(!here && !busy, egui::Button::new(label))
+                                    .clicked()
+                                {
+                                    game.navigation.set_selected(index);
+                                    self.panel_actions
+                                        .push(PanelAction::EnteredOrbit { planet: index });
+                                }
+                            }
+                        }
+                        NavTab::Galaxy => {
+                            ui.label("NAVE-MÃE · cruzeiro relativístico a 0,92 c, com hibernação:");
+                            let busy = game.transfer.is_some()
+                                || game.mode != crate::game::Mode::Mothership;
+                            if busy {
+                                ui.label("Reacople o SSTO à nave-mãe antes de hibernar.");
+                            }
+                            let here = game.navigation.sector();
+                            let neighbors = game.navigation.galaxy_neighbors();
+                            let rec = crate::campaign::recommended_neighbor(
+                                game.navigation.galaxy_seed(),
+                                here,
+                                &neighbors,
+                            );
+                            if let Some(index) = crate::rendering::nav_map::galaxy_map(
+                                ui,
+                                here,
+                                &neighbors,
+                                rec,
+                                game.navigation.selected(),
+                            ) {
+                                game.navigation.set_selected(index);
+                            }
+                            if neighbors.is_empty() {
+                                ui.label(
+                                    "(nenhum sistema ao alcance dos sensores)",
+                                );
+                            }
+                            for (index, cell) in neighbors.into_iter().enumerate() {
+                                let jumps = ((cell.x - here.x).pow(2)
+                                    + (cell.y - here.y).pow(2)
+                                    + (cell.z - here.z).pow(2))
+                                    as f64;
+                                let trail = if rec == Some(cell) {
+                                    "  ★ ROTA DO SINAL DA TERRA"
+                                } else {
+                                    ""
+                                };
+                                let label = format!(
+                                    "→ Setor [{}, {}, {}] · {:.0} anos-luz · {:.0} anos de viagem{}",
+                                    cell.x,
+                                    cell.y,
+                                    cell.z,
+                                    jumps.sqrt() * crate::travel::LIGHT_YEARS_PER_CELL,
+                                    jumps.sqrt() * crate::travel::LIGHT_YEARS_PER_CELL
+                                        / crate::travel::CRUISE_SPEED_C,
+                                    trail
+                                );
+                                if ui.add_enabled(!busy, egui::Button::new(label)).clicked() {
+                                    game.navigation.set_selected(index);
+                                    if let Ok(PanelAction::JumpedToSystem { sector }) =
+                                        game.navigation.confirm_panel_action()
+                                    {
+                                        jump = Some(sector);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ui.separator();
+                    ui.label("N: fecha painel  ·  nave-mãe viaja, SSTO desce e retorna");
+                });
+            } self.scanner.show(ctx, game);
+        });
+
+        // Paint, after the 3D pass was rendered into the same view.
+        self.state
+            .handle_platform_output(window, full_output.platform_output);
+        for (id, image_delta) in &full_output.textures_delta.set {
+            self.renderer
+                .update_texture(device, queue, *id, image_delta);
+        }
+        for id in &full_output.textures_delta.free {
+            self.renderer.free_texture(id);
+        }
+        let paint_jobs = ctx.tessellate(full_output.shapes, full_output.pixels_per_point);
+        let screen = ScreenDescriptor {
+            size_in_pixels: target_size,
+            pixels_per_point: full_output.pixels_per_point,
+        };
+        self.renderer
+            .update_buffers(device, queue, encoder, &paint_jobs, &screen);
+
+        {
+            let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("egui nav overlay pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            self.renderer.render(&mut render_pass, &paint_jobs, &screen);
+        }
+
+        if let Some(cell) = jump {
+            self.commands.push(UiCommand::JumpTo(cell));
+        }
+        let _ = full_output.platform_output;
+    }
+}
+
+fn galaxy_sector_of(navigation: &MothershipNavigationController) -> GalaxyCell {
+    navigation.sector()
+}

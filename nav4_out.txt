@@ -1,0 +1,9 @@
+surface materials: {1: 6135}
+biome at spawn (+X prime meridian): Planaltos de Tufa Volcânica (mundos de lava)
+Aether-Voxel | seed=12345 | star=RedDwarf
+planet radius=3467524m | gravity=9.45m/s²
+orbit periapsis=60305571707m | titanium material id=2
+surface chunk: 6135/32768 solid voxels | camera-relative=[10.0, 0.0, 0.0]
+diagnostic: 19 greedy quads, 2048 RLE runs
+analytic sample at 1km: 88250Pa, 284K | gravity X=-9.45m/s² | steel integrity=254 | transmittance=0.990
+--play: procedural planet, astronaut, ship and streaming terrain (prototype physics)

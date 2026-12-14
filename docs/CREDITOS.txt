@@ -1,0 +1,5 @@
+Créditos · Jaramelocraft Beta 0.01
+Agradecimentos especiais: sua mãe
+Ícone do executável: imagem fornecida pelo autor do projeto.
+O executável contém software de código aberto. Veja licenses/ e os arquivos
+CREDITS e LICENSE dentro de assets/ para atribuições e termos dos recursos.

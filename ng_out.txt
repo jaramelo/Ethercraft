@@ -1,0 +1,10 @@
+UNIVERSE SEED: 1794009950621342940  (use este número para reproduzir o mesmo universo)
+surface materials: {22: 1051, 48: 1881}
+biome at spawn (+X prime meridian): Tubos de Lava Metálica (mundos metálicos)
+Aether-Voxel | seed=1794009950621342940 | star=YellowDwarf
+planet radius=7528929m | gravity=7.48m/s²
+orbit periapsis=61162746767m | titanium material id=2
+surface chunk: 2932/32768 solid voxels | camera-relative=[10.0, 0.0, 0.0]
+diagnostic: 51 greedy quads, 3072 RLE runs
+analytic sample at 1km: 88250Pa, 284K | gravity X=-7.48m/s² | steel integrity=254 | transmittance=0.990
+--play: procedural planet, astronaut, ship and streaming terrain (prototype physics)

@@ -1,0 +1,893 @@
+use super::{
+    block::Voxel,
+    chunk::{ChunkData, ChunkPos, CHUNK_SIZE, VOXEL_SIZE_M},
+    cubesphere::Grid,
+    storage::DeltaStore,
+};
+use crate::universe::planet::PlanetGenerator;
+use glam::DVec3;
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    sync::mpsc::{self, Receiver, Sender},
+    thread,
+};
+
+const CHUNK_METERS: f64 = CHUNK_SIZE as f64 * VOXEL_SIZE_M;
+
+/// Streaming cube radius in chunks around the player. The loaded set grew
+/// ~4× versus the previous radius: with `radius = 5` the world keeps ~1331
+/// chunks queued (vs 343), generated nearest-first on the worker thread.
+pub const STREAM_CHUNK_RADIUS: i64 = 5;
+/// Keep the worker queue short so moving the camera does not leave hundreds
+/// of obsolete distant chunks ahead of the new ground underfoot.
+pub const MAX_PENDING_JOBS: usize = 64;
+/// Ready chunks accepted per frame (also bounded by a ~1.5 ms budget).
+const MAX_RECEIVED_PER_FRAME: usize = 8;
+
+/// Priority job queue shared by the generator workers (Horizon's
+/// `streaming.rs` pattern): the main thread replaces the queued set each
+/// frame in nearest-first order; workers pop the front. Positions being
+/// generated are tracked so they are never queued twice.
+#[derive(Default)]
+struct WorkQueue {
+    state: std::sync::Mutex<WorkState>,
+    signal: std::sync::Condvar,
+}
+
+#[derive(Default)]
+struct WorkState {
+    queue: std::collections::VecDeque<ChunkPos>,
+    in_flight: HashSet<ChunkPos>,
+    closed: bool,
+}
+
+impl WorkQueue {
+    /// Blocks until a job is available; `None` once the streamer is dropped.
+    fn take(&self) -> Option<ChunkPos> {
+        let mut state = self.state.lock().ok()?;
+        loop {
+            if state.closed {
+                return None;
+            }
+            if let Some(pos) = state.queue.pop_front() {
+                state.in_flight.insert(pos);
+                return Some(pos);
+            }
+            state = self.signal.wait(state).ok()?;
+        }
+    }
+
+    /// Replaces the queued (not yet started) jobs, keeping priority order.
+    fn replace(&self, wanted: impl Iterator<Item = ChunkPos>) {
+        let Ok(mut state) = self.state.lock() else {
+            return;
+        };
+        let state = &mut *state;
+        state.queue.clear();
+        let room = MAX_PENDING_JOBS.saturating_sub(state.in_flight.len());
+        for pos in wanted {
+            if state.queue.len() >= room {
+                break;
+            }
+            if !state.in_flight.contains(&pos) {
+                state.queue.push_back(pos);
+            }
+        }
+        if !state.queue.is_empty() {
+            self.signal.notify_all();
+        }
+    }
+
+    fn finish(&self, pos: ChunkPos) {
+        if let Ok(mut state) = self.state.lock() {
+            state.in_flight.remove(&pos);
+        }
+    }
+
+    fn close(&self) {
+        if let Ok(mut state) = self.state.lock() {
+            state.closed = true;
+            state.queue.clear();
+        }
+        self.signal.notify_all();
+    }
+}
+
+#[cfg(test)]
+mod work_queue_tests {
+    use super::*;
+
+    #[test]
+    fn queue_is_reprioritised_and_never_duplicates_running_jobs() {
+        let q = WorkQueue::default();
+        let p = |x| ChunkPos::new(x, 0, 0);
+        q.replace([p(5), p(6), p(7)].into_iter());
+        assert_eq!(q.take(), Some(p(5)));
+        // Player moved: the new nearest set replaces stale entries, and the
+        // chunk already being generated is not queued again.
+        q.replace([p(1), p(5), p(6)].into_iter());
+        assert_eq!(q.take(), Some(p(1)));
+        assert_eq!(q.take(), Some(p(6)));
+        q.finish(p(5));
+        q.close();
+        assert_eq!(q.take(), None, "closed queue releases workers");
+    }
+}
+
+impl Drop for ChunkStreamer {
+    fn drop(&mut self) {
+        self.work.close();
+    }
+}
+
+static MESH_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+pub struct ChunkStreamer {
+    pub grid: Grid,
+    /// Cells edited since the block ticker last ran.
+    pub updates: Vec<(ChunkPos, [u8; 3])>,
+    /// Shared, re-prioritised job queue (nearest wanted chunk first).
+    work: std::sync::Arc<WorkQueue>,
+    ready: Receiver<(ChunkPos, std::io::Result<ChunkData>)>,
+    pub chunks: HashMap<ChunkPos, std::sync::Arc<ChunkData>>,
+    mesh_versions: HashMap<ChunkPos, u64>,
+    content_versions: HashMap<ChunkPos, u64>,
+    pub store: Option<std::sync::Arc<DeltaStore>>,
+    planet_seed: u64,
+    center: Option<ChunkPos>,
+    /// Streaming radius setting (menu 1..=6); horizontal reach is 2× this.
+    pub radius: i64,
+    /// Cached nearest-first wanted set for the current center chunk.
+    wanted: Vec<ChunkPos>,
+    planner: Sender<(ChunkPos, i64)>,
+    plans: Receiver<(ChunkPos, i64, Vec<ChunkPos>)>,
+    wanted_set: HashSet<ChunkPos>,
+    #[cfg(test)]
+    radius_for_tests: f64,
+}
+
+impl ChunkStreamer {
+    pub fn new(
+        world_seed: u64,
+        planet_seed: u64,
+        radius_m: f64,
+        save_dir: Option<PathBuf>,
+    ) -> Self {
+        let (output, ready) = mpsc::channel();
+        let store = save_dir.map(|p| std::sync::Arc::new(DeltaStore::new(p, world_seed)));
+        let work = std::sync::Arc::new(WorkQueue::default());
+        let workers = crate::core::threads::generator_workers();
+        for index in 0..workers {
+            let work = work.clone();
+            let output = output.clone();
+            let store = store.clone();
+            thread::Builder::new()
+                .name(format!("voxel-generator-{index}"))
+                .spawn(move || {
+                    crate::core::threads::lower_current_priority();
+                    let generator = PlanetGenerator::new(planet_seed);
+                    while let Some(pos) = work.take() {
+                        let mut chunk = ChunkData::generate(pos, &generator, radius_m);
+                        let result = store
+                            .as_ref()
+                            .map_or(Ok(()), |s| s.apply(planet_seed, pos, &mut chunk))
+                            .map(|()| chunk);
+                        if output.send((pos, result)).is_err() {
+                            break;
+                        }
+                    }
+                })
+                .expect("voxel generator thread");
+        }
+        drop(output);
+        let (planner, plan_input) = mpsc::channel::<(ChunkPos, i64)>();
+        let (planned, plans) = mpsc::channel();
+        thread::Builder::new()
+            .name("chunk-planner".into())
+            .spawn(move || {
+                crate::core::threads::lower_current_priority();
+                while let Ok(mut request) = plan_input.recv() {
+                    // A fast-moving player only needs the most recent request.
+                    while let Ok(latest) = plan_input.try_recv() {
+                        request = latest;
+                    }
+                    let (center, radius) = request;
+                    let shell = SurfaceShell {
+                        grid: Grid::new(radius_m),
+                        radius,
+                        generator: PlanetGenerator::new(planet_seed),
+                        radius_m,
+                    };
+                    if planned
+                        .send((center, radius, shell.surface_shell(center)))
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            })
+            .expect("stream planner");
+        Self {
+            grid: Grid::new(radius_m),
+            updates: Vec::new(),
+            work,
+            ready,
+            chunks: HashMap::new(),
+            mesh_versions: HashMap::new(),
+            content_versions: HashMap::new(),
+            store,
+            planet_seed,
+            center: None,
+            radius: STREAM_CHUNK_RADIUS,
+            wanted: Vec::new(),
+            planner,
+            plans,
+            wanted_set: HashSet::new(),
+            #[cfg(test)]
+            radius_for_tests: radius_m,
+        }
+    }
+
+    /// Adjust the loaded cube radius at runtime (menu calibration).
+    pub fn set_radius(&mut self, radius: i64) {
+        let radius = radius.clamp(0, 8);
+        if radius == self.radius {
+            return;
+        }
+        self.radius = radius;
+        if let Some(center) = self.center {
+            self.evict(center);
+        }
+        self.center = None;
+    }
+
+    pub fn chunk_at(&self, position: DVec3) -> ChunkPos {
+        self.grid.chunk(position)
+    }
+
+    pub fn seed(&mut self, chunks: impl IntoIterator<Item = (ChunkPos, ChunkData)>) {
+        for (pos, mut chunk) in chunks {
+            if let Some(store) = &self.store {
+                if let Err(error) = store.apply(self.planet_seed, pos, &mut chunk) {
+                    eprintln!("Seed chunk delta failed: {error}");
+                    continue;
+                }
+            }
+            self.chunks.insert(pos, std::sync::Arc::new(chunk));
+            self.invalidate(pos);
+        }
+    }
+
+    pub fn mesh_version(&self, pos: ChunkPos) -> u64 {
+        self.mesh_versions.get(&pos).copied().unwrap_or(0)
+    }
+
+    /// Versão do CONTEÚDO do chunk: muda só quando os voxels dele mudam.
+    /// A versão de malha também muda quando um vizinho chega (AO e sombras
+    /// dependem da vizinhança), e quem só precisa saber se o terreno em si
+    /// mudou — a cobertura de chão — descartava todo resultado enquanto o
+    /// anel de streaming ainda crescia.
+    pub fn content_version(&self, pos: ChunkPos) -> u64 {
+        self.content_versions.get(&pos).copied().unwrap_or(0)
+    }
+
+    fn invalidate(&mut self, pos: ChunkPos) {
+        let version = MESH_REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if self.chunks.contains_key(&pos) {
+            self.content_versions.insert(pos, version);
+        } else {
+            self.content_versions.remove(&pos);
+        }
+        // AO and shadow rays also depend on diagonal neighbors.
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                for dz in -1..=1 {
+                    let neighbor = ChunkPos::new(pos.x + dx, pos.y + dy, pos.z + dz);
+                    if self.chunks.contains_key(&neighbor) {
+                        self.mesh_versions.insert(neighbor, version);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Horizontal streaming reach in chunks: twice the menu radius (default
+    /// menu radius 3 → 6 chunks = 192 m; maximum 6 → 12 chunks = 384 m).
+    pub fn horizontal_chunks(&self) -> i64 {
+        self.radius * 2
+    }
+
+    #[cfg(test)]
+    fn surface_shell(&self, center: ChunkPos) -> Vec<ChunkPos> {
+        SurfaceShell {
+            grid: self.grid,
+            radius: self.radius,
+            generator: PlanetGenerator::new(self.planet_seed),
+            radius_m: self.test_radius_m(),
+        }
+        .surface_shell(center)
+    }
+
+    #[cfg(test)]
+    fn test_radius_m(&self) -> f64 {
+        self.radius_for_tests
+    }
+
+    fn evict(&mut self, center: ChunkPos) {
+        // World distance, because chunks across a face seam have far-apart ids.
+        // 1.45 is the widest cell of the equal-angle grid.
+        let limit = (self.horizontal_chunks() + 2) as f64 * CHUNK_METERS * 1.45;
+        let origin = self.grid.chunk_center(center);
+        let removed: Vec<_> = self
+            .chunks
+            .keys()
+            .copied()
+            .filter(|p| self.grid.chunk_center(*p).distance(origin) > limit)
+            .collect();
+        for pos in removed {
+            self.chunks.remove(&pos);
+            self.mesh_versions.remove(&pos);
+            self.invalidate(pos);
+        }
+    }
+
+    /// Chunks the planner wants within one chunk of `position` (the arrival
+    /// neighborhood). Sky/deep chunks dropped by the surface shell are not
+    /// counted, so a loading screen can never wait for chunks never requested.
+    pub fn arrival_set(&self, position: DVec3) -> Vec<ChunkPos> {
+        let center = self.chunk_at(position);
+        let mut out = Vec::new();
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                for dz in -1..=1 {
+                    let p =
+                        self.grid
+                            .wrap(ChunkPos::new(center.x + dx, center.y + dy, center.z + dz));
+                    if (self.wanted_set.contains(&p) || (dx, dy, dz) == (0, 0, 0))
+                        && !out.contains(&p)
+                    {
+                        out.push(p);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Called every frame without computing any procedural surface samples.
+    pub fn request(&mut self, position: DVec3) -> bool {
+        let center = self.chunk_at(position);
+        let moved = self.center != Some(center);
+        if moved {
+            self.center = Some(center);
+            self.evict(center);
+            self.wanted.clear();
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for dz in -1..=1 {
+                        self.wanted.push(ChunkPos::new(
+                            center.x + dx,
+                            center.y + dy,
+                            center.z + dz,
+                        ));
+                    }
+                }
+            }
+            self.wanted.sort_by_key(|p| {
+                (p.x - center.x).pow(2) + (p.y - center.y).pow(2) + (p.z - center.z).pow(2)
+            });
+            let grid = self.grid;
+            let mut seen = HashSet::new();
+            self.wanted = self
+                .wanted
+                .iter()
+                .flat_map(|p| grid.wrap_all(*p))
+                .filter(|p| seen.insert(*p))
+                .collect();
+            self.wanted_set = self.wanted.iter().copied().collect();
+            let _ = self.planner.send((center, self.radius));
+        }
+        while let Ok((planned_center, radius, wanted)) = self.plans.try_recv() {
+            if planned_center == center && radius == self.radius {
+                self.wanted_set = wanted.iter().copied().collect();
+                self.wanted = wanted;
+            }
+        }
+        // Rebuild the queue from the current nearest-first wanted list every
+        // frame: chunks the player walked away from are dropped before any
+        // worker spends time on them, and new ground underfoot jumps ahead.
+        let chunks = &self.chunks;
+        self.work.replace(
+            self.wanted
+                .iter()
+                .copied()
+                .filter(|pos| !chunks.contains_key(pos)),
+        );
+        moved
+    }
+}
+
+struct SurfaceShell {
+    grid: Grid,
+    radius: i64,
+    generator: PlanetGenerator,
+    radius_m: f64,
+}
+impl SurfaceShell {
+    fn horizontal_chunks(&self) -> i64 {
+        self.radius * 2
+    }
+    /// Classifies a chunk relative to the player: kept chunks are the 3×3×3
+    /// block around the player (digging, caves) plus every chunk crossing the
+    /// exterior surface within the horizontal reach. Pure air above and solid
+    /// rock below the surface produce no faces, so skipping them lets the
+    /// visible voxel terrain reach twice as far for the same chunk budget.
+    fn in_shell(&self, pos: ChunkPos, center: ChunkPos, slack: i64) -> bool {
+        let near = 1 + slack;
+        if pos.x.abs_diff(center.x) <= near as u64
+            && pos.y.abs_diff(center.y) <= near as u64
+            && pos.z.abs_diff(center.z) <= near as u64
+        {
+            return true;
+        }
+        let middle = |p: ChunkPos| self.grid.chunk_center(p);
+        let reference = middle(center);
+        let up = reference.normalize();
+        let chunk = middle(pos);
+        let delta = chunk - reference;
+        let horizontal = (delta - up * delta.dot(up)).length();
+        if horizontal > (self.horizontal_chunks() + slack) as f64 * CHUNK_METERS {
+            return false;
+        }
+        let dir = chunk.normalize();
+        let surface_at = |d: DVec3| {
+            self.generator
+                .surface_radius(crate::core::math::Vec3d::new(d.x, d.y, d.z), self.radius_m)
+        };
+        let surface = surface_at(dir);
+        let height = chunk.length();
+        let slack_m = slack as f64 * CHUNK_METERS;
+        // Sea surfaces need chunks too, far above a deep seabed.
+        if let Some((_, level)) = self.generator.sea() {
+            if surface < self.radius_m + level
+                && (height - self.radius_m - level).abs() <= 30.0 + slack_m
+            {
+                return true;
+            }
+        }
+        // Half the chunk diagonal is 27.7 m.
+        let difference = (height - surface).abs();
+        if difference <= 60.0 + slack_m {
+            return true;
+        }
+        if difference > 200.0 + slack_m {
+            return false;
+        }
+        // Cliffs: the crossing can sit anywhere within the chunk's footprint,
+        // including diagonal canyon walls between the axis probes. Probe 8
+        // directions at half and full footprint reach (only 60–200 m chunks
+        // get here, so the extra samples are rare).
+        let east = up.cross(DVec3::Z).try_normalize().unwrap_or(DVec3::X);
+        let north = up.cross(east);
+        let diagonal = std::f64::consts::FRAC_1_SQRT_2;
+        [
+            east,
+            -east,
+            north,
+            -north,
+            (east + north) * diagonal,
+            (east - north) * diagonal,
+            (-east + north) * diagonal,
+            (-east - north) * diagonal,
+        ]
+        .into_iter()
+        .any(|side| {
+            [0.5, 0.9].into_iter().any(|reach| {
+                let corner = (chunk + side * CHUNK_METERS * reach).normalize();
+                (height - surface_at(corner)).abs() <= 40.0 + slack_m
+            })
+        })
+    }
+
+    /// Wanted chunks around `center`, nearest first.
+    fn surface_shell(&self, center: ChunkPos) -> Vec<ChunkPos> {
+        let h = self.horizontal_chunks();
+        let mut positions = Vec::new();
+        for dx in -h..=h {
+            for dy in -h..=h {
+                for dz in -h..=h {
+                    let pos = ChunkPos::new(center.x + dx, center.y + dy, center.z + dz);
+                    if self.in_shell(pos, center, 0) {
+                        positions.push(pos);
+                    }
+                }
+            }
+        }
+        positions.sort_by_key(|pos| {
+            (pos.x - center.x).pow(2) + (pos.y - center.y).pow(2) + (pos.z - center.z).pow(2)
+        });
+        // Addresses past a face edge become the chunk they touch next door.
+        let mut seen = HashSet::new();
+        positions
+            .into_iter()
+            .flat_map(|p| self.grid.wrap_all(p))
+            .filter(|p| seen.insert(*p))
+            .collect()
+    }
+}
+
+impl ChunkStreamer {
+    /// Returns true when GPU terrain needs remeshing. Loaded deltas are applied
+    /// before exposure to the renderer; corrupt save data is reported, not hidden.
+    pub fn receive(&mut self) -> std::io::Result<bool> {
+        let mut changed = false;
+        // Accept results within a small frame budget instead of a fixed 2
+        // per frame, so fast generation is not throttled to ~120 chunks/s.
+        let budget = std::time::Instant::now();
+        for _ in 0..MAX_RECEIVED_PER_FRAME {
+            if budget.elapsed() > std::time::Duration::from_micros(1500) {
+                break;
+            }
+            let Ok((pos, chunk)) = self.ready.try_recv() else {
+                break;
+            };
+            self.work.finish(pos);
+            if self.center.map_or(true, |_| self.wanted_set.contains(&pos)) {
+                let chunk = chunk?;
+                self.chunks.insert(pos, std::sync::Arc::new(chunk));
+                self.invalidate(pos);
+                changed = true;
+            }
+        }
+        Ok(changed)
+    }
+
+    /// Voxel at an arbitrary planet-local position, applying player deltas when the
+    /// chunk is loaded, otherwise sampling the procedural field directly.
+    pub fn voxel_at(&self, position: DVec3, generator: &PlanetGenerator, radius_m: f64) -> Voxel {
+        let (pos, xyz) = self.grid.cell(position);
+        match self.chunks.get(&pos) {
+            Some(chunk) => {
+                let voxel = chunk.get(xyz[0] as usize, xyz[1] as usize, xyz[2] as usize);
+                if voxel.is_shaped() {
+                    // Stairs, fences and doors collide with their real boxes;
+                    // an open door is a doorway. Only real fence rails collide.
+                    if !voxel.blocks_movement() {
+                        return Voxel::AIR;
+                    }
+                    let p = self.grid.locate(position);
+                    let f = [p.a.fract(), p.b.fract(), p.r.fract()];
+                    let inside = voxel.contains(f, |dx, dy| {
+                        let (neighbor, c) = self.grid.offset(pos, xyz, [dx, dy, 0]);
+                        self.chunks.get(&neighbor).is_some_and(|chunk| {
+                            let n = chunk.get(c[0] as usize, c[1] as usize, c[2] as usize);
+                            n.accepts_rail()
+                        })
+                    });
+                    return if inside { voxel } else { Voxel::AIR };
+                }
+                // Above the top of a slab is open air.
+                if voxel.quarters() < 4
+                    && (position.length() / VOXEL_SIZE_M).fract() * 4.0
+                        >= f64::from(voxel.quarters())
+                {
+                    Voxel::AIR
+                } else {
+                    voxel
+                }
+            }
+            None => generator.sample_voxel(
+                crate::core::math::Vec3d::new(position.x, position.y, position.z),
+                radius_m,
+            ),
+        }
+    }
+
+    /// Highest solid terrain radius along a radial direction, accounting for
+    /// player edits in loaded chunks and procedural terrain elsewhere.
+    /// The search is bounded; if no solid is found, use its lower bound rather
+    /// than restoring an imaginary surface over a mined shaft.
+    pub fn ground_radius(
+        &self,
+        direction: DVec3,
+        generator: &PlanetGenerator,
+        radius_m: f64,
+        search_m: f64,
+    ) -> f64 {
+        let dir = direction.normalize();
+        let start =
+            generator.surface_radius(crate::core::math::Vec3d::new(dir.x, dir.y, dir.z), radius_m);
+        let end = (start - search_m).max(1.0);
+        let mut r = start + VOXEL_SIZE_M;
+        while r > end {
+            let p = dir * r;
+            if self.voxel_at(p, generator, radius_m).is_solid() {
+                return r + VOXEL_SIZE_M;
+            }
+            r -= VOXEL_SIZE_M;
+        }
+        end
+    }
+
+    /// Search below the feet, not from the analytic mountain surface above a
+    /// player who may already be inside a cave or a mined shaft.
+    pub fn ground_below(
+        &self,
+        direction: DVec3,
+        feet_radius: f64,
+        generator: &PlanetGenerator,
+        radius_m: f64,
+    ) -> f64 {
+        let dir = direction.normalize();
+        let end = (feet_radius - 80.0).max(1.0);
+        let mut r = feet_radius + 0.5;
+        while r > end {
+            if self.voxel_at(dir * r, generator, radius_m).is_solid() {
+                let mut low = r;
+                let mut high = r + 0.25;
+                for _ in 0..12 {
+                    let mid = (low + high) * 0.5;
+                    if self.voxel_at(dir * mid, generator, radius_m).is_solid() {
+                        low = mid;
+                    } else {
+                        high = mid;
+                    }
+                }
+                return high;
+            }
+            r -= 0.25;
+        }
+        end
+    }
+
+    /// A hole opened beside a sea fills up, limited to cells below sea level
+    /// and to a bounded budget so one dig cannot drain the frame.
+    pub fn flood_from(
+        &mut self,
+        start: DVec3,
+        generator: &PlanetGenerator,
+        radius_m: f64,
+    ) -> usize {
+        const BUDGET: usize = 96;
+        let Some((_, level)) = generator.sea() else {
+            return 0;
+        };
+        let grid = self.grid;
+        let sides = |p: DVec3| {
+            let g = grid.locate(p);
+            [
+                (1.0, 0.0, 0.0),
+                (-1.0, 0.0, 0.0),
+                (0.0, 1.0, 0.0),
+                (0.0, -1.0, 0.0),
+                (0.0, 0.0, 1.0),
+                (0.0, 0.0, -1.0),
+            ]
+            .map(|(a, b, r)| grid.world(g.face, g.a + a, g.b + b, g.r + r))
+        };
+        let mut queue = std::collections::VecDeque::from([start]);
+        let mut filled = 0;
+        while let Some(p) = queue.pop_front() {
+            if filled >= BUDGET {
+                break;
+            }
+            if p.length() >= radius_m + level || self.voxel_at(p, generator, radius_m) != Voxel::AIR
+            {
+                continue;
+            }
+            let source = sides(p)
+                .iter()
+                .map(|s| self.voxel_at(*s, generator, radius_m))
+                .find(|v| v.is_liquid());
+            let Some(liquid) = source else {
+                continue;
+            };
+            let cell = crate::voxel::interaction::Cell::at(grid, p);
+            if matches!(self.edit(cell.chunk, cell.xyz, liquid), Ok(true)) {
+                filled += 1;
+                queue.extend(sides(p));
+            }
+        }
+        filled
+    }
+
+    /// Many edits at once, grouped per chunk: one store write per chunk.
+    /// Cells in chunks that are not loaded are skipped; returns how many
+    /// cells were written.
+    pub fn edit_many(&mut self, edits: &[(ChunkPos, [u8; 3], Voxel)]) -> std::io::Result<usize> {
+        let mut by_chunk: HashMap<ChunkPos, Vec<([u8; 3], Voxel)>> = HashMap::new();
+        for (pos, xyz, voxel) in edits {
+            if self.chunks.contains_key(pos) {
+                by_chunk.entry(*pos).or_default().push((*xyz, *voxel));
+            }
+        }
+        let mut written = 0;
+        for (pos, cells) in by_chunk {
+            if let Some(store) = &self.store {
+                store.edit_many(self.planet_seed, pos, &cells)?;
+            }
+            let chunk = std::sync::Arc::make_mut(self.chunks.get_mut(&pos).expect("checked above"));
+            for (xyz, voxel) in &cells {
+                chunk.set(xyz[0] as usize, xyz[1] as usize, xyz[2] as usize, *voxel);
+            }
+            self.invalidate(pos);
+            // Block ticks and signals look at a bounded sample of changes.
+            self.updates.extend(cells.iter().take(64).map(|(xyz, _)| (pos, *xyz)));
+            written += cells.len();
+        }
+        Ok(written)
+    }
+
+    pub fn edit(&mut self, pos: ChunkPos, xyz: [u8; 3], voxel: Voxel) -> std::io::Result<bool> {
+        let Some(chunk) = self.chunks.get_mut(&pos) else {
+            return Ok(false);
+        };
+        if let Some(store) = &self.store {
+            store.edit(self.planet_seed, pos, xyz, voxel)?;
+        }
+        std::sync::Arc::make_mut(chunk).set(
+            xyz[0] as usize,
+            xyz[1] as usize,
+            xyz[2] as usize,
+            voxel,
+        );
+        self.invalidate(pos);
+        self.updates.push((pos, xyz));
+        Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn editing_uses_copy_on_write_for_inflight_mesh_snapshots() {
+        let mut stream = ChunkStreamer::new(1, 2, 1000.0, None);
+        let pos = ChunkPos::new(0, 0, 0);
+        stream.seed([(pos, ChunkData::empty())]);
+        let snapshot = stream.chunks[&pos].clone();
+        stream.edit(pos, [2, 2, 2], Voxel::BASALT).unwrap();
+        assert_eq!(snapshot.get(2, 2, 2), Voxel::AIR);
+        assert_eq!(stream.chunks[&pos].get(2, 2, 2), Voxel::BASALT);
+    }
+    #[test]
+    fn local_ground_search_does_not_snap_to_a_ceiling_above_the_player() {
+        let mut stream = ChunkStreamer::new(1, 2, 1000.0, None);
+        let (pos, xyz) = stream.grid.cell(DVec3::X * 1000.5);
+        let mut chunk = ChunkData::empty();
+        chunk.set(xyz[0] as usize, xyz[1] as usize, 8, Voxel::BASALT); // shell 1000..1001
+        chunk.set(xyz[0] as usize, xyz[1] as usize, 23, Voxel::BASALT); // ceiling 1015..1016
+        stream.seed([(pos, chunk)]);
+        let ground = stream.ground_below(DVec3::X, 1010.0, &PlanetGenerator::new(2), 1000.0);
+        assert!((ground - 1001.0).abs() < 0.001);
+    }
+    #[test]
+    fn edits_invalidate_neighbor_meshes_but_not_distant_chunks() {
+        let mut stream = ChunkStreamer::new(1, 2, 1000.0, None);
+        let a = ChunkPos::new(0, 0, 0);
+        let b = ChunkPos::new(1, 1, 0);
+        let far = ChunkPos::new(4, 0, 0);
+        stream.seed([a, b, far].map(|p| (p, ChunkData::empty())));
+        let before = (
+            stream.mesh_version(a),
+            stream.mesh_version(b),
+            stream.mesh_version(far),
+        );
+        stream.edit(a, [31, 31, 0], Voxel::BASALT).unwrap();
+        assert_ne!(stream.mesh_version(a), before.0);
+        assert_ne!(stream.mesh_version(b), before.1);
+        assert_eq!(stream.mesh_version(far), before.2);
+    }
+
+    /// v8 relief (canyons, mesas, volcanoes): every surface voxel within the
+    /// planner's reach must be in the streamed shell, or the player sees holes
+    /// in cliff faces.
+    #[test]
+    fn v8_steep_relief_streams_every_surface_chunk() {
+        use crate::universe::star_system::StarSystem;
+        for class in [34, 45, 9, 50] {
+            let planet = (0..6000u64)
+                .flat_map(|s| StarSystem::generate_version(crate::core::seed::mix64(s ^ 0x4D49), 8, false).planets)
+                .find(|p| p.class().id == class && !crate::universe::formation::is_flesh_world(p.seed))
+                .unwrap();
+            let generator = PlanetGenerator::new(planet.seed);
+            let stream = ChunkStreamer::new(1, planet.seed, planet.radius_m, None);
+            let core = |d: DVec3| crate::core::math::Vec3d::new(d.x, d.y, d.z);
+            // Find the steepest spot among samples: the hardest case.
+            let (dir, _) = (0..400u64)
+                .map(|i| {
+                    let d = DVec3::new(
+                        crate::core::seed::unit_float(crate::core::seed::mix64(i)) - 0.5,
+                        crate::core::seed::unit_float(crate::core::seed::mix64(i ^ 5)) - 0.5,
+                        crate::core::seed::unit_float(crate::core::seed::mix64(i ^ 9)) - 0.5,
+                    )
+                    .normalize();
+                    let side = d.any_orthonormal_vector() * (12.0 / planet.radius_m);
+                    let a = generator.surface_radius(core(d), planet.radius_m);
+                    let b = generator.surface_radius(core((d + side).normalize()), planet.radius_m);
+                    (d, (a - b).abs())
+                })
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .unwrap();
+            let surface = generator.surface_radius(core(dir), planet.radius_m);
+            let center = stream.chunk_at(dir * (surface + 1.0));
+            let shell: HashSet<ChunkPos> = stream.surface_shell(center).into_iter().collect();
+            let east = dir.any_orthonormal_vector();
+            let north = dir.cross(east);
+            let mut missing = 0;
+            let mut checked = 0;
+            for i in -32..=32 {
+                for j in -32..=32 {
+                    let d = (dir * planet.radius_m + east * (i as f64 * 2.0) + north * (j as f64 * 2.0)).normalize();
+                    let s = generator.surface_radius(core(d), planet.radius_m);
+                    for probe in [s - 0.5, s + 0.5] {
+                        let chunk = stream.grid.chunk(d * probe);
+                        checked += 1;
+                        if !shell.contains(&chunk) {
+                            missing += 1;
+                        }
+                    }
+                }
+            }
+            assert_eq!(missing, 0, "class {class}: {missing}/{checked} surface cells outside the streamed shell");
+        }
+    }
+
+    #[test]
+    fn surface_shell_reaches_far_horizontally_but_skips_sky_and_deep_rock() {
+        let planet = crate::universe::planet::Planet::generate(12345, 0);
+        let stream = ChunkStreamer::new(1, planet.seed, planet.radius_m, None);
+        let generator = PlanetGenerator::new(planet.seed);
+        let surface = generator.surface_radius(
+            crate::core::math::Vec3d::new(1.0, 0.0, 0.0),
+            planet.radius_m,
+        );
+        let center = stream.chunk_at(DVec3::X * (surface + 1.0));
+        let shell = stream.surface_shell(center);
+        assert_eq!(shell[0], center, "nearest-first ordering");
+        // Horizontal reach of 10 chunks (320 m) along the tangent plane.
+        let h = stream.horizontal_chunks();
+        assert!(shell.iter().any(|p| (p.y - center.y).abs() >= h - 1));
+        // Straight above/below the spawn (sky, deep rock) is skipped.
+        for dx in [-5, 5] {
+            let p = ChunkPos::new(center.x, center.y, center.z + dx);
+            assert!(!shell.contains(&p), "{p:?}");
+        }
+        // Every non-adjacent chunk sits within reach of its *local* surface.
+        for p in &shell {
+            let c = stream.grid.chunk_center(*p);
+            let d = c.normalize();
+            let s = generator.surface_radius(
+                crate::core::math::Vec3d::new(d.x, d.y, d.z),
+                planet.radius_m,
+            );
+            let adjacent = p.x.abs_diff(center.x) <= 1
+                && p.y.abs_diff(center.y) <= 1
+                && p.z.abs_diff(center.z) <= 1;
+            // Wider than the 60 m core band only where a cliff or sea needs it.
+            let sea = generator.exterior_radius(
+                crate::core::math::Vec3d::new(d.x, d.y, d.z),
+                planet.radius_m,
+            );
+            assert!(
+                adjacent || (c.length() - s).abs() <= 200.0 || (c.length() - sea).abs() <= 30.0
+            );
+        }
+        // Far fewer chunks than an equally wide cube.
+        assert!(
+            shell.len() < ((2 * h + 1).pow(3) / 4) as usize,
+            "{}",
+            shell.len()
+        );
+    }
+
+    #[test]
+    fn shrinking_stream_radius_evicts_existing_distant_chunks() {
+        let mut stream = ChunkStreamer::new(1, 2, 1000.0, None);
+        stream.center = Some(ChunkPos::new(24, 24, 31));
+        stream.seed([(ChunkPos::new(31, 24, 31), ChunkData::empty())]);
+        stream.set_radius(1);
+        assert!(stream.chunks.is_empty());
+    }
+}

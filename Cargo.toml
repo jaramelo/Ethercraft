@@ -1,0 +1,31 @@
+[package]
+name = "aether_engine"
+version = "0.0.2-beta.2"
+autobins = false
+edition = "2021"
+rust-version = "1.80"
+
+[[bin]]
+name = "Jaramelocraft"
+path = "src/main.rs"
+
+[dependencies]
+bytemuck = { version = "1.16", features = ["derive"] }
+egui = "0.28"
+egui-winit = "0.28"
+egui-wgpu = "0.28"
+glam = "0.27"
+pollster = "0.3"
+png = "0.17"
+rayon = "1.10"
+rodio = { version = "0.19", default-features = false, features = ["vorbis", "wav"] }
+ron = "0.8"
+serde = { version = "1.0", features = ["derive"] }
+wgpu = "0.20.1"
+winit = { version = "0.29.15", default-features = false, features = ["rwh_06"] }
+
+[dev-dependencies]
+naga = { version = "0.20.0", features = ["wgsl-in"] }
+
+[profile.release]
+strip = true

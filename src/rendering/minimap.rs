@@ -1,0 +1,264 @@
+//! Sensor do canto da tela: mapa local, bússola e distância até a marcação.
+//! A amostragem do terreno roda em segundo plano, nunca no quadro.
+use crate::{
+    core::math::Vec3d,
+    game::{Game, Mode},
+    universe::planet::PlanetGenerator,
+};
+use glam::DVec3;
+use std::sync::mpsc;
+
+const PIXELS: usize = 72;
+const METERS_PER_PIXEL: f64 = 6.0;
+const PANEL: f32 = 156.0;
+
+pub(super) fn local_axes(up: DVec3) -> (DVec3, DVec3) {
+    let pole = if up.y.abs() > 0.98 {
+        DVec3::X
+    } else {
+        DVec3::Y
+    };
+    let north = (pole - up * pole.dot(up)).normalize();
+    (north.cross(up).normalize(), north)
+}
+
+struct Request {
+    seed: u64,
+    radius: f64,
+    center: DVec3,
+}
+
+pub struct Minimap {
+    input: mpsc::SyncSender<Request>,
+    output: mpsc::Receiver<(egui::ColorImage, DVec3, f64)>,
+    requested: Option<(u64, DVec3)>,
+    texture: Option<egui::TextureHandle>,
+    center: DVec3,
+    /// Ground radius under the map center, measured by the worker.
+    ground: Option<f64>,
+}
+
+/// Image and the ground radius at its center.
+fn survey(request: &Request) -> (egui::ColorImage, f64) {
+    let generator = PlanetGenerator::new(request.seed);
+    let up = request.center.normalize();
+    let (east, north) = local_axes(up);
+    let half = PIXELS as f64 * 0.5;
+    let mut heights = vec![0.0_f64; PIXELS * PIXELS];
+    let mut pixels = Vec::with_capacity(PIXELS * PIXELS);
+    for y in 0..PIXELS {
+        for x in 0..PIXELS {
+            let p = request.center
+                + east * ((x as f64 + 0.5 - half) * METERS_PER_PIXEL)
+                + north * ((half - y as f64 - 0.5) * METERS_PER_PIXEL);
+            let d = p.normalize();
+            let column = generator.column(Vec3d::new(d.x, d.y, d.z), request.radius);
+            let ground = column.ground();
+            heights[y * PIXELS + x] = ground;
+            let shade = if x > 0 && y > 0 {
+                let west = heights[y * PIXELS + x - 1];
+                let above = heights[(y - 1) * PIXELS + x];
+                (1.0 + ((ground - west) + (ground - above)) as f32 * 0.09).clamp(0.55, 1.35)
+            } else {
+                1.0
+            };
+            let rgb = match column.water_level().filter(|level| *level > ground) {
+                Some(_) => [0.12, 0.34, 0.58],
+                // Macro-biome colour only: the corner sensor stays readable
+                // instead of a mosaic of floors and sub-biome patches.
+                None => generator
+                    .biome_at(Vec3d::new(p.x, p.y, p.z))
+                    .color_rgb()
+                    .map(|c| c * shade),
+            }
+            .map(|c| (c * 255.0).clamp(0.0, 255.0) as u8);
+            pixels.push(egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
+        }
+    }
+    (
+        egui::ColorImage {
+            size: [PIXELS, PIXELS],
+            pixels,
+        },
+        heights[(PIXELS / 2) * PIXELS + PIXELS / 2],
+    )
+}
+
+impl Minimap {
+    pub fn new() -> Self {
+        let (input, requests) = mpsc::sync_channel::<Request>(1);
+        let (done, output) = mpsc::sync_channel(1);
+        std::thread::Builder::new()
+            .name("minimap".into())
+            .spawn(move || {
+                crate::core::threads::lower_current_priority();
+                while let Ok(request) = requests.recv() {
+                    let (image, ground) = survey(&request);
+                    if done.send((image, request.center, ground)).is_err() {
+                        break;
+                    }
+                }
+            })
+            .expect("minimap worker");
+        Self {
+            input,
+            output,
+            requested: None,
+            texture: None,
+            center: DVec3::ZERO,
+            ground: None,
+        }
+    }
+
+    pub fn show(&mut self, ctx: &egui::Context, game: &Game) {
+        // Never sample terrain here: the altitude comes from the worker.
+        let position = game.position();
+        let altitude = self.ground.map_or(0.0, |g| position.length() - g);
+        if !matches!(game.mode, Mode::Foot) && altitude > 180.0 && self.requested.is_some() {
+            if self
+                .requested
+                .is_some_and(|(_, at)| at.distance(position) > 400.0)
+            {
+                self.requested = None;
+            }
+            return;
+        }
+        let seed = game.planet.seed;
+        let stale = self
+            .requested
+            .map_or(true, |(s, at)| s != seed || at.distance(position) > 24.0);
+        if stale
+            && self
+                .input
+                .try_send(Request {
+                    seed,
+                    radius: game.planet.radius_m,
+                    center: position,
+                })
+                .is_ok()
+        {
+            self.requested = Some((seed, position));
+        }
+        if let Ok((image, center, ground)) = self.output.try_recv() {
+            self.ground = Some(ground);
+            self.center = center;
+            self.texture = Some(ctx.load_texture("minimap", image, egui::TextureOptions::NEAREST));
+        }
+        let up = position.normalize();
+        let (east, north) = local_axes(up);
+        let forward = game.forward_direction();
+        let heading = forward.dot(east).atan2(forward.dot(north));
+        let mark = game.landing_site.map(DVec3::from_array);
+        egui::Area::new(egui::Id::new("sensor_map"))
+            .anchor(egui::Align2::RIGHT_TOP, [-12.0, 12.0])
+            .interactable(false)
+            .show(ctx, |ui| {
+                egui::Frame::none()
+                    .fill(egui::Color32::from_black_alpha(185))
+                    .inner_margin(6.0)
+                    .show(ui, |ui| {
+                        ui.set_width(PANEL);
+                        compass(ui, heading);
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::vec2(PANEL, PANEL), egui::Sense::hover());
+                        let painter = ui.painter_at(rect);
+                        if let Some(texture) = &self.texture {
+                            let span = (PIXELS as f64 * METERS_PER_PIXEL) as f32;
+                            let offset = position - self.center;
+                            let shift =
+                                egui::vec2(offset.dot(east) as f32, -offset.dot(north) as f32)
+                                    / span;
+                            painter.image(
+                                texture.id(),
+                                rect,
+                                egui::Rect::from_min_size(
+                                    egui::pos2(shift.x, shift.y),
+                                    egui::Vec2::splat(1.0),
+                                ),
+                                egui::Color32::WHITE,
+                            );
+                        }
+                        arrow(
+                            &painter,
+                            rect.center(),
+                            heading as f32,
+                            9.0,
+                            egui::Color32::YELLOW,
+                        );
+                        if let Some(mark) = mark {
+                            let delta = mark.normalize() * position.length() - position;
+                            let scale = PANEL as f64 / (PIXELS as f64 * METERS_PER_PIXEL);
+                            let v = egui::vec2(
+                                (delta.dot(east) * scale) as f32,
+                                (-delta.dot(north) * scale) as f32,
+                            );
+                            let limit = PANEL * 0.46;
+                            let v = if v.length() > limit {
+                                v.normalized() * limit
+                            } else {
+                                v
+                            };
+                            painter.circle_stroke(
+                                rect.center() + v,
+                                5.0,
+                                egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(255, 90, 70)),
+                            );
+                            ui.small(format!("Marcação: {:.0} m", delta.length()));
+                        }
+                        ui.small(format!(
+                            "Lat {:.2}° · Lon {:.2}° · Alt {:.0} m",
+                            up.y.asin().to_degrees(),
+                            up.z.atan2(up.x).to_degrees(),
+                            altitude
+                        ));
+                        ui.small("M: abrir mapa e marcar");
+                    });
+            });
+    }
+}
+
+fn arrow(painter: &egui::Painter, at: egui::Pos2, heading: f32, size: f32, color: egui::Color32) {
+    let (sin, cos) = heading.sin_cos();
+    let point = |x: f32, y: f32| at + egui::vec2(x * cos - y * sin, x * sin + y * cos) * size;
+    painter.add(egui::Shape::convex_polygon(
+        vec![point(0.0, -1.0), point(0.65, 0.8), point(-0.65, 0.8)],
+        color,
+        egui::Stroke::new(1.0_f32, egui::Color32::BLACK),
+    ));
+}
+
+/// Fita de bússola: a direção para a qual se olha fica no centro.
+fn compass(ui: &mut egui::Ui, heading: f64) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(PANEL, 20.0), egui::Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 2.0, egui::Color32::from_black_alpha(120));
+    for (degrees, name) in [
+        (0.0, "N"),
+        (45.0, "NE"),
+        (90.0, "L"),
+        (135.0, "SE"),
+        (180.0, "S"),
+        (225.0, "SO"),
+        (270.0, "O"),
+        (315.0, "NO"),
+    ] {
+        let relative = (f64::to_radians(degrees) - heading + std::f64::consts::PI)
+            .rem_euclid(std::f64::consts::TAU)
+            - std::f64::consts::PI;
+        if relative.abs() < 1.2 {
+            let x = rect.center().x + (relative / 1.2) as f32 * PANEL * 0.5;
+            painter.text(
+                egui::pos2(x, rect.center().y),
+                egui::Align2::CENTER_CENTER,
+                name,
+                egui::FontId::monospace(13.0),
+                egui::Color32::from_rgb(235, 225, 170),
+            );
+        }
+    }
+    painter.vline(
+        rect.center().x,
+        rect.y_range(),
+        egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(255, 90, 70)),
+    );
+}

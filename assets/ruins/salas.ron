@@ -1,0 +1,36 @@
+// Salas das ruínas v9 (universe/ruins_v9.rs). Cada sala diz que móveis leva,
+// onde ficam e se guarda loot ou relíquia. `themes` usa os 7 tipos de ruína.
+// Lugares: Wall (encostado na parede), Corner (nos cantos), Center (no meio),
+// Scatter (espalhado), Pillars (pilares do chão ao teto).
+// Blocos: 14 baú · 134 vidro · 135 tábuas · 137 escada · 139 bancada · 269 lanterna
+// 800 forja · 801 leito · 802 biolâmpada · 805 vitral · 806 bronze · 807 estante · 3 aço
+[
+    (id: "dormitorio", name: "Dormitório", themes: ["Shelter", "Bunker", "RuinedCity", "Wreck"], weight: 1.2,
+     furniture: [(block: 801, place: Wall, count: 4), (block: 14, place: Corner, count: 1)], loot: true, relic: false, lamps: 1),
+    (id: "refeitorio", name: "Refeitório", themes: ["Shelter", "Bunker", "RuinedCity"], weight: 0.9,
+     furniture: [(block: 135, place: Center, count: 4), (block: 139, place: Wall, count: 1)], loot: false, relic: false, lamps: 2),
+    (id: "laboratorio", name: "Laboratório", themes: ["Laboratory", "CommandVault"], weight: 1.4,
+     furniture: [(block: 134, place: Center, count: 3), (block: 139, place: Wall, count: 2), (block: 802, place: Corner, count: 2)], loot: true, relic: false, lamps: 2),
+    (id: "estufa", name: "Estufa Morta", themes: ["Laboratory", "Shelter"], weight: 0.8,
+     furniture: [(block: 131, place: Scatter, count: 6), (block: 134, place: Wall, count: 4)], loot: false, relic: false, lamps: 1),
+    (id: "arquivo", name: "Arquivo", themes: ["CommandVault", "RuinedCity", "Laboratory"], weight: 1.0,
+     furniture: [(block: 807, place: Wall, count: 6), (block: 14, place: Center, count: 1)], loot: true, relic: false, lamps: 1),
+    (id: "arsenal", name: "Arsenal", themes: ["Bunker", "CommandVault", "RelayTower"], weight: 1.0,
+     furniture: [(block: 800, place: Wall, count: 1), (block: 3, place: Wall, count: 3), (block: 14, place: Corner, count: 1)], loot: true, relic: false, lamps: 1),
+    (id: "deposito", name: "Depósito", themes: ["Shelter", "Bunker", "Wreck", "RuinedCity"], weight: 1.1,
+     furniture: [(block: 14, place: Scatter, count: 2), (block: 135, place: Scatter, count: 4)], loot: true, relic: false, lamps: 0),
+    (id: "oficina", name: "Oficina", themes: ["Shelter", "Wreck", "RelayTower", "RuinedCity"], weight: 1.0,
+     furniture: [(block: 139, place: Wall, count: 2), (block: 800, place: Corner, count: 1)], loot: false, relic: false, lamps: 2),
+    (id: "enfermaria", name: "Enfermaria", themes: ["Bunker", "Laboratory", "Shelter"], weight: 0.8,
+     furniture: [(block: 801, place: Wall, count: 3), (block: 134, place: Center, count: 1), (block: 14, place: Corner, count: 1)], loot: true, relic: false, lamps: 2),
+    (id: "capela", name: "Capela da Diáspora", themes: ["RuinedCity", "Shelter"], weight: 0.6,
+     furniture: [(block: 805, place: Center, count: 1), (block: 806, place: Pillars, count: 2), (block: 807, place: Wall, count: 1)], loot: false, relic: false, lamps: 2),
+    (id: "comando", name: "Sala de Comando", themes: ["CommandVault", "Bunker", "RelayTower"], weight: 1.0,
+     furniture: [(block: 3, place: Center, count: 2), (block: 802, place: Wall, count: 3), (block: 14, place: Corner, count: 1)], loot: true, relic: false, lamps: 2),
+    (id: "reator", name: "Sala do Reator", themes: ["CommandVault", "Laboratory", "Wreck"], weight: 0.7,
+     furniture: [(block: 3, place: Pillars, count: 4), (block: 802, place: Center, count: 1)], loot: false, relic: false, lamps: 3),
+    (id: "hangar", name: "Hangar Desabado", themes: ["Wreck", "Bunker", "RelayTower"], weight: 0.7,
+     furniture: [(block: 2, place: Scatter, count: 5)], loot: false, relic: false, lamps: 1),
+    (id: "cofre", name: "Cofre da Caixa-Preta", themes: [], weight: 0.0,
+     furniture: [(block: 807, place: Wall, count: 4), (block: 806, place: Pillars, count: 4)], loot: false, relic: true, lamps: 2),
+]

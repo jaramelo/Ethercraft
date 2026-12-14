@@ -1,0 +1,228 @@
+{
+  "version": 2,
+  "size": 64,
+  "normal_convention": "tangent-space +Y",
+  "preview_columns": 6,
+  "materials": [
+    {
+      "name": "biomes/basalt",
+      "maps": {
+        "albedo": "biomes/basalt_albedo.png",
+        "normal": "biomes/basalt_normal.png",
+        "height": "biomes/basalt_height.png",
+        "orm": "biomes/basalt_orm.png",
+        "emission": "biomes/basalt_emission.png"
+      }
+    },
+    {
+      "name": "biomes/ferric_regolith",
+      "maps": {
+        "albedo": "biomes/ferric_regolith_albedo.png",
+        "normal": "biomes/ferric_regolith_normal.png",
+        "height": "biomes/ferric_regolith_height.png",
+        "orm": "biomes/ferric_regolith_orm.png",
+        "emission": "biomes/ferric_regolith_emission.png"
+      }
+    },
+    {
+      "name": "biomes/ancient_ice",
+      "maps": {
+        "albedo": "biomes/ancient_ice_albedo.png",
+        "normal": "biomes/ancient_ice_normal.png",
+        "height": "biomes/ancient_ice_height.png",
+        "orm": "biomes/ancient_ice_orm.png",
+        "emission": "biomes/ancient_ice_emission.png"
+      }
+    },
+    {
+      "name": "flora/thermal_trunk",
+      "maps": {
+        "albedo": "flora/thermal_trunk_albedo.png",
+        "normal": "flora/thermal_trunk_normal.png",
+        "height": "flora/thermal_trunk_height.png",
+        "orm": "flora/thermal_trunk_orm.png",
+        "emission": "flora/thermal_trunk_emission.png"
+      }
+    },
+    {
+      "name": "flora/chlororubin_foliage",
+      "maps": {
+        "albedo": "flora/chlororubin_foliage_albedo.png",
+        "normal": "flora/chlororubin_foliage_normal.png",
+        "height": "flora/chlororubin_foliage_height.png",
+        "orm": "flora/chlororubin_foliage_orm.png",
+        "emission": "flora/chlororubin_foliage_emission.png"
+      }
+    },
+    {
+      "name": "flora/silica_cactoid",
+      "maps": {
+        "albedo": "flora/silica_cactoid_albedo.png",
+        "normal": "flora/silica_cactoid_normal.png",
+        "height": "flora/silica_cactoid_height.png",
+        "orm": "flora/silica_cactoid_orm.png",
+        "emission": "flora/silica_cactoid_emission.png"
+      }
+    },
+    {
+      "name": "flora/cryptobiotic_moss",
+      "maps": {
+        "albedo": "flora/cryptobiotic_moss_albedo.png",
+        "normal": "flora/cryptobiotic_moss_normal.png",
+        "height": "flora/cryptobiotic_moss_height.png",
+        "orm": "flora/cryptobiotic_moss_orm.png",
+        "emission": "flora/cryptobiotic_moss_emission.png"
+      }
+    },
+    {
+      "name": "fauna/metal_chitin",
+      "maps": {
+        "albedo": "fauna/metal_chitin_albedo.png",
+        "normal": "fauna/metal_chitin_normal.png",
+        "height": "fauna/metal_chitin_height.png",
+        "orm": "fauna/metal_chitin_orm.png",
+        "emission": "fauna/metal_chitin_emission.png"
+      }
+    },
+    {
+      "name": "fauna/glider_cuticle",
+      "maps": {
+        "albedo": "fauna/glider_cuticle_albedo.png",
+        "normal": "fauna/glider_cuticle_normal.png",
+        "height": "fauna/glider_cuticle_height.png",
+        "orm": "fauna/glider_cuticle_orm.png",
+        "emission": "fauna/glider_cuticle_emission.png"
+      }
+    },
+    {
+      "name": "fauna/annelid_segments",
+      "maps": {
+        "albedo": "fauna/annelid_segments_albedo.png",
+        "normal": "fauna/annelid_segments_normal.png",
+        "height": "fauna/annelid_segments_height.png",
+        "orm": "fauna/annelid_segments_orm.png",
+        "emission": "fauna/annelid_segments_emission.png"
+      }
+    },
+    {
+      "name": "fauna/acoustic_carapace",
+      "maps": {
+        "albedo": "fauna/acoustic_carapace_albedo.png",
+        "normal": "fauna/acoustic_carapace_normal.png",
+        "height": "fauna/acoustic_carapace_height.png",
+        "orm": "fauna/acoustic_carapace_orm.png",
+        "emission": "fauna/acoustic_carapace_emission.png"
+      }
+    },
+    {
+      "name": "liquids/mineral_brine",
+      "maps": {
+        "albedo": "liquids/mineral_brine_albedo.png",
+        "normal": "liquids/mineral_brine_normal.png",
+        "height": "liquids/mineral_brine_height.png",
+        "orm": "liquids/mineral_brine_orm.png",
+        "emission": "liquids/mineral_brine_emission.png"
+      }
+    },
+    {
+      "name": "liquids/liquid_methane",
+      "maps": {
+        "albedo": "liquids/liquid_methane_albedo.png",
+        "normal": "liquids/liquid_methane_normal.png",
+        "height": "liquids/liquid_methane_height.png",
+        "orm": "liquids/liquid_methane_orm.png",
+        "emission": "liquids/liquid_methane_emission.png"
+      }
+    },
+    {
+      "name": "liquids/corrosive_solution",
+      "maps": {
+        "albedo": "liquids/corrosive_solution_albedo.png",
+        "normal": "liquids/corrosive_solution_normal.png",
+        "height": "liquids/corrosive_solution_height.png",
+        "orm": "liquids/corrosive_solution_orm.png",
+        "emission": "liquids/corrosive_solution_emission.png"
+      }
+    },
+    {
+      "name": "liquids/cryogenic_nitrogen",
+      "maps": {
+        "albedo": "liquids/cryogenic_nitrogen_albedo.png",
+        "normal": "liquids/cryogenic_nitrogen_normal.png",
+        "height": "liquids/cryogenic_nitrogen_height.png",
+        "orm": "liquids/cryogenic_nitrogen_orm.png",
+        "emission": "liquids/cryogenic_nitrogen_emission.png"
+      }
+    },
+    {
+      "name": "structures/oxidized_panel",
+      "maps": {
+        "albedo": "structures/oxidized_panel_albedo.png",
+        "normal": "structures/oxidized_panel_normal.png",
+        "height": "structures/oxidized_panel_height.png",
+        "orm": "structures/oxidized_panel_orm.png",
+        "emission": "structures/oxidized_panel_emission.png"
+      }
+    },
+    {
+      "name": "structures/pressure_bulkhead",
+      "maps": {
+        "albedo": "structures/pressure_bulkhead_albedo.png",
+        "normal": "structures/pressure_bulkhead_normal.png",
+        "height": "structures/pressure_bulkhead_height.png",
+        "orm": "structures/pressure_bulkhead_orm.png",
+        "emission": "structures/pressure_bulkhead_emission.png"
+      }
+    },
+    {
+      "name": "structures/crt_phosphor",
+      "maps": {
+        "albedo": "structures/crt_phosphor_albedo.png",
+        "normal": "structures/crt_phosphor_normal.png",
+        "height": "structures/crt_phosphor_height.png",
+        "orm": "structures/crt_phosphor_orm.png",
+        "emission": "structures/crt_phosphor_emission.png"
+      }
+    },
+    {
+      "name": "particles/dust",
+      "maps": {
+        "albedo": "particles/dust_albedo.png",
+        "normal": "particles/dust_normal.png",
+        "height": "particles/dust_height.png",
+        "orm": "particles/dust_orm.png",
+        "emission": "particles/dust_emission.png"
+      }
+    },
+    {
+      "name": "particles/ice",
+      "maps": {
+        "albedo": "particles/ice_albedo.png",
+        "normal": "particles/ice_normal.png",
+        "height": "particles/ice_height.png",
+        "orm": "particles/ice_orm.png",
+        "emission": "particles/ice_emission.png"
+      }
+    },
+    {
+      "name": "particles/plasma",
+      "maps": {
+        "albedo": "particles/plasma_albedo.png",
+        "normal": "particles/plasma_normal.png",
+        "height": "particles/plasma_height.png",
+        "orm": "particles/plasma_orm.png",
+        "emission": "particles/plasma_emission.png"
+      }
+    },
+    {
+      "name": "particles/spark",
+      "maps": {
+        "albedo": "particles/spark_albedo.png",
+        "normal": "particles/spark_normal.png",
+        "height": "particles/spark_height.png",
+        "orm": "particles/spark_orm.png",
+        "emission": "particles/spark_emission.png"
+      }
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+UNIVERSE SEED: 1794007793806999400  (use este número para reproduzir o mesmo universo)
+surface materials: {1: 6795, 20: 276, 27: 752, 117: 190}
+biome at spawn (+X prime meridian): Areias de Zircônio (mundos de radiação extrema)
+Aether-Voxel | seed=1794007793806999400 | star=RedDwarf
+planet radius=7331323m | gravity=12.97m/s²
+orbit periapsis=60734011001m | titanium material id=2
+surface chunk: 8013/32768 solid voxels | camera-relative=[10.0, 0.0, 0.0]
+diagnostic: 82 greedy quads, 3039 RLE runs
+analytic sample at 1km: 88250Pa, 284K | gravity X=-12.97m/s² | steel integrity=254 | transmittance=0.990
+--play: procedural planet, astronaut, ship and streaming terrain (prototype physics)

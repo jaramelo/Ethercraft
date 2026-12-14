@@ -1,0 +1,42 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod agent;
+mod app;
+mod audio;
+mod builder;
+mod campaign;
+mod chat;
+mod codices;
+mod core;
+mod crafting;
+mod crafts;
+mod archaeology;
+mod comfort;
+mod cuisine;
+mod depot;
+mod equipment;
+mod fabrication;
+mod graphics;
+mod game;
+mod inventory;
+mod items;
+mod mothership_store;
+mod navigation;
+mod preferences;
+mod progression;
+mod rendering;
+mod session_save;
+mod simulation;
+mod spawn;
+mod ssto;
+mod stations;
+mod tools;
+mod travel;
+mod universe;
+mod universe_library;
+mod vesper;
+mod voxel;
+
+fn main() -> std::io::Result<()> {
+    app::run()
+}

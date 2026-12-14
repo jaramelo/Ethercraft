@@ -1,0 +1,10 @@
+UNIVERSE SEED: 1794007694540346848  (use este número para reproduzir o mesmo universo)
+surface materials: {1: 5050, 22: 4207, 47: 1711}
+biome at spawn (+X prime meridian): Escórias de Cobalto e Platina (mundos metálicos)
+Aether-Voxel | seed=1794007694540346848 | star=RedDwarf
+planet radius=3979837m | gravity=2.57m/s²
+orbit periapsis=69760508513m | titanium material id=2
+surface chunk: 10968/32768 solid voxels | camera-relative=[10.0, 0.0, 0.0]
+diagnostic: 117 greedy quads, 4096 RLE runs
+analytic sample at 1km: 88250Pa, 284K | gravity X=-2.57m/s² | steel integrity=254 | transmittance=0.990
+--play: procedural planet, astronaut, ship and streaming terrain (prototype physics)
