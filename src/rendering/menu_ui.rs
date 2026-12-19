@@ -50,6 +50,9 @@ const AMBER: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xB0, 0x00);
 const DARK_BG: egui::Color32 = egui::Color32::from_rgb(8, 16, 28);
 const DEAD_GREEN: egui::Color32 = egui::Color32::from_rgb(104, 153, 174);
 
+/// Shown on the title screen; `tools/package-beta.ps1` names the ZIP the same.
+const VERSION: &str = "0.02.3";
+
 /// Title backdrop worlds the camera passes while orbiting the ship:
 /// temperate, desert, ice, lava, gas giant, ocean. Atmosphere rim per style.
 const TITLE_WORLDS: usize = 6;
@@ -505,7 +508,7 @@ impl MenuUi {
                         .color(egui::Color32::from_rgb(228, 240, 246)),
                 );
                 ui.label(
-                    egui::RichText::new("BETA 0.02.1  /  A DIÁSPORA HUMANA")
+                    egui::RichText::new(format!("BETA {VERSION}  /  A DIÁSPORA HUMANA"))
                         .size(12.0)
                         .color(egui::Color32::from_rgb(98, 196, 230)),
                 );
@@ -599,7 +602,7 @@ impl MenuUi {
             .anchor(egui::Align2::RIGHT_BOTTOM, [-18.0, -12.0])
             .show(ctx, |ui| {
                 ui.label(
-                    egui::RichText::new("Jaramelocraft · Beta 0.02.1")
+                    egui::RichText::new(format!("Jaramelocraft · Beta {VERSION}"))
                         .size(10.0)
                         .color(egui::Color32::from_rgb(70, 92, 108)),
                 );
@@ -704,8 +707,8 @@ impl MenuUi {
             }
 
             egui::Window::new(match mode {
-                MenuMode::MainMenu => "Jaramelocraft · Beta 0.02.1",
-                MenuMode::Pause => "MODO DE BAIXA ENERGIA :: PAUSA",
+                MenuMode::MainMenu => format!("Jaramelocraft · Beta {VERSION}"),
+                MenuMode::Pause => "MODO DE BAIXA ENERGIA :: PAUSA".to_owned(),
                 MenuMode::Loading => unreachable!(),
             })
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
@@ -757,7 +760,7 @@ impl MenuUi {
                     }
                     Page::Credits => {
                         ui.heading("Jaramelocraft");
-                        ui.label("Beta 0.02.1 · uma jornada pela diáspora humana");
+                        ui.label(format!("Beta {VERSION} · uma jornada pela diáspora humana"));
                         ui.separator();
                         ui.label(egui::RichText::new("sua mãe").size(26.0).color(PHOSPHOR));
                         ui.label("Agradecimentos especiais");

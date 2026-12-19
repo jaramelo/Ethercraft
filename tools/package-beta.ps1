@@ -1,4 +1,4 @@
-param([switch]$AllowMissingIcon)
+param([switch]$AllowMissingIcon, [string]$Version = '0.02.3')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root 'target\release\Jaramelocraft.exe'
@@ -9,12 +9,12 @@ if (!(Test-Path "$root\assets\jaramelocraft.ico") -and !$AllowMissingIcon) {
 # Each packaging run gets a new staging directory: never delete a prior build,
 # a developer save or player data while creating a release.
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$stage = Join-Path $root "dist\staging-$stamp\Jaramelocraft-Beta-0.02.2"
+$stage = Join-Path $root "dist\staging-$stamp\Jaramelocraft-Beta-$Version"
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 Copy-Item $exe "$stage\Jaramelocraft.exe"
 Copy-Item "$root\assets" "$stage\assets" -Recurse
 New-Item -ItemType Directory -Path "$stage\licenses","$stage\saves" | Out-Null
-Copy-Item "$root\docs\BETA-0.02.2.txt" "$stage\LEIA-ME.txt"
+Copy-Item "$root\docs\BETA-$Version.txt" "$stage\LEIA-ME.txt"
 if (!(Test-Path "$root\assets\jaramelocraft.ico")) {
     'Esta previa ainda usa o icone padrao do Windows: a imagem enviada no chat nao estava disponivel como arquivo local. Nao representa o pacote final com o icone solicitado.' |
         Set-Content "$stage\PENDENCIA-ICONE.txt" -Encoding UTF8
@@ -47,7 +47,7 @@ try {
 $hash = (Get-FileHash "$stage\Jaramelocraft.exe" -Algorithm SHA256).Hash
 "$hash  Jaramelocraft.exe" | Set-Content "$stage\SHA256.txt" -Encoding Ascii
 $suffix = if (Test-Path "$root\assets\jaramelocraft.ico") { '' } else { '-previa-sem-icone' }
-$zip = Join-Path $root "dist\Jaramelocraft-Beta-0.02.2$suffix-$stamp.zip"
+$zip = Join-Path $root "dist\Jaramelocraft-Beta-$Version$suffix-$stamp.zip"
 # Registry license files can carry Unix-epoch timestamps. ZIP only supports
 # years 1980..2107; normalise copies in staging, never the source files.
 Get-ChildItem $stage -Recurse -Force | ForEach-Object {
