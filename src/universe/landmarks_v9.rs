@@ -106,6 +106,9 @@ pub struct Site {
     pub key: u64,
     hash: u64,
     dry: bool,
+    /// v10 planet: shapes may use their newer, more legible forms; v9 sites
+    /// keep the frozen geometry.
+    v10: bool,
 }
 
 impl Site {
@@ -123,7 +126,8 @@ impl Site {
             Shape::LeviathanBones => d.size * 0.5,
             Shape::Arch => d.size * 0.62,
             Shape::Spire => d.size * 0.30,
-            Shape::Crater => d.size * 0.66,
+            // v10 ejecta rays run out to 2.2 bowl radii.
+            Shape::Crater => d.size * if self.v10 { 1.12 } else { 0.66 },
             Shape::Geode => d.size * 0.9,
             Shape::ColossalTree => d.size * 0.45,
             Shape::Bones => d.size * 0.55,
@@ -305,7 +309,7 @@ fn resolve_site(generator: &PlanetGenerator, radius: f64, grid: Grid, face: usiz
     let seed = generator.seed();
     let cells = grid.chunks_per_edge() * CHUNK_SIZE as i64;
     let hash = spatial_seed(seed, 0x574f_4e44_4552, face as i64, sx, sy);
-    if hash % 100 >= OCCUPANCY {
+    if hash % 100 >= OCCUPANCY || !super::formation::structure_keep(seed, hash) {
         return None;
     }
     let span = (STEP - 2 * MARGIN).max(1) as f64;
@@ -369,6 +373,7 @@ fn resolve_site(generator: &PlanetGenerator, radius: f64, grid: Grid, face: usiz
         key: spatial_seed(seed, 0x4b45_59, face as i64, sx, sy),
         hash,
         dry: world.airless,
+        v10: super::formation::v10(seed),
     })
 }
 
@@ -524,6 +529,15 @@ impl Site {
             }
             Shape::Crater => {
                 let q = dist / r;
+                // v10: bright ejecta rays streak outwards, so the crater reads
+                // from above and from the rim instead of as a flat brown disc.
+                if self.v10 && (1.3..2.2).contains(&q) && (-1.0..=0.3).contains(&h) {
+                    let a = z.atan2(x) / std::f64::consts::TAU * 11.0 + unit_float(self.hash) * 11.0;
+                    let ray = (a - a.round()).abs() < 0.12 * (2.2 - q);
+                    if ray {
+                        return block(d.accent);
+                    }
+                }
                 // Ejecta apron: a ring of the accent block thrown out of the bowl.
                 if (1.25..1.5).contains(&q) && (-2.0..=0.3).contains(&h) {
                     let spray = unit_float(mix64(self.hash ^ ((x * 0.4).floor() as i64 as u64) << 20 ^ ((z * 0.4).floor() as i64 as u64)));
@@ -534,7 +548,7 @@ impl Site {
                 }
                 let depth = r * 0.22;
                 let bowl = if q < 1.0 { -depth * (1.0 - q * q) } else { 0.0 };
-                let rim = r * 0.13 * (1.0 - ((q - 1.02) / 0.26).abs()).max(0.0);
+                let rim = if self.v10 { 0.21 } else { 0.13 } * r * (1.0 - ((q - 1.02) / 0.26).abs()).max(0.0);
                 let peaked = d.size >= 120.0 || matches!(d.id, 52 | 87);
                 let peak = if peaked { (r * 0.26 * (1.0 - q / 0.2)).max(0.0) } else { 0.0 };
                 let ground = bowl + rim + peak;
@@ -646,8 +660,15 @@ impl Site {
                     }
                     return Some(Voxel::AIR);
                 }
-                if z.abs() < w + 1.5 && h < 1.0 {
+                if z.abs() < w + 1.5 && h < if self.v10 { 2.5 } else { 1.0 } {
                     return block(d.accent);
+                }
+                // v10: a cairn at each mouth marks the crack from the plain.
+                if self.v10 && h < 7.0 {
+                    let mouth = half - 2.0;
+                    if ((x.abs() - mouth).powi(2) + z * z).sqrt() < 1.6 - h * 0.12 {
+                        return block(d.accent);
+                    }
                 }
                 None
             }
@@ -1274,6 +1295,7 @@ pub fn report(which: Option<u16>) -> Vec<String> {
             key: 1,
             hash: mix64(u64::from(d.id) ^ 0x5245_504f),
             dry: false,
+            v10: true,
         };
         let f = frame(&site);
         let e = site.extent();
@@ -1891,7 +1913,7 @@ mod tests {
     fn tall_wonders_have_finite_far_silhouettes() {
         let center = DVec3::new(0.0, 0.0, 6_000_000.0);
         for (i, d) in catalog().iter().enumerate() {
-            let site = Site { center, def: i, key: 1, hash: 7, dry: false };
+            let site = Site { center, def: i, key: 1, hash: 7, dry: false, v10: false };
             let parts = site.silhouette();
             let flat = matches!(
                 d.shape,
@@ -1931,7 +1953,7 @@ mod tests {
         let center = DVec3::new(0.0, 0.0, 6_000_000.0);
         for (row, id) in ids.iter().enumerate() {
             let Some(def) = catalog().iter().position(|d| d.id == *id) else { continue };
-            let site = Site { center, def, key: 1, hash: 0x1234_5678_9abc, dry: false };
+            let site = Site { center, def, key: 1, hash: 0x1234_5678_9abc, dry: false, v10: true };
             let f = frame(&site);
             let d = site.def();
             let span = (site.radius() * 1.15).max(site.top() * 0.6) + 6.0;
@@ -2025,7 +2047,7 @@ mod tests {
     fn shapes_build_solid_and_open_space() {
         let center = DVec3::new(0.0, 0.0, 6_000_000.0);
         for (i, d) in catalog().iter().enumerate() {
-            let site = Site { center, def: i, key: 1, hash: 7, dry: false };
+            let site = Site { center, def: i, key: 1, hash: 7, dry: false, v10: false };
             let up = center.normalize();
             let mut solid = 0;
             for k in 0..60 {
@@ -2043,7 +2065,7 @@ mod tests {
         // Every shape builds something somewhere inside its footprint.
         let center_v = center;
         for (i, d) in catalog().iter().enumerate() {
-            let site = Site { center: center_v, def: i, key: 1, hash: 11, dry: false };
+            let site = Site { center: center_v, def: i, key: 1, hash: 11, dry: false, v10: false };
             let f = frame(&site);
             let reach = site.radius();
             let e = site.extent();

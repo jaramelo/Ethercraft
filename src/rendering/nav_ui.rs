@@ -117,7 +117,7 @@ impl NavUi {
             let sector = galaxy_sector_of(&game.navigation);
             if game.navigation.panel_open() { egui::Window::new("Nave Mãe — Painel NAV")
                 .default_pos([24.0, 24.0])
-                .default_width(400.0)
+                .default_width(620.0)
                 .collapsible(false)
                 .resizable(true)
                 .show(ctx, |ui| {
@@ -213,6 +213,7 @@ impl NavUi {
                             if let Some(index) = crate::rendering::nav_map::system_map(
                                 ui,
                                 &planets,
+                                game.navigation.active_system().star_kind,
                                 game.navigation.selected(),
                                 game.active_planet,
                             ) {
@@ -291,7 +292,8 @@ impl NavUi {
                                 ui.label("Reacople o SSTO à nave-mãe antes de hibernar.");
                             }
                             let here = game.navigation.sector();
-                            let neighbors = game.navigation.galaxy_neighbors();
+                            let systems = game.navigation.neighbor_systems();
+                            let neighbors: Vec<GalaxyCell> = systems.iter().map(|s| s.0).collect();
                             let rec = crate::campaign::recommended_neighbor(
                                 game.navigation.galaxy_seed(),
                                 here,
@@ -299,8 +301,8 @@ impl NavUi {
                             );
                             if let Some(index) = crate::rendering::nav_map::galaxy_map(
                                 ui,
-                                here,
-                                &neighbors,
+                                (here, game.navigation.active_system().star_kind),
+                                &systems,
                                 rec,
                                 game.navigation.selected(),
                             ) {
@@ -311,7 +313,8 @@ impl NavUi {
                                     "(nenhum sistema ao alcance dos sensores)",
                                 );
                             }
-                            for (index, cell) in neighbors.into_iter().enumerate() {
+                            for (index, (cell, system)) in systems.iter().enumerate() {
+                                let cell = *cell;
                                 let jumps = ((cell.x - here.x).pow(2)
                                     + (cell.y - here.y).pow(2)
                                     + (cell.z - here.z).pow(2))
@@ -322,7 +325,9 @@ impl NavUi {
                                     ""
                                 };
                                 let label = format!(
-                                    "→ Setor [{}, {}, {}] · {:.0} anos-luz · {:.0} anos de viagem{}",
+                                    "→ {} ({}) · Setor [{}, {}, {}] · {:.0} anos-luz · {:.0} anos de viagem{}",
+                                    crate::navigation::system_name(system.system_seed),
+                                    crate::rendering::nav_map::star_style(system.star_kind).0,
                                     cell.x,
                                     cell.y,
                                     cell.z,

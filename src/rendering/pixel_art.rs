@@ -434,29 +434,30 @@ fn clump_shadow(seed: u32, x: i32, y: i32) -> bool {
     fbm(seed ^ 0xC1, x, y, 3) < 0.45
 }
 
-/// Bark: wavy vertical furrows, ridges lit on one side, and a few knots.
-pub fn bark(tint: [f32; 3], seed: u32) -> Vec<u8> {
+/// Log faces sampled from the bundled wood art (`default_tree*.png`) and
+/// re-shaded with the bark's tone ramp: sides show bark, `top` shows rings.
+pub fn wood(tint: [f32; 3], seed: u32, top: bool) -> Vec<u8> {
+    let bytes: &[u8] = if top {
+        include_bytes!("../../assets/textures/minetest/default_tree_top.png")
+    } else {
+        include_bytes!("../../assets/textures/minetest/default_tree.png")
+    };
+    let (width, rgba) = super::blocks_pixel::decode(bytes);
+    let luma = |i: usize| f32::from(rgba[i * 4]) * 0.299 + f32::from(rgba[i * 4 + 1]) * 0.587 + f32::from(rgba[i * 4 + 2]) * 0.114;
+    let mut sorted: Vec<f32> = (0..rgba.len() / 4).map(luma).collect();
+    sorted.sort_by(f32::total_cmp);
+    // Ring faces show pale inner wood, not the bark colour.
+    let tint = if top { std::array::from_fn(|c| tint[c] * 0.4 + [0.56, 0.42, 0.26][c] * 0.6) } else { tint };
     let tones = ramp(tint);
+    // Rolling bark sideways varies it per palette; grain stays seamless.
+    let roll = if top { 0 } else { (seed % N as u32) as i32 };
     let size = TEX_SIZE as usize;
     emit(size, size / N as usize, |x, y| {
-        let wobble = (blob(seed, 0, y, 4) * 3.0) as i32;
-        let col = (x + wobble).rem_euclid(N);
-        let width = 5 + (hash(seed, col / 5, 0, 44) * 2.0) as i32;
-        let phase = col % width;
-        let (kx, ky) = ((hash(seed, 0, 0, 45) * N as f32) as i32, (hash(seed, 0, 1, 45) * N as f32) as i32);
-        let (dx, dy) = ((x - kx + N / 2).rem_euclid(N) - N / 2, (y - ky + N / 2).rem_euclid(N) - N / 2);
-        let knot = dx * dx * 4 + dy * dy;
-        if knot < 10 {
-            return tones[if knot < 3 { 0 } else { 2 }];
-        }
-        let t = match phase {
-            0 => 0,
-            1 => 1,
-            2 => 4,
-            _ => 3 - i32::from(hash(seed, x, y, 46) < 0.15),
-        };
-        let t = if fbm(seed ^ 0xBA, x, y, 4) > 0.68 { t + 1 } else { t };
-        tones[t.clamp(0, 6) as usize]
+        let sx = (x + roll).rem_euclid(N) as usize * width / N as usize;
+        let sy = y as usize * width / N as usize;
+        // Brightness rank → tone: the art's whole range maps onto the ramp.
+        let rank = sorted.partition_point(|&v| v < luma(sy * width + sx));
+        tones[(rank * 7 / sorted.len()).min(6)]
     })
 }
 

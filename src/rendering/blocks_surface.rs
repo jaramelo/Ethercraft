@@ -17,6 +17,7 @@ pub fn build(registry: &DynamicBlockRegistry, albedo: &[Vec<u8>]) -> SurfaceMaps
             115 | 142..=145 => (TextureStyle::OrganicTurf, 131, 0),
             116 => (TextureStyle::OrganicTurf, 132, 0),
             117 => (TextureStyle::OrganicTurf, 133, 0),
+            i if blocks_textures::is_log_top(i as u32) => (TextureStyle::OrganicTurf, crate::voxel::block::PLANKS, 0),
             _ => blocks_textures::style_source(index as u32, registry),
         };
         let material = registry.get(id);

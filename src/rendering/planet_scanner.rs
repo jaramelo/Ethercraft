@@ -48,6 +48,8 @@ fn sub_tint(c: [f32; 3], kind: crate::universe::ecology::SubBiome) -> [f32; 3] {
 struct Survey {
     image: egui::ColorImage,
     legend: Vec<(u16, usize)>,
+    rivers: Vec<DVec3>,
+    landmarks: Vec<(DVec3, String)>,
 }
 #[derive(Default)]
 pub struct PlanetScanner {
@@ -68,6 +70,11 @@ pub struct PlanetScanner {
     /// Off by default: the map shows only macro-biomes. On, each macro
     /// colour is shaded by its regional sub-biome.
     pub subbiomes: bool,
+    /// Atlas layer: shades the map by altitude.
+    pub relief: bool,
+    /// Atlas layers drawn from the last survey (regional zoom only).
+    rivers: Vec<DVec3>,
+    landmarks: Vec<(DVec3, String)>,
     structure_markers: Vec<DVec3>,
     ruin_markers: Vec<(DVec3, crate::universe::ruins::Kind)>,
     wonder_markers: Vec<(DVec3, crate::universe::wonders::WonderKind)>,
@@ -110,6 +117,7 @@ impl PlanetScanner {
             let zoom = self.zoom;
             let center = self.center;
             let detail = self.subbiomes && crate::universe::formation::subbiomes(seed);
+            let relief = self.relief;
             std::thread::Builder::new()
                 .name("orbital-survey".into())
                 .spawn(move || {
@@ -149,13 +157,14 @@ impl PlanetScanner {
                                         let biome = shared
                                             .biome_at(Vec3d::new(surface.x, surface.y, surface.z));
                                         *local.entry(biome.surface_id()).or_insert(0) += 1;
-                                        let flooded = sea.and_then(|(id, level)| {
-                                            (shared.macro_surface_radius(
-                                                Vec3d::new(d.x, d.y, d.z),
-                                                radius,
-                                            ) < radius + level)
-                                                .then_some(id)
-                                        });
+                                        let ground = shared.macro_surface_radius(Vec3d::new(d.x, d.y, d.z), radius);
+                                        let flooded = sea.and_then(|(id, level)| (ground < radius + level).then_some(id));
+                                        // Altitude band −130..+500 m mapped to 55..115 % brightness.
+                                        let shade = if relief && flooded.is_none() {
+                                            (0.55 + 0.6 * ((ground - radius + 130.0) / 630.0).clamp(0.0, 1.0)) as f32
+                                        } else {
+                                            1.0
+                                        };
                                         let c = flooded
                                             .and_then(crate::universe::liquid::get)
                                             .map_or_else(
@@ -192,7 +201,7 @@ impl PlanetScanner {
                                                 },
                                                 |l| l.rgb,
                                             )
-                                            .map(|v| (v * 255.0).clamp(0.0, 255.0) as u8);
+                                            .map(|v| (v * shade * 255.0).clamp(0.0, 255.0) as u8);
                                         *pixel = egui::Color32::from_rgb(c[0], c[1], c[2]);
                                     }
                                     done.fetch_add(1, Ordering::Relaxed);
@@ -212,12 +221,36 @@ impl PlanetScanner {
                     );
                     let mut legend: Vec<_> = counts.into_iter().collect();
                     legend.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+                    // Rivers and catalogued wonders are kilometre-scale: only
+                    // the regional views list them (one 512 m tile per sample).
+                    let (mut rivers, mut landmarks) = (Vec::new(), Vec::new());
+                    if zoom >= 64 {
+                        let mid = direction(center.x as f64, center.y as f64) * radius;
+                        let reach = std::f64::consts::PI * radius / zoom as f64;
+                        landmarks = crate::universe::landmarks_v9::sites_within(&generator, radius, mid, reach)
+                            .into_iter()
+                            .map(|s| (s.center, s.def().name.clone()))
+                            .collect();
+                        if zoom >= 512 {
+                            for gy in 0..24 {
+                                for gx in 0..48 {
+                                    let d = direction(
+                                        (center.x as f64 + ((gx as f64 + 0.5) / 48.0 - 0.5) / zoom as f64).rem_euclid(1.0),
+                                        center.y as f64 + ((gy as f64 + 0.5) / 24.0 - 0.5) / zoom as f64,
+                                    );
+                                    rivers.extend(crate::universe::hydrology::survey(&generator, radius, d * radius));
+                                }
+                            }
+                        }
+                    }
                     let _ = tx.send(Survey {
                         image: egui::ColorImage {
                             size: [WIDTH, HEIGHT],
                             pixels,
                         },
                         legend,
+                        rivers,
+                        landmarks,
                     });
                 })
                 .expect("survey worker");
@@ -230,6 +263,8 @@ impl PlanetScanner {
                     egui::TextureOptions::NEAREST,
                 ));
                 self.legend = survey.legend;
+                self.rivers = survey.rivers;
+                self.landmarks = survey.landmarks;
                 self.result = None;
             }
         }
@@ -401,6 +436,18 @@ impl PlanetScanner {
                         self.texture = None;
                         ctx.request_repaint();
                     }
+                    if ui
+                        .add_enabled(
+                            self.result.is_none(),
+                            egui::Button::new(if self.relief { "RELEVO: ON" } else { "RELEVO: OFF" }).selected(self.relief),
+                        )
+                        .clicked()
+                    {
+                        self.relief = !self.relief;
+                        self.seed = None;
+                        self.texture = None;
+                        ctx.request_repaint();
+                    }
                 });
                 if let Some(texture) = &self.texture {
                     ui.label(if self.zoom==1 {"Globo inteiro: cada cor é um bioma. Clique para marcar o destino da SSTO."} else {"Biomas amostrados da região. Clique para marcar o destino; a identificação do ponto é exata."});
@@ -436,6 +483,25 @@ impl PlanetScanner {
                                 p.circle_stroke(at, 4.0, egui::Stroke::new(1.2_f32, egui::Color32::BLACK));
                             }
                         }
+                    }
+                    for marker in &self.rivers {
+                        let at = project(*marker);
+                        if rect.contains(at) {
+                            p.circle_filled(at, 1.5, egui::Color32::from_rgb(70, 150, 255));
+                        }
+                    }
+                    let mut hovered_landmark = None;
+                    for (marker, name) in &self.landmarks {
+                        let at = project(*marker);
+                        if rect.contains(at) {
+                            p.rect_filled(egui::Rect::from_center_size(at, egui::vec2(6.0, 6.0)), 1.0, egui::Color32::from_rgb(255, 240, 150));
+                            if response.hover_pos().is_some_and(|h| h.distance(at) < 8.0) {
+                                hovered_landmark = Some(name.clone());
+                            }
+                        }
+                    }
+                    if let Some(name) = hovered_landmark {
+                        response.clone().on_hover_text(format!("Maravilha: {name}"));
                     }
                     if self.wonder_finder {
                         for (marker, _kind) in &self.wonder_markers {

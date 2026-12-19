@@ -199,7 +199,7 @@ fn resolve(generator: &super::planet::PlanetGenerator, radius: f64, kind: SiteKi
     let c = own_cell(seed, domain, p, radius, cell, margin)?;
     let living = super::ecology::biosphere(seed);
     let chance = occupancy * if living || kind == SiteKind::Ship { 1.0 } else { 0.5 };
-    if unit(c.hash, 7) > chance {
+    if unit(c.hash, 7) > chance || !super::formation::structure_keep(seed, c.hash) {
         return None;
     }
     let up = c.center.normalize();

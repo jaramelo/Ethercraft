@@ -120,6 +120,12 @@ pub fn trash(root: &Path, path: &Path, active: &Path) -> io::Result<PathBuf> {
         // archive the recognized snapshot; never move/delete the whole root.
         fs::create_dir(&dest)?;
         fs::rename(root.join("mothership.ron"), dest.join("mothership.ron"))?;
+        // Its rotated backups go too, or the save loader would revive it from them.
+        for backup in ["mothership.ron.bak", "mothership.ron.bak2"] {
+            if root.join(backup).exists() {
+                fs::rename(root.join(backup), dest.join(backup))?;
+            }
+        }
         fs::write(dest.join("RESTORE.txt"),"Registro legado arquivado. Deltas e arquivos auxiliares permanecem na pasta original para evitar perda de outros mundos. Restaure mothership.ron manualmente para recuperar.")?;
     } else {
         fs::rename(&entry.path, &dest)?;
@@ -157,6 +163,15 @@ mod tests {
         assert!(root.join("user-notes.txt").exists());
         assert_eq!(entries(&root).len(), 1);
         assert!(trash(&root, Path::new("Cargo.toml"), &a).is_err());
+        // Legacy root save: its rotated backups leave with it.
+        crate::mothership_store::write_snapshot(&save, &root).unwrap();
+        crate::mothership_store::write_snapshot(&save, &root).unwrap();
+        assert!(root.join("mothership.ron.bak").exists());
+        let legacy = entries(&root).into_iter().find(|e| e.legacy).expect("legacy entry").path;
+        let archived = trash(&root, &legacy, &a).unwrap();
+        assert!(archived.join("mothership.ron.bak").exists());
+        assert!(!root.join("mothership.ron.bak").exists());
+        assert!(entries(&root).iter().all(|e| !e.legacy));
     }
     #[test]
     fn unknown_paths_are_rejected() {

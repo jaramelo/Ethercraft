@@ -50,9 +50,17 @@ const AMBER: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xB0, 0x00);
 const DARK_BG: egui::Color32 = egui::Color32::from_rgb(8, 16, 28);
 const DEAD_GREEN: egui::Color32 = egui::Color32::from_rgb(104, 153, 174);
 
+/// Title backdrop worlds the camera passes while orbiting the ship:
+/// temperate, desert, ice, lava, gas giant, ocean. Atmosphere rim per style.
+const TITLE_WORLDS: usize = 6;
+const TITLE_RIMS: [[u8; 3]; TITLE_WORLDS] =
+    [[110, 170, 255], [255, 170, 110], [190, 225, 255], [255, 110, 60], [235, 205, 160], [90, 160, 255]];
+/// Seconds each backdrop world stays on screen.
+const TITLE_WORLD_S: f32 = 14.0;
+
 /// Original title illustration, not an alternate terrain map. Noise is
 /// sampled on a sphere, so the coastlines and clouds curve toward the limb.
-fn title_planet() -> egui::ColorImage {
+fn title_planet(style: usize) -> egui::ColorImage {
     use crate::{core::math::Vec3d, universe::planet::value_noise};
     const SIZE: usize = 512;
     let mut image = egui::ColorImage::new([SIZE, SIZE], egui::Color32::TRANSPARENT);
@@ -66,36 +74,81 @@ fn title_planet() -> egui::ColorImage {
             }
             let z = (1.0 - rr).sqrt();
             let p = Vec3d::new(a, b, z);
-            let n = |salt, scale| value_noise(4242, salt, p, scale);
+            let seed = 4242 + style as u64 * 7919;
+            let n = |salt, scale| value_noise(seed, salt, p, scale);
             let coast = n(11, 2.8) * 0.7 + n(17, 6.7) * 0.23 + n(19, 17.0) * 0.07;
-            let land = coast > 0.015;
-            let mut c = if land {
-                let arid = ((n(31, 4.0) + 0.2) * 0.7 + b.abs() * 0.4).clamp(0.0, 1.0) as f32;
-                [0.12 + arid * 0.30, 0.27 + arid * 0.12, 0.16 + arid * 0.08]
-            } else {
-                let shelf = (1.0 - ((coast - 0.015).abs() * 14.0).min(1.0)) as f32;
-                [
-                    0.025 + shelf * 0.04,
-                    0.105 + shelf * 0.18,
-                    0.25 + shelf * 0.14,
-                ]
+            let shelf = |sea: f64| (1.0 - ((coast - sea).abs() * 14.0).min(1.0)) as f32;
+            let water = |s: f32| [0.025 + s * 0.04, 0.105 + s * 0.18, 0.25 + s * 0.14];
+            // (surface, polar ice from |b|, cloud cover, self-lit glow)
+            let (mut c, ice_from, cloud_cover, glow): ([f32; 3], f64, f64, [f32; 3]) = match style {
+                // Desert: dune seas and dark rift canyons, no oceans.
+                1 => {
+                    let dune = (n(31, 5.0) * 0.5 + 0.5).clamp(0.0, 1.0) as f32;
+                    let rift = (1.0 - (coast.abs() * 22.0).min(1.0)) as f32;
+                    let s = [0.62 + dune * 0.2, 0.36 + dune * 0.14, 0.18 + dune * 0.06];
+                    (s.map(|v| v * (1.0 - rift * 0.55)), 0.9, 0.0, [0.0; 3])
+                }
+                // Ice: fractured white shell over a blue ocean showing in the cracks.
+                2 => {
+                    let crack = (1.0 - (n(23, 9.0).abs() * 30.0).min(1.0)) as f32;
+                    let s = [0.80, 0.88, 0.94].map(|v: f32| v - crack * 0.45);
+                    (s, 2.0, 0.15, [0.0; 3])
+                }
+                // Lava: a molten sea with drifting plates of black crust,
+                // cracked by glowing veins; the melt is self-lit.
+                3 => {
+                    let crust = ((coast - 0.02) * 9.0).clamp(0.0, 1.0) as f32;
+                    let vein = (1.0 - (n(29, 7.0).abs() * 18.0).min(1.0)).powi(2) as f32;
+                    let heat = (1.0 - crust).max(vein * 0.8);
+                    let hot = (n(41, 9.0) * 0.5 + 0.5) as f32;
+                    ([0.08, 0.06, 0.05], 2.0, 0.0, [heat, heat * (0.45 + hot * 0.4), heat * 0.12 * hot])
+                }
+                // Gas giant: latitude bands bent by turbulence, one storm oval.
+                4 => {
+                    let lat = b + n(37, 5.0) * 0.06;
+                    let band = ((lat * 14.0).sin() * 0.5 + 0.5) as f32;
+                    let storm = (1.0 - (((a + 0.25) / 0.16).powi(2) + ((b - 0.32) / 0.07).powi(2)).min(1.0)) as f32;
+                    let s = [0.78 - band * 0.25, 0.62 - band * 0.22, 0.45 - band * 0.2];
+                    let red = [0.72, 0.32, 0.2];
+                    (std::array::from_fn(|i| s[i] * (1.0 - storm) + red[i] * storm), 2.0, 0.0, [0.0; 3])
+                }
+                // Ocean: scattered islands under heavy cloud.
+                5 => {
+                    let land = coast > 0.32;
+                    let s = if land { [0.16, 0.32, 0.17] } else { water(shelf(0.32)) };
+                    (s, 0.86, 0.6, [0.0; 3])
+                }
+                // Temperate (the original title world).
+                _ => {
+                    let s = if coast > 0.015 {
+                        let arid = ((n(31, 4.0) + 0.2) * 0.7 + b.abs() * 0.4).clamp(0.0, 1.0) as f32;
+                        [0.12 + arid * 0.30, 0.27 + arid * 0.12, 0.16 + arid * 0.08]
+                    } else {
+                        water(shelf(0.015))
+                    };
+                    (s, 0.78, 0.04, [0.0; 3])
+                }
             };
-            let ice = ((b.abs() - 0.78) * 8.0).clamp(0.0, 1.0) as f32;
-            let cloud =
-                ((n(47, 13.0) * 0.7 + n(53, 35.0) * 0.3 - 0.04) * 3.0).clamp(0.0, 0.9) as f32;
-            let light = (-a * 0.55 - b * 0.35 + z * 0.65).max(0.0) as f32;
+            let ice = ((b.abs() - ice_from) * 8.0).clamp(0.0, 1.0) as f32;
+            let cloud = if cloud_cover <= 0.0 {
+                0.0
+            } else {
+                ((n(47, 13.0) * 0.7 + n(53, 35.0) * 0.3 - 0.04 + cloud_cover - 0.04) * 3.0).clamp(0.0, 0.9) as f32
+            };
+            // Sun behind the camera: a full, bright disk that backlights the
+            // fleet standing in front of it, darkening only at the limb.
+            let light = (z * 0.9 + 0.2 - a * 0.12 - b * 0.08).max(0.0) as f32;
             let rim = (1.0 - z as f32).powf(3.5) * 0.7;
+            let tint = TITLE_RIMS[style].map(|v| v as f32 / 255.0);
             for i in 0..3 {
                 c[i] = c[i] * (1.0 - ice) + [0.78, 0.86, 0.9][i] * ice;
                 c[i] = c[i] * (1.0 - cloud) + [0.88, 0.93, 0.98][i] * cloud;
-                c[i] *= 0.035 + light * 1.05;
-                c[i] = c[i] * (1.0 - rim) + [0.16, 0.42, 0.78][i] * rim * light.sqrt();
+                c[i] *= 0.05 + light * 1.35;
+                c[i] += glow[i] * (1.0 - cloud);
+                c[i] = c[i] * (1.0 - rim) + tint[i] * 0.6 * rim * light.sqrt();
             }
-            image.pixels[y * SIZE + x] = egui::Color32::from_rgb(
-                (c[0] * 255.0) as u8,
-                (c[1] * 255.0) as u8,
-                (c[2] * 255.0) as u8,
-            );
+            let c = c.map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8);
+            image.pixels[y * SIZE + x] = egui::Color32::from_rgb(c[0], c[1], c[2]);
         }
     }
     image
@@ -115,7 +168,7 @@ pub struct MenuUi {
     page: Page,
     new_seed: String,
     new_creative: bool,
-    planet_art: Option<egui::TextureHandle>,
+    planet_art: [Option<egui::TextureHandle>; TITLE_WORLDS],
     fps_ema: f64,
     pub loading_title: String,
     pub loading_progress: f32,
@@ -164,7 +217,7 @@ impl MenuUi {
             page: Page::default(),
             new_seed: String::new(),
             new_creative: false,
-            planet_art: None,
+            planet_art: Default::default(),
             fps_ema: 60.0,
             loading_title: String::new(),
             loading_progress: 0.0,
@@ -215,6 +268,60 @@ impl MenuUi {
             Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (a.clamp(0.0, 1.0) * 255.0) as u8)
         };
         let t = self.loading_elapsed;
+        if !transit && !silhouette {
+            // Title orbit: the camera circles the parked ship; stars and the
+            // distant world sweep the other way, and every TITLE_WORLD_S a
+            // new world crosses the background with a crossfade.
+            let time = ctx.input(|i| i.time) as f32;
+            ctx.request_repaint();
+            let yaw = time * 0.11;
+            for i in 0..260u64 {
+                let h = crate::core::seed::mix64(i + 947);
+                let x = ((h & 65535) as f32 / 65535.0 - yaw / std::f32::consts::TAU * 1.6).rem_euclid(1.0);
+                let y = ((h >> 16) & 65535) as f32 / 65535.0;
+                let b = 50 + ((h >> 32) & 150) as u8;
+                p.circle_filled(
+                    screen.min + vec2(x * screen.width(), y * screen.height()),
+                    if h & 15 == 0 { 1.4 } else { 0.7 },
+                    Color32::from_gray(b),
+                );
+            }
+            let span = time / TITLE_WORLD_S;
+            let phase = span.fract();
+            let style = span as usize % TITLE_WORLDS;
+            let next = (style + 1) % TITLE_WORLDS;
+            // Crossfade: the next world fades in over the last 15% of the span.
+            let blend = ((phase - 0.85) / 0.15).clamp(0.0, 1.0);
+            let mix = |a: u8, b: u8| (f32::from(a) * (1.0 - blend) + f32::from(b) * blend) as u8;
+            let rim = std::array::from_fn::<u8, 3, _>(|i| mix(TITLE_RIMS[style][i], TITLE_RIMS[next][i]));
+            let glow = Color32::from_rgb(rim[0], rim[1], rim[2]);
+            let radius = screen.height().min(screen.width() * 0.5) * 0.46;
+            let at = pos2(screen.right() - screen.width() * 0.29, screen.center().y + screen.height() * 0.02);
+            // Bright atmospheric halo around the backlighting world.
+            for i in 0..14 {
+                let k = i as f32 / 14.0;
+                p.circle_filled(at, radius * (1.0 + 0.35 * (1.0 - k)), fade(glow, 0.012 + 0.03 * k));
+            }
+            self.planet(&p, at, radius, glow, style, 1.0);
+            if blend > 0.0 {
+                self.planet(&p, at, radius, glow, next, blend);
+            }
+            // The fleet: far ships first, all seen from the same orbiting camera.
+            for (dx, dy, size) in [(-0.62, -0.10, 0.42), (0.66, -0.02, 0.38), (-0.30, -0.18, 0.62), (0.40, -0.08, 0.66), (0.02, 0.04, 1.15)] {
+                super::frontend_ship::paint_orbit(
+                    &p,
+                    at + vec2(dx, dy) * radius,
+                    radius * size,
+                    yaw,
+                    glow,
+                );
+            }
+            for i in 0..10 {
+                let a = 0.05 * (10 - i) as f32 / 10.0;
+                p.rect_stroke(screen.shrink(i as f32 * 14.0), 0.0, Stroke::new(14.0_f32, fade(Color32::BLACK, a)));
+            }
+            return;
+        }
         if !transit {
             // Static star field with a little parallax drift.
             for i in 0..220u64 {
@@ -236,6 +343,8 @@ impl MenuUi {
                 ),
                 screen.height() * 0.36,
                 tint,
+                0,
+                1.0,
             );
             // The same original mothership silhouette used during transfers,
             // now shown above the planet's limb on the title screen.
@@ -291,6 +400,8 @@ impl MenuUi {
                 c + vec2(0.0, reach * 0.05),
                 screen.height() * 0.06 + exit * screen.height() * 0.22,
                 tint,
+                0,
+                1.0,
             );
         }
         super::frontend_ship::paint(
@@ -302,11 +413,11 @@ impl MenuUi {
     }
 
     /// Lit sphere: dark disk, offset lit lobes toward the star, atmosphere rim.
-    fn planet(&mut self, p: &egui::Painter, center: egui::Pos2, radius: f32, tint: egui::Color32) {
+    fn planet(&mut self, p: &egui::Painter, center: egui::Pos2, radius: f32, tint: egui::Color32, style: usize, alpha: f32) {
         use egui::{vec2, Color32, Stroke};
         for i in 0..18 {
             let k = i as f32 / 18.0;
-            let a = (1.0 - k).powi(2) * 0.10;
+            let a = (1.0 - k).powi(2) * 0.10 * alpha;
             p.circle_stroke(
                 center,
                 radius + 2.0 + k * radius * 0.18,
@@ -322,15 +433,18 @@ impl MenuUi {
             );
         }
         // Precomputed original illustration: no per-frame planet generation.
-        let texture = self.planet_art.get_or_insert_with(|| {
-            p.ctx()
-                .load_texture("title-planet", title_planet(), egui::TextureOptions::LINEAR)
+        let texture = self.planet_art[style].get_or_insert_with(|| {
+            p.ctx().load_texture(
+                format!("title-planet-{style}"),
+                title_planet(style),
+                egui::TextureOptions::LINEAR,
+            )
         });
         p.image(
             texture.id(),
             egui::Rect::from_center_size(center, vec2(radius * 2.0, radius * 2.0)),
             egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
-            Color32::WHITE,
+            Color32::WHITE.gamma_multiply(alpha),
         );
         // Thin bright limb on the day side.
         p.circle_stroke(
@@ -338,7 +452,7 @@ impl MenuUi {
             radius,
             Stroke::new(
                 1.2_f32,
-                Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), 90),
+                Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), (90.0 * alpha) as u8),
             ),
         );
     }

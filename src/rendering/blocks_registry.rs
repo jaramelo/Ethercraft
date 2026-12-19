@@ -97,6 +97,9 @@ impl DynamicBlockRegistry {
     /// show turf on top, substrate underneath and a fallen turf band on the
     /// sides, so the ground no longer reads as a single flat color.
     pub fn voxel_face_texture(&self, voxel: crate::voxel::block::Voxel, up: i32) -> u32 {
+        if voxel.id == crate::universe::vegetation::BARK && up != 0 {
+            return super::blocks_textures::log_top_first() + u32::from(voxel.state_data & 7);
+        }
         if up != 1 {
             if let Some(side) = super::blocks_textures::turf_side_layer(voxel.id) {
                 if up == 0 {
@@ -121,6 +124,7 @@ impl DynamicBlockRegistry {
         max = max.max(super::blocks_pixel::LAST_LAYER);
         max = max.max(super::blocks_textures::turf_side_last());
         max = max.max(super::building_blocks::last_layer());
+        max = max.max(super::blocks_textures::log_top_first() + 7);
         for biome in crate::universe::biome::CATALOG.iter() {
             max = max.max(self.get(biome.id).texture_index);
         }

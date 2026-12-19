@@ -125,16 +125,17 @@ impl MothershipNavigationController {
 
     /// Name of the active star, stable per seed.
     pub fn system_name(&self) -> String {
-        format!(
-            "AETHER-{:04X}-{:02}",
-            (self.active_system.system_seed & 0xFFFF) as u16,
-            (self.active_system.system_seed >> 32) as u8
-        )
+        system_name(self.active_system.system_seed)
     }
 
     /// 3×3×3 neighborhood sector cells where a system exists (sorted,
     /// deterministic, excluding the sector itself).
     pub fn galaxy_neighbors(&self) -> Vec<GalaxyCell> {
+        self.neighbor_systems().into_iter().map(|(cell, _)| cell).collect()
+    }
+
+    /// The neighbouring systems themselves, for the star map.
+    pub fn neighbor_systems(&self) -> Vec<(GalaxyCell, StarSystem)> {
         let galaxy = Galaxy::with_version(self.galaxy_seed, self.active_system.generation_version);
         let mut out = Vec::new();
         for dx in -1_i64..=1 {
@@ -148,8 +149,8 @@ impl MothershipNavigationController {
                         y: self.sector.y + dy,
                         z: self.sector.z + dz,
                     };
-                    if galaxy.system_at(cell).is_some() {
-                        out.push(cell);
+                    if let Some(system) = galaxy.system_at(cell) {
+                        out.push((cell, system));
                     }
                 }
             }
@@ -323,6 +324,15 @@ impl MothershipNavigationController {
         }
         out
     }
+}
+
+/// Catalogue name of the system grown from `system_seed`.
+pub fn system_name(system_seed: u64) -> String {
+    format!(
+        "AETHER-{:04X}-{:02}",
+        (system_seed & 0xFFFF) as u16,
+        (system_seed >> 32) as u8
+    )
 }
 
 /// Display name of body `index` in a system: "Planeta 3", or for v8 moons

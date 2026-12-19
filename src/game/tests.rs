@@ -247,7 +247,7 @@ fn boarding_thrust_and_disembark() {
 }
 
 #[test]
-fn sprint_drains_stamina_and_crouch_slows_movement() {
+fn sprint_costs_hunger_not_stamina_and_crouch_slows_movement() {
     let mut runner = game();
     let mut croucher = game();
     runner.input.forward = true;
@@ -259,7 +259,8 @@ fn sprint_drains_stamina_and_crouch_slows_movement() {
         runner.step(0.05);
         croucher.step(0.05);
     }
-    assert!(runner.stamina < 100.0);
+    assert_eq!(runner.stamina, 100.0, "Minecraft sprint does not tire");
+    assert!(runner.hunger <= croucher.hunger);
     assert!(runner.astronaut.distance(start) > croucher.astronaut.distance(start));
     // Crouch only sticks while grounded; the final landing frame can
     // report grounded=true before `crouched` refreshes. Relief changes can

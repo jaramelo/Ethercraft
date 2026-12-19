@@ -362,12 +362,14 @@ pub fn column(
     result
 }
 
-/// Diagnostic survey: returns actual generated water sites, not injected props.
+/// Survey of the real water sites of the 512 m tile around `near`. Builds the
+/// plan without caching it, so an atlas sweep never evicts the player's tiles.
 pub fn survey(generator: &PlanetGenerator, radius: f64, near: DVec3) -> Vec<DVec3> {
     if !enabled(generator) {
         return Vec::new();
     }
-    let plan = plan(generator, radius, near);
+    let tile = (near / TILE).floor();
+    let plan = build(generator, radius, [tile.x as i64, tile.y as i64, tile.z as i64]);
     plan.ponds
         .iter()
         .map(|p| p.center.normalize() * (radius + p.height))

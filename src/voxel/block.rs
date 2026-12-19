@@ -9,6 +9,8 @@ pub const CRYSTAL_ORE: u16 = 11;
 pub const FURNACE: u16 = 13;
 pub const CHEST: u16 = 14;
 pub const CROP: u16 = 15;
+/// `orientation` of a CROP cell that holds a tree sapling (crop species use 1..).
+pub const SAPLING_ORIENTATION: u8 = 255;
 pub const SWITCH: u16 = 16;
 pub const WIRE: u16 = 17;
 pub const SIGNAL_LAMP: u16 = 19;

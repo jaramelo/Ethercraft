@@ -19,9 +19,10 @@ pub const MAX_TUFTS: usize = 7600;
 const STEP: f64 = 1.0;
 
 pub fn discover(seed: u64, radius: f64, anchor: DVec3) -> Vec<Prop> {
-    if !super::formation::subbiomes(seed) || !ecology::biosphere(seed) {
+    if !super::formation::subbiomes(seed) {
         return Vec::new();
     }
+    let life = ecology::biosphere(seed);
     let generator = PlanetGenerator::new(seed);
     let grid = Grid::new(radius);
     let cells = grid.chunks_per_edge() * 32;
@@ -91,6 +92,23 @@ pub fn discover(seed: u64, radius: f64, anchor: DVec3) -> Vec<Prop> {
                 if hash % 100 > skip {
                     continue;
                 }
+                // Lifeless and bare ground still carries loose stones: never
+                // an empty plain.
+                let bare = !life
+                    || matches!(
+                        c.kind,
+                        SubBiome::Barren
+                            | SubBiome::IcePlateau
+                            | SubBiome::SnowCrystals
+                            | SubBiome::SulfurCaldera
+                            | SubBiome::ScoriaFields
+                            | SubBiome::AshDunes
+                            | SubBiome::SaltFlat
+                            | SubBiome::DuneSea
+                    );
+                if bare && hash % 10 != 0 {
+                    continue;
+                }
                 // Minimalism: two in five variants are quiet ground with only
                 // occasional tufts; one in five is half-dressed. Stable per
                 // variant cell, so whole regions read as calm, not speckled.
@@ -110,7 +128,7 @@ pub fn discover(seed: u64, radius: f64, anchor: DVec3) -> Vec<Prop> {
                         _ => 1.0,
                     }
                 };
-                if unit_float(mix64(hash ^ 0x4d49_4e49)) > keep {
+                if !bare && unit_float(mix64(hash ^ 0x4d49_4e49)) > keep {
                     continue;
                 }
                 let patch = (super::planet::value_noise(
@@ -125,7 +143,7 @@ pub fn discover(seed: u64, radius: f64, anchor: DVec3) -> Vec<Prop> {
                     cover_chance *= 0.55 + l.grove * 0.55 + l.flowers * 0.35;
                     cover_chance += l.clearing * 0.20;
                 }
-                if unit_float(mix64(hash ^ 0x434f_5645)) > cover_chance.min(1.0) {
+                if !bare && unit_float(mix64(hash ^ 0x434f_5645)) > cover_chance.min(1.0) {
                     continue;
                 }
                 // Fungus rings: a ~7 m noise marks damp, shaded spots, and
@@ -190,7 +208,9 @@ pub fn discover(seed: u64, radius: f64, anchor: DVec3) -> Vec<Prop> {
                     }
                 });
                 let petal_roll = unit_float(mix64(hash ^ 0x5045_5441));
-                let (mut kind, mut cutout) = if scenic && slope > 1.35 && hash % 5 < 4 {
+                let (mut kind, mut cutout) = if bare {
+                    (PropKind::Boulder, props::LITTER_CUTOUT)
+                } else if scenic && slope > 1.35 && hash % 5 < 4 {
                     // Exposed stone on steep ground, a key cue from real biomes.
                     (PropKind::Boulder, props::LITTER_CUTOUT)
                 } else if scenic && damp && canopy_shade > 0.38 && shade > 0.68 && hash % 4 != 0 {
@@ -275,7 +295,8 @@ pub fn discover(seed: u64, radius: f64, anchor: DVec3) -> Vec<Prop> {
                 );
                 // Sparse colonies, never an orchard scattered over every
                 // forest. Climate and sub-biome select the lineage first.
-                let edible = hash % 11 == 0
+                let edible = !bare
+                    && hash % 11 == 0
                     && food.suits(
                         c.kind,
                         super::food_plants::temperature(seed, radius, home),
@@ -399,8 +420,12 @@ pub fn discover(seed: u64, radius: f64, anchor: DVec3) -> Vec<Prop> {
 mod tests {
     use super::*;
     #[test]
-    fn barren_worlds_do_not_grow_terrestrial_ground_cover() {
-        assert!(discover(17, 5_000_000.0, DVec3::X * 5_000_000.0).is_empty());
+    fn barren_worlds_carry_only_loose_stones() {
+        let found = discover(17, 5_000_000.0, DVec3::X * 5_000_000.0);
+        if super::super::formation::subbiomes(17) {
+            assert!(!found.is_empty(), "bare ground still has stones");
+        }
+        assert!(found.iter().all(|p| p.kind == PropKind::Boulder), "no plants without life");
     }
 
     /// Diagnostic: what the emissive woodland cell actually grows around the

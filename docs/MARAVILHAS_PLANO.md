@@ -1,5 +1,11 @@
 # Update das 700 Maravilhas — plano
 
+## Estado (19/12/2026)
+- Fase 5 (ids gerados): nomes repetidos ganham lugar próprio em vez de "Maior/Antigo"; textos com 3 variantes por forma + frase de escala e de contexto (vida, gravidade, líquido). Geometria idêntica.
+- v10: crateras com borda mais alta e raios de ejeção; fendas com bordas e marcos nas bocas. v9 congelada (`Site::v10`).
+- Atlas do scanner orbital mostra as maravilhas do catálogo (zoom regional).
+- Ainda não feito: eventos de céu (fase 5 do plano) e comportamentos especiais (fase 6); as listas originais das 425 não estão no repositório.
+
 ## Estado (14/12/2026): catálogo em 710, sem ids faltando
 - **710 entradas** no `assets/wonders/maravilhas.ron`, ids únicos 1–710:
   - 275 originais (fases 1–4);

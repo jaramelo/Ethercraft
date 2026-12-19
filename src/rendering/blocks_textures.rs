@@ -85,7 +85,7 @@ fn plant_layer(index: u32) -> Option<Vec<u8>> {
     let offset = index.checked_sub(PLANT_FIRST_LAYER)? as usize;
     let seed = 0x7EE0 + offset as u32;
     if offset < 8 {
-        return Some(super::pixel_art::bark(BARK_COLORS[offset].1, seed));
+        return Some(super::pixel_art::wood(BARK_COLORS[offset].1, seed, false));
     }
     let leaf_idx = offset - 8;
     let tint = LEAF_COLORS.get(leaf_idx)?.1;
@@ -97,6 +97,15 @@ fn plant_layer(index: u32) -> Option<Vec<u8>> {
     } else {
         super::pixel_art::leaves(tint, seed, None, biolum)
     })
+}
+
+/// Ring (top/bottom) faces of logs, one per bark palette, after every other layer.
+pub fn log_top_first() -> u32 {
+    super::building_blocks::last_layer() + 1
+}
+
+pub fn is_log_top(index: u32) -> bool {
+    (log_top_first()..log_top_first() + 8).contains(&index)
 }
 
 /// Side faces of vegetated surfaces: substrate with a ragged band of turf
@@ -231,6 +240,11 @@ pub fn build_layers(registry: &DynamicBlockRegistry) -> Vec<Vec<u8>> {
             layers.push(pixels);
             continue;
         }
+        if is_log_top(index) {
+            let bark = crate::universe::plant_genome::BARK_COLORS[(index - log_top_first()) as usize].1;
+            layers.push(super::pixel_art::wood(bark, index, true));
+            continue;
+        }
         if let Some(pixels) = plant_layer(index) {
             layers.push(pixels);
             continue;
@@ -300,7 +314,7 @@ pub fn build_layers(registry: &DynamicBlockRegistry) -> Vec<Vec<u8>> {
             };
             let seed = 0x5BEC + index;
             layers.push(if bark {
-                super::pixel_art::bark(tint, seed)
+                super::pixel_art::wood(tint, seed, false)
             } else {
                 // Legacy species foliage stays opaque (meshed as solid).
                 let mut leaves = super::pixel_art::leaves(tint, seed, None, false);

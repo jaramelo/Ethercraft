@@ -759,7 +759,10 @@ pub fn discover(planet: &Planet, center: (i64, i64, i64)) -> Vec<Spawn> {
                     Some(_) => continue,
                     None => {}
                 }
-                if !species::life_biome(biome) {
+                // Same habitat rule as flora (`ecology::sample`): on worlds with
+                // sub-biomes every biome of a living planet can host animals.
+                let open = crate::universe::formation::subbiomes(planet.seed);
+                if !open && !species::life_biome(biome) {
                     continue;
                 }
                 let niches = if crate::universe::formation::scenic(planet.seed) {
@@ -773,7 +776,7 @@ pub fn discover(planet: &Planet, center: (i64, i64, i64)) -> Vec<Spawn> {
                     let q = home + side * if hash & 1 == 0 { 1.0 } else { -1.0 };
                     let neighbour = generator.biome_at(Vec3d::new(q.x, q.y, q.z));
                     let pick = crate::universe::ecology_v10::ecotone_pick(planet.seed, home, biome, neighbour, hash);
-                    if species::life_biome(pick) { pick } else { biome }
+                    if open || species::life_biome(pick) { pick } else { biome }
                 };
                 let species = species::fauna(planet.seed, biome, ((hash >> 8) % niches) as u8);
                 let local_temperature = air.surface_temperature_k

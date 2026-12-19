@@ -121,7 +121,9 @@ impl Game {
             && !self.sprint_exhausted
             && self.stamina > 0.0
             && self.hunger > 6.0;
-        let mut speed = 4.317 * (1.0 - load * 0.40) * self.progress.speed_factor();
+        // Minecraft pace: a full backpack never slows walking; weight only
+        // caps what can be carried.
+        let mut speed = 4.317 * self.progress.speed_factor();
         if self.swimming {
             speed *= 0.55;
         }
@@ -130,9 +132,13 @@ impl Game {
         }
         if sprinting {
             speed *= if self.swimming { 1.9 } else { 1.3 };
-            self.stamina = (self.stamina
-                - dt * 6.0 * (1.0 + load) * self.environment.suit.stamina_use)
-                .max(0.0);
+            // As in Minecraft, sprinting is paid in hunger (nutrition tick),
+            // not in stamina; only swimming sprints tire the suit.
+            if self.swimming {
+                self.stamina = (self.stamina
+                    - dt * 6.0 * (1.0 + load) * self.environment.suit.stamina_use)
+                    .max(0.0);
+            }
         } else {
             let regen = if self.progress.withdrawal() || self.progress.crash > 0.0 { 5.0 } else { 10.0 };
             self.stamina = (self.stamina + dt * regen).min(100.0);
@@ -533,7 +539,6 @@ impl Game {
         };
         self.crouched = self.input.crouch && self.grounded;
         // —— 1) interior walking, reference frame = hull grid ——
-        let load = (self.inventory.weight_kg() / self.inventory.capacity_kg).clamp(0.0, 1.0);
         let moving = throttle != 0.0 || strafe != 0.0;
         if self.stamina <= 0.1 {
             self.sprint_exhausted = true;
@@ -548,13 +553,12 @@ impl Game {
             && !self.sprint_exhausted
             && self.stamina > 0.0
             && self.hunger > 6.0;
-        let mut speed = 4.317 * (1.0 - load * 0.40);
+        let mut speed = 4.317;
         if self.crouched {
             speed *= 0.3;
         }
         if sprinting {
             speed *= 1.3;
-            self.stamina = (self.stamina - dt * 14.0 * (1.0 + load)).max(0.0);
         } else {
             let regen = if self.progress.withdrawal() || self.progress.crash > 0.0 { 5.0 } else { 10.0 };
             self.stamina = (self.stamina + dt * regen).min(100.0);

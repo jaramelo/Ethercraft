@@ -57,6 +57,13 @@ impl Game {
     ) {
         use crate::voxel::block::CROP;
         let key = self.station_key(cell);
+        if orientation == crate::voxel::block::SAPLING_ORIENTATION {
+            self.crops.remove(&key);
+            if !self.inventory.creative {
+                self.drop_block(crate::tools::SAPLING, at);
+            }
+            return;
+        }
         let seed = if orientation == 0 {
             CROP
         } else {
@@ -116,6 +123,28 @@ impl Game {
             };
             if voxel.id != crate::voxel::block::CROP {
                 self.crops.remove(&key);
+                continue;
+            }
+            if voxel.orientation == crate::voxel::block::SAPLING_ORIENTATION {
+                let salt = crate::core::seed::spatial_seed(
+                    planet,
+                    0x7EE,
+                    pos.x,
+                    pos.y,
+                    pos.z * 32768 + i64::from(xyz[0]) * 1024 + i64::from(xyz[1]) * 32 + i64::from(xyz[2]),
+                );
+                let age = self.crops.entry(key).or_insert(0.0);
+                *age += STEP_S;
+                // One to three minutes, fixed per cell, like a random tick.
+                if *age >= 60.0 + (salt % 120) as f64 {
+                    let leaf = [0, 4, 3, 5][(crate::core::seed::mix64(planet) % 4) as usize];
+                    let grown = grow_tree(chunks, pos, xyz, salt, leaf);
+                    if grown > 0 {
+                        self.crops.remove(&key);
+                        self.sounds.push(crate::audio::Sfx::CropGrown);
+                        changed += grown;
+                    }
+                }
                 continue;
             }
             let p = crate::voxel::interaction::Cell { chunk: pos, xyz }.center(grid);
@@ -302,3 +331,94 @@ impl Game {
     }
 }
 
+/// Minecraft-style tree from a sapling at `xyz`: a 4..=6 log trunk under a
+/// crown of two 5×5 and two 3×3 leaf layers, corners trimmed (top layer
+/// always, the rest at random). Waits while any cell is unloaded or the trunk
+/// is blocked; leaves only fill air. Returns cells written.
+pub(crate) fn grow_tree(
+    chunks: &mut ChunkStreamer,
+    pos: crate::voxel::chunk::ChunkPos,
+    xyz: [u8; 3],
+    salt: u64,
+    leaf: u8,
+) -> usize {
+    use crate::{universe::vegetation::{BARK, FOLIAGE}, voxel::block::Voxel};
+    let grid = chunks.grid;
+    let height = 4 + (salt % 3) as i32;
+    let at = |d: [i32; 3]| grid.offset(pos, xyz, d);
+    let get = |(c, x): (crate::voxel::chunk::ChunkPos, [u8; 3])| {
+        chunks.chunks.get(&c).map(|k| k.get(x[0] as usize, x[1] as usize, x[2] as usize))
+    };
+    let log = Voxel { id: BARK, orientation: 0, state_data: ((salt >> 8) & 7) as u8 };
+    let leaves = Voxel { id: FOLIAGE, orientation: 0, state_data: leaf };
+    let mut edits = Vec::new();
+    for h in 0..height {
+        let cell = at([0, 0, h]);
+        if h > 0 && get(cell) != Some(Voxel::AIR) {
+            return 0;
+        }
+        edits.push((cell.0, cell.1, log));
+    }
+    for h in height - 3..=height {
+        let r: i32 = if h >= height - 1 { 1 } else { 2 };
+        for a in -r..=r {
+            for b in -r..=r {
+                let corner = a.abs() == r && b.abs() == r;
+                let coin = (salt >> (8 + ((h * 25 + (a + 2) * 5 + b + 2) as u64 % 48))) & 1 == 0;
+                if (a, b) == (0, 0) && h < height || corner && (h == height || coin) {
+                    continue;
+                }
+                let cell = at([a, b, h]);
+                match get(cell) {
+                    None => return 0,
+                    Some(Voxel::AIR) => edits.push((cell.0, cell.1, leaves)),
+                    Some(_) => {}
+                }
+            }
+        }
+    }
+    chunks.edit_many(&edits).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tree_tests {
+    use super::grow_tree;
+    use crate::{
+        universe::vegetation::{BARK, FOLIAGE},
+        voxel::{block::Voxel, chunk::ChunkData, streamer::ChunkStreamer},
+    };
+    use glam::DVec3;
+
+    #[test]
+    fn sapling_grows_a_trunk_and_crown_only_where_clear() {
+        let mut stream = ChunkStreamer::new(1, 2, 1000.0, None);
+        let (pos, xyz) = stream.grid.cell(DVec3::X * 1004.5);
+        let grid = stream.grid;
+        let mut chunks = vec![pos];
+        for d in [[2, 2, 7], [-2, -2, 0], [2, -2, 7], [-2, 2, 0]] {
+            chunks.push(grid.offset(pos, xyz, d).0);
+        }
+        stream.seed(chunks.iter().map(|p| (*p, ChunkData::empty())).collect::<Vec<_>>());
+        let salt = 0x1234_5678_9abc;
+        let height = 4 + (salt % 3) as i32;
+        let at = |s: &ChunkStreamer, d: [i32; 3]| {
+            let (c, x) = grid.offset(pos, xyz, d);
+            s.chunks[&c].get(x[0] as usize, x[1] as usize, x[2] as usize)
+        };
+        assert!(grow_tree(&mut stream, pos, xyz, salt, 0) > 0);
+        for h in 0..height {
+            assert_eq!(at(&stream, [0, 0, h]).id, BARK, "trunk at {h}");
+        }
+        assert_eq!(at(&stream, [0, 0, height]).id, FOLIAGE, "leaf cap");
+        assert_eq!(at(&stream, [1, 1, height]), Voxel::AIR, "top corners trimmed");
+        assert_eq!(at(&stream, [-2, 0, height - 3]).id, FOLIAGE, "wide lower crown");
+
+        stream.seed(chunks.iter().map(|p| (*p, ChunkData::empty())).collect::<Vec<_>>());
+        let (c, x) = grid.offset(pos, xyz, [0, 0, 2]);
+        let mut blocked = ChunkData::empty();
+        blocked.set(x[0] as usize, x[1] as usize, x[2] as usize, Voxel::BASALT);
+        stream.seed([(c, blocked)]);
+        assert_eq!(grow_tree(&mut stream, pos, xyz, salt, 0), 0);
+        assert_eq!(at(&stream, [0, 0, 0]), Voxel::AIR, "nothing written");
+    }
+}

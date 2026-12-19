@@ -2,7 +2,9 @@
 
 > Especificação desenhada a partir de **100 perguntas** respondidas em
 > **11/12/2026**. A v10 vem **depois do Horizonte** e é um **mega update**.
-> Nada aqui foi implementado: é plano de execução.
+> **Estado (19/12/2026):** padrão dos universos novos. Os itens marcados
+> `[x]` estão implementados; os `[ ]` seguem pendentes. Cada planeta v10
+> sorteia a própria densidade de estruturas (`formation::structure_density`).
 >
 > **Régua de pronto:** jogável e divertida.
 > **Alvo:** i5-4590 + RX 580, **30 FPS estáveis**.
@@ -147,7 +149,7 @@ Entram todas:
 - [x] As seis formas aparecem em amostragem de 200 planetas.
 - [x] Uma erupção altera voxels e é salva.
 - [x] Estrato tem nome e idade únicos por planeta.
-- [ ] Escalada não atravessa parede.
+- [x] Escalada não atravessa parede.
 
 ---
 
@@ -251,8 +253,8 @@ chuvas ácidas.
 - **Descoberta por bússola + dossiê.**
 
 **Aceite:**
-- [ ] Catálogo completo valida arquétipo, paleta e família.
-- [ ] Cada maravilha constrói algo dentro do raio.
+- [x] Catálogo completo valida arquétipo, paleta e família.
+- [x] Cada maravilha constrói algo dentro do raio.
 - [x] Jigsaw não gera peça flutuante.
 - [x] Estrutura única aparece uma vez por sistema.
 
@@ -271,10 +273,10 @@ chuvas ácidas.
 - **Mapa galáctico 3D navegável.**
 
 **Aceite:**
-- [ ] Lua com vida tem bioma e fauna coerentes.
+- [x] Lua com vida tem bioma e fauna coerentes.
 - [x] Anel projeta sombra visível.
 - [x] Sistema binário mantém órbitas estáveis no teste.
-- [ ] Mapa 3D lembra zoom e rotação.
+- [x] Mapa 3D lembra zoom e rotação.
 
 ---
 
@@ -291,7 +293,7 @@ chuvas ácidas.
 - **Mundos-anomalia catalogados:** ovo, colmeia, carne e errante, com lore.
 
 **Aceite:**
-- [ ] Atlas mostra as quatro camadas e persiste no dossiê.
+- [x] Atlas mostra as quatro camadas e persiste no dossiê.
 - [x] Nome de acidente é único dentro do universo.
 - [x] Calendário anuncia evento com antecedência.
 - [x] Zona extrema tem loot próprio e não é armadilha invisível.

@@ -317,6 +317,11 @@ pub fn living_slope_factor(seed: u64) -> f64 {
 pub fn biosphere(seed: u64) -> bool {
     let id = super::planet_class::class_of(seed).id;
     if super::formation::v8(seed) {
+        // v10: a living class in a frozen or scorched orbit (a twilight moon
+        // at 180 K) is sterile; land lineages tolerate 225–335 K (235 K under dense air).
+        if super::formation::v10(seed) && !super::formation::temperature(seed).is_some_and(|k| (240.0..=330.0).contains(&k)) {
+            return false;
+        }
         // v8 biosphere levels: every "plena" class hosts fauna and flora.
         return super::formation_v8::living(id);
     }

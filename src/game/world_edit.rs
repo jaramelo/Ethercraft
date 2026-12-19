@@ -68,6 +68,10 @@ impl Game {
                             + i64::from(cell.xyz[1]) * 32
                             + i64::from(cell.xyz[2]),
                     );
+                    // Like Minecraft leaves: now and then a sapling falls.
+                    if id == crate::universe::vegetation::FOLIAGE && roll % 8 == 0 {
+                        self.drop_block(crate::tools::SAPLING, center);
+                    }
                     // Natural blocks also release element units
                     // from their real geochemistry (Fab-Core feedstock).
                     if natural {

@@ -466,6 +466,7 @@ mod tests {
             assert_eq!(icon.pixels.len(), s * s);
             if !crate::items::is_placeable(*id)
                 || crate::universe::food_plants::seed_slot(*id).is_some()
+                || *id == crate::tools::SAPLING
             {
                 assert!(icon.pixels.iter().any(|p| p.a() == 255), "{id} is visible");
                 continue;

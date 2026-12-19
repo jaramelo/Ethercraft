@@ -11,9 +11,8 @@ use crate::core::seed::mix64;
 /// docs; see docs/WORLDGEN_V8.md. Versions 5 and 6 share marker A376 (known,
 /// intentionally left as is so existing saves keep their worlds).
 pub const VERSION: u8 = 8;
-/// Worldgen v9 (marker A379) is under construction: it inherits every v8
-/// feature and adds its own behind [`v9`]. New universes are v9 by
-/// default; set `AETHER_WORLDGEN=8` to create a v8 one.
+/// Worldgen v9 (marker A379): inherits every v8 feature and adds its own
+/// behind [`v9`]. Frozen; set `AETHER_WORLDGEN=9` to create a v9 universe.
 /// See docs/WORLDGEN_V9.md.
 pub const V9: u8 = 9;
 pub const V9_MARKER: u64 = 0xA379_0000_0000_0000;
@@ -21,12 +20,12 @@ pub const V10: u8 = 10;
 pub const V10_MARKER: u64 = 0xA37A_0000_0000_0000;
 
 /// Version given to a brand-new universe (saves keep their own). New
-/// universes stay v9 until v10 is finished; `AETHER_WORLDGEN=10` opts in.
+/// universes are v10; `AETHER_WORLDGEN=9` or `=8` creates an older one.
 pub fn new_universe_version() -> u8 {
     match std::env::var("AETHER_WORLDGEN").ok().as_deref() {
         Some("8") => VERSION,
-        Some("10") => V10,
-        _ => V9,
+        Some("9") => V9,
+        _ => V10,
     }
 }
 const MARKER: u64 = 0xA376_0000_0000_0000;
@@ -69,6 +68,25 @@ pub fn v9(seed: u64) -> bool {
 pub fn v10(seed: u64) -> bool {
     seed >> 48 == 0xA37A
 }
+/// v10: share of a planet's structure sites that are built, drawn once per
+/// planet. About one world in six has none; most are sparse; a few are dense.
+/// This gives every world its own random number of ruins and wonders across
+/// all structure systems instead of one per lattice cell everywhere.
+pub fn structure_density(seed: u64) -> f64 {
+    let u = crate::core::seed::unit_float(mix64(seed ^ 0x4445_4e53));
+    if u < 0.16 {
+        0.0
+    } else {
+        ((u - 0.16) / 0.84).powi(2)
+    }
+}
+
+/// Whether the structure site with `site_hash` exists. Always true before
+/// v10, so v8 and v9 worlds keep exactly the same structures.
+pub fn structure_keep(seed: u64, site_hash: u64) -> bool {
+    !v10(seed) || crate::core::seed::unit_float(mix64(site_hash ^ 0x5354_5255)) < structure_density(seed)
+}
+
 /// Hard Sci-Fi "Protocolo Quimera" anomaly: pre-War self-replicating myoglobin
 /// & osteogenic tissue-vat terraformers left without orbital inhibitors for a
 /// millennium, turning the planet's crust into living flesh and calcified bone.
@@ -274,6 +292,16 @@ pub fn planets(seed: u64, star: StarPhysics, starter: bool) -> Vec<Planet> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn v10_planets_draw_their_own_structure_count_and_v9_never_changes() {
+        let densities: Vec<f64> = (0..400).map(|i| structure_density(V10_MARKER | i)).collect();
+        assert!(densities.iter().any(|&d| d == 0.0), "some worlds have no structures");
+        assert!(densities.iter().any(|&d| d > 0.6), "some worlds are dense");
+        let kept = |planet: u64| (0..2000).filter(|&h| structure_keep(planet, mix64(h))).count();
+        let (sparse, dense) = (V10_MARKER | 3, (0..400).map(|i| V10_MARKER | i).max_by(|a, b| structure_density(*a).total_cmp(&structure_density(*b))).unwrap());
+        assert!(kept(dense) > kept(sparse));
+        assert_eq!(kept(V9_MARKER | 3), 2000, "v9 keeps every site");
+    }
     #[test]
     fn giant_planets_are_orbital_destinations_not_fake_rocky_worlds() {
         let world = (0..300)

@@ -89,7 +89,7 @@ pub const fn spec(kind: EnemyKind) -> Spec {
     match kind {
         EnemyKind::Wendigo => Spec {
             name: "Wendigo",
-            health: 28.0,
+            health: 20.0,
             damage: 9.0,
             speed: 3.6,
             size: 1.5,
@@ -104,7 +104,7 @@ pub const fn spec(kind: EnemyKind) -> Spec {
         },
         EnemyKind::SandStalker => Spec {
             name: "Espreitador de areia",
-            health: 20.0,
+            health: 16.0,
             damage: 6.0,
             speed: 3.8,
             size: 1.1,
@@ -119,7 +119,7 @@ pub const fn spec(kind: EnemyKind) -> Spec {
         },
         EnemyKind::Wolf => Spec {
             name: "Lobo ferino",
-            health: 16.0,
+            health: 10.0,
             damage: 5.0,
             speed: 4.8,
             size: 0.9,
@@ -137,7 +137,7 @@ pub const fn spec(kind: EnemyKind) -> Spec {
         },
         EnemyKind::LavaBeast => Spec {
             name: "Fera de lava",
-            health: 30.0,
+            health: 24.0,
             damage: 10.0,
             speed: 2.8,
             size: 1.3,
@@ -152,7 +152,7 @@ pub const fn spec(kind: EnemyKind) -> Spec {
         },
         EnemyKind::StoneGolem => Spec {
             name: "Golem de metal",
-            health: 40.0,
+            health: 32.0,
             damage: 11.0,
             speed: 2.2,
             size: 1.6,
@@ -164,7 +164,7 @@ pub const fn spec(kind: EnemyKind) -> Spec {
         },
         EnemyKind::MeseWraith => Spec {
             name: "Espectro irradiado",
-            health: 22.0,
+            health: 18.0,
             damage: 8.0,
             speed: 4.0,
             size: 1.2,
@@ -176,7 +176,7 @@ pub const fn spec(kind: EnemyKind) -> Spec {
         },
         EnemyKind::MudCrawler => Spec {
             name: "Rastejador de piche",
-            health: 24.0,
+            health: 20.0,
             damage: 7.0,
             speed: 3.0,
             size: 1.1,
@@ -191,7 +191,7 @@ pub const fn spec(kind: EnemyKind) -> Spec {
         },
         EnemyKind::Spider => Spec {
             name: "Aranha das cavernas",
-            health: 14.0,
+            health: 12.0,
             damage: 5.0,
             speed: 5.0,
             size: 0.8,
@@ -203,7 +203,7 @@ pub const fn spec(kind: EnemyKind) -> Spec {
         },
         EnemyKind::Ogre => Spec {
             name: "Ogro subterrâneo",
-            health: 46.0,
+            health: 36.0,
             damage: 13.0,
             speed: 2.4,
             size: 1.9,
@@ -215,7 +215,7 @@ pub const fn spec(kind: EnemyKind) -> Spec {
         },
         EnemyKind::ScoutDrone => Spec {
             name: "Drone Sentinela Égide",
-            health: 18.0,
+            health: 14.0,
             damage: 5.5,
             speed: 4.4,
             size: 0.95,
@@ -227,7 +227,7 @@ pub const fn spec(kind: EnemyKind) -> Spec {
         },
         EnemyKind::ScrapHound => Spec {
             name: "Cão Mecânico Égide",
-            health: 22.0,
+            health: 18.0,
             damage: 7.0,
             speed: 5.2,
             size: 1.0,
@@ -239,7 +239,7 @@ pub const fn spec(kind: EnemyKind) -> Spec {
         },
         EnemyKind::EnforcerMech => Spec {
             name: "Autômato Executor Égide",
-            health: 48.0,
+            health: 40.0,
             damage: 12.0,
             speed: 2.7,
             size: 1.85,
@@ -251,7 +251,7 @@ pub const fn spec(kind: EnemyKind) -> Spec {
         },
         EnemyKind::BastionTurret => Spec {
             name: "Torreta Bastião Égide",
-            health: 36.0,
+            health: 30.0,
             damage: 7.5,
             speed: 0.0,
             size: 1.35,
@@ -326,6 +326,17 @@ pub struct Outcome {
     pub last_attacker: Option<usize>,
     /// Angry calls: clips, base volume and where the creature is.
     pub growls: Vec<(&'static [Clip], f32, DVec3)>,
+}
+
+/// Walkers climb at most one block per step; a taller rise is a wall and
+/// the move is refused (`ground` probing from inside a wall reports a
+/// height above the feet, which used to lift creatures through it).
+/// Hovering drones fly over.
+fn stride(ground: &impl Fn(DVec3, f64) -> f64, from: DVec3, to: DVec3, hover: f64) -> Option<DVec3> {
+    let d = to.normalize();
+    let feet = from.length() - hover;
+    let height = ground(d, feet + 1.5);
+    (hover > 0.0 || height - feet <= 1.1).then_some(d * (height + hover))
 }
 
 pub struct Enemies {
@@ -463,8 +474,10 @@ impl Enemies {
                 0.0
             };
             if e.knock.length_squared() > 0.02 && sp.speed > 0.0 {
-                let d = (e.position + e.knock * dt).normalize();
-                e.position = d * (ground(d, e.position.length() + 1.5) + hover);
+                match stride(&ground, e.position, e.position + e.knock * dt, hover) {
+                    Some(to) => e.position = to,
+                    None => e.knock = DVec3::ZERO,
+                }
                 e.knock *= (-8.0 * dt).exp();
             } else {
                 e.knock = DVec3::ZERO;
@@ -480,8 +493,9 @@ impl Enemies {
                     _ => ATTACK_M * 0.7,
                 };
                 if chasing && sp.speed > 0.0 && flat.length() > stop_m {
-                    let d = (e.position + flat.normalize() * pace * dt).normalize();
-                    e.position = d * (ground(d, e.position.length() + 1.5) + hover);
+                    if let Some(to) = stride(&ground, e.position, e.position + flat.normalize() * pace * dt, hover) {
+                        e.position = to;
+                    }
                 }
             }
             if chasing && distance < ATTACK_M && e.cooldown <= 0.0 && !s.peaceful {
@@ -698,6 +712,22 @@ mod tests {
         let mut calm = Enemies::default();
         calm.spawn(EnemyKind::Wolf, at);
         assert_eq!(run(&mut calm, &around(false, true), 6.0).damage, 0.0);
+    }
+
+    #[test]
+    fn walkers_stop_at_walls_but_climb_one_block() {
+        let s = around(false, false);
+        // A wall across the path, between the wolf (y = 10) and the player (y = 0).
+        let wall = |height: f64| move |d: DVec3, _: f64| if (4.0 / R..6.0 / R).contains(&d.y) { R + height } else { R };
+        for (height, crosses) in [(1.0, true), (3.0, false)] {
+            let mut e = Enemies::default();
+            e.spawn(EnemyKind::Wolf, DVec3::new(R, 10.0, 0.0).normalize() * R);
+            for _ in 0..120 {
+                e.tick(0.05, &s, wall(height));
+            }
+            let y = e.items[0].position.normalize().y * R;
+            assert_eq!(y < 3.0, crosses, "wall {height} m: wolf at y = {y}");
+        }
     }
 
     #[test]

@@ -52,15 +52,16 @@ impl DeltaStore {
     }
 
     /// Latest edits per voxel. Incomplete final records (e.g. crash during append)
-    /// are ignored; checksum failures on complete records are reported as errors.
+    /// are ignored; a damaged log keeps the edits before the first bad record and
+    /// a copy of the whole file is set aside as `.corrupt` (never fatal).
     pub fn load(&self, planet_seed: u64, pos: ChunkPos) -> io::Result<BTreeMap<u16, Voxel>> {
         let path = self.path(planet_seed, pos);
-        let bytes = match fs::read(path) {
+        let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
             Err(error) => return Err(error),
         };
-        Ok(self.parse(&bytes, planet_seed, pos)?.0)
+        Ok(self.parse(&path, &bytes, planet_seed, pos).0)
     }
 
     pub fn apply(&self, planet_seed: u64, pos: ChunkPos, chunk: &mut ChunkData) -> io::Result<()> {
@@ -105,19 +106,17 @@ impl DeltaStore {
             .write(true)
             .create(true)
             .truncate(false)
-            .open(path)?;
+            .open(&path)?;
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)?;
-        let mut known = if bytes.is_empty() {
-            file.write_all(&self.header(planet_seed, pos))?;
-            BTreeMap::new()
-        } else {
-            let (known, valid_len) = self.parse(&bytes, planet_seed, pos)?;
-            if valid_len < bytes.len() {
-                file.set_len(valid_len as u64)?;
+        let (mut known, valid_len) = self.parse(&path, &bytes, planet_seed, pos);
+        if valid_len < bytes.len() || bytes.is_empty() {
+            file.set_len(valid_len as u64)?;
+            if valid_len == 0 {
+                file.seek(SeekFrom::Start(0))?;
+                file.write_all(&self.header(planet_seed, pos))?;
             }
-            known
-        };
+        }
         let mut out = Vec::new();
         for (xyz, voxel) in edits {
             let index = ChunkData::index(xyz[0] as usize, xyz[1] as usize, xyz[2] as usize) as u16;
@@ -136,41 +135,50 @@ impl DeltaStore {
             for (index, voxel) in &known {
                 compact.extend_from_slice(&record(*index, *voxel));
             }
-            file.set_len(0)?;
-            file.seek(SeekFrom::Start(0))?;
-            file.write_all(&compact)?;
-        } else {
-            file.seek(SeekFrom::End(0))?;
-            file.write_all(&out)?;
+            // Write-then-rename: a crash mid-compaction leaves the old log intact.
+            drop(file);
+            let temp = path.with_extension("delta.tmp");
+            let mut out = fs::File::create(&temp)?;
+            out.write_all(&compact)?;
+            out.sync_data()?;
+            drop(out);
+            return fs::rename(&temp, &path);
         }
-        file.sync_data()
+        // No fsync per append: the OS flushes it, a process crash loses nothing
+        // and a torn tail after power loss is dropped by `parse`. An fsync here
+        // stalled the render thread on every block break.
+        file.seek(SeekFrom::End(0))?;
+        file.write_all(&out)
     }
 
+    /// Edits up to the first damaged record and the byte length they cover.
+    /// Damage beyond a torn tail sets the file aside once as `.corrupt`.
     fn parse(
         &self,
+        path: &std::path::Path,
         bytes: &[u8],
         planet_seed: u64,
         pos: ChunkPos,
-    ) -> io::Result<(BTreeMap<u16, Voxel>, usize)> {
+    ) -> (BTreeMap<u16, Voxel>, usize) {
+        let mut edits = BTreeMap::new();
         if bytes.len() < HEADER_LEN
             || &bytes[..HEADER_LEN] != self.header(planet_seed, pos).as_slice()
         {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "invalid delta header or world identity",
-            ));
+            if !bytes.is_empty() {
+                set_aside(path, bytes, "invalid delta header or world identity");
+            }
+            return (edits, 0);
         }
-        let mut edits = BTreeMap::new();
         let complete = (bytes.len() - HEADER_LEN) / RECORD_LEN;
-        for record in bytes[HEADER_LEN..HEADER_LEN + complete * RECORD_LEN].chunks_exact(RECORD_LEN)
+        for (n, record) in bytes[HEADER_LEN..HEADER_LEN + complete * RECORD_LEN]
+            .chunks_exact(RECORD_LEN)
+            .enumerate()
         {
             let index = u16::from_le_bytes([record[0], record[1]]);
             let expected = u32::from_le_bytes(record[6..10].try_into().expect("record size"));
             if index as usize >= CHUNK_VOLUME || checksum(&record[0..6]) != expected {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "corrupt voxel delta record",
-                ));
+                set_aside(path, bytes, "corrupt voxel delta record");
+                return (edits, HEADER_LEN + n * RECORD_LEN);
             }
             edits.insert(
                 index,
@@ -181,7 +189,16 @@ impl DeltaStore {
                 },
             );
         }
-        Ok((edits, HEADER_LEN + complete * RECORD_LEN))
+        (edits, HEADER_LEN + complete * RECORD_LEN)
+    }
+}
+
+/// Keeps the first damaged copy for inspection; later loads reuse it.
+fn set_aside(path: &std::path::Path, bytes: &[u8], why: &str) {
+    let copy = path.with_extension("delta.corrupt");
+    if !copy.exists() {
+        eprintln!("{why}: {} (copy kept as .corrupt)", path.display());
+        let _ = fs::write(copy, bytes);
     }
 }
 
@@ -257,12 +274,43 @@ mod tests {
             .unwrap();
         assert_eq!(store.load(6, pos).unwrap().len(), 2);
         let mut bytes = fs::read(&path).unwrap();
-        bytes[HEADER_LEN + 2] ^= 1;
-        fs::write(&path, bytes).unwrap();
-        assert_eq!(
-            store.load(6, pos).unwrap_err().kind(),
-            io::ErrorKind::InvalidData
-        );
+        bytes[HEADER_LEN + RECORD_LEN + 2] ^= 1;
+        fs::write(&path, &bytes).unwrap();
+        // A bad record keeps the edits before it and sets the file aside.
+        assert_eq!(store.load(6, pos).unwrap().len(), 1);
+        assert_eq!(fs::read(path.with_extension("delta.corrupt")).unwrap(), bytes);
+        store.edit(6, pos, [2, 0, 0], Voxel::BASALT).unwrap();
+        assert_eq!(store.load(6, pos).unwrap().len(), 2);
+        // A damaged header (or an empty leftover) starts a fresh log.
+        fs::write(&path, b"garbage").unwrap();
+        assert!(store.load(6, pos).unwrap().is_empty());
+        store.edit(6, pos, [3, 0, 0], Voxel::BASALT).unwrap();
+        assert_eq!(store.load(6, pos).unwrap().len(), 1);
+        fs::write(&path, b"").unwrap();
+        store.edit(6, pos, [4, 0, 0], Voxel::BASALT).unwrap();
+        assert_eq!(store.load(6, pos).unwrap().len(), 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn compaction_rewrites_through_a_temp_file() {
+        let root = temp_root();
+        let pos = ChunkPos::new(1, 1, 1);
+        let store = DeltaStore::new(&root, 8);
+        let cells: Vec<_> = (0..CHUNK_VOLUME as u32)
+            .map(|i| ([(i % 32) as u8, (i / 32 % 32) as u8, (i / 1024) as u8], Voxel::BASALT))
+            .collect();
+        let air: Vec<_> = cells.iter().map(|(xyz, _)| (*xyz, Voxel::AIR)).collect();
+        store.edit_many(8, pos, &cells).unwrap();
+        store.edit_many(8, pos, &air).unwrap();
+        store.edit_many(8, pos, &cells[..10]).unwrap();
+        let path = store.path(8, pos);
+        assert_eq!(fs::metadata(&path).unwrap().len() as usize, HEADER_LEN + CHUNK_VOLUME * RECORD_LEN);
+        assert!(!path.with_extension("delta.tmp").exists());
+        let edits = store.load(8, pos).unwrap();
+        assert_eq!(edits.len(), CHUNK_VOLUME);
+        assert_eq!(edits[&0], Voxel::BASALT);
+        assert_eq!(edits[&(CHUNK_VOLUME as u16 - 1)], Voxel::AIR);
         fs::remove_dir_all(root).unwrap();
     }
 }

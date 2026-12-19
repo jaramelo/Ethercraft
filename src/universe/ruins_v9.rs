@@ -550,7 +550,7 @@ fn site(generator: &PlanetGenerator, radius: f64, grid: Grid, face: usize, sx: i
 fn resolve(generator: &PlanetGenerator, radius: f64, grid: Grid, face: usize, sx: i64, sy: i64) -> Option<Site> {
     let seed = generator.seed();
     let hash = spatial_seed(seed, 0x5255_3956, face as i64, sx, sy);
-    if hash % 100 >= OCCUPANCY {
+    if hash % 100 >= OCCUPANCY || !super::formation::structure_keep(seed, hash) {
         return None;
     }
     let cells = grid.chunks_per_edge() * CHUNK_SIZE as i64;

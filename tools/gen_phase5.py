@@ -133,6 +133,36 @@ TEXT_TEMPLATES = {
     "Meteorite": "Um bloco estranho de {m} meio enterrado, com bacia de vidro de impacto.",
 }
 
+# Variant lines per shape; the entry's own list number picks one, so the
+# main random stream (and with it every shape, size and material) is untouched.
+TEXT_MORE = {
+    "Arch": ["O arco de {m} enquadra o horizonte como uma porta sem parede.", "Duas pernas de {m} e nada no meio: o vento levou o resto."],
+    "Spire": ["Uma agulha de {m} tão fina que parece impossível de pé.", "O pilar de {m} marca o caminho há mais tempo que qualquer mapa."],
+    "Crater": ["Um impacto antigo deixou esta tigela de {m}, de borda alta e fundo calmo.", "A borda de {m} guarda o eco de um céu que caiu."],
+    "Dome": ["Um dorso de {m} arredondado pela erosão, liso como casca de ovo.", "A cúpula de {m} se ergue sozinha, sem montanha que a explique."],
+    "DomeCrater": ["Um vulcão-escudo de {m} com a boca aberta e quente.", "A cratera no topo do domo de {m} ainda solta fumaça fina."],
+    "Columns": ["Prismas de {m} encaixados como favos, partidos pelo frio.", "Uma calçada de colunas de {m} desce até onde a vista alcança."],
+    "Geode": ["Uma bolha de {m} partida ao meio, forrada de cristais por dentro.", "Por fora, rocha comum; por dentro, uma catedral de {m}."],
+    "PillarField": ["Um labirinto de torres de {m} onde é fácil perder o rumo.", "Pináculos de {m} se apertam uns contra os outros como uma multidão."],
+    "Mesa": ["Uma ilha de {m} no céu, com paredes que nenhum rio conseguiu vencer.", "As camadas de {m} contam a idade do mundo, uma faixa por era."],
+    "Rings": ["Círculos de {m} desenhados no chão com precisão de compasso.", "Visto do alto, o anel de {m} parece um olho aberto para o céu."],
+    "Terraces": ["Piscinas em degrau de {m} transbordam umas nas outras.", "Bacias de {m} escalonadas como um anfiteatro natural."],
+    "Fissure": ["Uma rachadura de {m} tão estreita que dois passos a atravessam.", "As paredes de {m} da fenda quase se tocam lá no fundo."],
+    "CrystalBeams": ["Um feixe de cristais de {m} brota do chão como um leque.", "Vigas de {m} refletem a luz em cores que a pedra não tem."],
+    "Spheres": ["Bolas de {m} rolaram até aqui e nunca mais se moveram.", "Concreções de {m} quase perfeitas, alinhadas como contas."],
+    "Dune": ["Uma duna de {m} que canta quando o vento muda.", "A crista de {m} se move um palmo por ano, sempre na mesma direção."],
+    "ColossalTree": ["O tronco é tão largo que leva minutos para contornar a pé.", "Uma linhagem-semente que nunca parou de crescer."],
+    "FungusField": ["Chapéus de {m} do tamanho de casas, abrigando o chão do sol.", "Um bosque de {m} que brilha fraco depois do anoitecer."],
+    "Bones": ["Costelas de {m} se erguem do chão como os arcos de um salão.", "O crânio de {m} ainda olha na direção do mar que secou."],
+    "Reef": ["Colônias de {m} empilhadas camada sobre camada por milênios.", "Um atol de {m} construído grão a grão por vidas minúsculas."],
+    "PetrifiedFall": ["Uma cortina de {m} que parou no ar e virou pedra.", "Os lóbulos de {m} descem a parede como cera derretida."],
+    "VentField": ["Cones de {m} soltam vapor no ritmo de uma respiração lenta.", "O chão de {m} chia e estala sob os pés."],
+    "SpecialLake": ["Uma bacia de {m} onde nada flutua do jeito esperado.", "As margens de {m} cristalizaram em placas que estalam ao sol."],
+    "Penitentes": ["Uma floresta de lâminas de gelo, todas inclinadas para o mesmo lado.", "Pontas de gelo da altura de pessoas, como uma procissão parada."],
+    "LavaTube": ["Um rio de lava esvaziado deixou este túnel de {m}.", "Claraboias no teto do tubo de {m} deixam entrar fachos de luz."],
+    "Meteorite": ["Um fragmento de {m} vindo de outro sistema, ainda magnetizado.", "A pedra-do-céu de {m} afundou no chão e vitrificou tudo ao redor."],
+}
+
 PLACES = ["da Planície Vermelha", "do Vale Fundo", "da Costa Esquecida", "do Planalto Norte",
           "da Bacia Seca", "do Mar Interior", "da Cordilheira Longínqua", "do Deserto Branco",
           "da Clareira Antiga", "do Canyon Central", "da Serra Azul", "do Lago Salgado",
@@ -290,18 +320,41 @@ def main():
         mat = MAT_NAME.get(main, "pedra")
         name = (tmpl.replace("{M_cap}", mat.capitalize()).replace("{M}", mat)
                 .replace("{P}", rng.choice(PLACES)).replace("{A}", rng.choice(ADJS)))
-        for bad, good in [("em da ", "na "), ("em do ", "no "), ("de da ", "da "), ("de do ", "do ")]:
+        for bad, good in [("em da ", "na "), ("em do ", "no "), ("de da ", "da "), ("de do ", "do "),
+                          ("sobre da ", "sobre a "), ("sobre do ", "sobre o ")]:
             name = name.replace(bad, good)
-        suffix = 0
+        # Repeated names take a place of their own (not a bare "Maior" or
+        # "Antigo"); a private stream keeps the main draw unchanged.
+        local = random.Random(n * 7919)
         base = name
-        while name in used_names:
-            suffix += 1
-            name = f"{base} {['Menor', 'Maior', 'Antigo', 'Novo'][suffix % 4]}"
-            if suffix > 40:
-                name = f"{base} #{n}"
+        own = next((p for p in PLACES if base.endswith(p[3:])), None)
+        for attempt in range(60):
+            if name not in used_names:
                 break
+            # Same gender as the place it replaces ("da"/"do"), so the
+            # preposition already in the name still agrees.
+            place = local.choice([p for p in PLACES if not own or p[:3] == own[:3]])
+            # Swap the place already in the name instead of stacking two.
+            name = base[: -len(own) + 3] + place[3:] if own else f"{base} {place}"
+        else:
+            name = f"{base} nº {n}"
         used_names.add(name)
-        text = TEXT_TEMPLATES[shape].replace("{m}", mat)
+        variants = [TEXT_TEMPLATES[shape]] + TEXT_MORE[shape]
+        text = variants[n % len(variants)].replace("{m}", mat)
+        if size >= 100:
+            text += " Grande o bastante para desviar o vento ao redor."
+        elif size >= 60:
+            text += " Domina o horizonte por quilômetros."
+        else:
+            text += " De longe parece pouca coisa; de perto, revela detalhes sem fim."
+        if flesh:
+            text += " A superfície pulsa devagar, como se respirasse."
+        elif "LowG" in req:
+            text += " Só fica de pé porque a gravidade aqui é fraca."
+        elif "Living" in req:
+            text += " A vida local se agarra às suas sombras."
+        elif liquid:
+            text += " Um líquido raro se acumula nas partes baixas."
         # Bioma(s) e sub-bioma(s) proprios: a selecao no Rust exige o ponto
         # exato (biome_at + ecology::region) dentro destas listas.
         biomes = []

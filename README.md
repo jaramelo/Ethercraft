@@ -1,8 +1,9 @@
 # Aether-Voxel: Hard Frontier
 
-> **Geração atual:** universos novos usam a V3 (drenagem local e vegetação
-> adicional). Saves V2 e legados preservam sua geração. Consulte
-> [geração V2](docs/WORLDGEN_V2.md) e [etapa V3](docs/WORLDGEN_V3.md).
+> **Geração atual:** universos novos usam a worldgen **v10**
+> ([WORLDGEN_V10.md](docs/WORLDGEN_V10.md)). Saves antigos preservam a
+> versão com que nasceram (v9 e anteriores ficam congeladas);
+> `AETHER_WORLDGEN=9` cria um universo v9.
 > Algumas descrições históricas abaixo ainda se referem ao protótipo antigo.
 
 Protótipo jogável em Rust em **`D:\aether_engine`**: planeta determinístico, astronauta na superfície e nave pilotável. Requer Windows e GPU compatível com `wgpu`.

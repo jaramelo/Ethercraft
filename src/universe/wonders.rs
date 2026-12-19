@@ -137,7 +137,7 @@ fn center(seed: u64, face: usize, sx: i64, sy: i64) -> Option<(i64, i64)> {
         return None;
     }
     let hash = spatial_seed(seed, 0x574f_4e44, face as i64, sx, sy);
-    if hash % 5 >= 3 {
+    if hash % 5 >= 3 || !super::formation::structure_keep(seed, hash) {
         return None;
     }
     let margin = 36_i64;

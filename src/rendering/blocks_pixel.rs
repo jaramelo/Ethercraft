@@ -175,7 +175,7 @@ const BENCH_TINTS: [[u32; 3]; 8] = [
     [255, 215, 140], // mestre: ouro
 ];
 
-fn decode(bytes: &[u8]) -> (usize, Vec<u8>) {
+pub(super) fn decode(bytes: &[u8]) -> (usize, Vec<u8>) {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info().expect("bundled art header");
@@ -551,6 +551,7 @@ pub fn icon(id: u16, size: usize) -> Option<egui::ColorImage> {
         t::GOLD_INGOT => art!("gold_ingot"),
         t::BRONZE_INGOT => art!("bronze_ingot"),
         t::FRUIT | t::ROAST => art!("apple"),
+        t::SAPLING => art!("sapling"),
         _ => return None,
     };
     Some(egui::ColorImage::from_rgba_unmultiplied(

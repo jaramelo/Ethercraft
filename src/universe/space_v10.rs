@@ -313,6 +313,34 @@ mod tests {
     use super::*;
     use crate::universe::{formation, star_system::StarSystem};
 
+    #[test]
+    fn living_moons_have_life_biomes_and_fauna() {
+        use super::super::{ecology, planet::PlanetGenerator, species};
+        use crate::core::math::Vec3d;
+        let mut living = 0;
+        for moon in v10_planets(400).into_iter().filter(|p| p.moon_of.is_some() && p.landable() && ecology::biosphere(p.seed)) {
+            living += 1;
+            let generator = PlanetGenerator::new(moon.seed);
+            let biomes: Vec<_> = (0..64)
+                .map(|i| {
+                    let t = f64::from(i) * 2.399;
+                    let z = 1.0 - 2.0 * (f64::from(i) + 0.5) / 64.0;
+                    let r = (1.0 - z * z).sqrt() * moon.radius_m;
+                    generator.biome_at(Vec3d::new(t.cos() * r, t.sin() * r, z * moon.radius_m))
+                })
+                .collect();
+            // Fauna spawns wherever its habitat tolerates the moon's air.
+            let air = super::super::planet::Planet::atmosphere_from_seed(moon.seed);
+            let homes = biomes
+                .iter()
+                .flat_map(|b| (0..3).map(move |n| species::fauna(moon.seed, *b, n)))
+                .filter(|f| f.habitat.supports(air.surface_temperature_k, air.surface_pressure_pa))
+                .count();
+            assert!(homes > 0, "living moon {:x} class {} {:.0} K {:.0} Pa has no animal it can host", moon.seed, super::super::planet_class::class_of(moon.seed).id, air.surface_temperature_k, air.surface_pressure_pa);
+        }
+        assert!(living > 0, "no living moon in 400 v10 systems");
+    }
+
     fn v10_planets(n: u64) -> Vec<super::super::planet::Planet> {
         (0..n)
             .flat_map(|s| StarSystem::generate_version(mix64(s ^ 0x10), formation::V10, false).planets)

@@ -66,14 +66,10 @@ impl PropField {
                         anchor,
                     ));
                     let grid = crate::voxel::cubesphere::Grid::new(request.radius);
-                    props.retain_mut(|p| {
-                        use crate::universe::props::PropKind as K;
-                        if matches!(p.kind, K::Coral | K::Kelp | K::Seagrass) {
-                            anchor_cover(p, grid, &request.terrain)
-                        } else {
-                            p.cutout == crate::universe::props::SOLID_PROP || anchor_cover(p, grid, &request.terrain)
-                        }
-                    });
+                    // Every object, solid rocks included, sits on the real
+                    // voxel surface; unsupported ones (floating over a dig or
+                    // quantized slope) are dropped until their ground loads.
+                    props.retain_mut(|p| anchor_cover(p, grid, &request.terrain));
                     let cover = super::ground_cover::mesh(
                         &props,
                         &request.harvested,

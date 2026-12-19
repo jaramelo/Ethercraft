@@ -9,7 +9,7 @@ use egui::{Align2, Color32, FontId, Painter, Pos2, Sense, Stroke, Ui, Vec2};
 use crate::{
     navigation::display_order,
     simulation::environment::planet_hazards,
-    universe::{galaxy::GalaxyCell, planet::Planet},
+    universe::{galaxy::GalaxyCell, planet::Planet, star_system::{StarKind, StarSystem}},
 };
 
 const BG: Color32 = Color32::from_rgb(8, 12, 20);
@@ -50,13 +50,44 @@ pub fn body_angle(index: usize) -> f32 {
     index as f32 * 2.399_963
 }
 
-/// Oblique projection of a neighbour offset in cell units. Its only 3D kernel
-/// is the zero vector inside the 3×3×3 neighbourhood, so no two neighbours
-/// land on the same point.
-pub fn project(dx: i64, dy: i64, dz: i64) -> (f64, f64) {
+/// Orthographic view of a neighbour offset turned by `yaw` (around the
+/// vertical) and tilted by `pitch`, for the draggable galaxy map.
+pub fn project_view(dx: i64, dy: i64, dz: i64, yaw: f64, pitch: f64) -> (f64, f64) {
     let (x, y, z) = (dx as f64, dy as f64, dz as f64);
-    // Cabinet projection (depth at 30°, half scale): no two neighbours coincide.
-    (x + 0.433 * z, y + 0.25 * z)
+    let (sy, cy) = yaw.sin_cos();
+    let (sp, cp) = pitch.sin_cos();
+    let (x1, z1) = (x * cy + z * sy, -x * sy + z * cy);
+    (x1, y * cp - z1 * sp)
+}
+
+/// Galaxy map camera: yaw, pitch and zoom, kept in egui memory so the map
+/// reopens where the player left it.
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+struct GalaxyView {
+    yaw: f64,
+    pitch: f64,
+    zoom: f64,
+}
+
+/// Name and dot colour of a star kind.
+pub fn star_style(kind: StarKind) -> (&'static str, Color32) {
+    match kind {
+        StarKind::RedDwarf => ("Anã vermelha", Color32::from_rgb(255, 120, 80)),
+        StarKind::YellowDwarf => ("Anã amarela", STAR),
+        StarKind::BlueWhite => ("Branco-azulada", Color32::from_rgb(170, 205, 255)),
+    }
+}
+
+/// Multi-line card painted in the map's top-left corner.
+fn corner_card(painter: &Painter, rect: egui::Rect, text: String) {
+    let galley = painter.layout_no_wrap(text, FontId::monospace(10.0), Color32::from_gray(220));
+    let at = rect.left_top() + Vec2::new(8.0, 8.0);
+    painter.rect_filled(
+        egui::Rect::from_min_size(at - Vec2::splat(4.0), galley.size() + Vec2::splat(8.0)),
+        egui::Rounding::same(3.0),
+        Color32::from_rgba_unmultiplied(8, 12, 20, 210),
+    );
+    painter.galley(at, galley, Color32::from_gray(220));
 }
 
 /// Stable color per planet class.
@@ -119,8 +150,8 @@ fn planet_card(planets: &[Planet], index: usize) -> String {
 }
 
 /// Draw the active system. Returns the body the player clicked.
-pub fn system_map(ui: &mut Ui, planets: &[Planet], selected: usize, current: usize) -> Option<usize> {
-    let size = Vec2::new(ui.available_width().max(240.0), 200.0);
+pub fn system_map(ui: &mut Ui, planets: &[Planet], star: StarKind, selected: usize, current: usize) -> Option<usize> {
+    let size = Vec2::new(ui.available_width().max(240.0), 320.0);
     let (response, painter) = ui.allocate_painter(size, Sense::click());
     backdrop(&painter, response.rect);
     let center = response.rect.center();
@@ -144,12 +175,9 @@ pub fn system_map(ui: &mut Ui, planets: &[Planet], selected: usize, current: usi
     let max_radius = planets.iter().map(|p| p.radius_m).fold(1.0_f64, f64::max);
     let orbit_stroke = Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(90, 120, 160, 60));
 
-    painter.circle_filled(center, 6.0, STAR);
-    painter.circle_stroke(
-        center,
-        11.0,
-        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 214, 120, 70)),
-    );
+    let star_color = star_style(star).1;
+    painter.circle_filled(center, 7.0, star_color);
+    painter.circle_stroke(center, 12.0, Stroke::new(1.0_f32, star_color.gamma_multiply(0.3)));
 
     let mut bodies: Vec<(usize, Pos2, f32)> = Vec::new();
     for index in order {
@@ -161,7 +189,8 @@ pub fn system_map(ui: &mut Ui, planets: &[Planet], selected: usize, current: usi
         let (sin, cos) = body_angle(index).sin_cos();
         let mut pos = center + Vec2::new(cos * parent_ring, sin * parent_ring * 0.62);
         let radius = if planet.moon_of.is_some() {
-            pos += Vec2::new(cos * 9.0, sin * 9.0);
+            painter.circle_stroke(pos, 11.0, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(90, 120, 160, 40)));
+            pos += Vec2::new(cos * 11.0, sin * 11.0);
             2.5
         } else {
             let mut points = Vec::with_capacity(49);
@@ -173,6 +202,9 @@ pub fn system_map(ui: &mut Ui, planets: &[Planet], selected: usize, current: usi
             body_radius(planet.radius_m, max_radius)
         };
         painter.circle_filled(pos, radius, class_color(planet.class().id));
+        if crate::universe::ecology::biosphere(planet.seed) {
+            painter.circle_stroke(pos, radius + 1.5, Stroke::new(1.0_f32, Color32::from_rgb(110, 230, 120)));
+        }
         if index == current {
             painter.circle_stroke(pos, radius + 3.0, Stroke::new(1.5_f32, Color32::WHITE));
         } else if index == selected {
@@ -181,13 +213,14 @@ pub fn system_map(ui: &mut Ui, planets: &[Planet], selected: usize, current: usi
         painter.text(
             pos + Vec2::new(0.0, -radius - 8.0),
             Align2::CENTER_CENTER,
-            if planet.moon_of.is_some() { "↳".to_string() } else { format!("{}", index + 1) },
+            if planet.moon_of.is_some() { String::new() } else { format!("P{index}") },
             FontId::monospace(9.0),
             Color32::from_gray(190),
         );
         bodies.push((index, pos, radius));
     }
 
+    corner_card(&painter, response.rect, planet_card(planets, selected));
     let clicked = response
         .clicked()
         .then(|| response.interact_pointer_pos().and_then(|p| nearest(&bodies, p)))
@@ -200,28 +233,64 @@ pub fn system_map(ui: &mut Ui, planets: &[Planet], selected: usize, current: usi
     clicked
 }
 
+fn system_card(here: GalaxyCell, cell: GalaxyCell, system: &StarSystem) -> String {
+    let jumps = ((cell.x - here.x).pow(2) + (cell.y - here.y).pow(2) + (cell.z - here.z).pow(2)) as f64;
+    let ly = jumps.sqrt() * crate::travel::LIGHT_YEARS_PER_CELL;
+    let worlds = system.planets.iter().filter(|p| p.moon_of.is_none()).count();
+    let moons = system.planets.len() - worlds;
+    let living = system.planets.iter().filter(|p| crate::universe::ecology::biosphere(p.seed)).count();
+    format!(
+        "{} · {}\nSetor [{}, {}, {}]\n{} planetas · {} luas · {} com vida\n{:.0} anos-luz · {:.0} anos de viagem",
+        crate::navigation::system_name(system.system_seed),
+        star_style(system.star_kind).0,
+        cell.x,
+        cell.y,
+        cell.z,
+        worlds,
+        moons,
+        living,
+        ly,
+        ly / crate::travel::CRUISE_SPEED_C
+    )
+}
+
 /// Draw the neighbouring star systems as points joined to the current one.
 /// Returns the neighbour the player clicked.
 pub fn galaxy_map(
     ui: &mut Ui,
-    here: GalaxyCell,
-    neighbors: &[GalaxyCell],
+    here: (GalaxyCell, StarKind),
+    systems: &[(GalaxyCell, StarSystem)],
     recommended: Option<GalaxyCell>,
     selected: usize,
 ) -> Option<usize> {
-    let size = Vec2::new(ui.available_width().max(240.0), 260.0);
-    let (response, painter) = ui.allocate_painter(size, Sense::click());
+    let (here, here_kind) = here;
+    let neighbors: Vec<GalaxyCell> = systems.iter().map(|s| s.0).collect();
+    let size = Vec2::new(ui.available_width().max(240.0), 320.0);
+    let (response, painter) = ui.allocate_painter(size, Sense::click_and_drag());
+    let painter = painter.with_clip_rect(response.rect);
     backdrop(&painter, response.rect);
+    let id = egui::Id::new("nav_galaxy_view");
+    let mut view = ui
+        .data_mut(|d| d.get_persisted::<GalaxyView>(id))
+        .unwrap_or(GalaxyView { yaw: 0.52, pitch: 0.35, zoom: 1.0 });
+    let drag = response.drag_delta();
+    view.yaw += f64::from(drag.x) * 0.01;
+    view.pitch = (view.pitch + f64::from(drag.y) * 0.01).clamp(-1.5, 1.5);
+    if response.hovered() {
+        let scroll = ui.input(|i| i.raw_scroll_delta.y);
+        view.zoom = (view.zoom * (1.0 + f64::from(scroll) * 0.002)).clamp(0.4, 4.0);
+    }
+    ui.data_mut(|d| d.insert_persisted(id, view));
     let center = response.rect.center();
     let raw: Vec<(f64, f64)> = neighbors
         .iter()
-        .map(|c| project(c.x - here.x, c.y - here.y, c.z - here.z))
+        .map(|c| project_view(c.x - here.x, c.y - here.y, c.z - here.z, view.yaw, view.pitch))
         .collect();
     let max = raw
         .iter()
         .fold(0.0_f64, |m, (x, y)| m.max(x.abs()).max(y.abs()))
         .max(1.0);
-    let scale = (size.x.min(size.y) * 0.5 - 30.0) as f64 / max;
+    let scale = (size.x.min(size.y) * 0.5 - 30.0) as f64 / max * view.zoom;
     let points: Vec<Pos2> = raw
         .iter()
         .map(|(x, y)| center + Vec2::new((x * scale) as f32, (y * scale) as f32))
@@ -234,18 +303,40 @@ pub fn galaxy_map(
             Stroke::new(if rec { 2.0_f32 } else { 1.0_f32 }, if rec { AMBER } else { FAINT }),
         );
     }
-    painter.circle_filled(center, 5.0, STAR);
-    painter.circle_stroke(center, 9.0, Stroke::new(1.0_f32, AMBER));
+    painter.circle_filled(center, 6.0, star_style(here_kind).1);
+    painter.circle_stroke(center, 10.0, Stroke::new(1.0_f32, AMBER));
+    painter.text(center + Vec2::new(0.0, 16.0), Align2::CENTER_CENTER, "VOCÊ", FontId::monospace(9.0), AMBER);
     let mut bodies: Vec<(usize, Pos2, f32)> = Vec::new();
     for (index, point) in points.iter().enumerate() {
-        let rec = recommended == Some(neighbors[index]);
-        let radius = if rec { 5.0 } else { 3.5 };
-        painter.circle_filled(*point, radius, if rec { AMBER } else { Color32::from_rgb(170, 200, 240) });
-        if index == selected {
-            painter.circle_stroke(*point, 8.0, Stroke::new(1.5_f32, Color32::WHITE));
+        let (cell, system) = &systems[index];
+        let rec = recommended == Some(*cell);
+        let radius = if rec { 6.0 } else { 4.5 };
+        painter.circle_filled(*point, radius, star_style(system.star_kind).1);
+        if rec {
+            painter.circle_stroke(*point, radius + 2.0, Stroke::new(1.5_f32, AMBER));
         }
+        if index == selected {
+            painter.circle_stroke(*point, radius + 4.0, Stroke::new(1.5_f32, Color32::WHITE));
+        }
+        painter.text(
+            *point + Vec2::new(0.0, radius + 8.0),
+            Align2::CENTER_CENTER,
+            crate::navigation::system_name(system.system_seed),
+            FontId::monospace(9.0),
+            Color32::from_gray(180),
+        );
         bodies.push((index, *point, radius));
     }
+    if let Some((cell, system)) = systems.get(selected) {
+        corner_card(&painter, response.rect, system_card(here, *cell, system));
+    }
+    painter.text(
+        response.rect.right_bottom() - Vec2::new(8.0, 8.0),
+        Align2::RIGHT_BOTTOM,
+        "arraste: girar · roda: zoom",
+        FontId::monospace(9.0),
+        Color32::from_gray(140),
+    );
 
     let clicked = response
         .clicked()
@@ -253,17 +344,8 @@ pub fn galaxy_map(
         .flatten();
     if let Some(p) = response.hover_pos() {
         if let Some(index) = nearest(&bodies, p) {
-            let cell = neighbors[index];
-            let jumps = ((cell.x - here.x).pow(2) + (cell.y - here.y).pow(2) + (cell.z - here.z).pow(2)) as f64;
-            let ly = jumps.sqrt() * crate::travel::LIGHT_YEARS_PER_CELL;
-            response.on_hover_text(format!(
-                "Setor [{}, {}, {}]\n{:.0} anos-luz · {:.0} anos de viagem",
-                cell.x,
-                cell.y,
-                cell.z,
-                ly,
-                ly / crate::travel::CRUISE_SPEED_C
-            ));
+            let (cell, system) = &systems[index];
+            response.on_hover_text(system_card(here, *cell, system));
         }
     }
     clicked
@@ -292,7 +374,7 @@ mod tests {
     }
 
     #[test]
-    fn every_neighbor_projects_to_a_distinct_point() {
+    fn default_view_projects_every_neighbor_to_a_distinct_point() {
         let mut seen = std::collections::HashSet::new();
         for dx in -1..=1 {
             for dy in -1..=1 {
@@ -300,7 +382,7 @@ mod tests {
                     if (dx, dy, dz) == (0, 0, 0) {
                         continue;
                     }
-                    let p = project(dx, dy, dz);
+                    let p = project_view(dx, dy, dz, 0.52, 0.35);
                     let key = ((p.0 * 100.0).round() as i64, (p.1 * 100.0).round() as i64);
                     assert!(seen.insert(key), "colisão em {:?}", (dx, dy, dz));
                 }

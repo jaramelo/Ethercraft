@@ -589,17 +589,24 @@ pub fn chunk_textured_mesh(
                         b,
                         crate::universe::props::PropKind::Shrub,
                     );
-                    params.height = s.height * (0.3 + f32::from(voxel.state_data.min(3)) * 0.23);
-                    params.base_hue = s.hue;
-                    if s.form != crate::universe::food_plants::Form::Grain && voxel.state_data >= 2
-                    {
-                        params.height = s.height;
-                    }
-                    params.width = if s.form == crate::universe::food_plants::Form::Orchard {
-                        1.7
+                    let sapling = voxel.orientation == crate::voxel::block::SAPLING_ORIENTATION;
+                    if sapling {
+                        // The biome's own shrub, sapling-sized.
+                        params.height = 0.7;
+                        params.width = 0.55;
                     } else {
-                        0.85
-                    };
+                        params.height = s.height * (0.3 + f32::from(voxel.state_data.min(3)) * 0.23);
+                        params.base_hue = s.hue;
+                        if s.form != crate::universe::food_plants::Form::Grain && voxel.state_data >= 2
+                        {
+                            params.height = s.height;
+                        }
+                        params.width = if s.form == crate::universe::food_plants::Form::Orchard {
+                            1.7
+                        } else {
+                            0.85
+                        };
+                    }
                     plants.push(crate::universe::props::Prop {
                         id: 0,
                         cutout: u16::from(s.cutout(voxel.state_data)),
@@ -608,7 +615,7 @@ pub fn chunk_textured_mesh(
                         scale: 1.0,
                         kind: crate::universe::props::PropKind::Shrub,
                         params,
-                        yields: s.seed_id(),
+                        yields: if sapling { crate::tools::SAPLING } else { s.seed_id() },
                         emissive: 0.0,
                     });
                 }

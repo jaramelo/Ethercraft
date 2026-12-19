@@ -204,8 +204,10 @@ fn fall(chunks: &mut ChunkStreamer, cell: CellKey) -> bool {
     let Some(target) = landing else {
         return false;
     };
-    matches!(chunks.edit(cell.0, cell.1, Voxel::AIR), Ok(true))
-        && matches!(chunks.edit(target.0, target.1, voxel), Ok(true))
+    // Land first: if the save write fails the block stays where it was
+    // instead of being erased from the source and never written below.
+    matches!(chunks.edit(target.0, target.1, voxel), Ok(true))
+        && matches!(chunks.edit(cell.0, cell.1, Voxel::AIR), Ok(true))
 }
 
 fn spread_moss(chunks: &mut ChunkStreamer, from: CellKey, d: [i32; 3]) -> bool {

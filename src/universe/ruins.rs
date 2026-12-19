@@ -107,7 +107,7 @@ fn center(seed: u64, face: usize, sx: i64, sy: i64) -> Option<(i64, i64)> {
         hash % 3 != 0
     } else {
         hash % 2 == 0
-    };
+    } && super::formation::structure_keep(seed, hash);
     present.then(|| {
         let margin = if super::formation::scenic(seed) {
             28

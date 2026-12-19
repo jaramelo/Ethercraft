@@ -1,4 +1,25 @@
-# STATUS (14/12/2026)
+# STATUS (19/12/2026)
+- **Worldgen:** v10 é o padrão dos universos novos (`AETHER_WORLDGEN=9` cria v9). v8 e v9 seguem congeladas pelos testes.
+- **Update 19/12 parte 3 (feito, 514 testes passando):**
+  - saves: delta corrompido não fecha mais o jogo (guarda os registros bons e uma cópia `.corrupt`); compactação via arquivo temporário + rename; sem fsync por edição no render; lixeira leva os `.bak` do universo legado;
+  - bloco em queda grava o destino antes de apagar a origem; inimigos sobem no máximo 1 bloco (não atravessam paredes);
+  - menu: frota da nave-mãe em silhueta diante de um planeta grande, câmera orbitando as naves, 6 mundos de fundo com crossfade a cada 14 s.
+- **Update 19/12 parte 2 (feito, 511 testes passando):**
+  - fauna: Savana Árida, Savana Tropical e Crepúsculo Eterno (inclusive luas) nunca geravam animais; agora seguem a mesma regra de habitat da flora; mundos v10 frios/quentes demais (fora de 240–330 K) não contam mais como "com vida";
+  - mapa de estrelas: arrastar gira, roda dá zoom, e a vista é lembrada;
+  - scanner orbital (atlas): camada de relevo, rios no zoom máximo e maravilhas do catálogo no zoom regional (varredura de rios sem tocar no cache do jogador);
+  - maravilhas da fase 5: nomes sem "Maior/Antigo" repetidos e textos variados (356 distintos em 435, antes 140), geometria igual;
+  - v10: crateras com borda alta e raios de ejeção, fendas com borda e marcos nas bocas;
+  - `WORLDGEN_V10.md`: só os 4 itens de desempenho seguem abertos.
+- **Update 19/12 (feito, 510 testes passando):**
+  - árvores: casca e anéis do topo amostrados de `default_tree*.png` e sombreados na paleta de cada casca; muda (item 586) cai de folhas (1 em 8), planta em solo e vira árvore estilo Minecraft (tronco 4–6, copa 5×5/3×3) em 1–3 min (`farming::grow_tree`);
+  - objetos: todos os props, inclusive pedras e rochas sólidas, encaixam no voxel real (`prop_field::anchor_cover`); nada flutua sobre escavação ou degrau;
+  - chão: planetas sem vida e sub-biomas áridos ganham pedras soltas (`ground_cover`), antes ficavam vazios;
+  - estruturas (v10): cada planeta sorteia a própria densidade (`formation::structure_density`: ~1 em 6 sem nenhuma, a maioria esparsa, poucos densos), aplicada aos 5 sistemas de estruturas;
+  - combate: HP dos inimigos comuns −25% (chefe igual); picaretas e pás dão dano por nível (3–5) como no Minecraft;
+  - movimento: peso da mochila não reduz mais a velocidade; correr gasta fome, não estamina (estamina fica para pulo/esquiva/nado);
+  - painel NAV: mapas maiores, estrela na cor do tipo, ficha do planeta selecionado sempre visível, anel verde em mundos com vida; estrelas vizinhas com nome, tipo, nº de planetas/luas/vida e distância.
+
 - **Arquitetura:** Rust + wgpu 0.20 + egui + winit. v9 é o padrão dos universos novos (`AETHER_WORLDGEN=8` cria v8). A v8 está congelada pelos testes.
 - **Funcionando, validado por bot (`AETHER_AUTOPLAY_SECONDS`):**
   - pouso: terra firme mais próxima, até achar ilha no planeta inteiro;

@@ -28,7 +28,7 @@ pub const HARVEST: [(&str, crate::crafting::Family); 8] = [
 /// Only world blocks can be placed; suit parts and harvested goods cannot.
 pub const fn is_placeable(id: u16) -> bool {
     (id != 0 && id < crate::universe::liquid::LIQUID_BASE)
-        || (id >= 580 && id < 586)
+        || (id >= 580 && id <= crate::tools::SAPLING)
         || (id >= 700 && id < 736)
         || (id >= 800 && id <= 808)
         // Hot-spring crusts and wonder minerals, and the building families.
@@ -93,6 +93,13 @@ pub fn definition(id: u16) -> Option<ItemDef> {
             id,
             name,
             category: "Comida",
+        });
+    }
+    if id == crate::tools::SAPLING {
+        return Some(ItemDef {
+            id,
+            name: "Muda de árvore".into(),
+            category: "Vegetacao",
         });
     }
     if id == crate::voxel::block::LAMP_ID {
@@ -263,7 +270,7 @@ pub fn catalog() -> Vec<ItemDef> {
     ids.extend(crate::crafts::GOODS.iter().map(|g| g.0));
     ids.extend(crate::archaeology::GOODS.iter().map(|g| g.0));
     ids.extend(crate::comfort::GOODS.iter().map(|g| g.0));
-    ids.extend(580..586);
+    ids.extend(580..=crate::tools::SAPLING);
     ids.extend(700..736);
     ids.push(139);
     ids.extend(800..=808);

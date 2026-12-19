@@ -33,6 +33,8 @@ pub const COPPER_INGOT: u16 = 541;
 pub const TIN_INGOT: u16 = 542;
 pub const GOLD_INGOT: u16 = 543;
 pub const BRONZE_INGOT: u16 = 544;
+/// Tree sapling: planted on soil, it grows into a log-and-leaves tree.
+pub const SAPLING: u16 = 586;
 pub const FRUIT: u16 = 550;
 pub const MUSHROOM: u16 = 551;
 pub const ROAST: u16 = 552;
@@ -202,6 +204,13 @@ pub const fn melee_damage(id: u16) -> f64 {
         523 => 13.0,
         crate::codices::RELIC_TUBAL_BLADE => 15.0,
         SHIELD => 4.0,
+        // Picks and shovels hit by tier, like Minecraft's tools.
+        500 => 3.0,
+        501 => 2.5,
+        505 | 510 => 4.0,
+        506 | 511 => 3.5,
+        520 => 5.0,
+        521 => 4.5,
         _ => 2.0,
     }
 }
