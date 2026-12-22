@@ -19,7 +19,7 @@ fn tool_icon(id: u16) -> Option<egui::ColorImage> {
                 ToolKind::Pick => u.abs() < 9.0 && (v + 5.0 - u.abs() * 0.16).abs() < 1.6,
                 ToolKind::Shovel => (u / 4.0).powi(2) + ((v + 5.0) / 4.5).powi(2) < 1.0,
                 ToolKind::Axe => (-7.0..=1.0).contains(&u) && (-8.0..=-2.0).contains(&v),
-                ToolKind::Sword if matches!(id, 509 | crate::tools::STEEL_SPEAR) => {
+                ToolKind::Sword if crate::tools::is_spear(id) => {
                     u.abs() + (v + 8.0).abs() < 3.5
                 }
                 ToolKind::Sword => {

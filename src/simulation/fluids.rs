@@ -21,6 +21,8 @@ pub const CAPACITY: u8 = 8;
 #[derive(Default, Clone)]
 pub struct FluidWorld {
     cells: BTreeMap<Cell, Liquid>,
+    /// Last cell served, so more cells than the budget still take turns.
+    cursor: Option<Cell>,
 }
 impl FluidWorld {
     pub fn insert(&mut self, cell: Cell, liquid: Liquid) -> Result<(), &'static str> {
@@ -88,14 +90,21 @@ impl FluidWorld {
         open: impl Fn(Cell) -> bool,
         down: impl Fn(Cell) -> [i64; 3],
     ) {
-        let sources: Vec<_> = self.cells.keys().copied().take(budget).collect();
-        let snapshot = self.cells.clone();
-        for source in sources {
+        use std::ops::Bound::{Excluded, Unbounded};
+        let after = self.cursor.map_or(Unbounded, Excluded);
+        let sources: Vec<(Cell, u8)> = self
+            .cells
+            .range((after, Unbounded))
+            .chain(self.cells.iter())
+            .take(budget.min(self.cells.len()))
+            .map(|(c, v)| (*c, v.volume))
+            .collect();
+        self.cursor = sources.last().map(|(c, _)| *c);
+        // Incoming liquid waits for the next tick (outflow capped at the start volume).
+        for (source, original) in sources {
             let gravity = down(source);
             assert_eq!(gravity.iter().map(|c| c.abs()).sum::<i64>(), 1);
             let below = std::array::from_fn(|i| source[i] + gravity[i]);
-            // Incoming liquid waits for the next tick (outflow capped by snapshot).
-            let original = snapshot[&source].volume;
             if open(below) {
                 let before = self.cells.get(&source).map_or(0, |v| v.volume);
                 self.transfer(source, below, original);
@@ -154,6 +163,20 @@ mod tests {
             .cells()
             .values()
             .all(|v| v.volume > 0 && v.volume <= 8));
+    }
+    #[test]
+    fn every_cell_moves_even_past_the_budget() {
+        let mut world = FluidWorld::default();
+        let brine = Liquid { kind: FluidKind::Brine, volume: 8 };
+        for x in 0..40 {
+            world.insert([x, 0, 0], brine).unwrap();
+        }
+        world.insert([99, 20, 0], brine).unwrap();
+        for _ in 0..400 {
+            world.tick(8, |c| c[1] >= 0 && (c[0] == 99 || c[1] > 0) && c[2] == 0, |_| [0, -1, 0]);
+        }
+        assert!(world.cells().keys().all(|c| c[1] == 0));
+        assert_eq!(world.total_volume(), 41 * 8);
     }
     #[test]
     fn incompatible_fluids_and_closed_boundaries_do_not_drain() {

@@ -287,6 +287,8 @@ pub struct Prop {
     /// (the generated v10 decoration catalog reaches far past 255).
     pub cutout: u16,
     pub id: u64,
+    /// Generated species of a grass, fern, reed or wildflower.
+    pub species: Option<super::cover_species::Species>,
     pub position: DVec3,
     pub yaw: f32,
     pub scale: f32,
@@ -415,6 +417,7 @@ pub fn discover(planet: u64, radius: f64, center: (i64, i64, i64)) -> Vec<Prop> 
                     }
                 }
                 found.push(Prop {
+                    species: None,
                     emissive: if kind == PropKind::Fungus { 1.6 } else { 0.0 },
                     cutout: if super::formation::subbiomes(planet) && kind == PropKind::Reeds {
                         4

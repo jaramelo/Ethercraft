@@ -133,8 +133,9 @@ impl Game {
                     pos.y,
                     pos.z * 32768 + i64::from(xyz[0]) * 1024 + i64::from(xyz[1]) * 32 + i64::from(xyz[2]),
                 );
+                let owed = self.owed_growth(&key);
                 let age = self.crops.entry(key).or_insert(0.0);
-                *age += STEP_S;
+                *age += STEP_S + owed;
                 // One to three minutes, fixed per cell, like a random tick.
                 if *age >= 60.0 + (salt % 120) as f64 {
                     let leaf = [0, 4, 3, 5][(crate::core::seed::mix64(planet) % 4) as usize];
@@ -211,13 +212,14 @@ impl Game {
                     })
                 })
             });
+            let owed = self.owed_growth(&key);
             let age = self.crops.entry(key).or_insert(0.0);
             let climate = if species.cultivar == 0 {
                 1.0
             } else {
                 (1.0 - (temp - species.ideal_temperature).abs() / 18.0).clamp(0.2, 1.0)
             };
-            *age += STEP_S * if watered { 2.0 } else { 1.0 } * climate;
+            *age += (STEP_S + owed) * if watered { 2.0 } else { 1.0 } * climate;
             let stage = (*age / species.stage_seconds).min(3.0) as u8;
             if stage != voxel.state_data {
                 if greenhouse {
@@ -282,12 +284,14 @@ impl Game {
             if rate <= 0.0 {
                 continue;
             }
+            let owed = self.owed_growth(&key);
             let t = self.producers.entry(key).or_insert(0.0);
-            *t += STEP_S * rate;
+            *t += (STEP_S + owed) * rate;
             let period = if voxel.id == HIVE { 90.0 } else { 75.0 };
             if *t >= period {
+                let fills = (*t / period).min(3.0) as u8;
                 *t = 0.0;
-                let next = crate::voxel::block::Voxel { state_data: voxel.state_data + 1, ..voxel };
+                let next = crate::voxel::block::Voxel { state_data: (voxel.state_data + fills).min(3), ..voxel };
                 changed += usize::from(matches!(chunks.edit(pos, xyz, next), Ok(true)));
             }
         }

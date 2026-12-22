@@ -1,6 +1,6 @@
 # Aether-Voxel: Hard Frontier
 
-> **Geração atual:** universos novos usam a worldgen **v10**
+> **Geração atual:** universos novos usam a worldgen **v12**
 > ([WORLDGEN_V10.md](docs/WORLDGEN_V10.md)). Saves antigos preservam a
 > versão com que nasceram (v9 e anteriores ficam congeladas);
 > `AETHER_WORLDGEN=9` cria um universo v9.
@@ -11,7 +11,7 @@ Protótipo jogável em Rust em **`D:\aether_engine`**: planeta determinístico, 
 ```powershell
 cd D:\aether_engine
 cargo build --release
-.\target\release\aether_engine.exe 12345 --play --save-dir .\saves
+.\target\release\Jaramelocraft.exe 12345 --play --save-dir .\saves
 ```
 
 ## Controles
@@ -36,7 +36,7 @@ cargo build --release
 | **Mouse esq./dir./meio** | Minerar / colocar bloco / (criativo) copiar o bloco apontado para a hotbar |
 | **Roda do mouse** | Trocar o slot da hotbar |
 | **E** | Inventário de 36 slots (9 de hotbar + 27 de mochila), pilhas de 64; clique numa pilha e no destino para mover/juntar |
-| **F6** | Alternar Criativo/Sobrevivência (criativo: catálogo pesquisável com todos os blocos, blocos infinitos, mineração instantânea, sem dano/peso) |
+| **/gamemode** | (chat, T) Alternar Criativo/Sobrevivência (criativo: catálogo pesquisável com todos os blocos, blocos infinitos, mineração instantânea, sem dano/peso) |
 | **G** | (criativo) ligar/desligar voo livre — Espaço sobe, Shift desce/acelera |
 | **N** | Painel de viagem em qualquer modo: planetas do sistema, sistemas vizinhos, **DESCER** (SSTO assistida, 8 s) e **SUBIR E REACOPLAR** |
 
@@ -60,7 +60,7 @@ Um planeta de ~6.9×10⁶ m não caberia em voxels de 0,5 m (~10¹⁸ células).
 | Banda | Tamanho de célula | Representação |
 | --- | --- | --- |
 | Interação | 1,0 m (voxel 32³) | chunks streamados + greedy meshing: 3×3×3 ao redor do jogador + casca de ±60 m em torno da superfície, com alcance horizontal de 2× o raio do menu (padrão 320 m) |
-| Colunas macro | 8 / 32 / 128 m | cobertura esférica nos quatro quadrantes, em bandas quadradas 0–128, 128–512 e 512–2 560 m; omitida onde os chunks carregados cobrem os cantos da célula. Sem saias verticais ou depressões artificiais de cavernas |
+| Colunas macro | 8 / 32 / 128 m | cobertura esférica nos quatro quadrantes, em bandas quadradas 0–128, 128–512 e 512–2 560 m; omitida onde os chunks carregados cobrem os cantos da célula. Emendas fechadas por saias de até 32 m, sem depressões artificiais de cavernas |
 | Interação grossa | 2 m (stride 2) | chunks a >96 m da câmera usam `ChunkData::downsampled(2)`, com posição e normal transformadas para o mesmo referencial do terreno próximo |
 | Analítica | — | globo orbital low-poly; a transição entre superfície e órbita ainda precisa de refinamento visual |
 

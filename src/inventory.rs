@@ -184,6 +184,19 @@ impl Inventory {
         false
     }
 
+    /// `/give`: in creative, pickups are discarded, so the item takes the first
+    /// free slot (or the selected one) and its count never runs out.
+    pub fn give(&mut self, id: u16) -> bool {
+        if !self.creative {
+            return self.add_block(id);
+        }
+        if !self.slots.iter().any(|s| s.id == id && s.count > 0) {
+            let i = landing(id).find(|&i| self.slots[i].count == 0).unwrap_or(self.selected);
+            self.slots[i] = Stack { id, count: 1, wear: 0 };
+        }
+        true
+    }
+
     /// Like `add_block`, but a worn tool keeps its wear.
     pub fn add_worn(&mut self, id: u16, wear: u16) -> bool {
         if wear == 0 || self.creative {
@@ -272,7 +285,13 @@ impl Inventory {
     }
 
     pub fn suit_stats(&self) -> crate::equipment::SuitStats {
-        crate::equipment::calculate(&self.suit)
+        let mut stats = crate::equipment::calculate(&self.suit);
+        crate::biomatter::filter(&mut stats.protection, |id| self.carries(id));
+        stats
+    }
+
+    pub fn carries(&self, id: u16) -> bool {
+        self.slots.iter().any(|s| s.id == id && s.count > 0)
     }
 
     /// Wear the piece in a backpack slot, swapping with whatever was worn.
@@ -310,6 +329,10 @@ impl Inventory {
 
     /// Back to the backpack; refused when it would not fit afterwards.
     pub fn unequip(&mut self, slot: usize) -> bool {
+        // Creative `add_block` stores nothing: the piece would be destroyed.
+        if self.creative {
+            return false;
+        }
         let Some(&id) = self.suit.get(slot).filter(|id| **id != 0) else {
             return false;
         };
@@ -322,7 +345,7 @@ impl Inventory {
             return false;
         }
         self.capacity_kg -= lost;
-        if !self.add_block(id) && !self.creative {
+        if !self.add_block(id) {
             self.capacity_kg += lost;
             return false;
         }
@@ -514,6 +537,16 @@ pub fn block_weight(id: u16) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn give_in_creative_puts_the_item_in_a_free_slot_once() {
+        let mut inv = super::Inventory::default();
+        inv.set_creative(true);
+        let before = inv.slots.iter().filter(|s| s.count > 0).count();
+        assert!(inv.give(crate::comfort::SLEEPING_BAG) && inv.give(crate::comfort::SLEEPING_BAG));
+        assert_eq!(inv.slots.iter().filter(|s| s.count > 0).count(), before + 1);
+        assert!(inv.slots.iter().any(|s| s.id == crate::comfort::SLEEPING_BAG));
+    }
+
     #[test]
     fn samples_go_to_their_case_stack_to_256_and_other_items_stay_out() {
         use super::*;
@@ -763,6 +796,9 @@ mod tests {
             wear: 0,
         };
         assert!(!inv.equip_from(6), "a block is not armor");
+        inv.set_creative(true);
+        assert!(!inv.unequip(2) && inv.suit[2] == 302);
+        inv.set_creative(false);
         assert!(inv.unequip(2));
         assert_eq!(inv.capacity_kg, 48.0);
         inv.selected = inv.slots.iter().position(|s| s.id == 302).unwrap();

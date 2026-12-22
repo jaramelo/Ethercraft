@@ -1,0 +1,48 @@
+//! The world's share of a frame: everything that changes without a window.
+//! No rendering type enters here, so a session can run headless.
+use super::*;
+
+impl Game {
+    /// A panel is open: the single-player world waits.
+    pub fn paused_by_panel(&self) -> bool {
+        self.inventory_open || self.journal_open || self.open_book.is_some() || self.navigation.panel_open()
+    }
+
+    /// Runs `steps` fixed steps. Returns the astronaut and ship before the
+    /// last one, for the renderer to interpolate from.
+    pub fn advance(&mut self, steps: u32, chunks: &mut ChunkStreamer) -> Option<(DVec3, DVec3)> {
+        let mut before = None;
+        for _ in 0..steps {
+            before = Some((self.astronaut, self.ship));
+            self.step_grounded(crate::core::clock::STEP_S, Some(chunks));
+            self.tick_bot(crate::core::clock::STEP_S, chunks);
+        }
+        before
+    }
+
+    /// Crops, machines, falling blocks and villages. True when blocks changed.
+    pub fn tick_world(&mut self, dt: f64, chunks: &mut ChunkStreamer) -> bool {
+        let mut changed = self.tick_crops(dt, chunks);
+        changed += self.tick_producers(dt, chunks);
+        changed += self.tick_eruption(dt, chunks);
+        changed += self.tick_exo_ground(dt, chunks);
+        if self.mode == Mode::Foot {
+            self.tick_ore_detector(dt, chunks);
+            self.tick_marks(dt);
+            self.tick_drone(dt, chunks);
+            self.tick_horizon(dt);
+            changed += self.light_village(chunks);
+            self.block_ticks.loose_falls = self.gravity_ratio() >= planet_rules::LOOSE_HOLDS_G;
+            self.tick_currents(dt, chunks);
+            self.tick_regrowth();
+            self.water.gravity_g = self.gravity_ratio();
+            // Before the block ticks, which consume the list of edits.
+            for cell in &chunks.updates {
+                self.water.wake(chunks, *cell);
+            }
+            changed += self.water.tick(dt, chunks);
+            changed += self.block_ticks.tick(dt, chunks, self.astronaut);
+        }
+        changed > 0
+    }
+}

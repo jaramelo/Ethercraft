@@ -131,13 +131,13 @@ pub fn defs() -> &'static [Def] {
             push(format!("Tecido {name}"), rgb(c), Style::Textile, "Construção · Tecido");
         }
         for (name, c, _) in DYES {
-            push(format!("Cerâmica {name}"), rgb(c).map(|v| v * 0.85 + 0.08), Style::Ceramic, "Construção · Cerâmica");
+            push(format!("Cerâmica {}", feminine(name)), rgb(c).map(|v| v * 0.85 + 0.08), Style::Ceramic, "Construção · Cerâmica");
         }
         for (name, c, _) in DYES {
             push(format!("Vidro {name}"), rgb(c), Style::Glass, "Construção · Vidro");
         }
         for (name, c, _) in DYES {
-            push(format!("Lâmpada {name}"), rgb(c), Style::Lamp, "Luz");
+            push(format!("Lâmpada {}", feminine(name)), rgb(c), Style::Lamp, "Luz");
         }
         for (name, c, _) in WOODS {
             push(format!("Tábuas {name}"), rgb(c), Style::Planks, "Construção · Madeira");
@@ -158,7 +158,7 @@ pub fn defs() -> &'static [Def] {
         push("Colmeia".into(), rgb([196, 150, 82]), Style::Hive, "Agricultura");
         push("Canteiro de cogumelos".into(), rgb([82, 60, 46]), Style::MushroomBed, "Agricultura");
         push("Bandeja hidropônica".into(), rgb([220, 226, 228]), Style::Hydroponic, "Agricultura");
-        push("Bancada de artesão".into(), rgb([168, 120, 72]), Style::Artisan, "Estacoes");
+        push("Bancada de artesão".into(), rgb([168, 120, 72]), Style::Artisan, "Estações");
         for name in PAINTINGS {
             push(format!("Quadro: {name}"), rgb([120, 90, 60]), Style::Painting, "Construção · Arte");
         }
@@ -169,6 +169,14 @@ pub fn defs() -> &'static [Def] {
         push("Vitrine de museu".into(), rgb([176, 214, 222]), Style::DisplayCase, "Arqueologia");
         out
     })
+}
+
+/// Dye name after a feminine noun: "Cerâmica branca".
+fn feminine(dye: &str) -> String {
+    match dye {
+        "branco" | "preto" | "vermelho" | "amarelo" | "roxo" | "cinza-claro" | "azul-claro" => format!("{}a", &dye[..dye.len() - 1]),
+        _ => dye.into(),
+    }
 }
 
 fn capital(s: &str) -> String {

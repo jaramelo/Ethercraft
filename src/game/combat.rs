@@ -44,15 +44,24 @@ impl Game {
             sacred,
             sanctuary,
             living: self.environment.living,
+            stalked: foot && self.enemies.stalking(self.astronaut),
         }
     }
 
     pub(super) fn strike(&mut self, index: usize, damage: f64, critical: bool, push_speed: f64) {
         use crate::simulation::enemies::{spec, Enemies, EnemyKind};
         let eye = self.astronaut;
+        let g = self.gravity_ratio();
         let enemy = &mut self.enemies.items[index];
         enemy.health -= damage;
         enemy.flash = 0.18;
+        // Spears from Mark III up break a wound-up attack; the Colossus shrugs.
+        let held = self.inventory.slots[self.inventory.selected].id;
+        if crate::tools::is_spear(held) && crate::tools::mark(held) >= 3 && enemy.kind != EnemyKind::Guardian {
+            enemy.windup = 0.0;
+            enemy.dash_left = 0.0;
+            enemy.cooldown = enemy.cooldown.max(1.3);
+        }
         // A blow reopens the chase even if the creature had lost interest.
         enemy.chase = 0.0;
         enemy.disengage = 0.0;
@@ -61,7 +70,7 @@ impl Game {
         let shove = (away - up * away.dot(up)).normalize_or_zero();
         let resist = Enemies::knockback_scale(enemy.kind);
         // Heavier shove than before: the target visibly flies back.
-        enemy.knock = shove * push_speed * 1.4 * resist;
+        enemy.knock = shove * push_speed * 1.4 * resist * planet_rules::shove_factor(g);
         let kind = enemy.kind;
         let (dead, at) = (enemy.health <= 0.0, enemy.position);
         let sp = spec(kind);
@@ -115,10 +124,20 @@ impl Game {
         let aim = self
             .enemies
             .swept(self.eye_position(), self.forward_direction(), reach);
-        let Some(index) = aim else {
-            return false;
-        };
         let id = weapon;
+        let Some(index) = aim else {
+            if !self.strike_life(reach, crate::tools::melee_damage(id)) {
+                return false;
+            }
+            self.swing_trail = true;
+            self.attack_cooldown = crate::tools::attack_delay(id);
+            self.arm_active = 1.0;
+            self.arm_phase = 0.0;
+            if self.inventory.selected_tool().is_some() && self.wear_tool(self.environment.time_s.to_bits()) {
+                self.sounds.push(crate::audio::Sfx::ToolBreak);
+            }
+            return true;
+        };
         self.swing_trail = true;
         self.guard_timer = 0.0;
         self.attack_cooldown = crate::tools::attack_delay(id);
@@ -126,8 +145,8 @@ impl Game {
         self.arm_phase = 0.0;
         self.sounds.push(crate::audio::Sfx::Swing);
         let critical = !self.grounded && self.vertical_speed < -0.5;
-        let damage = crate::tools::melee_damage(id) * if critical { 1.5 } else { 1.0 };
-        let spear_push = if matches!(id, 509 | crate::tools::STEEL_SPEAR) {
+        let damage = crate::tools::melee_damage(id) * if critical { planet_rules::drop_blow(self.gravity_ratio()) } else { 1.0 };
+        let spear_push = if crate::tools::is_spear(id) {
             8.5
         } else if critical {
             8.0
@@ -144,7 +163,7 @@ impl Game {
             )
         });
         let roll = (self.environment.time_s * 1000.0) as u64 ^ u64::from(id);
-        if combat_tool && !self.progress.saves_wear(roll) && self.inventory.wear_selected() {
+        if combat_tool && !self.progress.saves_wear(roll) && self.wear_tool(roll) {
             self.sounds.push(crate::audio::Sfx::ToolBreak);
         }
         true
@@ -185,8 +204,10 @@ impl Game {
             0.0
         };
         let evade = (horizontal * back + right * strafe).normalize_or_zero();
-        if self.grounded && !self.swimming && evade.length_squared() > 0.1 && self.stamina >= 10.0 {
-            self.stamina = (self.stamina - 10.0).max(0.0);
+        let held = self.inventory.slots[self.inventory.selected].id;
+        let cost = if crate::tools::mark(held) == 6 { 5.0 } else { 10.0 };
+        if self.grounded && !self.swimming && evade.length_squared() > 0.1 && self.stamina >= cost {
+            self.stamina -= cost;
             self.dodge_velocity = evade * 6.2;
             self.dodge_timer = 0.22;
         }
@@ -195,7 +216,7 @@ impl Game {
     }
 
     pub fn is_parrying(&self) -> bool {
-        self.guard_timer > 0.0 && (self.guard_window - self.guard_timer) <= 0.35
+        self.guard_timer > 0.0 && (self.guard_window - self.guard_timer) <= crate::tools::parry_window(self.inventory.slots[self.inventory.selected].id)
     }
 
     pub(super) fn guard_damage_factor(&self) -> f64 {
@@ -250,6 +271,8 @@ impl Game {
             .aimed(self.eye_position(), self.forward_direction(), reach)
         {
             self.strike(i, BLASTER_DAMAGE, false, 4.5);
+        } else {
+            self.strike_life(reach, BLASTER_DAMAGE);
         }
         if self.inventory.wear_selected() {
             self.sounds.push(crate::audio::Sfx::ToolBreak);

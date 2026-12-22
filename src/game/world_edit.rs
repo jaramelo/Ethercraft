@@ -14,82 +14,107 @@ impl Game {
         }
     }
 
-    /// Applies a finished break of `block` at `cell`. False if the edit failed.
+    /// Applies a finished break of `block` at `cell`, plus whatever the held
+    /// tool's Mark takes along. False if the edit failed.
     pub fn finish_break(&mut self, chunks: &mut ChunkStreamer, cell: Cell, block: Voxel) -> bool {
+        use crate::universe::vegetation::{BARK, FOLIAGE};
         let held = self.inventory.selected_tool();
         let id = block.id;
         let center = cell.center(chunks.grid);
+        let mut cells = vec![(cell, block)];
+        cells.extend(self.mark_targets(chunks, cell, block));
         // Only untouched world cells release elements: a block the
         // player placed (or put back) has a delta record, so
         // place-and-mine can never farm elements.
-        let natural = chunks.store.as_ref().is_none_or(|store| {
-            let index = crate::voxel::chunk::ChunkData::index(
-                cell.xyz[0] as usize,
-                cell.xyz[1] as usize,
-                cell.xyz[2] as usize,
-            ) as u16;
-            store
-                .load(self.planet.seed, cell.chunk)
-                .map_or(false, |edits| !edits.contains_key(&index))
-        });
-        match chunks.edit(cell.chunk, cell.xyz, Voxel::AIR) {
-            Ok(true) => {
-                chunks.flood_from(center, &self.generator, self.planet.radius_m);
-                self.sounds
-                    .push(crate::audio::Sfx::Dug(crate::audio::mix::surface_of(id)));
-                if crate::tools::is_station(id) {
-                    self.break_station(cell, center);
-                }
-                if id == crate::voxel::block::CROP {
-                    self.harvest_crop(
-                        cell,
-                        block.state_data,
-                        block.orientation,
-                        center,
-                    );
-                }
-                if !self.inventory.creative {
-                    if id != crate::voxel::block::CROP {
-                        if let Some(item) = crate::tools::loot(id, held) {
-                            if self.slab_mined(item, block.quarters()) {
-                                self.drop_block(item, center);
-                            }
+        let mut records = std::collections::HashMap::new();
+        let natural: Vec<bool> = cells
+            .iter()
+            .map(|(cell, _)| {
+                let [x, y, z] = cell.xyz.map(usize::from);
+                let index = crate::voxel::chunk::ChunkData::index(x, y, z) as u16;
+                chunks.store.as_ref().is_none_or(|store| {
+                    records
+                        .entry(cell.chunk)
+                        .or_insert_with(|| store.load(self.planet.seed, cell.chunk).ok())
+                        .as_ref()
+                        .is_some_and(|edits| !edits.contains_key(&index))
+                })
+            })
+            .collect();
+        let edits: Vec<_> = cells.iter().map(|(c, _)| (c.chunk, c.xyz, Voxel::AIR)).collect();
+        if !chunks.edit_many(&edits).is_ok_and(|written| written > 0) {
+            return false;
+        }
+        // A felled tree is all above ground: no sea can reach its cells.
+        for (cell, _) in cells.iter().filter(|(_, v)| !matches!(v.id, BARK | FOLIAGE) || cells.len() == 1) {
+            chunks.flood_from(cell.center(chunks.grid), &self.generator, self.planet.radius_m);
+        }
+        self.sounds
+            .push(crate::audio::Sfx::Dug(crate::audio::mix::surface_of(id)));
+        if crate::tools::is_station(id) {
+            self.break_station(cell, center);
+        }
+        if id == crate::voxel::block::CROP {
+            self.harvest_crop(cell, block.state_data, block.orientation, center);
+        }
+        let felled = id == BARK && cells.len() > 1 && crate::tools::mark(self.inventory.slots[self.inventory.selected].id) == 6;
+        if natural[0] && held.is_some_and(|t| t.kind == crate::tools::ToolKind::Pick) {
+            self.reveal_vein(chunks, center);
+        }
+        if !self.inventory.creative {
+            let mut loot = std::collections::BTreeMap::<u16, u32>::new();
+            for ((cell, block), natural) in cells.iter().zip(natural) {
+                let id = block.id;
+                let center = cell.center(chunks.grid);
+                if id != crate::voxel::block::CROP {
+                    if let Some(item) = crate::tools::loot(id, held) {
+                        if self.slab_mined(item, block.quarters()) {
+                            *loot.entry(item).or_insert(0) += 1;
                         }
                     }
-                    if block.is_ore() {
-                        self.progress.xp += 5;
-                    }
-                    let roll = crate::core::seed::spatial_seed(
-                        self.planet.seed,
-                        0x5745,
-                        cell.chunk.x,
-                        cell.chunk.y,
-                        i64::from(cell.xyz[0]) * 1024
-                            + i64::from(cell.xyz[1]) * 32
-                            + i64::from(cell.xyz[2]),
-                    );
-                    // Like Minecraft leaves: now and then a sapling falls.
-                    if id == crate::universe::vegetation::FOLIAGE && roll % 8 == 0 {
-                        self.drop_block(crate::tools::SAPLING, center);
-                    }
-                    // Natural blocks also release element units
-                    // from their real geochemistry (Fab-Core feedstock).
-                    if natural {
-                        self.extract_elements(id, center, roll ^ 0xE1E);
-                    }
-                    if !self.progress.saves_wear(roll)
-                        && held
-                            .is_some_and(|t| t.kind == crate::tools::best_tool_for(id))
-                        && self.inventory.wear_selected()
-                    {
-                        self.sounds.push(crate::audio::Sfx::ToolBreak);
+                }
+                if block.is_ore() {
+                    self.progress.xp += 5;
+                }
+                let roll = crate::core::seed::spatial_seed(
+                    self.planet.seed,
+                    0x5745,
+                    cell.chunk.x,
+                    cell.chunk.y,
+                    i64::from(cell.xyz[0]) * 1024
+                        + i64::from(cell.xyz[1]) * 32
+                        + i64::from(cell.xyz[2]),
+                );
+                // Like Minecraft leaves: now and then a sapling falls.
+                if id == FOLIAGE && roll % 8 == 0 {
+                    *loot.entry(crate::tools::SAPLING).or_insert(0) += 1;
+                }
+                // Natural blocks also release element units
+                // from their real geochemistry (Fab-Core feedstock).
+                if natural {
+                    for item in self.extract_elements(id, center, roll ^ 0xE1E) {
+                        *loot.entry(item).or_insert(0) += 1;
                     }
                 }
-
-                true
+                // Leaves that come down with their log do not wear the axe.
+                if (cells.len() == 1 || id != FOLIAGE)
+                    && !self.progress.saves_wear(roll)
+                    && held.is_some_and(|t| t.kind == crate::tools::best_tool_for(id))
+                    && self.wear_tool(roll)
+                {
+                    self.sounds.push(crate::audio::Sfx::ToolBreak);
+                }
             }
-            _ => false,
+            let up = center.normalize_or_zero();
+            for (item, count) in loot {
+                self.drops.spawn(item, count, center, up * 2.5);
+            }
         }
+        if felled {
+            let blocks = cells.iter().map(|(c, v)| (c.center(chunks.grid) - center, v.id)).collect();
+            self.start_falling(center, blocks);
+        }
+        true
     }
 
     /// Places the selected block into the air cell `cell` next to `hit`.
@@ -139,6 +164,9 @@ impl Game {
                 }
                 return true;
             }
+        }
+        if block.is_cube() && !self.beam_holds(chunks, cell) {
+            return false;
         }
         let mut place = block;
         // Stairs and walls in any ordinary block's material (Z picks).

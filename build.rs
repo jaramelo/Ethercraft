@@ -20,8 +20,8 @@ fn main() {
     source.push_str(
         r#"
 1 VERSIONINFO
-FILEVERSION 0,0,2,2
-PRODUCTVERSION 0,0,2,2
+FILEVERSION 0,2,3,0
+PRODUCTVERSION 0,2,3,0
 FILEOS 0x40004
 FILETYPE 1
 BEGIN
@@ -30,10 +30,10 @@ BEGIN
   BLOCK "040904b0"
   BEGIN
    VALUE "CompanyName", "Jaramelocraft\0"
-   VALUE "FileDescription", "Jaramelocraft - Beta 0.02\0"
-   VALUE "FileVersion", "0.02 Beta\0"
+   VALUE "FileDescription", "Jaramelocraft - Beta 0.02.3\0"
+   VALUE "FileVersion", "0.02.3 Beta\0"
    VALUE "ProductName", "Jaramelocraft\0"
-   VALUE "ProductVersion", "Beta 0.02\0"
+   VALUE "ProductVersion", "Beta 0.02.3\0"
    VALUE "OriginalFilename", "Jaramelocraft.exe\0"
   END
  END

@@ -22,7 +22,7 @@ const MOSS: u16 = 133;
 /// Surface columns sampled per chunk and random tick for grass growth.
 const GRASS_COLUMNS_PER_CHUNK: usize = 8;
 /// Neighbours a bare soil block checks for turf each time it is sampled.
-const GRASS_TRIES: usize = 6;
+const GRASS_TRIES: usize = 9;
 /// Cap on blocks turned per random tick (each one remeshes a chunk).
 const GRASS_CHANGES_PER_TICK: usize = 6;
 
@@ -42,6 +42,8 @@ pub struct BlockTicks {
     queued: HashSet<CellKey>,
     timer: f64,
     rng: u64,
+    /// Off on worlds with almost no gravity.
+    pub loose_falls: bool,
 }
 
 impl Default for BlockTicks {
@@ -51,6 +53,7 @@ impl Default for BlockTicks {
             queued: HashSet::new(),
             timer: 0.0,
             rng: 0x9e37_79b9_7f4a_7c15,
+            loose_falls: true,
         }
     }
 }
@@ -83,7 +86,7 @@ impl BlockTicks {
                 break;
             };
             self.queued.remove(&cell);
-            changed += usize::from(fall(chunks, cell));
+            changed += usize::from(self.loose_falls && fall(chunks, cell));
             changed += usize::from(smother(chunks, cell));
             changed += super::signal::update(chunks, cell);
         }
@@ -134,7 +137,7 @@ impl BlockTicks {
 
 impl BlockTicks {
     /// Topmost exposed block of a random column: bare soil next to turf
-    /// (up to one block higher or lower) becomes that turf.
+    /// (up to three blocks higher or one lower) becomes that turf, in light.
     fn grow_grass(&mut self, chunks: &mut ChunkStreamer, pos: ChunkPos, r: u64) -> bool {
         let Some(chunk) = chunks.chunks.get(&pos) else {
             return false;
@@ -152,9 +155,12 @@ impl BlockTicks {
         }
         let grid = chunks.grid;
         let cell = (pos, [x as u8, y as u8, z as u8]);
+        if !lit(chunks, cell) {
+            return false;
+        }
         for _ in 0..GRASS_TRIES {
             let n = self.random();
-            let d = [(n % 3) as i32 - 1, ((n >> 4) % 3) as i32 - 1, ((n >> 8) % 3) as i32 - 1];
+            let d = [(n % 3) as i32 - 1, ((n >> 4) % 3) as i32 - 1, ((n >> 8) % 5) as i32 - 1];
             if d == [0, 0, 0] {
                 continue;
             }
@@ -166,6 +172,13 @@ impl BlockTicks {
         }
         false
     }
+}
+
+/// Open sky above, or a lamp within four blocks.
+fn lit(chunks: &ChunkStreamer, cell: CellKey) -> bool {
+    let at = |d| get(chunks, chunks.grid.offset(cell.0, cell.1, d));
+    let sky = (1..=32).all(|up| !at([0, 0, up]).is_some_and(|v| v.is_cube() && !v.is_see_through()));
+    sky || (-4..=4).any(|x| (-4..=4).any(|y| (0..=4).any(|z| at([x, y, z]).is_some_and(|v| v.emission() >= 9))))
 }
 
 /// Turf under a full block dies back to its soil.
@@ -326,6 +339,17 @@ mod tests {
         stream.edit(pos, [5, 5, 4], Voxel::BASALT).unwrap();
         run(&mut ticks, &mut stream);
         assert_eq!(at(&stream, pos, 3).id, crate::simulation::turf::soil_of(28));
+    }
+
+    #[test]
+    fn grass_needs_sky_or_a_lamp() {
+        let (mut stream, pos) = world();
+        let cell = (pos, [5, 5, 2]);
+        assert!(lit(&stream, cell));
+        stream.edit(pos, [5, 5, 12], Voxel::BASALT).unwrap();
+        assert!(!lit(&stream, cell));
+        stream.edit(pos, [7, 5, 3], Voxel { id: crate::voxel::block::LAMP_ID, orientation: 0, state_data: 0 }).unwrap();
+        assert!(lit(&stream, cell));
     }
 
     #[test]

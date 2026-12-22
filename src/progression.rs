@@ -84,6 +84,9 @@ pub struct Progress {
     /// Black-box site keys, persisted independently of chest inventories.
     #[serde(default)]
     pub archives: Vec<u64>,
+    /// Exobiology phyla read by the scanner.
+    #[serde(default)]
+    pub phyla: Vec<u16>,
     #[serde(default)]
     pub surveyed_planets: Vec<u64>,
     #[serde(default)]
@@ -134,6 +137,20 @@ pub struct Progress {
     /// Atlas proper names, kept so a name stays unique across reloads.
     #[serde(default)]
     pub gazetteer: crate::universe::atlas::Gazetteer,
+    /// Planets left behind and the world clock then (see `game::away`).
+    #[serde(default)]
+    pub left: Vec<(u64, f64)>,
+    /// Plants cut and the world clock then (see `game::regrowth`).
+    #[serde(default)]
+    pub mowed: Vec<(u64, f64)>,
+    /// Planets whose rules Vesper already explained.
+    #[serde(default)]
+    pub landed: Vec<u64>,
+    #[serde(default)]
+    pub villages: Vec<crate::simulation::villagers::Village>,
+    /// Planet globes already pointed out in the ship's corridor.
+    #[serde(default)]
+    pub globes_seen: usize,
     /// Set by `tick` the moment a crash begins (for Vesper).
     #[serde(skip)]
     pub crash_started: bool,

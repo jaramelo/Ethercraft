@@ -482,6 +482,8 @@ fn melee_jump_crit_shield_parry_and_dodge_work_against_enemies() {
         voxel::chunk::ChunkData,
     };
     let mut g = game();
+    // Gravity changes the falling blow; Earth's keeps the reference 1.5x.
+    g.planet.surface_gravity_m_s2 = 9.81;
     g.mode = Mode::Foot;
     g.inventory.slots[0] = Stack {
         id: STEEL_SPEAR,
@@ -1286,4 +1288,47 @@ fn steel_pickaxe_is_reachable_on_the_surface_without_the_ship() {
         }
     }
     assert!(have.contains(&510), "steel pickaxe needs the mothership");
+}
+
+#[test]
+fn a_giants_step_marks_wild_ground_but_never_a_build() {
+    use crate::{simulation::exobio::Edit, voxel::{block::Voxel, chunk::ChunkData}};
+    let mut g = game();
+    let mut stream = ChunkStreamer::new(17, g.planet.seed, g.planet.radius_m, None);
+    let up = DVec3::new(0.3, 0.2, 0.9).normalize();
+    let at = up * g.generator.surface_radius(Vec3d::new(up.x, up.y, up.z), g.planet.radius_m);
+    let near: Vec<_> = (0..125)
+        .map(|i| stream.grid.chunk(at + DVec3::new(f64::from(i % 5) - 2.0, f64::from(i / 5 % 5) - 2.0, f64::from(i / 25) - 2.0) * 16.0))
+        .collect::<std::collections::HashSet<_>>()
+        .into_iter()
+        .collect();
+    let wild: Vec<_> = near.iter().map(|p| (*p, ChunkData::generate(*p, &g.generator, g.planet.radius_m))).collect();
+    stream.seed(wild.clone());
+    let floor = stream.ground_below(up, at.length() + 4.0, &g.generator, g.planet.radius_m);
+    let step = || vec![Edit::Crater { at: up * floor, radius: 4.0, key: 7 }];
+    g.exo.coat_clock = 100.0;
+    g.exo.edits = step();
+    assert!(g.tick_exo_ground(0.1, &mut stream) > 10, "wild ground takes the print");
+
+    // The same step next to one placed block changes nothing.
+    stream.seed(wild);
+    let (pos, xyz) = stream.grid.cell(up * (floor - 0.5));
+    assert_eq!(stream.edit_many(&[(pos, xyz, Voxel::TITANIUM_PLATE)]).unwrap(), 1);
+    g.exo.edits = step();
+    assert_eq!(g.tick_exo_ground(0.1, &mut stream), 0);
+}
+
+#[test]
+fn killing_a_being_pays_its_elements() {
+    let mut g = game();
+    g.mode = Mode::Foot;
+    let id = crate::universe::exobio::find("Hexapodia");
+    let ahead = g.eye_position() + g.forward_direction() * 2.0;
+    g.exo.place_one(id, ahead);
+    let c = &mut g.exo.creatures[0];
+    c.position = ahead - (c.center() - c.position);
+    let xp = g.progress.xp;
+    assert!(g.strike_life(6.0, 1e6));
+    assert!(g.exo.creatures.iter().all(|c| c.health <= 0.0));
+    assert!(g.progress.xp > xp && !g.drops.items.is_empty());
 }

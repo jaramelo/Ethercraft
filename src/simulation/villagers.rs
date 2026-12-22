@@ -95,10 +95,51 @@ pub struct Villager {
     pub phase: f64,
 }
 
+/// What a village owes to the player's trades.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Village {
+    pub site: u64,
+    pub trades: u32,
+    pub level: u8,
+    /// World clock of the last trade or growth.
+    pub since: f64,
+}
+
+/// Trades that unlock each level, and the absence needed to grow.
+const TRADES_FOR: [u32; 3] = [2, 5, 9];
+const GROWTH_S: f64 = 600.0;
+
+/// Counts a trade; returns the village level.
+pub fn record_trade(villages: &mut Vec<Village>, site: u64, clock: f64) -> u8 {
+    let i = villages.iter().position(|v| v.site == site).unwrap_or_else(|| {
+        villages.push(Village { site, trades: 0, level: 0, since: clock });
+        villages.len() - 1
+    });
+    villages[i].trades += 1;
+    villages[i].since = clock;
+    villages[i].level
+}
+
+/// The player arrives: a traded-with village grew while they were away.
+/// Returns its level and whether it just rose.
+pub fn arrive(villages: &mut [Village], site: u64, clock: f64) -> (u8, bool) {
+    let Some(v) = villages.iter_mut().find(|v| v.site == site) else {
+        return (0, false);
+    };
+    let ready = TRADES_FOR.get(usize::from(v.level)).is_some_and(|n| v.trades >= *n) && clock - v.since >= GROWTH_S;
+    if ready {
+        v.level += 1;
+        v.since = clock;
+    }
+    (v.level, ready)
+}
+
 #[derive(Default)]
 pub struct Villagers {
     pub items: Vec<Villager>,
     active_site: Option<u64>,
+    /// Where a village just grew, and its new level; lit by the world tick.
+    pub grown: Option<(DVec3, u8)>,
     refresh_timer: f64,
 }
 
@@ -147,6 +188,7 @@ impl Villagers {
         time: f64,
         generator: &PlanetGenerator,
         radius: f64,
+        mut arrive: impl FnMut(u64) -> (u8, bool),
         ground: impl Fn(DVec3, f64) -> f64,
     ) {
         self.refresh_timer -= dt;
@@ -168,9 +210,13 @@ impl Villagers {
                             };
                             let east = ref_v.cross(up).normalize();
                             let north = up.cross(east);
-                            for i in 0..5_u64 {
+                            let (level, grew) = arrive(site_seed);
+                            if grew {
+                                self.grown = Some((site, level));
+                            }
+                            for i in 0..5 + 2 * u64::from(level) {
                                 let vid = mix64(site_seed ^ ((i + 1) * 0x9e37_79b9_7f4a_7c15));
-                                let angle = i as f64 * std::f64::consts::TAU / 5.0 + 0.35;
+                                let angle = i as f64 * std::f64::consts::TAU / 5.0 + 0.35 + (i / 5) as f64 * 0.6;
                                 let dist = 3.2 + unit_float(vid) * 5.5;
                                 let d = (site + (east * angle.cos() + north * angle.sin()) * dist)
                                     .normalize();
@@ -250,6 +296,10 @@ impl Villagers {
         }
     }
 
+    pub fn site(&self) -> Option<u64> {
+        self.active_site
+    }
+
     pub fn nearest(&self, player: DVec3, max_dist: f64) -> Option<usize> {
         self.items
             .iter()
@@ -267,6 +317,19 @@ impl Villagers {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_village_grows_only_after_trades_and_absence() {
+        let mut villages = Vec::new();
+        assert_eq!(arrive(&mut villages, 7, 0.0), (0, false));
+        for _ in 0..2 {
+            assert_eq!(record_trade(&mut villages, 7, 100.0), 0);
+        }
+        assert_eq!(arrive(&mut villages, 7, 200.0), (0, false), "too soon");
+        assert_eq!(arrive(&mut villages, 7, 900.0), (1, true));
+        assert_eq!(arrive(&mut villages, 7, 9000.0), (1, false), "needs more trades");
+        assert_eq!(arrive(&mut villages, 8, 9000.0), (0, false), "another village");
+    }
 
     #[test]
     fn every_village_clade_speaks_and_trades_valid_items() {

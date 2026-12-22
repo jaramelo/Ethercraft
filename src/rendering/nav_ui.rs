@@ -27,6 +27,7 @@ pub struct NavUi {
     renderer: egui_wgpu::Renderer,
     commands: Vec<UiCommand>,
     panel_actions: Vec<PanelAction>,
+    harvest_note: String,
     save_dir: Option<std::path::PathBuf>,
     scanner: super::planet_scanner::PlanetScanner,
 }
@@ -37,7 +38,7 @@ impl NavUi {
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
     ) -> Self {
-        let ctx = egui::Context::default();
+        let ctx = super::ui_context();
         let state = egui_winit::State::new(ctx.clone(), egui::ViewportId::ROOT, window, None, None);
         let renderer = egui_wgpu::Renderer::new(device, format, None, 1);
         Self {
@@ -46,6 +47,7 @@ impl NavUi {
             renderer,
             commands: Vec::new(),
             panel_actions: Vec::new(),
+            harvest_note: String::new(),
             save_dir: None,
             scanner: Default::default(),
         }
@@ -204,6 +206,15 @@ impl NavUi {
                             ui.label(
                                 "NAVE-MÃE · transferência interplanetária (o SSTO segue acoplado):",
                             );
+                            for source in game.harvest_sources() {
+                                if ui.button(format!("{} · 40% de energia", source.label())).clicked() {
+                                    let note = game.harvest(source).unwrap_or_else(str::to_string);
+                                    self.harvest_note = note;
+                                }
+                            }
+                            if !self.harvest_note.is_empty() {
+                                ui.small(format!("{} · {}", self.harvest_note, game.ship_systems.label()));
+                            }
                             let planets = game.navigation.planets().to_vec();
                             let busy = game.transfer.is_some()
                                 || game.mode != crate::game::Mode::Mothership;
@@ -216,6 +227,10 @@ impl NavUi {
                                 game.navigation.active_system().star_kind,
                                 game.navigation.selected(),
                                 game.active_planet,
+                                (
+                                    &game.progress.ruin_planets,
+                                    crate::campaign::next_clue(&planets, game.navigation.galaxy_seed(), &game.progress.ruin_planets),
+                                ),
                             ) {
                                 game.navigation.set_selected(index);
                             }
@@ -237,6 +252,9 @@ impl NavUi {
                                         "Perigos C/F/P/R/Co: {}/{}/{}/{}/{} · traje Mark {} recomendado",
                                         hazards[0], hazards[1], hazards[2], hazards[3], hazards[4], roman
                                     ));
+                                    for rule in crate::game::planet_rules::rules(planet) {
+                                        ui.small(rule);
+                                    }
                                 });
                             }
                             for index in crate::navigation::display_order(&planets) {
@@ -256,7 +274,7 @@ impl NavUi {
                                 let ruin_tag = if !planet.landable() {
                                     ""
                                 } else if game.progress.ruin_planets.contains(&planet.seed) {
-                                    "  [RUÍNAS INVESTIGADAS ✓]"
+                                    "  [RUÍNAS INVESTIGADAS ✔]"
                                 } else {
                                     "  [SINAL DE RUÍNAS]"
                                 };
@@ -298,7 +316,14 @@ impl NavUi {
                                 game.navigation.galaxy_seed(),
                                 here,
                                 &neighbors,
-                            );
+                            )
+                            // The way out is earned: three worlds, or all of this system.
+                            .filter(|_| {
+                                let found = &game.progress.ruin_planets;
+                                found.len() >= 3
+                                    || !found.is_empty()
+                                        && crate::campaign::next_clue(game.navigation.planets(), game.navigation.galaxy_seed(), found).is_none()
+                            });
                             if let Some(index) = crate::rendering::nav_map::galaxy_map(
                                 ui,
                                 (here, game.navigation.active_system().star_kind),

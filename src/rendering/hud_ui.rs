@@ -31,9 +31,7 @@ pub struct HudUi {
     state: egui_winit::State,
     renderer: egui_wgpu::Renderer,
     commands: Vec<HudCommand>,
-    search: String,
-    /// Creative catalog tab (empty = everything).
-    creative_category: String,
+    creative: super::creative_ui::CreativeUi,
     builder_radius: f64,
     builder_height: f64,
     recipe_search: String,
@@ -46,13 +44,12 @@ pub struct HudUi {
     depot_message: String,
     depot_search: String,
     last_station: Option<crate::stations::StationKey>,
-    catalog: Vec<crate::items::ItemDef>,
     icons: std::collections::HashMap<u16, egui::TextureHandle>,
     /// Block under the crosshair (set each frame by the outline pass).
     pub look: Option<u16>,
 }
 
-const AMBER: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xB0, 0x00);
+pub(super) const AMBER: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xB0, 0x00);
 
 /// Pages of the single inventory window (E).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,17 +128,25 @@ fn compass(ctx: &egui::Context, game: &Game) {
             );
         }
     }
+    let taken = std::cell::RefCell::new(Vec::<egui::Rect>::new());
     let marker = |at: glam::DVec3, glyph: &str, color: egui::Color32| {
         let (distance, bearing) = game.bearing_to(at);
         // Off-strip markers stick to the nearer edge, so they still guide.
         let rel = bearing.to_degrees().clamp(-SPAN_DEG, SPAN_DEG);
-        painter.text(
-            egui::pos2(x_of(rel), top + 27.0),
-            egui::Align2::CENTER_TOP,
-            format!("{glyph}\n{distance:.0} m"),
-            egui::FontId::proportional(11.0),
-            color,
-        );
+        let far = if distance < 1000.0 { format!("{distance:.0} m") } else { format!("{:.1} km", distance / 1000.0) };
+        let text = painter.layout_no_wrap(format!("{glyph} · {far}"), egui::FontId::proportional(10.5), color);
+        let x = (x_of(rel) - text.size().x * 0.5).clamp(rect.left(), (rect.right() - text.size().x).max(rect.left()));
+        // Markers in the same direction stack instead of printing over each
+        // other; only three rows fit above the messages.
+        let mut taken = taken.borrow_mut();
+        let spot = (0..3).map(|row| egui::Rect::from_min_size(egui::pos2(x, top + 22.0 + row as f32 * 12.0), text.size())).find(|r| !taken.iter().any(|t| t.expand2(egui::vec2(4.0, -1.0)).intersects(*r)));
+        if let Some(spot) = spot {
+            if spot.bottom() > rect.bottom() {
+                painter.rect_filled(spot.expand2(egui::vec2(3.0, 0.0)), 3.0, egui::Color32::from_rgba_unmultiplied(8, 16, 24, 170));
+            }
+            painter.galley(spot.min, text, color);
+            taken.push(spot);
+        }
     };
     if game.ship.distance(game.astronaut) > 6.0 && game.ship.length() < game.planet.radius_m + 2_000.0 {
         marker(game.ship, "▲ SSTO", egui::Color32::from_rgb(130, 210, 235));
@@ -165,6 +170,11 @@ fn compass(ctx: &egui::Context, game: &Game) {
         if at.distance(game.astronaut) > 25.0 {
             marker(at, &format!("◈ {name}"), egui::Color32::from_rgb(214, 170, 255));
         }
+    }
+    // Migration route of the nearest giant, as fading steps.
+    if let Some(t) = game.exo.titans.iter().filter(|t| t.pose.base.distance(game.astronaut) < 40_000.0).min_by(|a, b| a.pose.base.distance(game.astronaut).total_cmp(&b.pose.base.distance(game.astronaut))) {
+        let violet = egui::Color32::from_rgb(196, 150, 235);
+        marker(t.pose.base, &format!("▲ {}", crate::universe::exobio::get(t.id).name), violet);
     }
     painter.line_segment(
         [egui::pos2(center_x, top), egui::pos2(center_x, top + 5.0)],
@@ -193,6 +203,7 @@ fn controls_window(ctx: &egui::Context, game: &mut Game) {
             ("Q · Ctrl+Q", "largar item / largar a pilha"),
             ("1–9 · roda", "escolher item da hotbar"),
             ("Z", "tamanho do bloco a colocar"),
+            ("X", "drone: soltar / recolher"),
             ("P · Shift+P", "gravar/remover marcador na bússola / apagar todos"),
         ]),
         ("Painéis", &[
@@ -205,6 +216,16 @@ fn controls_window(ctx: &egui::Context, game: &mut Game) {
             ("T · /", "chat / comandos"),
             ("Tab", "jogadores na sessão"),
             ("Esc", "fechar painel / pausa"),
+        ]),
+        ("Controle (Xbox)", &[
+            ("Analógicos", "andar · olhar"),
+            ("RT · LT", "minerar e atacar · usar e colocar"),
+            ("A · B · X · Y", "pular · agachar · interagir · inventário"),
+            ("LB · RB", "item da hotbar"),
+            ("Start · Back", "pausa e fechar painel · navegação"),
+            ("L3 · R3", "correr · câmera"),
+            ("Direcional", "dossiê · drone · mapa · largar item"),
+            ("Nos painéis", "analógico esquerdo move o cursor · A clica · X botão direito · B volta"),
         ]),
         ("Sistema", &[
             ("F1", "esconder o HUD"),
@@ -234,7 +255,8 @@ fn controls_window(ctx: &egui::Context, game: &mut Game) {
                     ui.label(egui::RichText::new(*title).strong().color(AMBER));
                     egui::Grid::new(format!("controls_{index}")).num_columns(2).spacing([12.0, 3.0]).show(ui, |ui| {
                         for (keys, what) in rows.iter().filter(|(k, w)| shown(k, w)) {
-                            ui.label(egui::RichText::new(*keys).monospace());
+                            let shown: Vec<String> = keys.split(' ').map(|k| if k.len() == 1 { game.keymap.now(k) } else { k.to_string() }).collect();
+                            ui.label(egui::RichText::new(shown.join(" ")).monospace());
                             ui.label(*what);
                             ui.end_row();
                         }
@@ -247,7 +269,7 @@ fn controls_window(ctx: &egui::Context, game: &mut Game) {
                 if ui.button("Entendi (Enter)").clicked() {
                     game.controls_open = false;
                 }
-                ui.small("Reabra em Pausa → Calibração → Ver controles.");
+                ui.small("Troque em Pausa → Configurações → Trocar teclas.");
             });
             ui.data_mut(|d| d.insert_temp(id, query));
         });
@@ -310,7 +332,7 @@ fn depot_panel(
             "Retirar só a bordo da nave-mãe."
         });
     });
-    let query = search.trim().to_lowercase();
+    let query = crate::items::fold(search.trim());
     let listed: Vec<(u16, u32)> = game.depot.items.iter().map(|(id, n)| (*id, *n)).collect();
     if listed.is_empty() {
         ui.label("O depósito está vazio.");
@@ -320,7 +342,7 @@ fn depot_panel(
         ui.horizontal_wrapped(|ui| {
             for (id, count) in listed {
                 let name = crate::items::definition(id).map_or(String::new(), |d| d.name);
-                if !query.is_empty() && !name.to_lowercase().contains(&query) {
+                if !query.is_empty() && !crate::items::fold(&name).contains(&query) {
                     continue;
                 }
                 let response = ui
@@ -408,6 +430,38 @@ fn samples_panel(
 /// `Environment::tick`).
 const DOSE_HARM_MSV: f64 = 300.0;
 
+/// Rasterizes the alphabet once per text scale: a glyph first seen in play
+/// re-uploaded the font atlas in the middle of a frame.
+fn warm_glyphs(ctx: &egui::Context) {
+    let id = egui::Id::new("warm_glyphs");
+    let scale = ctx.pixels_per_point();
+    if ctx.data(|d| d.get_temp(id)) == Some(scale) {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(id, scale));
+    let text: String = (' '..='ÿ').chain("₀₁₂₃₄₅₆₇₈₉–—·•…«»“”≥≤×→←↑↓↗↘↙↖▲▼◆●◈✚✔★♥".chars()).filter(|c| !c.is_control()).collect();
+    let fonts: Vec<egui::FontId> = ctx.style().text_styles.values().cloned().collect();
+    for font in fonts {
+        ctx.fonts(|f| f.layout_no_wrap(text.clone(), font, egui::Color32::WHITE));
+    }
+}
+
+/// True for `seconds` after `value` last changed (and when first seen), so
+/// a panel appears with news and then leaves the screen alone.
+fn news(ctx: &egui::Context, id: &str, value: impl std::hash::Hash, seconds: f64) -> bool {
+    use std::hash::Hasher;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    value.hash(&mut hasher);
+    let (hash, now, id) = (hasher.finish(), ctx.input(|i| i.time), egui::Id::new(("news", id)));
+    ctx.data_mut(|d| {
+        let seen = d.get_temp_mut_or(id, (hash, now));
+        if seen.0 != hash {
+            *seen = (hash, now);
+        }
+        now - seen.1 < seconds
+    })
+}
+
 /// Compact suit telemetry, bottom-left: outside temperature, dose and each
 /// planet hazard against the worn protection. Uncovered hazards get a ▲ and a
 /// red tint, so the warning does not rely on colour alone.
@@ -415,9 +469,14 @@ fn suit_telemetry(ctx: &egui::Context, game: &Game) {
     let env = &game.environment;
     let mark = crate::equipment::suit_mark(game.inventory.suit[1]);
     let gap = env.hazard_gap();
+    let danger = gap.iter().any(|g| *g > 0) || env.dose_msv >= DOSE_HARM_MSV * 0.6;
+    let state = (env.hazards, mark, (env.temperature_k / 10.0) as i32, (env.dose_msv / 25.0) as i32);
+    if !danger && !game.full_hud && !news(ctx, "telemetry", state, 10.0) {
+        return;
+    }
     let celsius = env.temperature_k - 273.15;
     let dose_color = match env.dose_msv {
-        d if d >= DOSE_HARM_MSV => egui::Color32::from_rgb(255, 90, 80),
+        d if d >= DOSE_HARM_MSV => super::bad(),
         d if d >= DOSE_HARM_MSV * 0.6 => AMBER,
         _ => egui::Color32::from_gray(205),
     };
@@ -441,9 +500,9 @@ fn suit_telemetry(ctx: &egui::Context, game: &Game) {
                     if game.mode == Mode::Mothership {
                         let ship = &game.ship_systems;
                         let color = if ship.powered() {
-                            egui::Color32::from_rgb(150, 215, 165)
+                            super::good()
                         } else {
-                            egui::Color32::from_rgb(255, 105, 90)
+                            super::bad()
                         };
                         ui.label(
                             egui::RichText::new(format!("NAVE · {}", ship.label()))
@@ -452,7 +511,7 @@ fn suit_telemetry(ctx: &egui::Context, game: &Game) {
                         );
                     }
                     if env.hazards.iter().all(|h| *h == 0) {
-                        ui.label(egui::RichText::new("Ambiente sem perigos de traje").small().color(egui::Color32::from_rgb(129, 203, 143)));
+                        ui.label(egui::RichText::new("Ambiente sem perigos de traje").small().color(super::good()));
                         return;
                     }
                     ui.horizontal(|ui| {
@@ -463,9 +522,9 @@ fn suit_telemetry(ctx: &egui::Context, game: &Game) {
                             }
                             let have = env.suit.protection[i];
                             let (mark, color) = if gap[i] > 0 {
-                                ("▲ ", egui::Color32::from_rgb(255, 105, 90))
+                                ("▲ ", super::bad())
                             } else {
-                                ("", egui::Color32::from_rgb(150, 215, 165))
+                                ("", super::good())
                             };
                             // "level/protection": above the suit's protection the damage grows gradually.
                             ui.label(egui::RichText::new(format!("{mark}{name} {level}/{have}")).small().color(color));
@@ -587,20 +646,7 @@ impl HudUi {
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
     ) -> Self {
-        let ctx = egui::Context::default();
-        let mut visuals = egui::Visuals::dark();
-        visuals.panel_fill = egui::Color32::from_rgba_unmultiplied(12, 19, 27, 230);
-        visuals.window_fill = egui::Color32::from_rgb(15, 23, 32);
-        visuals.window_stroke = egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(58, 83, 100));
-        visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(26, 39, 50);
-        visuals.widgets.inactive.fg_stroke =
-            egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(220, 230, 235));
-        visuals.widgets.hovered.fg_stroke =
-            egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(100, 205, 215));
-        visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(35, 63, 76);
-        visuals.selection.bg_fill = egui::Color32::from_rgb(30, 93, 110);
-        visuals.override_text_color = Some(egui::Color32::from_rgb(220, 230, 235));
-        ctx.set_visuals(visuals);
+        let ctx = super::ui_context();
         ctx.style_mut(|style| {
             style.spacing.item_spacing = egui::vec2(8.0, 7.0);
             style.spacing.button_padding = egui::vec2(10.0, 7.0);
@@ -613,8 +659,7 @@ impl HudUi {
             state,
             renderer,
             commands: Vec::new(),
-            search: String::new(),
-            creative_category: String::new(),
+            creative: super::creative_ui::CreativeUi::new(),
             builder_radius: 6.0,
             builder_height: 8.0,
             recipe_search: String::new(),
@@ -626,7 +671,6 @@ impl HudUi {
             depot_message: String::new(),
             depot_search: String::new(),
             last_station: None,
-            catalog: crate::items::catalog(),
             icons: Default::default(),
             look: None,
         }
@@ -656,6 +700,9 @@ impl HudUi {
 
     /// Diagnostics only: selects an inventory tab by name.
     pub fn select_tab(&mut self, name: &str) {
+        if let Some(view) = name.strip_prefix("itens") {
+            self.creative.open(view);
+        }
         self.inventory_tab = match name {
             "craft" => InventoryTab::Craft,
             "suit" => InventoryTab::Suit,
@@ -697,18 +744,21 @@ impl HudUi {
         let ctx = self.ctx.clone();
         let full_output = self.ctx.run(raw_input, |ctx| {
             let t = std::time::Instant::now();
+            warm_glyphs(ctx);
             // New players start with a quiet screen: the minimap arrives
             // with the furnace (see `Game::hud_stage`).
             if game.hud_stage() >= 2 {
                 self.minimap.show(ctx, game);
             }
             minimap_ms = t.elapsed().as_secs_f64() * 1000.0;
-            if game.mode==Mode::Mothership && game.transfer.is_none() {
+            let docked = game.mode == Mode::Mothership && game.transfer.is_none();
+            let ship_box = news(ctx, "aboard", docked, 15.0) && docked;
+            if ship_box {
                 egui::Area::new(egui::Id::new("mothership_interior_status"))
                     .anchor(egui::Align2::LEFT_TOP,[14.0,14.0]).show(ctx,|ui| {
                         egui::Frame::none().fill(egui::Color32::from_black_alpha(190)).inner_margin(10.0).show(ui,|ui| {
                             ui.label(egui::RichText::new(format!("NAVE-MÃE · ÓRBITA ESTÁVEL · {:.0} km",game.altitude()/1000.0)).color(egui::Color32::from_rgb(130,210,235)));
-                            ui.small("M mapa · F embarcar e descer");
+                            ui.small(game.keymap.prompt("mapa (M) · embarcar e descer (F)"));
                             ui.small(format!("Ano {:.0} · {:.0} anos após a Guerra no Céu", crate::travel::START_YEAR + game.progress.years, crate::travel::START_YEAR + game.progress.years - 5700.0));
                         });
                     });
@@ -720,7 +770,7 @@ impl HudUi {
                 let (accent, label) = match mood {
                     Mood::Info => (egui::Color32::from_rgb(110, 210, 225), "VESPER"),
                     Mood::Warn => (egui::Color32::from_rgb(255, 184, 64), "VESPER · AVISO"),
-                    Mood::Alert if blink => (egui::Color32::from_rgb(255, 80, 70), "VESPER · ALERTA"),
+                    Mood::Alert if blink => (super::bad(), "VESPER · ALERTA"),
                     Mood::Alert => (egui::Color32::from_rgb(170, 50, 45), "VESPER · ALERTA"),
                 };
                 let compass = if game.show_compass && game.mode == Mode::Foot && game.hud_stage() >= 1 { 42.0 } else { 0.0 };
@@ -753,8 +803,8 @@ impl HudUi {
                                             ui.colored_label(accent, egui::RichText::new(label).strong().small());
                                             ui.small("/ CANAL DO TRAJE");
                                         });
-                                        ui.label(egui::RichText::new(text).color(egui::Color32::from_rgb(225, 235, 240)));
-                                        ui.small(egui::RichText::new("J repetir objetivo · Shift+J silenciar").color(egui::Color32::from_gray(130)));
+                                        ui.label(egui::RichText::new(game.keymap.prompt(text)).color(egui::Color32::from_rgb(225, 235, 240)));
+                                        ui.small(egui::RichText::new(game.keymap.prompt("repetir objetivo (J) · Shift+J silenciar")).color(egui::Color32::from_gray(130)));
                                     });
                                 });
                             });
@@ -768,14 +818,19 @@ impl HudUi {
                     let held = game.inventory.slots[game.inventory.selected];
                     let food = (held.count > 0).then(|| crate::tools::nutrition(held.id)).flatten().unwrap_or(0.0);
                     let heal = (held.count > 0).then(|| crate::cuisine::dish(held.id).map(|d| d.healing)).flatten().unwrap_or(0.0);
+                    let always = game.full_hud || game.hud_stage() < 2;
                     ui.horizontal(|ui| {
                         for (name,value,color,gain) in [
-                            ("VIDA",game.health,egui::Color32::from_rgb(235,110,105),heal),
+                            ("VIDA",game.health,super::bad(),heal),
                             ("O₂",game.environment.oxygen,egui::Color32::from_rgb(105,209,231),0.0),
                             ("ENERGIA",game.environment.battery,egui::Color32::from_rgb(234,190,92),0.0),
-                            ("ALIMENTO",game.hunger,egui::Color32::from_rgb(129,203,143),food),
+                            ("ALIMENTO",game.hunger,super::good(),food),
                         ] {
                             let gain = gain.min(100.0 - value).max(0.0);
+                            // A full, steady bar is not news: it shows when low or on every tenth lost.
+                            if !(news(ctx, name, (value / 10.0) as i32, 6.0) || always || value < 50.0 || gain >= 0.5) {
+                                continue;
+                            }
                             // Health that is coming back says so: the player can
                             // see that eating enough is what heals.
                             let regen = name == "VIDA" && value < 100.0 && value > 0.0
@@ -796,26 +851,37 @@ impl HudUi {
                             }
                         }
                     });
+                    let held = game.inventory.slots[game.inventory.selected];
+                    let heavy = game.inventory.weight_kg() > game.inventory.capacity_kg * 0.85;
+                    if always || heavy || news(ctx, "held", (game.inventory.selected, held.id), 3.0) {
+                        let mut name = crate::items::definition(held.id).filter(|_| held.count > 0).map_or("Mão vazia".into(), |i| i.name);
+                        if let Some(tool) = game.inventory.selected_tool() {
+                            name += &format!(" {}/{}", tool.durability - held.wear, tool.durability);
+                        }
+                        ui.horizontal(|ui| {
+                            ui.colored_label(egui::Color32::from_rgb(205,230,236),name);
+                            ui.small(format!("· {:.1}/{:.0} kg",game.inventory.weight_kg(),game.inventory.capacity_kg));
+                            if always {
+                                ui.small(game.keymap.prompt("· mochila (E) · mapa (M) · arquivos (K) · Esc menu"));
+                            }
+                        });
+                    }
                     ui.horizontal(|ui| {
                         for i in 0..9 {
                             let stack = game.inventory.slots[i];
                             let item = crate::items::definition(stack.id);
                             let text = if stack.count == 0 { format!("{}\n -", i+1) }
-                                else { format!("{}\n{}", i+1,
-                                    if game.inventory.creative { "INF".into() } else { stack.count.to_string() }) };
+                                else if game.inventory.creative { (i+1).to_string() }
+                                else { format!("{}\n{}", i+1, stack.count) };
                             let shown = if stack.count == 0 { 0 } else { stack.id };
-                            if ui.add_sized([66.0, 46.0], item_button(&mut game.sounds, &self.icons, shown, 34.0, text).selected(i == game.inventory.selected))
-                                .on_hover_text(item.map_or("Vazio".into(), |d| d.name)).clicked() { game.inventory.selected = i; game.sounds.push(crate::audio::Sfx::Click); }
+                            let button = ui.add_sized([66.0, 46.0], item_button(&mut game.sounds, &self.icons, shown, 34.0, text).selected(i == game.inventory.selected));
+                            let mut hint = item.map_or("Vazio".into(), |d| d.name);
+                            if game.inventory.creative && stack.count > 0 {
+                                hint += &format!("\n{}\nBotão direito: esvaziar", super::creative_ui::whereabouts(stack.id).unwrap_or_default());
+                                if button.secondary_clicked() { game.inventory.slots[i] = Default::default(); }
+                            }
+                            if button.on_hover_text(hint).clicked() { game.inventory.selected = i; game.sounds.push(crate::audio::Sfx::Click); }
                         }
-                    });
-                    let held = game.inventory.slots[game.inventory.selected];
-                    let mut name = crate::items::definition(held.id).filter(|_| held.count > 0).map_or("Mao vazia".into(), |i| i.name);
-                    if let Some(tool) = game.inventory.selected_tool() {
-                        name += &format!(" {}/{}", tool.durability - held.wear, tool.durability);
-                    }
-                    ui.horizontal(|ui| {
-                        ui.colored_label(egui::Color32::from_rgb(205,230,236),name);
-                        ui.small(format!("· {:.1}/{:.0} kg · E mochila · M mapa · K arquivos · Esc menu",game.inventory.weight_kg(),game.inventory.capacity_kg));
                     });
                 });
             });
@@ -826,6 +892,7 @@ impl HudUi {
                     .default_width(620.0)
                     .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
                     .show(ctx, |ui| {
+                        egui::ScrollArea::vertical().id_source("dossier").max_height(ctx.screen_rect().height() - 110.0).show(ui, |ui| {
                         let (camp_title, camp_summary, camp_dir) =
                             crate::campaign::status(&game.progress, game.has_star_core());
                         ui.colored_label(AMBER, egui::RichText::new(camp_title).heading());
@@ -966,6 +1033,31 @@ impl HudUi {
                                 });
                             });
                         }
+                        if crate::universe::formation::v10(game.planet.seed) {
+                            use crate::universe::exobio as life;
+                            ui.separator();
+                            egui::CollapsingHeader::new(format!("Filos catalogados · {}/{}", game.progress.phyla.len(), life::COUNT)).default_open(!game.progress.phyla.is_empty()).show(ui, |ui| {
+                                ui.small("Mire num ser até o scanner fechar a leitura.");
+                                if ui.button("Rastrear gigante próximo").clicked() {
+                                    let answer = game.phylum_command("gigante");
+                                    game.chat.print(answer);
+                                }
+                                egui::ScrollArea::vertical().id_source("phyla_scroll").max_height(220.0).show(ui, |ui| {
+                                    for (book, title) in [(life::Book::Fauna, "Fauna"), (life::Book::Exotic, "Exóticos"), (life::Book::Apex, "Ápices e colossos")] {
+                                        let mut seen: Vec<_> = game.progress.phyla.iter().copied().filter(|id| life::book(*id) == book).collect();
+                                        seen.sort_unstable();
+                                        ui.colored_label(AMBER, format!("{title} · {}/72", seen.len()));
+                                        for id in seen {
+                                            let p = life::get(id);
+                                            ui.small(format!(
+                                                "{} ({}) · {} · {:.0} m · {}",
+                                                p.name, p.latin, life::kingdom(id), p.size, if p.hostile() { "hostil" } else { "pacífico" }
+                                            ));
+                                        }
+                                    }
+                                });
+                            });
+                        }
                         ui.separator();
                         ui.heading("Caixas-pretas recuperadas");
                         ui.small("Registros humanos encontrados em bunkers, laboratórios, silos e cidades destruídas. K abre ou fecha este dossiê.");
@@ -1085,6 +1177,7 @@ impl HudUi {
                                     }
                                 });
                             });
+                        });
                     });
                 game.journal_open &= open;
             }
@@ -1170,7 +1263,7 @@ impl HudUi {
                     .show(ctx, |ui| {
                     ui.horizontal(|ui| {
                         for tab in InventoryTab::ALL {
-                            if ui.selectable_label(self.inventory_tab == tab, tab.label()).clicked() && self.inventory_tab != tab {
+                            if ui.selectable_label(self.inventory_tab == tab, if tab == InventoryTab::Pack && game.inventory.creative { "Itens" } else { tab.label() }).clicked() && self.inventory_tab != tab {
                                 self.inventory_tab = tab;
                                 game.sounds.push(crate::audio::Sfx::Click);
                             }
@@ -1187,6 +1280,15 @@ impl HudUi {
                     ui.separator();
                     match self.inventory_tab {
                     InventoryTab::Pack => {
+                    // An open chest needs the backpack beside it.
+                    let catalog = game.inventory.creative && game.open_station.is_none();
+                    if catalog {
+                        self.creative.show(ui, game, &self.icons);
+                        if self.creative.shows_builder() {
+                            builder_panel(ui, game, &mut self.builder_radius, &mut self.builder_height);
+                        }
+                    }
+                    if !catalog || self.creative.shows_backpack() {
                     ui.horizontal(|ui| {
                         ui.small("Shift+clique: mover rápido · direito: dividir / mover 1");
                         if ui.button("Organizar mochila").on_hover_text("Agrupa pilhas e ordena a mochila sem alterar a hotbar.").clicked() {
@@ -1238,41 +1340,10 @@ impl HudUi {
                             if i % 9 == 8 { ui.end_row(); }
                         }
                     });
-                    if game.inventory.creative {
-                        ui.separator();
-                        ui.label("Catálogo criativo: clique para pôr na hotbar selecionada (1..9). Botão do meio no mundo copia um bloco.");
-                        ui.horizontal_wrapped(|ui| {
-                            if ui.selectable_label(self.creative_category.is_empty(), "Tudo").clicked() {
-                                self.creative_category.clear();
-                            }
-                            for category in CREATIVE_GROUPS {
-                                if ui.selectable_label(self.creative_category == category, category).clicked() {
-                                    self.creative_category = category.to_string();
-                                }
-                            }
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label("Buscar:");
-                            ui.text_edit_singleline(&mut self.search);
-                        });
-                        let query = self.search.to_lowercase();
-                        egui::ScrollArea::vertical().max_height(230.0).show(ui, |ui| {
-                            ui.horizontal_wrapped(|ui| {
-                                for item in &self.catalog {
-                                    if !query.is_empty() && !format!("{} {} {}", item.name, item.category, item.id).to_lowercase().contains(&query) { continue; }
-                                    if !self.creative_category.is_empty() && creative_group(item.category) != self.creative_category { continue; }
-                                    if ui.add_sized([170.0,40.0], item_button(&mut game.sounds, &self.icons, item.id, 30.0, item.name.clone())).on_hover_text(item.category).clicked() {
-                                        game.sounds.push(crate::audio::Sfx::Confirm);
-                                        game.inventory.equip_creative(item.id);
-                                    }
-                                }
-                            });
-                        });
-                        builder_panel(ui, game, &mut self.builder_radius, &mut self.builder_height);
                     }
-                                    }
+                    }
                     InventoryTab::Craft if game.inventory.creative => {
-                        ui.label("Modo criativo: use o catálogo na aba Mochila.");
+                        ui.label("Modo criativo: todos os itens estão na aba Itens.");
                     }
                     InventoryTab::Craft => {
 
@@ -1406,7 +1477,7 @@ impl HudUi {
                              });
                         ui.checkbox(&mut self.only_craftable, "Somente disponíveis");
                         ui.small("Shift+clique: fabricar até 64 lotes, enquanto couber.");
-                        let query = self.recipe_search.trim().to_lowercase();
+                        let query = crate::items::fold(self.recipe_search.trim());
                         if let Some((id, uses)) = self.recipe_focus {
                             let item = crate::items::definition(id).map_or_else(|| format!("#{id}"), |d| d.name);
                             let count = crate::crafting::all_recipes().filter(|r| crate::crafting::focus_matches(r, id, uses)).count();
@@ -1415,7 +1486,7 @@ impl HudUi {
                                 if ui.small_button(if uses { "ver como fazer" } else { "ver para que serve" }).clicked() {
                                     self.recipe_focus = Some((id, !uses));
                                 }
-                                if ui.small_button("✕ limpar").clicked() { self.recipe_focus = None; }
+                                if ui.small_button("× limpar").clicked() { self.recipe_focus = None; }
                             });
                             if count == 0 {
                                 ui.small(if uses { "Nenhuma receita usa este item." } else { "Não se fabrica: coleta, mineração, troca ou achado." });
@@ -1432,7 +1503,7 @@ impl HudUi {
                                 let ready = crate::crafting::can_craft(&game.inventory, recipe, tier);
                                 let needs = recipe.ingredients.iter().map(|i| i.describe()).collect::<Vec<_>>().join(" + ");
                                 if focus.is_none() && self.only_craftable && !ready { continue; }
-                                if focus.is_none() && !query.is_empty() && !format!("{name} {needs}").to_lowercase().contains(&query) { continue; }
+                                if focus.is_none() && !query.is_empty() && !crate::items::fold(&format!("{name} {needs}")).contains(&query) { continue; }
                                 ui.separator();
                                 let tip = crate::items::tooltip(crate::inventory::Stack { id: recipe.result, count: recipe.amount, wear: 0 });
                                 let tip = format!("{tip}\nBotão direito: para que serve");
@@ -1891,7 +1962,7 @@ impl HudUi {
                 compass(ctx, game);
             }
             if !game.inventory_open && !game.hud_hidden && game.transfer.is_none() {
-                objective_line(ctx, game);
+                objective_line(ctx, game, if ship_box { 96.0 } else { 14.0 });
             }
             if game.mode == Mode::Foot && !game.inventory_open {
                 if game.telemetry_needed() {
@@ -1948,27 +2019,40 @@ impl HudUi {
                             });
                         });
                 }
-                if let Some(text) = game.animal_prompt() {
+                if let Some(text) = game.animal_prompt().filter(|_| !game.journal_open && !game.inventory_open) {
                     egui::Area::new(egui::Id::new("animal_prompt"))
                         .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -172.0])
                         .interactable(false)
                         .show(ctx, |ui| {
-                            ui.label(text);
+                            ui.label(game.keymap.prompt(text));
                         });
                 }
-                if let Some(prop) = game.nearest_prop() {
-                    let name = crate::items::definition(prop.yields).map_or(String::new(), |d| d.name);
+                if let Some(prop) = game.nearest_prop().filter(|_| !game.controls_open && !game.journal_open && !game.inventory_open) {
+                    let mut name = crate::items::definition(prop.yields).map_or(String::new(), |d| d.name);
+                    if let Some(s) = prop.species {
+                        name = format!("{name} · {}", crate::universe::cover_species::name(s.id, prop.kind));
+                    }
                     egui::Area::new(egui::Id::new("harvest_prompt"))
                         .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -148.0])
                         .interactable(false)
                         .show(ctx, |ui| {
-                            ui.label(format!("F: coletar {name}"));
+                            ui.label(format!("{}: coletar {name}", game.keymap.now("F")));
                             if let Some(slot) = crate::universe::food_plants::seed_slot(prop.yields) {
                                 let s = crate::universe::food_plants::species(game.planet.seed, slot);
                                 ui.small(format!("{} · {}", s.name(game.planet.seed), s.taxon.summary()));
                             }
                         });
                 }
+            }
+            if let Some(hint) = game.drone_hint() {
+                egui::Area::new(egui::Id::new("drone_hint"))
+                    .anchor(egui::Align2::LEFT_BOTTOM, [14.0, -84.0])
+                    .interactable(false)
+                    .show(ctx, |ui| {
+                        egui::Frame::none().fill(egui::Color32::from_rgba_unmultiplied(8, 16, 24, 210)).rounding(6.0).inner_margin(5.0).show(ui, |ui| {
+                            ui.label(egui::RichText::new(hint).small().color(egui::Color32::from_rgb(170, 210, 235)));
+                        });
+                    });
             }
             if let Some(hint) = game.ore_detector_hint() {
                 egui::Area::new(egui::Id::new("ore_detector"))
@@ -1993,7 +2077,13 @@ impl HudUi {
                     egui::Area::new(egui::Id::new("swim_controls"))
                         .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -125.0])
                         .show(ctx, |ui| {
-                            ui.small("Nado: Ctrl + W acelera · Espaço sobe · Shift desce");
+                            let key = |k: &str| match game.keymap.now(k).as_str() {
+                                "Space" => "Espaço".to_string(),
+                                "ShiftLeft" => "Shift".to_string(),
+                                "ControlLeft" => "Ctrl".to_string(),
+                                other => other.to_string(),
+                            };
+                            ui.small(format!("Nado: {} + {} acelera · {} sobe · {} desce", key("ControlLeft"), key("W"), key("Space"), key("ShiftLeft")));
                         });
                 }
                 let ready = game.attack_readiness();
@@ -2009,7 +2099,35 @@ impl HudUi {
                     .show(ctx, |ui| {
                         ui.label(egui::RichText::new("+").size(18.0).monospace().color(AMBER));
                     });
-                if let Some(block) = self.look {
+                let warnings = game.exo_warnings();
+                if !warnings.is_empty() {
+                    egui::Area::new(egui::Id::new("exo_warnings"))
+                        .anchor(egui::Align2::CENTER_CENTER, [0.0, 58.0])
+                        .interactable(false)
+                        .show(ctx, |ui| {
+                            ui.horizontal(|ui| {
+                                for (text, danger) in warnings {
+                                    let tint = if danger { egui::Color32::from_rgb(240, 120, 90) } else { AMBER };
+                                    ui.label(egui::RichText::new(text).small().strong().color(tint));
+                                }
+                            });
+                        });
+                }
+                if let Some(r) = &game.exo.reading {
+                    egui::Area::new(egui::Id::new("exo_scanner"))
+                        .anchor(egui::Align2::CENTER_CENTER, [150.0, 0.0])
+                        .interactable(false)
+                        .show(ctx, |ui| {
+                            egui::Frame::none().fill(egui::Color32::from_black_alpha(160)).inner_margin(6.0).show(ui, |ui| {
+                                ui.set_max_width(230.0);
+                                ui.label(egui::RichText::new(&r.title).strong().color(AMBER));
+                                ui.label(egui::RichText::new(&r.domain).small());
+                                ui.label(egui::RichText::new(&r.resource).small().color(egui::Color32::from_rgb(140, 220, 140)));
+                                let tint = if r.danger { egui::Color32::from_rgb(240, 130, 100) } else { egui::Color32::LIGHT_GRAY };
+                                ui.label(egui::RichText::new(&r.action).small().color(tint));
+                            });
+                        });
+                } else if let Some(block) = self.look {
                     let held = game.inventory.slots[game.inventory.selected];
                     let offering = (held.count > 0
                         && crate::archaeology::is_museum_piece(held.id)
@@ -2023,8 +2141,10 @@ impl HudUi {
                         game.progress.museum.last().copied(),
                         offering,
                     );
+                    // Below Vesper's box while she speaks.
+                    let top = game.vesper.visible_text().and_then(|_| ctx.memory(|m| m.area_rect("vesper"))).map_or(64.0, |r| r.bottom() + 8.0);
                     egui::Area::new(egui::Id::new("look_info"))
-                        .anchor(egui::Align2::CENTER_TOP, [0.0, 64.0])
+                        .anchor(egui::Align2::CENTER_TOP, [0.0, top])
                         .interactable(false)
                         .show(ctx, |ui| {
                             egui::Frame::none().fill(egui::Color32::from_black_alpha(170)).inner_margin(6.0).show(ui, |ui| {
@@ -2119,7 +2239,7 @@ impl HudUi {
                             .inner_margin(egui::Margin::symmetric(18.0, 10.0))
                             .show(ui, |ui| {
                                 ui.vertical_centered(|ui| {
-                                    ui.monospace("SHIP DETECTED IN STABLE ORBIT");
+                                    ui.label("Nave-mãe à vista, em órbita estável");
                                     if ui
                                         .button(
                                             egui::RichText::new(" ▲  ACOPLAR À NAVE MÃE ")
@@ -2183,7 +2303,7 @@ impl HudUi {
 fn builder_panel(ui: &mut egui::Ui, game: &mut crate::game::Game, radius: &mut f64, height: &mut f64) {
     use crate::builder::Op;
     ui.separator();
-    egui::CollapsingHeader::new("Construtor e regras do mundo").default_open(true).show(ui, |ui| {
+    ui.vertical(|ui| {
         let hand = game.inventory.selected_block();
         let hand_name = hand
             .and_then(|v| crate::items::definition(v.id))
@@ -2298,53 +2418,23 @@ fn builder_panel(ui: &mut egui::Ui, game: &mut crate::game::Game, radius: &mut f
     });
 }
 
-/// Creative catalog tabs: the item categories folded into a few groups.
-const CREATIVE_GROUPS: [&str; 8] = [
-    "Construção",
-    "Natureza",
-    "Rochas e minérios",
-    "Blocos de mundos",
-    "Máquinas e luz",
-    "Ferramentas e armas",
-    "Comida e cultivo",
-    "Outros",
-];
-
-fn creative_group(category: &str) -> &'static str {
-    let c = category.to_lowercase();
-    let has = |words: &[&str]| words.iter().any(|w| c.contains(w));
-    if has(&["mundo", "biosfera", "atmosfera", "fontes termais"]) {
-        "Blocos de mundos"
-    } else if has(&["constru", "materia", "vidro", "decora"]) {
-        "Construção"
-    } else if has(&["vegeta", "substrato", "coleta", "biomassa", "natureza", "solo"]) {
-        "Natureza"
-    } else if has(&["rocha", "miner", "lingote", "element", "recurso", "gema"]) {
-        "Rochas e minérios"
-    } else if has(&["esta", "station", "automa", "luz", "light", "componente", "máquina"]) {
-        "Máquinas e luz"
-    } else if has(&["ferrament", "arma", "traje", "sobreviv"]) {
-        "Ferramentas e armas"
-    } else if has(&["comida", "cultivo", "crop", "agricult", "poç"]) {
-        "Comida e cultivo"
-    } else {
-        "Outros"
-    }
-}
-
 /// Inventory window width in points: up to 860, never wider than the screen.
 fn inventory_width(ctx: &egui::Context) -> f32 {
     (ctx.screen_rect().width() - 32.0).clamp(380.0, 860.0)
 }
 
-/// The current objective in one short line, top left, always on screen.
-/// Vesper's panel still tells the whole step; J repeats it.
-fn objective_line(ctx: &egui::Context, game: &Game) {
+/// The current objective in one short line, top left. It stays for new
+/// players; later it shows when it changes, and J brings it back.
+fn objective_line(ctx: &egui::Context, game: &Game, y: f32) {
     let text = game.short_objective();
     if text.is_empty() {
         return;
     }
-    let y = if game.mode == Mode::Mothership { 96.0 } else { 14.0 };
+    let text = game.keymap.prompt(&text);
+    let recalled = game.vesper.current.as_ref().is_some_and(|l| l.key == "step");
+    if !(news(ctx, "objective", &text, 14.0) || recalled || game.full_hud || game.hud_stage() < 2) {
+        return;
+    }
     egui::Area::new(egui::Id::new("objective_line"))
         .anchor(egui::Align2::LEFT_TOP, [14.0, y])
         .interactable(false)
@@ -2357,7 +2447,7 @@ fn objective_line(ctx: &egui::Context, game: &Game) {
                 .show(ui, |ui| {
                     ui.set_max_width(330.0);
                     ui.label(egui::RichText::new("OBJETIVO").small().strong().color(AMBER));
-                    ui.label(egui::RichText::new(text).color(egui::Color32::from_rgb(225, 235, 240)));
+                    ui.label(egui::RichText::new(text.as_ref()).color(egui::Color32::from_rgb(225, 235, 240)));
                     // The craft that finishes the step is already possible.
                     if game.mode == Mode::Foot && !game.inventory.creative {
                         let tier = game.crafting_tier();
@@ -2366,10 +2456,10 @@ fn objective_line(ctx: &egui::Context, game: &Game) {
                             .filter(|r| objective_item(game) == Some(r.result))
                             .count();
                         if ready > 0 {
-                            ui.label(egui::RichText::new("✔ Materiais prontos: E, aba Fabricação").small().color(egui::Color32::from_rgb(129, 203, 143)));
+                            ui.label(egui::RichText::new(format!("✔ Materiais prontos: {}, aba Fabricação", game.keymap.now("E"))).small().color(super::good()));
                         }
                     }
-                    ui.small(egui::RichText::new("J: detalhes").color(egui::Color32::from_gray(130)));
+                    ui.small(egui::RichText::new(game.keymap.prompt("J: detalhes")).color(egui::Color32::from_gray(130)));
                 });
         });
 }
@@ -2403,7 +2493,7 @@ fn ready_to_craft(ui: &mut egui::Ui, game: &mut Game, tier: u8, icons: &std::col
     }
     ready.sort_by_key(|r| (Some(r.result) != goal, crate::crafting::category(r.result)));
     ui.separator();
-    ui.label(egui::RichText::new("PRONTO PARA FABRICAR").small().strong().color(egui::Color32::from_rgb(129, 203, 143)));
+    ui.label(egui::RichText::new("PRONTO PARA FABRICAR").small().strong().color(super::good()));
     ui.horizontal_wrapped(|ui| {
         for recipe in ready.into_iter().take(4) {
             let name = crate::items::definition(recipe.result).map_or(String::new(), |d| d.name);

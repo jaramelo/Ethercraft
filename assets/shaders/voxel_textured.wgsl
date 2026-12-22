@@ -19,6 +19,9 @@ struct Camera {
     sun_dir: vec4<f32>,
     sky_light: vec4<f32>,
     sun_tint: vec4<f32>,
+    // Strongest living light nearby: position and strength, then colour.
+    exo_lamp: vec4<f32>,
+    exo_tint: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> camera: Camera;
 
@@ -225,8 +228,23 @@ fn shade(in: VertexOutput, grid_uv: vec2<f32>) -> vec4<f32> {
         dx.x = -dx.x;
         dy.x = -dy.x;
     }
-    let tex_color = textureSampleGrad(
+    var tex_color = textureSampleGrad(
         terrain_textures, tex_sampler, block + local_uv, in.texture_index, dx, dy);
+    // Broad patches in the planet's accent hue break up worlds of one brown.
+    // Only dull ground changes: grass, ores and bright blocks keep their own.
+    let accent = camera.axis_n.w;
+    if accent > 0.0 {
+        // Whole waves per 4096 m, so the wrap of `origin_mod` leaves no seam.
+        let at = (to_planet(in.world_pos) + camera.origin_mod.xyz) * 0.00153398;
+        let broad = sin(dot(at, vec3(46.0, 35.0, 57.0))) * sin(dot(at, vec3(-28.0, 59.0, 24.0)))
+            + 0.35 * sin(dot(at, vec3(131.0, -97.0, 113.0)));
+        let hue = clamp(abs(fract(accent + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, vec3(0.0), vec3(1.0));
+        let soft = mix(vec3(1.0), hue, 0.6);
+        let weights = vec3(0.2126, 0.7152, 0.0722);
+        let spread = max(tex_color.r, max(tex_color.g, tex_color.b)) - min(tex_color.r, min(tex_color.g, tex_color.b));
+        let amount = 0.34 * smoothstep(0.15, 0.6, broad) * (1.0 - smoothstep(0.12, 0.35, spread));
+        tex_color = vec4(mix(tex_color.rgb, soft * dot(tex_color.rgb, weights) / dot(soft, weights), amount), tex_color.a);
+    }
     var tint = 0.92 + f32((h >> 8u) & 255u) / 255.0 * 0.14;
     // Low-frequency patches (~8 m) break the repeated-block carpet.
     let patch_h = hash_cell(vec3<f32>(floor(grid_uv / 8.0), 7.0));
@@ -289,8 +307,12 @@ fn shade(in: VertexOutput, grid_uv: vec2<f32>) -> vec4<f32> {
     var color = tex_color.rgb*tint*(ambient*(ambient_floor+sky_reach*0.70)+camera.sun_tint.rgb*nl*camera.sun_dir.w*0.85*sky_reach*sun_seen)*in.ao_light*face_shade;
     // Suit lamp: warm point light at the eye, only where the sky is hidden.
     let to_eye = camera.eye_day.xyz - in.world_pos;
-    let lamp = (1.0 - sky_reach) * exp(-length(to_eye) * 0.11) * max(dot(face_normal, normalize(to_eye)), 0.0) * 0.85;
+    let drone = camera.axis_u.w;
+    let lamp = (1.0 - sky_reach) * exp(-length(to_eye) * (0.11 - 0.06 * drone)) * max(dot(face_normal, normalize(to_eye)), 0.0) * (0.85 + 0.75 * drone);
     color += tex_color.rgb*tint*lamp*vec3(1.0, 0.9, 0.76)*in.ao_light;
+    let to_lamp = camera.exo_lamp.xyz - in.world_pos;
+    let reach = camera.exo_lamp.w / (1.0 + dot(to_lamp, to_lamp) * 0.10);
+    color += tex_color.rgb*tint*camera.exo_tint.rgb*reach*(0.25+0.75*max(dot(face_normal, normalize(to_lamp + vec3(0.0, 0.001, 0.0))), 0.0))*(1.0 - camera.eye_day.w*sky_reach*0.75)*in.ao_light;
     color *= 1.0 - wet * 0.22;
     // Wet surfaces mirror the sky a little.
     color += camera.haze.rgb * wet * 0.10 * pow(1.0 - max(dot(normal, view_dir), 0.0), 3.0);

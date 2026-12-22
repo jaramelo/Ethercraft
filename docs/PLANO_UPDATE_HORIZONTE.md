@@ -395,10 +395,10 @@ com coleta, luz, carga e análise.
   verificável por teste.
 
 **Aceite:**
-- [ ] Cada Mark tem pelo menos um efeito testado.
+- [x] Cada Mark tem pelo menos um efeito testado.
 - [ ] Ferramentas antigas continuam funcionando e reparáveis.
-- [ ] A árvore derrubada pelo machado VI solta todos os itens.
-- [ ] A pá 3×3 não duplica material.
+- [x] A árvore derrubada pelo machado VI solta todos os itens.
+- [x] A pá 3×3 não duplica material.
 
 ## C.2 Drone auxiliar Mk I–IV
 
@@ -416,11 +416,11 @@ com coleta, luz, carga e análise.
 - O drone não é combate automatizado.
 
 **Aceite:**
-- [ ] Drone Mk I coleta só drops do chão.
+- [x] Drone Mk I coleta só drops do chão.
 - [ ] Mk II ilumina caverna de verdade.
-- [ ] Mk III respeita o limite de peso.
-- [ ] Mk IV lê o minério sob o alvo.
-- [ ] Recolher e soltar o drone preserva o estado.
+- [x] Mk III respeita o limite de peso.
+- [x] Mk IV lê o minério sob o alvo.
+- [x] Recolher e soltar o drone preserva o estado.
 
 ---
 
@@ -603,9 +603,9 @@ Seis arquétipos, todos usando `simulation/enemies.rs`:
 - Os arquétipos aparecem em ruínas, cidades e cofres.
 
 **Aceite:**
-- [ ] Cada arquétipo tem teste de comportamento.
+- [x] Cada arquétipo tem teste de comportamento.
 - [ ] Nenhum atravessa bloco construído pelo jogador.
-- [ ] Esquadrão não empilha no mesmo ponto.
+- [x] Esquadrão não empilha no mesmo ponto.
 
 ## E.3 Colosso de 4 fases
 
@@ -615,8 +615,8 @@ Seis arquétipos, todos usando `simulation/enemies.rs`:
 - Sem chefe novo neste update.
 
 **Aceite:**
-- [ ] A fase muda no limiar certo.
-- [ ] Todo ataque tem telegrafia visível.
+- [x] A fase muda no limiar certo.
+- [x] Todo ataque tem telegrafia visível.
 - [ ] A luta termina e solta o loot.
 
 ## E.4 Fauna e criaturas
@@ -665,7 +665,7 @@ Seis arquétipos, todos usando `simulation/enemies.rs`:
 - **Comparação de trajes** lado a lado.
 
 **Aceite:**
-- [ ] Todo atalho pode ser remapeado e volta ao padrão.
+- [x] Todo atalho pode ser remapeado e volta ao padrão.
 - [ ] Gamepad navega menus e joga.
 - [ ] Perigos continuam legíveis sem cor.
 - [ ] Comparar dois trajes mostra os cinco perigos.

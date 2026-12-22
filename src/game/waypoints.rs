@@ -23,15 +23,21 @@ impl Game {
             self.chat.print("Marcador removido.".to_owned());
             return;
         }
+        self.mark_waypoint(here);
+        let n = self.waypoints.iter().filter(|(s, _)| *s == seed).count();
+        self.chat.print(format!("Marcador {n} gravado (P perto dele remove, Shift+P apaga todos)."));
+        self.sounds.push(crate::audio::Sfx::Confirm);
+    }
+
+    /// Adds a mark on this planet; the oldest goes past nine.
+    pub(super) fn mark_waypoint(&mut self, at: DVec3) {
+        let seed = self.planet.seed;
         if self.waypoints.iter().filter(|(s, _)| *s == seed).count() >= MAX_WAYPOINTS {
             if let Some(i) = self.waypoints.iter().position(|(s, _)| *s == seed) {
                 self.waypoints.remove(i);
             }
         }
-        self.waypoints.push((seed, here.to_array()));
-        let n = self.waypoints.iter().filter(|(s, _)| *s == seed).count();
-        self.chat.print(format!("Marcador {n} gravado (P perto dele remove, Shift+P apaga todos)."));
-        self.sounds.push(crate::audio::Sfx::Confirm);
+        self.waypoints.push((seed, at.to_array()));
     }
 
     /// This planet's waypoints with their 1-based labels.

@@ -37,6 +37,7 @@ mod session;
 mod terrain;
 mod autoplay;
 mod diagnostics;
+mod input;
 mod keyboard;
 mod viewport_frame;
 mod viewport_setup;
@@ -161,6 +162,34 @@ fn hold_mouse(window: &Window) {
     window.set_cursor_visible(false);
 }
 
+/// The rain shelter map: a square of columns around the player, 2 m apart, so
+/// a one-block wall is enough to keep the drops outside.
+const SHELTER_SIDE: usize = 19;
+const SHELTER_STEP_M: f64 = 2.0;
+
+fn shelter_offset(i: usize) -> (f64, f64) {
+    let half = (SHELTER_SIDE / 2) as f64;
+    (((i % SHELTER_SIDE) as f64 - half) * SHELTER_STEP_M, ((i / SHELTER_SIDE) as f64 - half) * SHELTER_STEP_M)
+}
+
+fn shelter_index(dx: f64, dz: f64) -> Option<usize> {
+    let half = (SHELTER_SIDE / 2) as i64;
+    let x = usize::try_from((dx / SHELTER_STEP_M).round() as i64 + half).ok()?;
+    let z = usize::try_from((dz / SHELTER_STEP_M).round() as i64 + half).ok()?;
+    (x < SHELTER_SIDE && z < SHELTER_SIDE).then_some(z * SHELTER_SIDE + x)
+}
+
+#[cfg(test)]
+#[test]
+fn shelter_cells_round_trip() {
+    for i in 0..SHELTER_SIDE * SHELTER_SIDE {
+        let (dx, dz) = shelter_offset(i);
+        assert_eq!(shelter_index(dx + 0.9, dz - 0.9), Some(i));
+    }
+    assert_eq!(shelter_index(-60.0, 0.0), None);
+    assert_eq!(shelter_index(0.0, 60.0), None);
+}
+
 struct Viewport {
     surface: wgpu::Surface<'static>,
     device: Arc<wgpu::Device>,
@@ -168,6 +197,7 @@ struct Viewport {
     config: wgpu::SurfaceConfiguration,
     /// Main depth target plus the snapshot the water pass reads.
     water_depth: super::water_depth::WaterDepth,
+    bloom: super::bloom::Bloom,
     /// Sun shadow map sampled by the terrain shader (bind group 3).
     shadow: super::shadow::Shadow,
     window: Arc<Window>,
@@ -209,20 +239,20 @@ struct Viewport {
     /// expressed relative to the camera origin/basis (the hull carries no
     /// rotation yet, only translation between frames).
     mothership: GpuMesh,
-    hull_key: Option<(DVec3, u64)>,
+    hull_key: Option<(DVec3, u64, super::ship_art::Trophies)>,
     /// Mothership mesh in hull coordinates and the revision it was built for.
-    hull_mesh: Option<(u64, scene::Mesh)>,
+    hull_mesh: Option<(u64, super::ship_art::Trophies, scene::Mesh)>,
     actors: GpuMesh,
     props: GpuMesh,
     prop_field: super::prop_field::PropField,
     hot_springs: Vec<DVec3>,
     steam_clock: f64,
-    /// Rain shelter around the player: world centre and a 9×9 grid of 4 m
+    /// Rain shelter around the player: world centre and a grid of
     /// columns that have solid blocks (canopy, roof, overhang) overhead.
-    rain_shelter: (DVec3, [bool; 81]),
+    rain_shelter: (DVec3, [bool; SHELTER_SIDE * SHELTER_SIDE]),
     /// Per shelter cell: height (m above the eye) and leaf colour of the
     /// canopy overhead; height 0 = no foliage. Falling leaves spawn there.
-    leaf_canopy: [(f32, u8); 81],
+    leaf_canopy: [(f32, u8); SHELTER_SIDE * SHELTER_SIDE],
     /// 0 dry .. 1 soaked; rises in rain and dries slowly afterwards.
     wetness: f32,
     shelter_clock: f64,
@@ -285,7 +315,7 @@ pub fn run(
         || std::env::var_os("AETHER_SMOKE_SCENARIO").is_some();
     let window = Arc::new(
         WindowBuilder::new()
-            .with_title("Jaramelocraft · Beta 0.01")
+            .with_title(format!("Jaramelocraft · Beta {}", super::menu_ui::VERSION))
             .with_fullscreen(if preferences.fullscreen && !automated {
                 Some(winit::window::Fullscreen::Borderless(None))
             } else {
@@ -469,6 +499,7 @@ pub fn run(
     let mut last = Instant::now();
     let mut next_frame = Instant::now();
     crate::core::threads::fine_timer();
+    crate::core::threads::raise_render_priority();
     // Automated runs keep full rate even without window focus.
     let automated = std::env::var_os("AETHER_SMOKE_SCENARIO").is_some();
     // Fixed-step simulation: physics/AI tick at clock::STEP_S, rendering
@@ -504,6 +535,7 @@ pub fn run(
         || std::env::var_os("AETHER_BENCHMARK_SECONDS").is_some();
     // Keyboard combos and double taps.
     let mut keys = keyboard::KeyState::default();
+    let mut pad = input::PadInput::default();
     let mut probe = super::frame_probe::FrameProbe::new();
     // Previous frame's segments: pre, game, stream, receive, mesh, title, render.
     let mut prev_parts = [0.0_f64; 7];
@@ -536,6 +568,7 @@ pub fn run(
                 let _ = viewport.hud_ui.on_event(&window, &event);
             }
             match event {
+                WindowEvent::CursorMoved { position, .. } => pad.cursor = position,
                 WindowEvent::CloseRequested => {
                     if !automated { crate::preferences::Preferences::capture(&game, window.fullscreen().is_some()).save(); }
                     crate::session_save::save(&game, save_dir.as_deref(), true); target.exit();
@@ -552,38 +585,12 @@ pub fn run(
                         if cursor_grabbed { cursor_grabbed = false; capture_mouse(&window, false); }
                     }
                 }
-                WindowEvent::MouseWheel { delta, .. } if app_state == AppState::Playing && !game.inventory_open && !game.journal_open && game.open_book.is_none() && !game.navigation.panel_open() => {
+                WindowEvent::MouseWheel { delta, .. } if app_state == AppState::Playing && !game.paused_by_panel() => {
                     let y = match delta { MouseScrollDelta::LineDelta(_, y) => y, MouseScrollDelta::PixelDelta(p) => p.y as f32 };
                     game.inventory.selected = (game.inventory.selected as i32 - y.signum() as i32).rem_euclid(9) as usize;
                 }
-                WindowEvent::MouseInput { state, button, .. } if app_state == AppState::Playing && !game.inventory_open && !game.journal_open && game.open_book.is_none() && !game.chat.open && !game.navigation.panel_open() && !viewport.ui.scanner_open() => {
-                    let pressed = state == ElementState::Pressed;
-                    match button {
-                        MouseButton::Left => {
-                            let wall = interaction::raycast(game.eye_position(), game.forward_direction(), &chunks, 8.0)
-                                .map_or(f64::MAX, |h| h.cell.center(chunks.grid).distance(game.eye_position()));
-                            let struck = pressed && game.mode == Mode::Foot
-                                && (game.try_melee(wall) || game.try_break_non_block(wall));
-                            game.input.mine = pressed && !struck;
-                        }
-                        MouseButton::Right if pressed => {
-                            if game.mode == Mode::Foot {
-                                if viewport.build(&mut chunks, &mut game) { viewport.remesh(&chunks, &game); }
-                            } else if game.mode == Mode::Mothership && viewport.build_hull(&mut game) {
-                                save_mothership(&game, save_dir.as_deref());
-                            }
-                        }
-                        MouseButton::Middle if pressed => {
-                            if let Some(hit) = interaction::raycast(game.eye_position(), game.forward_direction(), &chunks, 12.0) {
-                                if game.inventory.creative {
-                                    game.inventory.equip_creative(hit.block.id);
-                                } else {
-                                    game.inventory.pick_block(hit.block.id);
-                                }
-                            }
-                        }
-                        _ => {}
-                    }
+                WindowEvent::MouseInput { state, button, .. } if input::hands_free(&game, &viewport, app_state) => {
+                    input::mouse_button(button, state == ElementState::Pressed, &mut game, &mut chunks, &mut viewport, save_dir.as_deref());
                 }
                 WindowEvent::KeyboardInput { event, .. } => {
                     keyboard::handle_key(&mut keys, &event, &mut game, &chunks, &mut viewport, &mut app_state, &mut cursor_grabbed, &window, save_dir.as_deref());
@@ -598,6 +605,9 @@ pub fn run(
                 viewport.cloud_time += dt as f32;
                 let fps = 1000.0 / frame_ms.max(0.001);
                 game.fps = fps;
+                if window_focused {
+                    pad.frame(dt, &mut keys, &mut game, &mut chunks, &mut viewport, &mut app_state, &mut cursor_grabbed, &window, save_dir.as_deref());
+                }
                 if probe.walking() && std::env::var_os("AETHER_WORLDGEN_SCENE").is_none() { game.input.forward = true; game.first_person = true; }
                 // Diagnostic: AETHER_SHIP_SHOT=bridge|cryo|out frames the mothership.
                 if let (Ok(shot), Some(grid), true) = (std::env::var("AETHER_SHIP_SHOT"), game.mothership.as_ref(), diag.smoke_start.elapsed().as_secs_f64() > 4.0) {
@@ -605,6 +615,7 @@ pub fn run(
                     game.input.forward = false;
                     match shot.as_str() {
                         "out" => {
+                            eprintln!("[SHIP SHOT] coleta={:?}", game.sources_nearby());
                             game.ship = grid.to_world(DVec3::new(330.0, 70.0, 40.0));
                             game.ship_velocity = DVec3::ZERO;
                             game.mode = Mode::Ship;
@@ -732,16 +743,13 @@ pub fn run(
                 if std::env::var_os("AETHER_OPEN_INVENTORY").is_some() && app_state == AppState::Playing {
                     game.inventory_open = true;
                 }
-                let stepping = app_state == AppState::Playing && !game.inventory_open && !game.journal_open && game.open_book.is_none() && !game.navigation.panel_open();
+                let stepping = app_state == AppState::Playing && !game.paused_by_panel();
                 let game_start = Instant::now();
                 let pre_ms = (game_start - now).as_secs_f64() * 1000.0;
                 if stepping {
                     let steps = sim_clock.advance(frame_ms / 1000.0);
-                    for _ in 0..steps {
-                        previous_astronaut = game.astronaut;
-                        previous_ship = game.ship;
-                        game.step_grounded(crate::core::clock::STEP_S, Some(&chunks));
-                        game.tick_bot(crate::core::clock::STEP_S, &mut chunks);
+                    if let Some(before) = game.advance(steps, &mut chunks) {
+                        (previous_astronaut, previous_ship) = before;
                     }
                     if game.bot.is_some() {
                         viewport.remesh(&chunks, &game);
@@ -836,26 +844,25 @@ pub fn run(
                     match chunks.receive() {
                         Ok(true) => viewport.remesh(&chunks, &game),
                         Ok(false) => {},
-                        Err(error) => { eprintln!("Invalid saved terrain: {error}"); target.exit(); }
+                        Err(error) => {
+                            // Usually a file locked for a moment: the chunk is asked for again.
+                            eprintln!("Saved terrain not read: {error}");
+                            const AVISO: &str = "Um trecho do terreno salvo não abriu; tentando de novo.";
+                            if !game.chat.log.iter().rev().take(5).any(|l| l == AVISO) {
+                                game.chat.print(AVISO);
+                            }
+                        }
                     }
                 }
                 let receive_ms = receive_start.elapsed().as_secs_f64() * 1000.0;
                 if stepping {
-                    broken |= game.tick_crops(dt, &mut chunks) > 0;
-                    broken |= game.tick_producers(dt, &mut chunks) > 0;
-                    broken |= game.tick_eruption(dt, &mut chunks) > 0;
-                }
-                if stepping && game.mode == Mode::Foot {
-                    game.tick_ore_detector(dt, &chunks);
-                    let player = game.astronaut;
-                    broken |= game.block_ticks.tick(dt, &mut chunks, player) > 0;
+                    broken |= game.tick_world(dt, &mut chunks);
                 }
                 if broken {
                     viewport.remesh(&chunks, &game);
                 }
                 let want_grab = window_focused && !viewport.ui.scanner_open() && probe.seconds.is_none() && app_state == AppState::Playing && matches!(game.mode,Mode::Foot | Mode::Mothership)
-                    && !game.inventory_open && !game.journal_open && game.open_book.is_none() && !game.navigation.panel_open()
-                    && !game.controls_open;
+                    && !game.paused_by_panel() && !game.controls_open;
                 if want_grab != cursor_grabbed {
                     cursor_grabbed = want_grab;
                     capture_mouse(&window, want_grab);
@@ -874,8 +881,8 @@ pub fn run(
                 viewport.service_crack(&chunks, &game, needed.max(0.05));
                 if !game.first_person {
                     viewport.update_camera_clearance(&chunks, &game, dt);
-                    viewport.refresh_rain_shelter(&chunks, &game, dt);
                 }
+                viewport.refresh_rain_shelter(&chunks, &game, dt);
                 let t_terrain = Instant::now();
                 viewport.service_terrain(&chunks, &game);
                 let t_props = Instant::now();
@@ -983,9 +990,10 @@ pub fn run(
                     };
                     // Players see a clean title; the telemetry line is for F3 and QA runs.
                     if !game.debug_overlay && !automated {
-                        window.set_title(&format!("Jaramelocraft · Beta 0.01{menu_suffix}"));
+                        window.set_title(&format!("Jaramelocraft · Beta {}{menu_suffix}", super::menu_ui::VERSION));
                     } else { window.set_title(&format!(
-                        "Jaramelocraft · Beta 0.01 | {:?}/{:?} | {} | ALT {:.0} | HP {:.0} | ST {:.0} | {} kg | chunks {} | mine {:.0}%{}{} | O2 {:.1}% BAT {:.1}% | {:?} {:.0}K | dose {:.3} mSv",
+                        "Jaramelocraft · Beta {} | {:?}/{:?} | {} | ALT {:.0} | HP {:.0} | ST {:.0} | {} kg | chunks {} | mine {:.0}%{}{} | O2 {:.1}% BAT {:.1}% | {:?} {:.0}K | dose {:.3} mSv",
+                        super::menu_ui::VERSION,
                         game.mode,
                         game.flight_phase,
                         biome_name,

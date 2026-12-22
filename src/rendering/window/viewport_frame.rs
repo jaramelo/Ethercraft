@@ -84,13 +84,15 @@ impl Viewport {
             &self.queue,
             &scene::characters(game, self.origin, self.basis),
         );
-        let key = game.mothership.as_ref().map(|g| (g.anchor, g.revision));
+        let trophies = super::super::ship_art::Trophies::of(game);
+        let key = game.mothership.as_ref().map(|g| (g.anchor, g.revision, trophies.clone()));
         if key != self.hull_key {
             if let Some(grid) = game.mothership.as_ref() {
-                if self.hull_mesh.as_ref().map(|(r, _)| *r) != Some(grid.revision) {
-                    self.hull_mesh = Some((grid.revision, scene::mothership_local(grid)));
+                if !self.hull_mesh.as_ref().is_some_and(|(r, t, _)| *r == grid.revision && *t == trophies) {
+                    let hull = scene::mothership_local(grid, &trophies);
+                    self.hull_mesh = Some((grid.revision, trophies, hull));
                 }
-                let (_, hull) = self.hull_mesh.as_ref().expect("built above");
+                let (.., hull) = self.hull_mesh.as_ref().expect("built above");
                 self.mothership.update(
                     &self.device,
                     &self.queue,
@@ -458,8 +460,11 @@ impl Viewport {
         } else {
             0.0
         };
-        for axis in [self.basis.0, self.basis.1, self.basis.2] {
-            camera_data.extend([axis.x as f32, axis.y as f32, axis.z as f32, visibility_end]);
+        // `axis_n.w` carries the hue of the ground patches, 0 = none.
+        let accent = if game.mode == Mode::Mothership { 0.0 } else { crate::rendering::sky_profile::ground_accent(profile.horizon) };
+        // `axis_u.w` carries the helper drone's lamp.
+        for (axis, w) in [(self.basis.0, visibility_end), (self.basis.1, game.drone.light()), (self.basis.2, accent)] {
+            camera_data.extend([axis.x as f32, axis.y as f32, axis.z as f32, w]);
         }
         let origin_mod = DVec3::new(
             self.origin.x.rem_euclid(4096.0),
@@ -515,13 +520,20 @@ impl Viewport {
             game.environment.sun_direction(),
         );
         let stellar = crate::rendering::sky_profile::SkyProfile::starlight_for(game.planet.seed, stellar_base)
-            .map(|c| c * ring_light * eclipse);
+            .map(|c| c * ring_light * eclipse * (1.0 - game.exo.shade * 0.6));
         camera_data.extend([
             stellar[0],
             stellar[1],
             stellar[2],
             game.environment.time_s as f32,
         ]);
+        // Bioluminescence and plasma: one real point light, the strongest near.
+        let lamp = game.exo.lamp(game.eye_position()).filter(|_| game.mode == Mode::Foot);
+        let (at, tint, power) = lamp.unwrap_or((self.origin, [0.0; 3], 0.0));
+        let at = scene::local(at, self.origin, self.basis);
+        let t = (game.environment.time_s % 3600.0) as f32;
+        let flicker = 0.86 + 0.09 * (t * 9.1).sin() + 0.05 * (t * 23.7).sin();
+        camera_data.extend([at.x, at.y, at.z, power * flicker, tint[0], tint[1], tint[2], 0.0]);
         self.queue
             .write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&camera_data));
         let trace_prepare = trace_start.elapsed().as_secs_f64() * 1000.0;
@@ -586,9 +598,7 @@ impl Viewport {
                         + up * f64::from(p[1])
                         + north * f64::from(p[2]);
                     let d = world - center;
-                    let ix = (d.dot(east) / 4.0).round() as i64 + 4;
-                    let iz = (d.dot(north) / 4.0).round() as i64 + 4;
-                    (0..9).contains(&ix) && (0..9).contains(&iz) && covered[(iz * 9 + ix) as usize]
+                    shelter_index(d.dot(east), d.dot(north)).is_some_and(|i| covered[i])
                 };
                 self.gpu_particles.emit_weather(
                     &self.queue,
@@ -662,11 +672,10 @@ impl Viewport {
                 .enumerate()
                 .filter(|(_, (h, _))| *h > 0.0)
                 .map(|(i, (h, leaf))| {
-                    let dx = (i % 9) as f64 - 4.0;
-                    let dz = (i / 9) as f64 - 4.0;
+                    let (dx, dz) = shelter_offset(i);
                     let world = center
-                        + self.basis.0 * (dx * 4.0)
-                        + self.basis.2 * (dz * 4.0)
+                        + self.basis.0 * dx
+                        + self.basis.2 * dz
                         + self.basis.1 * f64::from(*h);
                     let colors = &crate::universe::plant_genome::LEAF_COLORS;
                     (to_local(world), colors[usize::from(*leaf) % colors.len()].1)
@@ -677,7 +686,7 @@ impl Viewport {
                 &self.queue,
                 dt,
                 seed,
-                (canopy.len() as f32 * 0.09 * wind).min(4.0),
+                (canopy.len() as f32 * 0.02 * wind).min(4.0),
                 &canopy,
             );
             // Embers on volcanic ground and under ash fall.
@@ -958,6 +967,11 @@ impl Viewport {
                     self.gpu_particles.draw(&mut pass);
                 }
             }
+        }
+        // Halos follow the shadows switch, so the low preset pays nothing.
+        if game.graphics.shadows {
+            let dark = 1.0 - (game.environment.daylight as f32 * 2.5).min(1.0);
+            self.bloom.draw(&self.device, &self.queue, &mut encoder, &output.texture, &view, 0.25 + 0.65 * dark);
         }
         // Nav overlay goes on top of the 3D pass, same encoder, LoadOp::Load.
         let trace_scene = trace_start.elapsed().as_secs_f64() * 1000.0;

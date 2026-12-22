@@ -188,7 +188,8 @@ pub fn belts(system_seed: u64, planets: &[super::planet::Planet]) -> Vec<Belt> {
             let lo = a * (1.0 + ea) * 1.15;
             let hi = b * (1.0 - eb) * 0.87;
             let h = mix64(system_seed ^ (i as u64) ^ 0x4245_4c54);
-            (hi / lo > 1.6 && h % 3 == 0).then(|| Belt {
+            // Orbits are at most 1.9x apart, 1.44x once the margins are taken.
+            (hi / lo > 1.15 && h % 3 == 0).then(|| Belt {
                 inner_au: lo + (hi - lo) * 0.2,
                 outer_au: lo + (hi - lo) * 0.6,
                 icy: b > 3.0,

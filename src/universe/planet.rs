@@ -356,6 +356,8 @@ impl PlanetGenerator {
                 .sea
                 .filter(|(_, level)| p.length() < *level)
                 .map_or(0, |(id, _)| id)
+        } else if super::megaslots::tunnel(self, radius, glam::DVec3::new(p.x, p.y, p.z), depth) {
+            column.sea.filter(|(_, level)| p.length() < *level).map_or(0, |(id, _)| id)
         } else if depth > 20.0 && self.cave_positive(p, radius, depth) {
             // Carve a real cave void: air, subterranean water, or magma by cave biome.
             let surface_biome = self.biome_at(p);
@@ -743,6 +745,15 @@ impl PlanetGenerator {
     }
 
     pub fn macro_surface_radius(&self, direction: Vec3d, radius_m: f64) -> f64 {
+        let raw = self.raw_surface_radius(direction, radius_m);
+        if !super::formation::v12(self.seed) {
+            return raw;
+        }
+        radius_m + super::megaslots::shape(self, radius_m, glam::DVec3::new(direction.x, direction.y, direction.z), raw - radius_m)
+    }
+
+    /// Relief before the mega-slot pass (`megaslots`) levels its basins.
+    pub(super) fn raw_surface_radius(&self, direction: Vec3d, radius_m: f64) -> f64 {
         let length = direction.length();
         assert!(length > 0.0 && radius_m > 400.0);
         let n = Vec3d::new(

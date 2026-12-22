@@ -15,23 +15,33 @@ use crate::{
 use glam::DVec3;
 
 mod actions;
+mod away;
 mod combat;
 mod digging;
 mod eruptions;
+pub mod exobio;
 mod farming;
 mod fauna;
+pub mod horizon;
 mod life;
 mod movement;
+mod currents;
+mod regrowth;
+pub mod planet_rules;
 mod survival;
 mod waypoints;
 mod world_edit;
 mod cozy;
 mod recall;
 pub mod bot;
+pub mod drone;
+pub mod marks;
+pub mod space_harvest;
 pub mod ore_detector;
 pub mod ship;
 pub use waypoints::MAX_WAYPOINTS;
 mod world_events;
+mod world_tick;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -147,7 +157,6 @@ pub struct Game {
     /// Taxa de giro de seta (rad/s) — ajustável no menu de calibração.
     pub turn_rate: f64,
     /// Sensibilidade do mouse (1.0 = padrão); ajustável na calibração.
-    #[allow(dead_code)]
     pub look_sensitivity: f64,
     pub inventory: Inventory,
     pub inventory_open: bool,
@@ -205,6 +214,13 @@ pub struct Game {
     pub geoscan: Option<String>,
     geoscan_timer: f64,
     pub ore_detector: ore_detector::OreDetector,
+    pub drone: drone::Drone,
+    pub falling_trees: Vec<marks::FallingTree>,
+    vein_timer: f64,
+    pub difficulty: crate::preferences::Difficulty,
+    pub keymap: crate::rendering::keymap::KeyMap,
+    /// Action waiting for its new key in the settings page.
+    pub rebinding: Option<usize>,
     /// In-game QA bot (`/bot on`). Runtime only; never saved.
     pub bot: Option<bot::Bot>,
     pub swimming: bool,
@@ -226,6 +242,8 @@ pub struct Game {
     pub progress: crate::progression::Progress,
     pub chat: crate::chat::Chat,
     pub enemies: crate::simulation::enemies::Enemies,
+    /// Exobiology around the astronaut (runtime only, see `game::exobio`).
+    pub exo: crate::simulation::exobio::Life,
     pub villagers: crate::simulation::villagers::Villagers,
     /// Currently open multi-page readable book `(codex_id, page_index)`.
     pub open_book: Option<(u16, usize)>,
@@ -274,6 +292,9 @@ pub struct Game {
     /// Planted crops and their growth age in seconds.
     pub crops: std::collections::HashMap<crate::stations::StationKey, f64>,
     crop_timer: f64,
+    /// Growth owed to crops and hives after a trip (runtime only).
+    growth_debt: std::collections::HashMap<crate::stations::StationKey, f64>,
+    pub horizon: horizon::Horizon,
     /// Hives and mushroom beds: seconds toward their next fill level.
     pub producers: std::collections::HashMap<crate::stations::StationKey, f64>,
     producer_timer: f64,
@@ -286,6 +307,10 @@ pub struct Game {
     pub ship_systems: ship::ShipSystems,
     pub hunger: f64,
     pub block_ticks: crate::simulation::block_ticks::BlockTicks,
+    pub water: crate::simulation::water::Water,
+    /// Rivers and lakes already named to the player.
+    waters_named: Vec<String>,
+    cover_epoch: u64,
     pub dropped_items: Vec<(DVec3, crate::inventory::Stack)>,
     pub stamina: f64,
     pub health: f64,
@@ -393,6 +418,12 @@ impl Game {
             cozy_timer: 0.0,
             geoscan: None,
             ore_detector: Default::default(),
+            drone: Default::default(),
+            falling_trees: Vec::new(),
+            vein_timer: 0.0,
+            difficulty: Default::default(),
+            keymap: Default::default(),
+            rebinding: None,
             bot: None,
             geoscan_timer: 0.0,
             swimming: false,
@@ -412,6 +443,7 @@ impl Game {
             progress: Default::default(),
             chat: Default::default(),
             enemies: Default::default(),
+            exo: Default::default(),
             villagers: Default::default(),
             open_book: None,
             relic_cooldown: 0.0,
@@ -444,6 +476,8 @@ impl Game {
             fps: 0.0,
             crops: Default::default(),
             crop_timer: 0.0,
+            growth_debt: Default::default(),
+            horizon: Default::default(),
             producers: Default::default(),
             producer_timer: 0.0,
             livestock: Vec::new(),
@@ -452,6 +486,9 @@ impl Game {
             ship_systems: Default::default(),
             hunger: 100.0,
             block_ticks: Default::default(),
+            water: Default::default(),
+            waters_named: Vec::new(),
+            cover_epoch: 0,
             dropped_items: Vec::new(),
             stamina: 100.0,
             health: 100.0,
@@ -762,8 +799,8 @@ impl Game {
     pub fn nearest_prop(&self) -> Option<&crate::universe::props::Prop> {
         self.nearby_props
             .iter()
-            .filter(|p| !self.harvested.contains(&p.id))
             .filter(|p| p.position.distance(self.astronaut) < HARVEST_REACH_M)
+            .filter(|p| !self.spent(p.id))
             .min_by(|a, b| {
                 a.position
                     .distance_squared(self.astronaut)
@@ -771,7 +808,7 @@ impl Game {
             })
     }
 
-    /// F beside an object: drops by its genome, then it is gone for good.
+    /// F beside an object: drops by its genome. Plants grow back, stones do not.
     fn harvest_nearest(&mut self) -> bool {
         let Some(&prop) = self.nearest_prop() else {
             return false;
@@ -784,7 +821,7 @@ impl Game {
         if stored == 0 {
             return false;
         }
-        self.harvested.insert(prop.id);
+        self.take_prop(&prop);
         self.progress.xp += 1;
         if !self.inventory.creative {
             let biome = self.generator.biome_at(to_core(self.astronaut));
@@ -1033,13 +1070,11 @@ impl Game {
     }
 
     /// Element units released by mining a natural block (backpack items).
-    pub fn extract_elements(&mut self, block: u16, center: DVec3, roll: u64) {
+    pub fn extract_elements(&self, block: u16, center: DVec3, roll: u64) -> Vec<u16> {
         let dir = center.normalize_or_zero();
         let surface = self.generator.surface_radius(to_core(dir), self.planet.radius_m);
         let depth = (surface - center.length()).max(0.0);
-        for id in crate::fabrication::extract(block, depth, self.planet.seed, to_core(center), roll) {
-            self.drop_block(id, center);
-        }
+        crate::fabrication::extract(block, depth, self.planet.seed, to_core(center), roll)
     }
 
     pub fn collect_block(&mut self, id: u16, position: DVec3) {
@@ -1222,6 +1257,8 @@ impl Game {
         self.foot_velocity = DVec3::ZERO;
         self.orbit_view = false;
         self.first_person = true;
+        self.leave_planet();
+        self.show_new_globes();
         true
     }
 
@@ -1323,6 +1360,7 @@ impl Game {
             self.aboard_station = None;
         } else {
             // The hydroponic greenhouse feeds the ship depot.
+            self.drone.charge(dt);
             let grown = self.ship_systems.tick(dt);
             if grown > 0 {
                 let free = self.depot.free();
@@ -1399,6 +1437,7 @@ impl Game {
             self.tick_cozy(dt, stream);
             self.tick_recall(dt);
             self.tick_life(dt, stream);
+            self.tick_exobiology(dt, stream);
             let lure = self.holding_food();
             let radius = self.planet.radius_m;
             let generator = &self.generator;
@@ -1584,7 +1623,7 @@ impl Game {
         }
         self.dropped_items.retain_mut(|(position, stack)| {
             if position.distance(self.astronaut) < 2.8 {
-                while stack.count > 0 && self.inventory.add_block(stack.id) {
+                while stack.count > 0 && self.inventory.add_worn(stack.id, stack.wear) {
                     stack.count -= 1;
                 }
             }
@@ -1594,6 +1633,7 @@ impl Game {
         self.stations.tick_with_lock(
             dt,
             planet_seed,
+            planet_rules::fuel_yield(planet_rules::oxygen_pa(&self.planet)),
             crate::voxel::cubesphere::Grid::new(self.planet.radius_m),
             |(_, pos, xyz)| {
                 chunks.is_some_and(|s| {

@@ -467,18 +467,18 @@ pub fn material(id: u16) -> Option<MaterialDef> {
         WIRE => (WIRE_LAYER, "Fio de cobre", "Automation", 1.0),
         SIGNAL_LAMP => (SIGNAL_LAYER, "Lâmpada de sinal", "Automation", 1.0),
         FUNNEL => (FUNNEL_LAYER, "Funil", "Station", 3.0),
-        GLASS => (GLASS_LAYER, "Vidro", "Construcao", 0.5),
-        PLANKS => (WOOD_LAYER, "Tábuas", "Construcao", 1.5),
-        FENCE => (WOOD_LAYER, "Cerca", "Construcao", 1.5),
-        STAIRS => (COBBLE_LAYER, "Escada de pedra", "Construcao", 2.0),
-        DOOR => (DOOR_LAYER, "Porta", "Construcao", 1.5),
+        GLASS => (GLASS_LAYER, "Vidro", "Construção", 0.5),
+        PLANKS => (WOOD_LAYER, "Tábuas", "Construção", 1.5),
+        FENCE => (WOOD_LAYER, "Cerca", "Construção", 1.5),
+        STAIRS => (COBBLE_LAYER, "Escada de pedra", "Construção", 2.0),
+        DOOR => (DOOR_LAYER, "Porta", "Construção", 1.5),
         crate::voxel::block::WORKBENCH => (BENCH_LAYER, "Bancada de Montagem", "Station", 2.0),
         crate::voxel::block::FORGE => (FORGE_LAYER, "Forja de Ligas", "Station", 5.0),
         crate::fabrication::BENCH_FIRST..=crate::fabrication::BENCH_LAST => {
             let (_, _, name, _) = crate::fabrication::bench(id).expect("bench in range");
             (BENCHES_LAYER + u32::from(id - crate::fabrication::BENCH_FIRST), *name, "Station", 4.0)
         }
-        crate::voxel::block::BED => (BED_TOP, "Leito de abrigo", "Construcao", 1.2),
+        crate::voxel::block::BED => (BED_TOP, "Leito de abrigo", "Construção", 1.2),
         crate::voxel::block::BIOLUM_LAMP => {
             (BIOLUM_LAMP_LAYER, "Biolâmpada de esporos", "Light", 0.8)
         }
@@ -489,12 +489,12 @@ pub fn material(id: u16) -> Option<MaterialDef> {
             (BONE_LAYER, "Matriz Óssea Calcificada", "Biomassa", 3.4)
         }
         crate::voxel::block::STAINED_GLASS => {
-            (STAINED_GLASS_LAYER, "Vitral Litúrgico", "Construcao", 1.2)
+            (STAINED_GLASS_LAYER, "Vitral Litúrgico", "Construção", 1.2)
         }
         crate::voxel::block::SACRED_BRONZE => {
-            (SACRED_BRONZE_LAYER, "Bronze Litúrgico", "Construcao", 3.8)
+            (SACRED_BRONZE_LAYER, "Bronze Litúrgico", "Construção", 3.8)
         }
-        crate::voxel::block::BOOKSHELF => (BOOKSHELF_LAYER, "Estante de Códices", "Estacoes", 1.4),
+        crate::voxel::block::BOOKSHELF => (BOOKSHELF_LAYER, "Estante de Códices", "Estações", 1.4),
         crate::voxel::block::HEARTWOOD_AMBER => {
             (HEARTWOOD_LAYER, "Âmbar de Seiva Colossal", "Light", 2.2)
         }

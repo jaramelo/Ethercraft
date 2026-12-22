@@ -16,6 +16,11 @@ const ATTACK_M: f64 = 1.8;
 /// Seconds a hostile survives beyond DESPAWN_M before being removed.
 const DESPAWN_DELAY_S: f64 = 10.0;
 const ATTACK_COOLDOWN_S: f64 = 1.1;
+const CHARGE_S: f64 = 1.1;
+/// How long a charger stands stunned after missing.
+const STALL_S: f64 = 1.8;
+/// Torso height over the ground above which the astronaut counts as jumping.
+const AIRBORNE_M: f64 = crate::core::player::PLAYER_TORSO_HEIGHT_M + 0.35;
 /// How far a hostile can notice and chase the astronaut.
 const SENSE_M: f64 = 30.0;
 /// Pursuit wears a creature out: after this long it loses interest and stops
@@ -26,7 +31,7 @@ const DISENGAGE_S: f64 = 12.0;
 fn chase_limit(kind: EnemyKind) -> f64 {
     match kind {
         EnemyKind::BastionTurret => 11.0,
-        EnemyKind::ScoutDrone | EnemyKind::ScrapHound => 13.0,
+        EnemyKind::ScoutDrone | EnemyKind::ScrapHound | EnemyKind::Harpy => 13.0,
         EnemyKind::Wolf | EnemyKind::Spider => 15.0,
         EnemyKind::Guardian | EnemyKind::EnforcerMech => 22.0,
         _ => CHASE_LIMIT_S,
@@ -53,6 +58,125 @@ pub enum EnemyKind {
     /// Stationary twin-barrel plasma defense turret guarding ruin approaches.
     BastionTurret,
     Guardian,
+    /// Keeps its distance, takes aim and falls back when approached.
+    Marksman,
+    /// Heavy charger: runs in a straight line and stalls when it misses.
+    Ram,
+    /// Hovers out of reach and dives.
+    Harpy,
+    FrostWolf,
+    DuneScorpion,
+    EmberHound,
+    RustHusk,
+    Wisp,
+    TarWeaver,
+    CaveBat,
+    BogBrute,
+}
+
+impl EnemyKind {
+    #[cfg(test)]
+    pub const ALL: [Self; 25] = [
+        Self::Wendigo, Self::SandStalker, Self::Wolf, Self::LavaBeast, Self::StoneGolem,
+        Self::MeseWraith, Self::MudCrawler, Self::Spider, Self::Ogre, Self::ScoutDrone,
+        Self::ScrapHound, Self::EnforcerMech, Self::BastionTurret, Self::Guardian, Self::Marksman,
+        Self::Ram, Self::Harpy, Self::FrostWolf, Self::DuneScorpion, Self::EmberHound,
+        Self::RustHusk, Self::Wisp, Self::TarWeaver, Self::CaveBat, Self::BogBrute,
+    ];
+}
+
+/// Body plan, shared by the drawing code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rig {
+    Drone,
+    Turret,
+    Quadruped,
+    Spider,
+    Biped,
+}
+
+pub const fn rig(kind: EnemyKind) -> Rig {
+    use EnemyKind::*;
+    match kind {
+        ScoutDrone | Harpy | Wisp | CaveBat => Rig::Drone,
+        BastionTurret => Rig::Turret,
+        Wolf | ScrapHound | FrostWolf | EmberHound => Rig::Quadruped,
+        Spider | DuneScorpion | TarWeaver => Rig::Spider,
+        _ => Rig::Biped,
+    }
+}
+
+/// Flying height over the ground, 0 for walkers.
+pub const fn hover_m(kind: EnemyKind) -> f64 {
+    match kind {
+        EnemyKind::ScoutDrone => 1.5,
+        EnemyKind::Harpy => 2.6,
+        EnemyKind::Wisp => 1.0,
+        EnemyKind::CaveBat => 1.6,
+        _ => 0.0,
+    }
+}
+
+/// Horizontal distance (closest, farthest) a hostile tries to keep.
+const fn band(kind: EnemyKind) -> (f64, f64) {
+    match kind {
+        EnemyKind::ScoutDrone => (0.0, 4.2),
+        EnemyKind::Marksman => (7.0, 11.0),
+        EnemyKind::Harpy | EnemyKind::CaveBat => (3.0, 5.0),
+        _ => (0.0, ATTACK_M * 0.7),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Move {
+    Slam,
+    Shot,
+    Charge,
+    Quake,
+}
+
+/// A telegraphed attack: started inside `range`, it lands `windup` seconds later.
+#[derive(Clone, Copy)]
+pub struct Special {
+    pub attack: Move,
+    pub range: (f64, f64),
+    pub windup: f64,
+    pub power: f64,
+}
+
+pub fn special(kind: EnemyKind, phase: u8) -> Option<Special> {
+    let s = |attack, range, windup, power| Some(Special { attack, range, windup, power });
+    match kind {
+        EnemyKind::ScoutDrone => s(Move::Shot, (1.8, 7.5), 0.45, 1.0),
+        EnemyKind::BastionTurret => s(Move::Shot, (1.8, 10.5), 0.45, 1.0),
+        EnemyKind::Marksman => s(Move::Shot, (1.8, 16.0), 0.7, 1.0),
+        EnemyKind::ScrapHound | EnemyKind::EmberHound | EnemyKind::CaveBat => s(Move::Charge, (2.4, 7.0), 0.45, 1.2),
+        EnemyKind::Ram => s(Move::Charge, (3.0, 11.0), 0.8, 1.6),
+        EnemyKind::Harpy => s(Move::Charge, (2.4, 8.0), 0.6, 1.2),
+        // The Colossus changes its main attack with every quarter of its health.
+        EnemyKind::Guardian => match phase {
+            1 => s(Move::Slam, (0.0, 3.2), 0.7, 1.0),
+            2 => s(Move::Shot, (0.0, 14.0), 0.9, 0.75),
+            3 => s(Move::Charge, (0.0, 12.0), 0.7, 1.1),
+            _ => s(Move::Quake, (0.0, 8.0), 1.0, 1.25),
+        },
+        _ => None,
+    }
+}
+
+/// Colossus phase 1..=4 from the health it has left.
+pub fn guardian_phase(health: f64) -> u8 {
+    let left = (health / spec(EnemyKind::Guardian).health).clamp(0.0, 1.0);
+    if left > 0.75 { 1 } else if left > 0.5 { 2 } else if left > 0.25 { 3 } else { 4 }
+}
+
+/// Nothing solid between two points, probed through the ground query.
+fn clear(ground: &impl Fn(DVec3, f64) -> f64, from: DVec3, to: DVec3) -> bool {
+    (1..12).all(|i| {
+        let p = from.lerp(to, f64::from(i) / 12.0);
+        let r = p.length();
+        ground(p / r, r) <= r + 0.3
+    })
 }
 
 pub const fn is_robot(kind: EnemyKind) -> bool {
@@ -63,6 +187,9 @@ pub const fn is_robot(kind: EnemyKind) -> bool {
             | EnemyKind::EnforcerMech
             | EnemyKind::BastionTurret
             | EnemyKind::Guardian
+            | EnemyKind::Marksman
+            | EnemyKind::Ram
+            | EnemyKind::Harpy
     )
 }
 
@@ -263,7 +390,7 @@ pub const fn spec(kind: EnemyKind) -> Spec {
         },
         EnemyKind::Guardian => Spec {
             name: "Colosso Égide da Ruína",
-            health: 140.0,
+            health: 200.0,
             damage: 16.0,
             speed: 3.0,
             size: 2.6,
@@ -273,28 +400,142 @@ pub const fn spec(kind: EnemyKind) -> Spec {
             xp: 80,
             drop: tools::CRYSTAL,
         },
+        EnemyKind::Marksman => Spec {
+            name: "Atirador Égide",
+            health: 20.0,
+            damage: 6.5,
+            speed: 3.4,
+            size: 1.4,
+            color: [0.58, 0.62, 0.50],
+            xp: 18,
+            drop: tools::ENERGY_CELL,
+            ..spec(EnemyKind::EnforcerMech)
+        },
+        EnemyKind::Ram => Spec {
+            name: "Aríete Égide",
+            health: 48.0,
+            damage: 11.0,
+            speed: 2.9,
+            size: 1.7,
+            color: [0.55, 0.30, 0.16],
+            xp: 24,
+            ..spec(EnemyKind::EnforcerMech)
+        },
+        EnemyKind::Harpy => Spec {
+            name: "Harpia Égide",
+            health: 15.0,
+            damage: 7.0,
+            speed: 4.6,
+            size: 1.0,
+            color: [0.30, 0.36, 0.52],
+            xp: 15,
+            ..spec(EnemyKind::ScoutDrone)
+        },
+        EnemyKind::FrostWolf => Spec {
+            name: "Lobo glacial",
+            health: 14.0,
+            damage: 6.0,
+            size: 1.0,
+            color: [0.80, 0.88, 0.96],
+            xp: 8,
+            ..spec(EnemyKind::Wolf)
+        },
+        EnemyKind::DuneScorpion => Spec {
+            name: "Escorpião das dunas",
+            health: 18.0,
+            damage: 7.0,
+            speed: 3.6,
+            size: 1.1,
+            color: [0.70, 0.48, 0.22],
+            xp: 9,
+            drop: 401,
+            ..spec(EnemyKind::Spider)
+        },
+        EnemyKind::EmberHound => Spec {
+            name: "Cão de brasa",
+            health: 16.0,
+            damage: 7.0,
+            speed: 4.6,
+            size: 1.0,
+            color: [0.52, 0.14, 0.06],
+            xp: 11,
+            drop: tools::COAL_LUMP,
+            ..spec(EnemyKind::Wolf)
+        },
+        EnemyKind::RustHusk => Spec {
+            name: "Carcaça ferrosa",
+            health: 22.0,
+            damage: 8.0,
+            speed: 3.1,
+            size: 1.3,
+            color: [0.56, 0.30, 0.16],
+            xp: 10,
+            ..spec(EnemyKind::StoneGolem)
+        },
+        EnemyKind::Wisp => Spec {
+            name: "Fogo-fátuo irradiado",
+            health: 9.0,
+            damage: 5.0,
+            speed: 4.6,
+            size: 0.7,
+            color: [0.40, 0.95, 0.60],
+            xp: 8,
+            ..spec(EnemyKind::MeseWraith)
+        },
+        EnemyKind::TarWeaver => Spec {
+            name: "Tecelã de piche",
+            health: 17.0,
+            damage: 6.0,
+            speed: 4.2,
+            size: 1.0,
+            color: [0.10, 0.09, 0.12],
+            xp: 9,
+            drop: 401,
+            ..spec(EnemyKind::Spider)
+        },
+        EnemyKind::CaveBat => Spec {
+            name: "Morcego abissal",
+            health: 8.0,
+            damage: 4.0,
+            speed: 5.2,
+            size: 0.6,
+            color: [0.26, 0.16, 0.24],
+            xp: 5,
+            drop: tools::MEAT,
+            ..spec(EnemyKind::Spider)
+        },
+        EnemyKind::BogBrute => Spec {
+            name: "Bruto do charco",
+            health: 26.0,
+            damage: 9.0,
+            speed: 2.7,
+            size: 1.5,
+            color: [0.24, 0.36, 0.20],
+            xp: 12,
+            drop: 401,
+            ..spec(EnemyKind::Ogre)
+        },
     }
 }
 
 pub fn kind_for(class: Option<BiomeClass>, underground: bool, roll: u64) -> EnemyKind {
     if underground {
-        return if roll % 4 == 0 {
-            EnemyKind::Ogre
-        } else {
-            EnemyKind::Spider
+        return match roll % 4 {
+            0 => EnemyKind::Ogre,
+            3 => EnemyKind::CaveBat,
+            _ => EnemyKind::Spider,
         };
     }
-    match class {
-        Some(BiomeClass::OceanIceWorld | BiomeClass::CryoVolatileWorld) => EnemyKind::Wendigo,
-        Some(BiomeClass::HyperAridWorld | BiomeClass::TidalLockedWorld) => EnemyKind::SandStalker,
-        Some(BiomeClass::VolcanicWorld) => EnemyKind::LavaBeast,
-        Some(BiomeClass::MetallicWorld) => EnemyKind::StoneGolem,
-        Some(BiomeClass::RadiationWorld) => EnemyKind::MeseWraith,
-        Some(BiomeClass::HydrocarbonWorld | BiomeClass::DenseAtmosphereWorld) => {
-            EnemyKind::MudCrawler
-        }
-        _ => EnemyKind::Wolf,
-    }
+    let (usual, other) = match class {
+        Some(BiomeClass::OceanIceWorld | BiomeClass::CryoVolatileWorld) => (EnemyKind::Wendigo, EnemyKind::FrostWolf),
+        Some(BiomeClass::HyperAridWorld | BiomeClass::TidalLockedWorld) => (EnemyKind::SandStalker, EnemyKind::DuneScorpion),
+        Some(BiomeClass::VolcanicWorld) => (EnemyKind::LavaBeast, EnemyKind::EmberHound),
+        Some(BiomeClass::MetallicWorld) => (EnemyKind::StoneGolem, EnemyKind::RustHusk),
+        Some(BiomeClass::RadiationWorld) => (EnemyKind::MeseWraith, EnemyKind::Wisp),
+        Some(BiomeClass::HydrocarbonWorld | BiomeClass::DenseAtmosphereWorld) => (EnemyKind::MudCrawler, EnemyKind::TarWeaver),
+        _ => (EnemyKind::Wolf, EnemyKind::BogBrute),
+    };
+    if roll % 5 >= 3 { other } else { usual }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -314,6 +555,15 @@ pub struct Enemy {
     pub disengage: f64,
     /// Seconds spent beyond DESPAWN_M; removal waits for DESPAWN_DELAY_S.
     pub away: f64,
+    /// Seconds until a telegraphed attack lands; 0 when none is coming.
+    pub windup: f64,
+    /// Charge direction and the seconds it still runs.
+    pub dash: DVec3,
+    pub dash_left: f64,
+    /// Colossus phase (1..=4); always 1 for the others.
+    pub phase: u8,
+    /// Current flying height.
+    lift: f64,
 }
 
 /// What a frame of enemy behavior did to the outside world.
@@ -331,10 +581,10 @@ pub struct Outcome {
 /// Walkers climb at most one block per step; a taller rise is a wall and
 /// the move is refused (`ground` probing from inside a wall reports a
 /// height above the feet, which used to lift creatures through it).
-/// Hovering drones fly over.
-fn stride(ground: &impl Fn(DVec3, f64) -> f64, from: DVec3, to: DVec3, hover: f64) -> Option<DVec3> {
+/// Hovering drones fly over. `lift` is the height above ground at `from`.
+fn stride(ground: &impl Fn(DVec3, f64) -> f64, from: DVec3, to: DVec3, lift: f64, hover: f64) -> Option<DVec3> {
     let d = to.normalize();
-    let feet = from.length() - hover;
+    let feet = from.length() - lift;
     let height = ground(d, feet + 1.5);
     (hover > 0.0 || height - feet <= 1.1).then_some(d * (height + hover))
 }
@@ -385,6 +635,11 @@ impl Enemies {
             chase: 0.0,
             disengage: 0.0,
             away: 0.0,
+            windup: 0.0,
+            dash: DVec3::ZERO,
+            dash_left: 0.0,
+            phase: 1,
+            lift: hover_m(kind),
         });
     }
 
@@ -392,8 +647,8 @@ impl Enemies {
         match kind {
             EnemyKind::BastionTurret => 0.0,
             EnemyKind::Guardian => 0.25,
-            EnemyKind::EnforcerMech => 0.35,
-            EnemyKind::StoneGolem | EnemyKind::Ogre => 0.45,
+            EnemyKind::EnforcerMech | EnemyKind::Ram => 0.35,
+            EnemyKind::StoneGolem | EnemyKind::Ogre | EnemyKind::BogBrute => 0.45,
             _ => 1.0,
         }
     }
@@ -402,6 +657,11 @@ impl Enemies {
         self.items
             .iter()
             .any(|e| e.position.distance(player) < COMBAT_RANGE_M)
+    }
+
+    /// Something is close enough to feel but not yet in the fight.
+    pub fn stalking(&self, player: DVec3) -> bool {
+        !self.near(player) && self.items.iter().any(|e| e.position.distance(player) < COMBAT_RANGE_M * 2.0)
     }
 
     /// `ground(direction, start_radius)` finds standing height under a point.
@@ -441,6 +701,8 @@ impl Enemies {
         }
         let player = s.player;
         let roll = self.roll();
+        let spots: Vec<(DVec3, f64)> = self.items.iter().map(|e| (e.position, f64::from(spec(e.kind).size))).collect();
+        let squad = self.items.iter().filter(|e| is_robot(e.kind)).count() > 1;
         for (idx, e) in self.items.iter_mut().enumerate() {
             let sp = spec(e.kind);
             e.cooldown = (e.cooldown - dt).max(0.0);
@@ -468,70 +730,147 @@ impl Enemies {
             // Beyond sensing range the trail goes cold: stop following instead
             // of chasing the astronaut across the whole planet.
             let chasing = e.disengage <= 0.0 && distance < SENSE_M;
-            let hover = if e.kind == EnemyKind::ScoutDrone {
-                1.5
-            } else {
-                0.0
-            };
-            if e.knock.length_squared() > 0.02 && sp.speed > 0.0 {
-                match stride(&ground, e.position, e.position + e.knock * dt, hover) {
-                    Some(to) => e.position = to,
-                    None => e.knock = DVec3::ZERO,
+            if s.peaceful || !chasing {
+                e.windup = 0.0;
+                e.dash_left = 0.0;
+            }
+            if e.kind == EnemyKind::Guardian && guardian_phase(e.health) > e.phase {
+                e.phase = guardian_phase(e.health);
+                e.windup = 0.0;
+                e.dash_left = 0.0;
+                e.cooldown = 1.0;
+                e.growl = 0.0;
+            }
+            let plan = special(e.kind, e.phase);
+            let knocked = e.knock.length_squared() > 0.02 && sp.speed > 0.0;
+            let mut blow = 0.0;
+            let mut ranged = false;
+            let mut step = DVec3::ZERO;
+            if let (true, Some(plan)) = (e.windup > 0.0, plan) {
+                // Winding up: it stands still and glows, so the blow can be read.
+                e.windup = (e.windup - dt).max(0.0);
+                if e.windup <= 0.0 {
+                    e.cooldown = 1.0;
+                    let sight = e.position + up * (f64::from(sp.size) * 0.7);
+                    let height = player.length() - ground(player.normalize(), player.length());
+                    let lands = match plan.attack {
+                        Move::Charge => {
+                            e.dash = flat.normalize_or_zero();
+                            e.dash_left = CHARGE_S;
+                            false
+                        }
+                        Move::Shot => {
+                            ranged = true;
+                            distance < plan.range.1 && clear(&ground, sight, player)
+                        }
+                        Move::Slam => distance < plan.range.1,
+                        // Jump to let the shock wave pass underneath.
+                        Move::Quake => distance < plan.range.1 && height < AIRBORNE_M,
+                    };
+                    if lands {
+                        blow = plan.power;
+                    }
                 }
-                e.knock *= (-8.0 * dt).exp();
+            } else if e.dash_left > 0.0 {
+                e.dash_left -= dt;
+                if distance < ATTACK_M.max(f64::from(sp.size)) {
+                    blow = plan.map_or(1.0, |p| p.power);
+                    e.dash_left = 0.0;
+                    e.cooldown = ATTACK_COOLDOWN_S;
+                } else if e.dash_left <= 0.0 || knocked {
+                    e.dash_left = 0.0;
+                    e.cooldown = STALL_S;
+                } else {
+                    step = (e.dash - up * e.dash.dot(up)).normalize_or_zero() * sp.speed * 3.0 * dt;
+                }
             } else {
-                e.knock = DVec3::ZERO;
-                // Wolves, spiders and mechanical scrap-hounds lunge on final approach.
-                let lunge = matches!(
-                    e.kind,
-                    EnemyKind::Wolf | EnemyKind::Spider | EnemyKind::ScrapHound
-                ) && (2.4..6.2).contains(&distance)
+                // Wolves and spiders lunge on final approach.
+                let lunge = matches!(e.kind, EnemyKind::Wolf | EnemyKind::FrostWolf | EnemyKind::Spider)
+                    && (2.4..6.2).contains(&distance)
                     && e.cooldown <= 0.25;
                 let pace = sp.speed * if lunge { 1.65 } else { 1.0 };
-                let stop_m = match e.kind {
-                    EnemyKind::ScoutDrone => 4.2,
-                    _ => ATTACK_M * 0.7,
+                let toward = flat.normalize_or_zero();
+                let (near, far) = band(e.kind);
+                // After a missed charge, a parry or a spear it stands stunned.
+                let mut dir = if !chasing || e.cooldown > ATTACK_COOLDOWN_S {
+                    DVec3::ZERO
+                } else if flat.length() > far {
+                    toward
+                } else if flat.length() < near {
+                    -toward
+                } else {
+                    DVec3::ZERO
                 };
-                if chasing && sp.speed > 0.0 && flat.length() > stop_m {
-                    if let Some(to) = stride(&ground, e.position, e.position + flat.normalize() * pace * dt, hover) {
-                        e.position = to;
+                // A squad comes from both sides instead of in a line.
+                if squad && is_robot(e.kind) && dir != DVec3::ZERO && flat.length() > 4.0 {
+                    let side = toward.cross(up) * if idx % 2 == 0 { 0.45 } else { -0.45 };
+                    dir = (dir + side).normalize();
+                }
+                let mut apart = DVec3::ZERO;
+                for (j, (at, size)) in spots.iter().enumerate() {
+                    let gap = 0.6 * (size + f64::from(sp.size));
+                    let away = e.position - *at;
+                    let away = away - up * away.dot(up);
+                    if j != idx && away.length() < gap {
+                        let fallback = up.any_orthonormal_vector() * if idx > j { 1.0 } else { -1.0 };
+                        apart += away.try_normalize().unwrap_or(fallback) * (1.0 - away.length() / gap);
+                    }
+                }
+                if sp.speed > 0.0 && !knocked {
+                    step = (dir * pace + apart * 2.5) * dt;
+                }
+                if let Some(plan) = plan.filter(|p| {
+                    chasing && !s.peaceful && e.cooldown <= 0.0 && (p.range.0..p.range.1).contains(&distance)
+                }) {
+                    let sight = e.position + up * (f64::from(sp.size) * 0.7);
+                    if plan.attack != Move::Shot || clear(&ground, sight, player) {
+                        e.windup = plan.windup;
                     }
                 }
             }
-            if chasing && distance < ATTACK_M && e.cooldown <= 0.0 && !s.peaceful {
-                e.cooldown = ATTACK_COOLDOWN_S;
-                out.damage += sp.damage;
-                if e.kind == EnemyKind::LavaBeast {
-                    out.thermal_damage += 3.0;
+            if knocked {
+                step = e.knock * dt;
+                e.knock *= (-8.0 * dt).exp();
+            } else {
+                e.knock = DVec3::ZERO;
+            }
+            let aloft = hover_m(e.kind).min(if e.dash_left > 0.0 { 0.5 } else { f64::MAX });
+            let lift = e.lift + (aloft - e.lift).clamp(-6.0 * dt, 6.0 * dt);
+            if step != DVec3::ZERO || lift != e.lift {
+                match stride(&ground, e.position, e.position + step, e.lift, lift) {
+                    Some(to) => {
+                        e.position = to;
+                        e.lift = lift;
+                    }
+                    None if e.dash_left > 0.0 => {
+                        e.dash_left = 0.0;
+                        e.cooldown = STALL_S;
+                    }
+                    None => e.knock = DVec3::ZERO,
                 }
-                if e.kind == EnemyKind::MeseWraith {
-                    out.battery_drain += 2.5;
+            }
+            // Every blow of the Colossus is one of the telegraphed ones.
+            if chasing
+                && !s.peaceful
+                && blow == 0.0
+                && e.windup <= 0.0
+                && e.kind != EnemyKind::Guardian
+                && distance < ATTACK_M
+                && e.cooldown <= 0.0
+            {
+                e.cooldown = ATTACK_COOLDOWN_S;
+                blow = 1.0;
+            }
+            if blow > 0.0 {
+                out.damage += sp.damage * blow;
+                match e.kind {
+                    EnemyKind::LavaBeast | EnemyKind::EmberHound => out.thermal_damage += 3.0,
+                    EnemyKind::MeseWraith | EnemyKind::Wisp => out.battery_drain += 2.5,
+                    _ if ranged => out.battery_drain += 1.0,
+                    _ => {}
                 }
                 out.attackers += 1;
                 out.last_attacker = Some(idx);
-            } else if matches!(
-                e.kind,
-                EnemyKind::Guardian | EnemyKind::ScoutDrone | EnemyKind::BastionTurret
-            ) && e.cooldown <= 0.0
-                && chasing
-                && !s.peaceful
-            {
-                let max_range = match e.kind {
-                    EnemyKind::BastionTurret => 10.5,
-                    EnemyKind::ScoutDrone => 7.5,
-                    _ => 6.5,
-                };
-                if (1.8..max_range).contains(&distance) {
-                    e.cooldown = ATTACK_COOLDOWN_S * 1.30;
-                    out.damage += if e.kind == EnemyKind::Guardian {
-                        6.0
-                    } else {
-                        sp.damage
-                    };
-                    out.battery_drain += 1.0;
-                    out.attackers += 1;
-                    out.last_attacker = Some(idx);
-                }
             }
             if chasing && e.growl <= 0.0 && distance < SENSE_M {
                 e.growl = 5.0 + (roll % 7) as f64;
@@ -759,24 +1098,8 @@ mod tests {
 
     #[test]
     fn every_creature_sound_exists_on_disk() {
-        use EnemyKind::*;
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/audio");
-        for kind in [
-            Wendigo,
-            SandStalker,
-            Wolf,
-            LavaBeast,
-            StoneGolem,
-            MeseWraith,
-            MudCrawler,
-            Spider,
-            Ogre,
-            ScoutDrone,
-            ScrapHound,
-            EnforcerMech,
-            BastionTurret,
-            Guardian,
-        ] {
+        for kind in EnemyKind::ALL {
             let s = spec(kind);
             for clip in s.angry.iter().chain(s.hurt) {
                 if let Clip::File(name) = clip {
@@ -785,6 +1108,109 @@ mod tests {
             }
             assert!(crate::items::definition(s.drop).is_some());
         }
+    }
+
+    fn at(metres: f64) -> DVec3 {
+        DVec3::new(R, metres, 0.0).normalize() * R
+    }
+
+    fn alone(kind: EnemyKind, metres: f64) -> Enemies {
+        let mut e = Enemies::default();
+        e.spawn(kind, at(metres));
+        e
+    }
+
+    #[test]
+    fn a_marksman_keeps_its_distance_and_needs_a_clear_line() {
+        let s = around(false, false);
+        let mut e = alone(EnemyKind::Marksman, 4.0);
+        assert!(run(&mut e, &s, 6.0).damage > 0.0);
+        assert!(e.items[0].position.distance(s.player) > 6.0, "it fell back");
+        // A 3 m wall between them: no shot.
+        let mut hidden = alone(EnemyKind::Marksman, 9.0);
+        let wall = |d: DVec3, _: f64| if (3.0 / R..5.0 / R).contains(&d.y) { R + 3.0 } else { R };
+        let hurt: f64 = (0..120).map(|_| hidden.tick(0.05, &s, wall).damage).sum();
+        assert_eq!(hurt, 0.0);
+    }
+
+    #[test]
+    fn a_ram_charges_in_a_straight_line_and_stalls_when_it_misses() {
+        let mut s = around(false, false);
+        let mut e = alone(EnemyKind::Ram, 9.0);
+        while e.items[0].dash_left <= 0.0 {
+            e.tick(0.05, &s, flat);
+        }
+        // Step aside once the charge has begun.
+        s.player = DVec3::new(R, 0.0, 6.0).normalize() * R;
+        let mut hurt = 0.0;
+        while e.items[0].dash_left > 0.0 {
+            hurt += e.tick(0.05, &s, flat).damage;
+        }
+        assert_eq!(hurt, 0.0, "a sidestep dodges the charge");
+        assert!(e.items[0].position.z.abs() < 0.1, "it did not turn");
+        let stopped = e.items[0].position;
+        run(&mut e, &s, 0.5);
+        assert!(e.items[0].position.distance(stopped) < 0.01, "stunned");
+        let mut hit = alone(EnemyKind::Ram, 9.0);
+        assert!(run(&mut hit, &around(false, false), 5.0).damage > 0.0);
+    }
+
+    #[test]
+    fn a_harpy_hovers_out_of_reach_and_dives() {
+        let mut e = alone(EnemyKind::Harpy, 12.0);
+        let s = around(false, false);
+        let (mut highest, mut lowest, mut hurt) = (0.0_f64, 9.0_f64, 0.0);
+        for _ in 0..200 {
+            hurt += e.tick(0.05, &s, flat).damage;
+            let height = e.items[0].position.length() - R;
+            highest = highest.max(height);
+            lowest = lowest.min(height);
+        }
+        assert!(highest > 2.4 && lowest < 1.0 && hurt > 0.0, "{highest} {lowest} {hurt}");
+    }
+
+    #[test]
+    fn a_squad_does_not_stack_on_one_spot() {
+        let mut e = Enemies::default();
+        for _ in 0..4 {
+            e.spawn(EnemyKind::EnforcerMech, at(10.0));
+        }
+        run(&mut e, &around(false, false), 5.0);
+        for (i, a) in e.items.iter().enumerate() {
+            for b in &e.items[i + 1..] {
+                assert!(a.position.distance(b.position) > 0.8);
+            }
+        }
+    }
+
+    #[test]
+    fn the_colossus_changes_attack_each_quarter_and_warns_every_time() {
+        let full = spec(EnemyKind::Guardian).health;
+        let s = around(false, false);
+        let mut moves = Vec::new();
+        for phase in 1..=4_u8 {
+            let mut e = alone(EnemyKind::Guardian, 2.5);
+            e.items[0].health = full * (1.0 - 0.25 * f64::from(phase - 1)) - 1.0;
+            let mut warned = 0.0_f64;
+            let hurt = loop {
+                let before = e.items[0].windup;
+                let hurt = e.tick(0.05, &s, flat).damage;
+                warned = warned.max(before);
+                if hurt > 0.0 {
+                    break hurt;
+                }
+            };
+            assert!(warned >= 0.6 && hurt > 0.0, "phase {phase} struck without warning");
+            assert_eq!(e.items[0].phase, phase);
+            moves.push(special(EnemyKind::Guardian, phase).unwrap().attack);
+        }
+        assert_eq!(moves, [Move::Slam, Move::Shot, Move::Charge, Move::Quake]);
+        // Jumping clears the shock wave.
+        let mut e = alone(EnemyKind::Guardian, 5.0);
+        e.items[0].health = 10.0;
+        let mut air = around(false, false);
+        air.player = DVec3::X * (R + 2.0);
+        assert_eq!(run(&mut e, &air, 3.0).damage, 0.0);
     }
 
     #[test]

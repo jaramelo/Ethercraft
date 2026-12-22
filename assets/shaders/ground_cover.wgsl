@@ -21,15 +21,35 @@ struct Output {
 @vertex fn vs(input:Input)->Output {
     var out:Output;
     let t=camera.sun_tint.w;
-    let wind=sin(input.position.x*0.9+input.position.z*0.7+t*1.8)*0.045*input.uv.y*input.uv.y;
-    let p=input.position+vec3<f32>(wind,0.0,wind*0.4);
+    // 0 at the root, the species' suppleness at the tip (see the mesh).
+    let bend=max(length(input.normal)-1.0,0.0);
+    let at=input.position;
+    let sway=sin(at.x*0.9+at.z*0.7+t*1.8)*0.05;
+    // Gust fronts cross the field, their edges broken by a slower wave.
+    let front=0.5+0.5*sin(at.x*0.11+at.z*0.07-t*0.9+sin(at.z*0.06-at.x*0.03)*1.7);
+    let gust=front*front*front*0.26;
+    var p=at+vec3<f32>(sway+gust,-gust*0.35,(sway+gust)*0.5)*bend;
+    // Stems part around whoever walks through.
+    // shortcut: follows the camera, so third person parts nothing under the body.
+    let away=at.xz-camera.eye_day.xz;
+    let d=length(away);
+    if d<1.0 && abs(at.y-camera.eye_day.y)<2.6 {
+        let push=(1.0-d)*0.45*min(bend,1.0);
+        p+=vec3<f32>(away.x/max(d,0.05)*push,-push*0.6,away.y/max(d,0.05)*push);
+    }
     out.clip=camera.view_proj*vec4<f32>(p,1.0);
     out.uv=input.uv;out.layer=input.layer;out.position=p;out.normal=input.normal;
     out.emission=max(input.ao-1.0,0.0);return out;
 }
 @fragment fn fs(input:Output)->@location(0) vec4<f32> {
-    let tex=textureSample(plants,plant_sampler,input.uv,input.layer);
+    var tex=textureSample(plants,plant_sampler,input.uv,input.layer&0xffffu);
     if tex.a<0.5 {discard;}
+    let tint=input.layer>>16u;
+    // Species colour on leaves only: petals, caps and stalks keep theirs.
+    if tint!=0u && tex.g>tex.r && tex.g>tex.b {
+        let leaf=pow(vec3<f32>(f32(tint>>11u)/31.0,f32((tint>>5u)&63u)/63.0,f32(tint&31u)/31.0),vec3<f32>(2.2));
+        tex=vec4<f32>(leaf*dot(tex.rgb,vec3<f32>(0.3,0.6,0.1))*4.5,tex.a);
+    }
     let diffuse=abs(dot(normalize(input.normal),normalize(camera.sun_dir.xyz)));
     let light=camera.sky_light.rgb*0.85+camera.sun_tint.rgb*camera.sun_dir.w*(0.35+diffuse*0.30);
     // Emissive flora ignores the night: it keeps its own cold glow.

@@ -56,3 +56,9 @@ foreach ($class in 1,17,34,9,57,45,21) {
 ## Conclusão
 
 Na máquina-alvo, com worldgen v10, o jogo **cumpre a meta de 30 FPS** (p95 ≤ 24 ms em todas as classes) e mantém 60 FPS de teto no p50. A cauda longa (p99 e piores quadros) merece otimização, principalmente na classe 1 e nos picos de streaming.
+
+## Nova medição da classe 1 (21/12/2026, caminhada de 30 s)
+
+p50 16,70 ms · p95 17,80 ms · p99 **19,02 ms** · pior 102,0 ms · 7 quadros > 33 ms · 1149 chunks.
+Antes, três rodadas da mesma versão deram p99 de 30,6, 22,5 e 20,0 ms, com piores quadros de 2346,8, 367,7 e 44,7 ms.
+Com outros programas ocupando o PC, a versão anterior chegou a p99 de 203 ms. As outras seis classes não foram medidas de novo.

@@ -136,6 +136,8 @@ pub struct ChunkStreamer {
     pub store: Option<std::sync::Arc<DeltaStore>>,
     planet_seed: u64,
     center: Option<ChunkPos>,
+    /// Eye of the last request and the smoothed direction it moves in.
+    course: (DVec3, DVec3),
     /// Streaming radius setting (menu 1..=6); horizontal reach is 2× this.
     pub radius: i64,
     /// Cached nearest-first wanted set for the current center chunk.
@@ -219,6 +221,7 @@ impl ChunkStreamer {
             store,
             planet_seed,
             center: None,
+            course: (DVec3::ZERO, DVec3::ZERO),
             radius: STREAM_CHUNK_RADIUS,
             wanted: Vec::new(),
             planner,
@@ -397,15 +400,26 @@ impl ChunkStreamer {
         // Rebuild the queue from the current nearest-first wanted list every
         // frame: chunks the player walked away from are dropped before any
         // worker spends time on them, and new ground underfoot jumps ahead.
-        let chunks = &self.chunks;
-        self.work.replace(
-            self.wanted
-                .iter()
-                .copied()
-                .filter(|pos| !chunks.contains_key(pos)),
-        );
+        let step = position - self.course.0;
+        // A jump this long in one frame is a teleport, not a heading.
+        let step = if step.length() < CHUNK_METERS { step.normalize_or_zero() } else { DVec3::ZERO };
+        self.course = (position, self.course.1.lerp(step, 0.1));
+        let mut missing: Vec<ChunkPos> = self.wanted.iter().copied().filter(|p| !self.chunks.contains_key(p)).collect();
+        missing.sort_by_cached_key(|p| urgency(self.grid.chunk_center(*p) - position, self.course.1));
+        self.work.replace(missing.into_iter());
         moved
     }
+}
+
+/// Queue order: nearest first, and what lies in the movement cone counts as
+/// up to 45% nearer. The ground right around the player always comes first.
+fn urgency(to: DVec3, heading: DVec3) -> u64 {
+    let far = to.length();
+    if far < CHUNK_METERS * 1.8 {
+        return far as u64;
+    }
+    let ahead = (to / far).dot(heading).max(0.0);
+    ((far * (1.0 - 0.45 * ahead * ahead)).max(CHUNK_METERS * 1.8) * 8.0) as u64
 }
 
 struct SurfaceShell {
@@ -439,6 +453,13 @@ impl SurfaceShell {
         let horizontal = (delta - up * delta.dot(up)).length();
         if horizontal > (self.horizontal_chunks() + slack) as f64 * CHUNK_METERS {
             return false;
+        }
+        // World-trees rise far above the shell: keep what is near the eye.
+        if pos.z.abs_diff(center.z) <= 4 + slack as u64
+            && horizontal <= 5.0 * CHUNK_METERS
+            && crate::universe::megaslots::chunk_has_tree(&self.generator, self.radius_m, chunk)
+        {
+            return true;
         }
         let dir = chunk.normalize();
         let surface_at = |d: DVec3| {
@@ -622,7 +643,16 @@ impl ChunkStreamer {
         let dir = direction.normalize();
         let end = (feet_radius - 80.0).max(1.0);
         let mut r = feet_radius + 0.5;
+        let mut surface = None;
         while r > end {
+            // Open sky with no chunk: asking the generator cell by cell cost
+            // 100 ms a frame high above the ground.
+            if !self.chunks.contains_key(&self.grid.chunk(dir * r))
+                && r > 4.0 + *surface.get_or_insert_with(|| generator.surface_radius(crate::core::math::Vec3d::new(dir.x, dir.y, dir.z), radius_m))
+            {
+                r -= 0.25;
+                continue;
+            }
             if self.voxel_at(dir * r, generator, radius_m).is_solid() {
                 let mut low = r;
                 let mut high = r + 0.25;
@@ -667,29 +697,41 @@ impl ChunkStreamer {
             .map(|(a, b, r)| grid.world(g.face, g.a + a, g.b + b, g.r + r))
         };
         let mut queue = std::collections::VecDeque::from([start]);
-        let mut filled = 0;
+        // Written once per chunk at the end: each store write re-reads its log.
+        let mut filled: HashMap<(ChunkPos, [u8; 3]), Voxel> = HashMap::new();
         while let Some(p) = queue.pop_front() {
-            if filled >= BUDGET {
+            if filled.len() >= BUDGET {
                 break;
             }
-            if p.length() >= radius_m + level || self.voxel_at(p, generator, radius_m) != Voxel::AIR
+            let cell = crate::voxel::interaction::Cell::at(grid, p);
+            if p.length() >= radius_m + level
+                || filled.contains_key(&(cell.chunk, cell.xyz))
+                || !self.chunks.contains_key(&cell.chunk)
+                || self.voxel_at(p, generator, radius_m) != Voxel::AIR
             {
                 continue;
             }
             let source = sides(p)
                 .iter()
-                .map(|s| self.voxel_at(*s, generator, radius_m))
+                .map(|s| {
+                    let c = crate::voxel::interaction::Cell::at(grid, *s);
+                    filled
+                        .get(&(c.chunk, c.xyz))
+                        .copied()
+                        .unwrap_or_else(|| self.voxel_at(*s, generator, radius_m))
+                })
                 .find(|v| v.is_liquid());
             let Some(liquid) = source else {
                 continue;
             };
-            let cell = crate::voxel::interaction::Cell::at(grid, p);
-            if matches!(self.edit(cell.chunk, cell.xyz, liquid), Ok(true)) {
-                filled += 1;
-                queue.extend(sides(p));
-            }
+            filled.insert((cell.chunk, cell.xyz), liquid);
+            queue.extend(sides(p));
         }
-        filled
+        let edits: Vec<_> = filled.into_iter().map(|((pos, xyz), v)| (pos, xyz, v)).collect();
+        self.edit_many(&edits).unwrap_or_else(|error| {
+            eprintln!("Flood not saved: {error}");
+            0
+        })
     }
 
     /// Many edits at once, grouped per chunk: one store write per chunk.
@@ -713,7 +755,7 @@ impl ChunkStreamer {
             }
             self.invalidate(pos);
             // Block ticks and signals look at a bounded sample of changes.
-            self.updates.extend(cells.iter().take(64).map(|(xyz, _)| (pos, *xyz)));
+            self.updates.extend(cells.iter().take(96).map(|(xyz, _)| (pos, *xyz)));
             written += cells.len();
         }
         Ok(written)
@@ -751,6 +793,17 @@ mod tests {
         assert_eq!(snapshot.get(2, 2, 2), Voxel::AIR);
         assert_eq!(stream.chunks[&pos].get(2, 2, 2), Voxel::BASALT);
     }
+    #[test]
+    fn unloaded_sky_is_skipped_without_missing_the_ground() {
+        let (planet, stream) = (PlanetGenerator::new(2), ChunkStreamer::new(1, 2, 6_000.0, None));
+        for d in [DVec3::X, DVec3::Y, DVec3::new(0.4, -0.6, 0.7).normalize()] {
+            let top = planet.surface_radius(crate::core::math::Vec3d::new(d.x, d.y, d.z), 6_000.0);
+            let near = stream.ground_below(d, top + 3.0, &planet, 6_000.0);
+            let high = stream.ground_below(d, top + 60.0, &planet, 6_000.0);
+            assert!((near - high).abs() < 0.3, "{near} vs {high}");
+        }
+    }
+
     #[test]
     fn local_ground_search_does_not_snap_to_a_ceiling_above_the_player() {
         let mut stream = ChunkStreamer::new(1, 2, 1000.0, None);
@@ -889,5 +942,13 @@ mod tests {
         stream.seed([(ChunkPos::new(31, 24, 31), ChunkData::empty())]);
         stream.set_radius(1);
         assert!(stream.chunks.is_empty());
+    }
+
+    #[test]
+    fn ground_ahead_is_generated_before_ground_behind() {
+        let go = DVec3::X;
+        assert!(urgency(DVec3::X * 200.0, go) < urgency(DVec3::X * -150.0, go));
+        assert!(urgency(DVec3::X * -40.0, go) < urgency(DVec3::X * 90.0, go), "underfoot first");
+        assert!(urgency(DVec3::X * 200.0, DVec3::ZERO) > urgency(DVec3::X * -150.0, DVec3::ZERO));
     }
 }

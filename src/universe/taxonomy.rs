@@ -635,6 +635,24 @@ const NEO_BLOOMS: &[Taxon] = &[
     x(TR, "Anthophyceae", "Nectariales", "Mellithallaceae", "Mellithallus", "orquídeas", "néctar isotópico que acumula metais"),
 ];
 
+const GRASSES: &[Taxon] = &[
+    t(TR, "Liliopsida", "Poales", "Poaceae", "Poa", "capim-do-campo"),
+    t(TR, "Liliopsida", "Poales", "Poaceae", "Festuca", "festuca"),
+    t(TR, "Liliopsida", "Poales", "Poaceae", "Stipa", "capim-pluma"),
+    t(TR, "Liliopsida", "Poales", "Poaceae", "Andropogon", "capim-andropogon"),
+    t(TR, "Liliopsida", "Poales", "Poaceae", "Paspalum", "grama-batatais"),
+    t(TR, "Liliopsida", "Poales", "Poaceae", "Cynodon", "grama-seda"),
+    t(TR, "Liliopsida", "Poales", "Poaceae", "Phragmites", "caniço"),
+    t(TR, "Liliopsida", "Poales", "Cyperaceae", "Carex", "carriço"),
+    t(TR, "Liliopsida", "Poales", "Cyperaceae", "Cyperus", "tiririca"),
+    t(TR, "Liliopsida", "Poales", "Juncaceae", "Juncus", "junco"),
+    t(TR, "Liliopsida", "Poales", "Typhaceae", "Typha", "taboa"),
+];
+const NEO_GRASSES: &[Taxon] = &[
+    x(TR, "Liliopsida", "Poales", "Poaceae", "Neostipa", "capim-pluma", "lâminas que armazenam luz da estrela"),
+    x(TR, "Liliopsida", "Poales", "Cyperaceae", "Exocarex", "carriço", "raízes que extraem água do ar"),
+];
+
 const EPITHETS: [&str; 12] = [
     "aurea",
     "borealis",
@@ -693,6 +711,29 @@ pub fn flora(form: FloraForm, id: u64) -> Taxon {
         FloraForm::Flower => (BLOOMS, NEO_BLOOMS),
     };
     pick(if anomalous(id) { neo } else { near }, id)
+}
+
+/// Grasses, sedges and rushes.
+pub fn turf(id: u64) -> Taxon {
+    pick(if anomalous(id) { NEO_GRASSES } else { GRASSES }, id)
+}
+
+/// Pronounceable name drawn from an id: about 290 thousand of them.
+pub fn proper_name(id: u64) -> String {
+    const START: [&str; 24] = [
+        "Al", "Bra", "Cae", "Dor", "Ere", "Fal", "Gua", "Hel", "Iva", "Jur", "Lu", "Mar", "Nor", "Ori", "Pa", "Quel", "Ri", "Sal",
+        "Ta", "Uru", "Ver", "Xa", "Yba", "Zan",
+    ];
+    const MIDDLE: [&str; 24] = [
+        "ba", "ce", "di", "fo", "gu", "la", "le", "li", "ma", "me", "mi", "na", "ne", "no", "pe", "ra", "re", "ri", "ro", "sa", "ta", "ti",
+        "va", "ze",
+    ];
+    const END: [&str; 20] = [
+        "bis", "ca", "dor", "ga", "lis", "mar", "na", "nea", "nis", "ra", "ria", "ris", "ro", "sa", "sis", "tara", "tis", "tum", "va", "vera",
+    ];
+    let h = crate::core::seed::mix64(id ^ 0x4e4f_4d45);
+    let part = |pool: &[&'static str], shift: u32| pool[((h >> shift) & 0xffff) as usize % pool.len()];
+    format!("{}{}{}{}", part(&START, 0), part(&MIDDLE, 16), if h >> 63 == 0 { part(&MIDDLE, 32) } else { "" }, part(&END, 40))
 }
 
 pub fn binomial(taxon: &Taxon, id: u64) -> String {

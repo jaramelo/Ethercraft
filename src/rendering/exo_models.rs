@@ -1,0 +1,437 @@
+//! Draws exobiology: the sculpted body grid (`universe::exobio_body`) plus
+//! the parts that move. Small animals and kilometre titans share the code.
+use super::scene::{local, Mesh, Vertex};
+use crate::{
+    game::Game,
+    simulation::{
+        exobio::{Creature, State},
+        titans::{Titan, Worm},
+    },
+    universe::{
+        exobio::{self, look::*, Act, Phylum, Plan},
+        exobio_body::{self, Body, DARK, EYE, GLOWS, GREEN, HARD, LIGHT},
+    },
+};
+use glam::{DVec3, Vec3};
+
+type Basis = (DVec3, DVec3, DVec3);
+
+/// Unit space of one animal placed in camera space.
+#[derive(Clone, Copy)]
+struct Frame {
+    base: Vec3,
+    x: Vec3,
+    y: Vec3,
+    z: Vec3,
+    size: f32,
+}
+impl Frame {
+    fn new(base: DVec3, right: DVec3, up: DVec3, forward: DVec3, size: f64, origin: DVec3, basis: Basis) -> Self {
+        let turn = |v: DVec3| Vec3::new(v.dot(basis.0) as f32, v.dot(basis.1) as f32, v.dot(basis.2) as f32);
+        Self { base: local(base, origin, basis), x: turn(right), y: turn(up), z: turn(forward), size: size as f32 }
+    }
+    fn at(&self, p: Vec3) -> Vec3 {
+        self.base + (self.x * p.x + self.y * p.y + self.z * p.z) * self.size
+    }
+    /// The same frame rolled around its middle, for balls and rings.
+    fn spun(mut self, axis: Vec3, angle: f32) -> Self {
+        let q = glam::Quat::from_axis_angle((self.x * axis.x + self.y * axis.y + self.z * axis.z).normalize(), angle);
+        let mid = self.at(Vec3::new(0.0, 0.5, 0.0));
+        (self.x, self.y, self.z) = (q * self.x, q * self.y, q * self.z);
+        self.base = mid - self.y * 0.5 * self.size;
+        self
+    }
+}
+
+/// Colours and surface codes of one animal.
+#[derive(Clone, Copy)]
+struct Skin {
+    main: Vec3,
+    code: f32,
+    glow_code: f32,
+    metal: bool,
+    /// Titans skip the terrain curtain: see `voxel_render.wgsl`.
+    giant: bool,
+    /// Extra light: hurt flash or an attack being charged.
+    flash: f32,
+}
+impl Skin {
+    fn of(p: &Phylum, giant: bool, flash: f32) -> Self {
+        let surface = if p.has(ICE) {
+            8.0
+        } else if p.has(FUR) {
+            1.0
+        } else if p.has(ROCK) || p.has(METAL) {
+            6.0
+        } else if p.has(SHELL) {
+            3.0
+        } else if matches!(p.plan, Plan::Dragon | Plan::Walker(_) | Plan::Serpent) {
+            2.0
+        } else {
+            5.0
+        };
+        let plasma = matches!(p.plan, Plan::Helix | Plan::Ghost | Plan::Motes) || matches!(p.home, exobio::Home::Storm | exobio::Home::Anomaly);
+        let seed = f32::from(p.rgb[0] ^ p.rgb[2]) / 256.0 * 0.9;
+        Self {
+            // The table holds display colours; the shader works in linear light.
+            main: Vec3::from(p.rgb.map(|c| (f32::from(c) / 255.0).powf(2.2))),
+            code: surface * 16.0 + seed,
+            glow_code: if plasma { 7.0 * 16.0 } else { 5.0 * 16.0 } + seed,
+            metal: p.has(METAL),
+            giant,
+            flash,
+        }
+    }
+    /// Colour, pattern code and packed emissive of a palette slot.
+    fn paint(&self, slot: u8) -> ([f32; 3], f32, f32) {
+        let (color, code, light) = match slot {
+            DARK => (self.main * 0.62, self.code, 0.0),
+            LIGHT => (self.main.lerp(Vec3::ONE, 0.16), self.code, 0.0),
+            GLOWS => (self.main.lerp(Vec3::ONE, 0.10) * 1.5, self.glow_code, 1.0),
+            EYE => (Vec3::new(1.0, 0.84, 0.34), 0.0, 0.9),
+            GREEN => (Vec3::new(0.07, 0.20, 0.04), 16.0, 0.0),
+            HARD if self.metal => (Vec3::new(0.32, 0.35, 0.40), 6.0 * 16.0, 0.0),
+            HARD => (Vec3::new(0.60, 0.54, 0.40), 6.0 * 16.0, 0.0),
+            _ => (self.main, self.code, 0.0),
+        };
+        let light = (light + self.flash).min(1.6);
+        let color = color.lerp(Vec3::ONE, (self.flash * 0.35).min(0.5));
+        (color.to_array(), code, if self.giant { -1.0 - light } else { light })
+    }
+}
+
+fn shade(axis: usize, side: f32) -> f32 {
+    match (axis, side > 0.0) {
+        (0, false) => 0.72,
+        (0, true) => 0.80,
+        (1, false) => 0.56,
+        (1, true) => 1.02,
+        (_, false) => 0.68,
+        _ => 0.90,
+    }
+}
+
+fn body(mesh: &mut Mesh, shape: &Body, f: &Frame, skin: &Skin) {
+    for face in shape.faces().iter() {
+        let (color, code, light) = skin.paint(face.slot);
+        let k = shade(face.axis, face.side);
+        let (u, v) = ((face.axis + 1) % 3, (face.axis + 2) % 3);
+        let start = mesh.vertices.len() as u32;
+        for p in face.corners {
+            mesh.vertices.push(Vertex {
+                position: f.at(p).to_array(),
+                color: color.map(|c| c * k),
+                // Eight texels per body voxel at every scale.
+                uv_pat: [p[u] / shape.cell * 0.4, p[v] / shape.cell * 0.4, code, light],
+            });
+        }
+        mesh.indices.extend([0, 1, 2, 0, 2, 3].map(|i| start + i));
+    }
+}
+
+/// A box from `a` to `b` (camera space), `w` thick.
+fn bone(mesh: &mut Mesh, a: Vec3, b: Vec3, w: f32, paint: ([f32; 3], f32, f32)) {
+    let d = b - a;
+    let len = d.length().max(1e-4);
+    let y = d / len;
+    let x = y.any_orthonormal_vector();
+    let z = x.cross(y);
+    let mid = (a + b) * 0.5;
+    // Texels keep their size on small limbs and grow with giant ones.
+    let grain = (w * 0.5).max(1.0);
+    mesh.creature_block(Vec3::ZERO, Vec3::new(w, len, w) / grain, paint.0, paint.1, paint.2, |p| mid + (x * p.x + y * p.y + z * p.z) * grain);
+}
+
+fn cube(mesh: &mut Mesh, at: Vec3, size: f32, paint: ([f32; 3], f32, f32)) {
+    mesh.creature_block(Vec3::ZERO, Vec3::splat(size), paint.0, paint.1, paint.2, |p| at + p);
+}
+
+/// Moving parts in unit space. `open` is the jaw/petal angle, `gait` the
+/// distance walked in body lengths.
+fn limbs(mesh: &mut Mesh, p: &Phylum, shape: &Body, f: &Frame, skin: &Skin, time: f32, gait: f32, open: f32) {
+    let main = skin.paint(exobio_body::MAIN);
+    let light = skin.paint(LIGHT);
+    let glow = skin.paint(if p.has(GLOW) { GLOWS } else { LIGHT });
+    let hard = skin.paint(HARD);
+    let s = f.size;
+    match p.plan {
+        Plan::Walker(_) | Plan::Golem if !skin.giant => {
+            let thick = if p.has(LONG) { 0.045 } else { 0.075 } * if shape.hips.len() >= 6 { 0.65 } else { 1.0 };
+            for (i, hip) in shape.hips.iter().enumerate() {
+                let phase = gait * 9.0 + (i % 2) as f32 * std::f32::consts::PI + (i / 2) as f32 * 1.9;
+                let (swing, lift) = (phase.sin() * 0.09, phase.cos().max(0.0) * 0.05);
+                let splay = if shape.hips.len() >= 6 { 1.9 } else { 1.05 };
+                let foot = Vec3::new(hip.x * splay, lift, hip.z + swing);
+                let knee = if shape.hips.len() >= 6 {
+                    Vec3::new(hip.x * 1.55, hip.y * 1.35, (hip.z + foot.z) * 0.5)
+                } else {
+                    Vec3::new(hip.x * 1.04, hip.y * 0.52, (hip.z + foot.z) * 0.5 + 0.02)
+                };
+                bone(mesh, f.at(*hip), f.at(knee), thick * s * 1.15, main);
+                bone(mesh, f.at(knee), f.at(foot), thick * s, skin.paint(DARK));
+            }
+        }
+        Plan::Flyer | Plan::Dragon => {
+            let (root, h, span) = if p.plan == Plan::Dragon { (0.07, 0.49, 0.44) } else { (0.27, 0.5, 0.20) };
+            let beat = (time * (5.0 / s.sqrt().max(0.6))).sin();
+            for side in [-1.0, 1.0] {
+                let tip = |u: f32| Vec3::new(side * (root + span * u), h + beat * 0.24 * u * u + 0.04 * u, 0.0);
+                for i in 0..5 {
+                    let (a, b) = (tip(i as f32 / 5.0), tip((i + 1) as f32 / 5.0));
+                    let chord = if p.plan == Plan::Dragon { 0.24 } else { 0.10 } * (1.0 - i as f32 * 0.15);
+                    let (sweep_a, sweep_b) = (-0.03 * i as f32, -0.03 * (i + 1) as f32);
+                    let z = Vec3::Z;
+                    let paint = if i == 4 { glow } else if i % 2 == 0 { main } else { light };
+                    let quad = [a + z * (0.05 + sweep_a), b + z * (0.05 + sweep_b), b + z * (0.05 + sweep_b - chord), a + z * (0.05 + sweep_a - chord)];
+                    membrane(mesh, quad.map(|q| f.at(q)), paint);
+                    bone(mesh, f.at(a + z * (0.05 + sweep_a)), f.at(b + z * (0.05 + sweep_b)), 0.022 * s, hard);
+                }
+            }
+        }
+        Plan::Jelly => {
+            for i in 0..8 {
+                let a = i as f32 * std::f32::consts::TAU / 8.0;
+                let mut last = Vec3::new(a.cos() * 0.22, 0.58, a.sin() * 0.22);
+                for k in 1..=5 {
+                    let u = k as f32 / 5.0;
+                    let sway = (time * 1.3 + u * 4.0 + i as f32).sin() * 0.05 * u;
+                    // The kraken's arms rise out of the water instead of hanging.
+                    let next = if p.has(SHELL) && skin.giant {
+                        let r = 0.22 + 0.5 * u;
+                        Vec3::new(a.cos() * r + sway, 0.70 + 0.28 * (u * 2.7).sin(), a.sin() * r + sway)
+                    } else {
+                        Vec3::new(a.cos() * (0.22 + sway), 0.58 - u * 0.56, a.sin() * (0.22 + sway) + sway)
+                    };
+                    bone(mesh, f.at(last), f.at(next), (0.05 - u * 0.028) * s, if k == 5 { glow } else { light });
+                    last = next;
+                }
+            }
+        }
+        Plan::Serpent => {
+            // The body trails the head along the path it has just taken.
+            let joints = if skin.giant { 26 } else { 14 };
+            let at = |k: f32| {
+                let wave = gait * 6.0 - k * 7.0;
+                let lift = if p.flies() { (wave * 0.6).cos() * 0.05 + 0.1 } else { 0.05 };
+                Vec3::new(wave.sin() * 0.07 * (0.3 + k), lift + if k < 0.12 { 0.05 } else { 0.0 }, 0.5 - k)
+            };
+            for i in 0..joints {
+                let (a, b) = (i as f32 / joints as f32, (i + 1) as f32 / joints as f32);
+                let thick = (0.095 * (1.0 - a * 0.7)).max(0.02) * if i == 0 { 1.25 } else { 1.0 };
+                let paint = if i % 4 == 2 { glow } else if i % 2 == 0 { main } else { skin.paint(DARK) };
+                bone(mesh, f.at(at(a)), f.at(at(b)), thick * s, paint);
+                if p.has(SPINE) && i > 0 {
+                    let top = at(a) + Vec3::Y * thick * 0.5;
+                    bone(mesh, f.at(top), f.at(top + Vec3::Y * 0.05), 0.012 * s, hard);
+                }
+            }
+            for side in [-1.0, 1.0] {
+                cube(mesh, f.at(at(0.02) + Vec3::new(side * 0.04, 0.045, 0.02)), 0.024 * s, skin.paint(EYE));
+            }
+        }
+        Plan::Helix => {
+            for i in 0..18 {
+                let u = i as f32 / 18.0;
+                let a = time * 3.2 + u * 9.0;
+                for turn in [0.0, std::f32::consts::PI] {
+                    let q = Vec3::new((a + turn).cos() * 0.17, 0.05 + u * 0.9, (a + turn).sin() * 0.17);
+                    cube(mesh, f.at(q), (0.075 - (u - 0.5).abs() * 0.06) * s, glow);
+                }
+            }
+            cube(mesh, f.at(Vec3::new(0.0, 0.5, 0.0)), 0.11 * s * (1.0 + 0.2 * (time * 11.0).sin()), glow);
+        }
+        Plan::Swarm | Plan::Motes => {
+            let grain = if p.plan == Plan::Swarm { 0.09 } else { 0.05 } * s.sqrt() * 0.6;
+            for i in 0..42 {
+                let k = i as f32 * 2.399;
+                let r = 0.12 + 0.36 * (i as f32 * 0.618).fract();
+                let a = k + time * (0.4 + (i % 5) as f32 * 0.15) * if i % 2 == 0 { 1.0 } else { -1.0 };
+                let q = Vec3::new(a.cos() * r, 0.25 + 0.35 * (i as f32 * 0.37).fract() + 0.05 * (time * 1.7 + k).sin(), a.sin() * r);
+                cube(mesh, f.at(q), grain, if i % 3 == 0 { glow } else { main });
+            }
+        }
+        Plan::Jaw if !skin.giant => {
+            // Two shells hinged on the stem, teeth inside.
+            let hinge = Vec3::new(0.0, if p.has(GARDEN) { 0.55 } else { 0.34 }, 0.0);
+            for side in [-1.0_f32, 1.0] {
+                let a = 0.12 + open * 1.15;
+                let dir = Vec3::new(side * a.sin(), a.cos(), 0.0);
+                for (i, w) in [(1, 0.30), (2, 0.36), (3, 0.28)] {
+                    let d = i as f32 * 0.13;
+                    let c = hinge + dir * d;
+                    bone(mesh, f.at(c - Vec3::Z * w), f.at(c + Vec3::Z * w), 0.115 * s, if i == 2 { light } else { main });
+                }
+                for t in -3..=3 {
+                    let foot = hinge + dir * 0.45 + Vec3::Z * t as f32 * 0.075;
+                    bone(mesh, f.at(foot), f.at(foot + Vec3::new(-side * 0.09, 0.05, 0.0)), 0.022 * s, hard);
+                }
+            }
+        }
+        Plan::Vine => {
+            for i in 0..5 {
+                let a = i as f32 * 1.257;
+                let mut last = Vec3::new(a.cos() * 0.05, 0.05, a.sin() * 0.05);
+                for k in 1..=7 {
+                    let u = k as f32 / 7.0;
+                    let sway = (time * 1.1 + u * 3.0 + a).sin() * 0.07 * u;
+                    let next = Vec3::new(a.cos() * (0.05 + 0.16 * u) + sway, 0.05 + 0.85 * u * (1.0 - 0.15 * (i % 3) as f32), a.sin() * (0.05 + 0.16 * u) + sway);
+                    bone(mesh, f.at(last), f.at(next), (0.035 - u * 0.02) * s, if k == 7 { glow } else if p.has(GARDEN) && k % 2 == 0 { skin.paint(GREEN) } else { main });
+                    last = next;
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A thin sheet seen from both sides.
+fn membrane(mesh: &mut Mesh, q: [Vec3; 4], paint: ([f32; 3], f32, f32)) {
+    for (order, k) in [([0, 1, 2, 3], 1.0), ([3, 2, 1, 0], 0.66)] {
+        let start = mesh.vertices.len() as u32;
+        for (i, c) in order.into_iter().enumerate() {
+            let (u, v) = ([0.0, 1.0, 1.0, 0.0][i], [0.0, 0.0, 1.0, 1.0][i]);
+            mesh.vertices.push(Vertex { position: q[c].to_array(), color: paint.0.map(|x| x * k), uv_pat: [u, v, paint.1, paint.2] });
+        }
+        mesh.indices.extend([0, 1, 2, 0, 2, 3].map(|i| start + i));
+    }
+}
+
+fn creature(mesh: &mut Mesh, c: &Creature, time: f32, origin: DVec3, basis: Basis) {
+    let p = c.phylum();
+    let distance = c.position.distance(origin);
+    if distance > 110.0 + c.size * 14.0 {
+        return;
+    }
+    let up = c.position.normalize();
+    let forward = (c.heading - up * c.heading.dot(up)).normalize_or(up.any_orthonormal_vector());
+    let charge = match c.state {
+        State::Alert => 0.35 + 0.35 * (time * 22.0).sin().abs(),
+        State::Strike if matches!(p.act, Act::Breath(_)) => 0.6,
+        _ => 0.0,
+    };
+    let skin = Skin::of(p, false, (c.flash as f32 * 5.0).max(charge));
+    let quiver = if c.state == State::Alert { (time * 60.0).sin() * 0.012 } else { 0.0 };
+    // Flyers' grids hang around mid height; the others stand on it.
+    let drop = if p.flies() { c.size * 0.45 } else { 0.0 };
+    let mut f = Frame::new(c.position - up * drop, up.cross(forward), up, forward, c.size, origin, basis);
+    f.base += f.x * quiver * f.size;
+    let gait = (c.gait / c.size) as f32;
+    match p.plan {
+        Plan::Ball if !p.rooted() && p.act != Act::Burst => f = f.spun(Vec3::X, gait * 2.0),
+        Plan::Rings => f = f.spun(Vec3::new(0.3, 1.0, 0.0), time * 0.9),
+        _ => {}
+    }
+    let shape = exobio_body::body(c.id, c.key >> 4, distance > 26.0 + c.size * 3.5);
+    body(mesh, &shape, &f, &skin);
+    limbs(mesh, p, &shape, &f, &skin, time, gait, c.open() as f32);
+    let trail = |mesh: &mut Mesh, at: DVec3, k: f32| {
+        for i in 0..9 {
+            let a = i as f32 * 2.4 + time * 7.0;
+            let q = at + up * (0.3 + 0.2 * f64::from(i)) + forward * f64::from(a.cos()) * 0.5 + up.cross(forward) * f64::from(a.sin()) * 0.5;
+            cube(mesh, local(q, origin, basis), 0.13 * k, ([0.66, 0.42, 1.0], 7.0 * 16.0, 1.0));
+        }
+    };
+    // Phase beings: residue where they left, shimmer where they will land.
+    if let Some((at, left)) = c.ghost {
+        trail(mesh, at, left as f32);
+    }
+    if p.act == Act::Blink && c.state == State::Alert {
+        trail(mesh, c.aim(), 0.8);
+    }
+    // The noose of a pulling plant.
+    if p.act == Act::Pull && c.state == State::Strike {
+        bone(mesh, f.at(Vec3::new(0.0, 0.3, 0.0)), local(origin - up * 0.6, origin, basis), 0.09, skin.paint(exobio_body::MAIN));
+    }
+}
+
+fn titan(mesh: &mut Mesh, t: &Titan, time: f32, origin: DVec3, basis: Basis) {
+    let p = exobio::get(t.id);
+    let skin = Skin::of(p, true, 0.0);
+    let pose = &t.pose;
+    let f = Frame::new(pose.base, pose.right, pose.up, pose.forward, t.size, origin, basis);
+    let far = pose.base.distance(origin) > t.size * 3.0 + 600.0;
+    let shape = if far { exobio_body::body(t.id, t.slot.hash, true) } else { t.body.clone() };
+    body(mesh, &shape, &f, &skin);
+    let thick = t.leg_radius() as f32 * 2.0;
+    for leg in &pose.legs {
+        let [hip, knee, foot] = [leg.hip, leg.knee, leg.foot].map(|q| local(q, origin, basis));
+        for (a, b, k0, k1) in [(hip, knee, 1.25, 0.95), (knee, foot, 1.05, 0.8)] {
+            for i in 0..5 {
+                let (u, v) = (i as f32 / 5.0, (i + 1) as f32 / 5.0);
+                let slot = if i % 2 == 0 { exobio_body::MAIN } else { DARK };
+                bone(mesh, a.lerp(b, u), a.lerp(b, v), thick * (k0 + (k1 - k0) * u), skin.paint(slot));
+            }
+        }
+        cube(mesh, foot + f.y * thick * 0.2, thick * 1.5, skin.paint(HARD));
+    }
+    limbs(mesh, p, &shape, &f, &skin, time, time * 0.012, 0.8);
+}
+
+fn worm(mesh: &mut Mesh, w: &Worm, origin: DVec3, basis: Basis) {
+    let skin = Skin::of(exobio::get(w.id), true, 0.0);
+    let parts = w.segments();
+    for (i, pair) in parts.windows(2).enumerate() {
+        let (a, b) = (local(pair[0].0, origin, basis), local(pair[1].0, origin, basis));
+        let slot = if i % 3 == 1 { if exobio::get(w.id).has(GLOW) { GLOWS } else { LIGHT } } else if i % 2 == 0 { exobio_body::MAIN } else { DARK };
+        bone(mesh, a, b, pair[0].1 as f32 * 2.0, skin.paint(slot));
+    }
+    // A ring of teeth around the mouth.
+    if let [(head, r), (neck, _), ..] = parts[..] {
+        let d = (head - neck).normalize_or_zero();
+        let x = d.any_orthonormal_vector();
+        for i in 0..12 {
+            let a = f64::from(i) * 0.5236;
+            let side = x * a.cos() + d.cross(x) * a.sin();
+            let foot = local(head + side * r * 0.8, origin, basis);
+            bone(mesh, foot, local(head + side * r * 0.35 + d * r * 0.9, origin, basis), r as f32 * 0.16, skin.paint(HARD));
+        }
+    }
+}
+
+pub fn add(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: Basis) {
+    let time = (game.environment.time_s % 3600.0) as f32;
+    for c in &game.exo.creatures {
+        creature(mesh, c, time, origin, basis);
+    }
+    for t in game.exo.titans.iter().filter(|t| t.pose.up != DVec3::ZERO) {
+        titan(mesh, t, time, origin, basis);
+    }
+    for w in &game.exo.worms {
+        worm(mesh, w, origin, basis);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::universe::megaslots::{Slot, Use};
+
+    #[test]
+    fn every_phylum_draws_a_finite_mesh_within_budget() {
+        let basis = (DVec3::X, DVec3::Y, DVec3::Z);
+        let origin = DVec3::Y * 1e6;
+        let mut worst = (0, "");
+        for id in 0..exobio::COUNT as exobio::Id {
+            let p = exobio::get(id);
+            if p.plan == Plan::Tree {
+                continue;
+            }
+            let mut mesh = Mesh::default();
+            if p.act == Act::Titan {
+                let mut t = Titan::new(Slot { hash: 5, center: origin, phylum: id, kind: if p.flies() { Use::Sky } else { Use::Basin }, floor: 0.0 });
+                t.advance(10.0, 1e6, |_| 1e6);
+                titan(&mut mesh, &t, 3.0, origin, basis);
+            } else if p.act != Act::Worm {
+                let mut life = crate::simulation::exobio::Life::default();
+                life.place_one(id, origin + DVec3::X * 3.0);
+                creature(&mut mesh, &life.creatures[0], 3.0, origin, basis);
+            } else {
+                continue;
+            }
+            assert!(mesh.vertices.len() > 24, "{} is invisible", p.latin);
+            assert!(mesh.vertices.iter().all(|v| v.position.iter().chain(&v.uv_pat).all(|x| x.is_finite())), "{}", p.latin);
+            worst = worst.max((mesh.vertices.len(), p.latin));
+        }
+        assert!(worst.0 < 60_000, "{worst:?}");
+    }
+}

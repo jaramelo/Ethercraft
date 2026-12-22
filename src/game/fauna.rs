@@ -149,7 +149,11 @@ impl Game {
         {
             let roll = vid ^ ((self.environment.time_s * 10.0) as u64);
             let (gift, count) = crate::simulation::villagers::trade_reward(clade, held, roll);
-            let count = count + crate::crafts::trade_bonus(clade, held);
+            let clock = self.world_clock();
+            let level = self.villagers.site().map_or(0, |site| {
+                crate::simulation::villagers::record_trade(&mut self.progress.villages, site, clock)
+            });
+            let count = count + crate::crafts::trade_bonus(clade, held) + u16::from(level);
             for _ in 0..count {
                 self.collect_block(gift, self.astronaut);
             }

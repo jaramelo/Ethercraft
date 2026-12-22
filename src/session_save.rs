@@ -26,6 +26,27 @@ fn report(result: &std::io::Result<()>) {
         *error = result.as_ref().err().map(ToString::to_string);
     }
 }
+/// Everything lying on the ground, including the pack left by a death.
+fn ground_items(game: &Game) -> Drops {
+    let mut all: Drops = game
+        .dropped_items
+        .iter()
+        .map(|(p, s)| (p.to_array(), *s))
+        .collect();
+    for drop in &game.drops.items {
+        let mut left = drop.count;
+        while left > 0 {
+            let count = left.min(u32::from(u16::MAX)) as u16;
+            left -= u32::from(count);
+            all.push((
+                drop.position.to_array(),
+                crate::inventory::Stack { id: drop.id, count, wear: drop.wear },
+            ));
+        }
+    }
+    all
+}
+
 pub fn save(game: &Game, dir: Option<&Path>, flush: bool) {
     let Some(dir) = dir else { return };
     let Some(state) = mothership_store::snapshot(game) else {
@@ -64,11 +85,7 @@ pub fn save(game: &Game, dir: Option<&Path>, flush: bool) {
         state,
         seed: game.planet.seed,
         fluids: game.fluids.clone(),
-        drops: game
-            .dropped_items
-            .iter()
-            .map(|(p, s)| (p.to_array(), *s))
-            .collect(),
+        drops: ground_items(game),
         ack: flush.then_some(ack),
     };
     if flush {
@@ -104,5 +121,27 @@ pub fn load_drops(game: &mut Game, dir: Option<&Path>) {
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => eprintln!("Item drops ignored: {error}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pack_left_by_a_death_survives_save_and_load() {
+        let mut game = Game::new(crate::universe::planet::Planet::generate(12, 0), 42);
+        crate::rendering::window::dock_mothership(&mut game);
+        game.inventory.slots[20] = crate::inventory::Stack { id: 505, count: 1, wear: 7 };
+        let total: u32 = game.inventory.slots.iter().map(|s| u32::from(s.count)).sum();
+        game.respawn();
+        let dir = std::env::temp_dir().join(format!("aether-death-{}", std::process::id()));
+        save(&game, Some(&dir), true);
+        let mut back = Game::new(game.planet.clone(), 42);
+        load_drops(&mut back, Some(&dir));
+        let found: u32 = back.dropped_items.iter().map(|(_, s)| u32::from(s.count)).sum();
+        assert_eq!(found, total);
+        assert!(back.dropped_items.iter().any(|(_, s)| s.id == 505 && s.wear == 7));
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

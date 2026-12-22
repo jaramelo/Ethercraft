@@ -118,8 +118,10 @@ impl AudioThread {
                     engine.effects_gain = frame.effects;
                     engine.ambience_gain = frame.ambience;
                     for sfx in frame.sounds {
+                        engine.echo = mix::echoes(&frame.ctx);
                         engine.play(sfx);
                     }
+                    engine.echo = mix::echoes(&frame.ctx);
                     engine.update(frame.dt, &frame.ctx, frame.furnace_near, frame.manual_track);
                 }
             })
@@ -146,6 +148,8 @@ pub struct AudioEngine {
     detail_wait: f32,
     furnace_wait: f32,
     rng: u32,
+    echo: bool,
+    pitch: f32,
     pub master: f32,
     pub music_gain: f32,
     pub effects_gain: f32,
@@ -195,6 +199,8 @@ impl AudioEngine {
             detail_wait: 6.0,
             furnace_wait: 0.0,
             rng: 0x1234_5678,
+            echo: false,
+            pitch: 1.0,
             master: 1.0,
             music_gain: 1.0,
             effects_gain: 1.0,
@@ -244,6 +250,13 @@ impl AudioEngine {
                 Box::new(Synth::new(kind, seed).amplify(volume).convert_samples())
             }
         };
+        let source: Box<dyn Source<Item = f32> + Send> =
+            if self.pitch == 1.0 { source } else { Box::new(source.speed(self.pitch)) };
+        let source: Box<dyn Source<Item = f32> + Send> = if self.echo {
+            Box::new(source.buffered().reverb(std::time::Duration::from_millis(190), 0.38))
+        } else {
+            source
+        };
         let _ = match spatial {
             None => self.handle.play_raw(source),
             Some((pan, behind)) => {
@@ -278,8 +291,15 @@ impl AudioEngine {
         const fn f(name: &'static str) -> Clip {
             Clip::File(name)
         }
+        // Interface sounds are heard inside the helmet, never in the cave.
+        self.echo &= !matches!(sfx, Sfx::Click | Sfx::Cancel | Sfx::Confirm | Sfx::Pickup);
         match sfx {
-            Sfx::Step(s) => self.pick(mix::steps(s), 0.3),
+            Sfx::Step(s) => {
+                // A little drift, so a long walk is not one repeated sound.
+                self.pitch = mix::step_pitch(s) * (0.94 + (self.roll() % 13) as f32 * 0.01);
+                self.pick(mix::steps(s), 0.3);
+                self.pitch = 1.0;
+            }
             Sfx::Dig(s) => self.pick(mix::dig(s), 0.45),
             Sfx::Dug(s) => self.pick(mix::dug(s), 0.6),
             Sfx::Place(s) => self.pick(mix::placed(s), 0.6),
@@ -402,7 +422,8 @@ impl AudioEngine {
         manual_track: Option<u8>,
     ) {
         let step = FADE_PER_SECOND * dt;
-        let wanted = mix::beds(ctx);
+        let hush = mix::hush(ctx);
+        let wanted = mix::beds(ctx).map(|bed| bed.map(|(clip, level)| (clip, level * hush)));
         for (index, want) in wanted.into_iter().enumerate() {
             let layer = &mut self.layers[index];
             match want {
@@ -459,7 +480,7 @@ impl AudioEngine {
                     self.music_wait = 0.0;
                 }
             } else {
-                self.music_volume = (self.music_volume + 0.25 * dt).min(MUSIC_LEVEL);
+                self.music_volume += (MUSIC_LEVEL * hush - self.music_volume).clamp(-0.25 * dt, 0.25 * dt);
                 if self.music.empty() {
                     self.music_wait -= dt;
                     if self.music_wait <= 0.0 {

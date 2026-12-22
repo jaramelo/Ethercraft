@@ -80,7 +80,27 @@ pub const HONEY: u16 = 931;
 pub const WAX: u16 = 932;
 pub const WOOL: u16 = 933;
 
-pub const GOODS: [(u16, &str, &str); 60] = [
+/// Helper drone cores, Mk I to IV (see `game::drone`).
+pub const DRONE_FIRST: u16 = 536;
+pub const DRONE_LAST: u16 = 539;
+
+pub const GOODS: [(u16, &str, &str); 76] = [
+    (515, "Lança de bronze", "Armas"),
+    (516, "Lança de cristal", "Armas"),
+    (525, "Picareta de superliga Atlas", "Ferramentas"),
+    (526, "Pá de superliga Atlas", "Ferramentas"),
+    (527, "Machado de superliga Atlas", "Ferramentas"),
+    (528, "Espada de superliga Atlas", "Armas"),
+    (529, "Lança de superliga Atlas", "Armas"),
+    (573, "Picareta exótica Horizonte", "Ferramentas"),
+    (574, "Pá exótica Horizonte", "Ferramentas"),
+    (575, "Machado exótico Horizonte", "Ferramentas"),
+    (576, "Espada exótica Horizonte", "Armas"),
+    (577, "Lança exótica Horizonte", "Armas"),
+    (DRONE_FIRST, "Drone auxiliar Mk I", "Companheira"),
+    (DRONE_FIRST + 1, "Drone auxiliar Mk II", "Companheira"),
+    (DRONE_FIRST + 2, "Drone auxiliar Mk III", "Companheira"),
+    (DRONE_LAST, "Drone auxiliar Mk IV", "Companheira"),
     (VESPER_BODY, "Corpo sintético da Vesper", "Companheira"),
     (HONEY, "Mel", "Comida"),
     (WAX, "Cera de abelha", "Recursos"),
@@ -180,6 +200,18 @@ pub const fn tool(id: u16) -> Option<Tool> {
         STEEL_SPEAR => (ToolKind::Sword, 2, 1.0, 360),
         523 => (ToolKind::Sword, 3, 1.0, 1200),
         crate::codices::RELIC_TUBAL_BLADE => (ToolKind::Sword, 3, 1.0, 2400),
+        515 => (ToolKind::Sword, 2, 1.0, 220),
+        516 => (ToolKind::Sword, 3, 1.0, 1000),
+        525 => (ToolKind::Pick, 4, 12.0, 2400),
+        526 => (ToolKind::Shovel, 4, 12.0, 2400),
+        527 => (ToolKind::Axe, 4, 12.0, 2400),
+        528 => (ToolKind::Sword, 4, 1.0, 2000),
+        529 => (ToolKind::Sword, 4, 1.0, 1800),
+        573 => (ToolKind::Pick, 5, 16.0, 4000),
+        574 => (ToolKind::Shovel, 5, 16.0, 4000),
+        575 => (ToolKind::Axe, 5, 16.0, 4000),
+        576 => (ToolKind::Sword, 5, 1.0, 3400),
+        577 => (ToolKind::Sword, 5, 1.0, 3000),
         SHIELD => (ToolKind::Shield, 2, 1.0, 480),
         BLASTER => (ToolKind::Blaster, 2, 1.0, 600),
         _ => return None,
@@ -190,6 +222,28 @@ pub const fn tool(id: u16) -> Option<Tool> {
         speed,
         durability,
     })
+}
+
+/// Mark I to VI of a pick, shovel, axe, sword or spear; 0 for anything else.
+pub const fn mark(id: u16) -> u8 {
+    match id {
+        500..=503 | 509 => 1,
+        505..=508 | 515 => 2,
+        510..=514 => 3,
+        516 | 520..=523 | crate::codices::RELIC_TUBAL_BLADE => 4,
+        525..=529 => 5,
+        573..=577 => 6,
+        _ => 0,
+    }
+}
+
+pub const fn is_spear(id: u16) -> bool {
+    matches!(id, 509 | STEEL_SPEAR | 515 | 516 | 529 | 577)
+}
+
+/// Seconds after raising the guard that still count as a parry.
+pub fn parry_window(id: u16) -> f64 {
+    0.35 + 0.05 * f64::from(mark(id).saturating_sub(1))
 }
 
 /// Melee damage of a held item; bare hands still hurt a little.
@@ -203,6 +257,14 @@ pub const fn melee_damage(id: u16) -> f64 {
         513 => 8.0,
         523 => 13.0,
         crate::codices::RELIC_TUBAL_BLADE => 15.0,
+        515 => 6.5,
+        516 => 12.0,
+        527 => 11.0,
+        528 => 17.0,
+        529 => 15.0,
+        575 => 13.0,
+        576 => 21.0,
+        577 => 20.0,
         SHIELD => 4.0,
         // Picks and shovels hit by tier, like Minecraft's tools.
         500 => 3.0,
@@ -211,14 +273,18 @@ pub const fn melee_damage(id: u16) -> f64 {
         506 | 511 => 3.5,
         520 => 5.0,
         521 => 4.5,
+        525 | 526 => 6.0,
+        573 | 574 => 7.0,
         _ => 2.0,
     }
 }
 
 pub const fn melee_reach(id: u16) -> f64 {
     match id {
-        STEEL_SPEAR => 4.6,
-        509 => 4.2,
+        STEEL_SPEAR | 516 => 4.6,
+        529 => 4.8,
+        577 => 5.6,
+        509 | 515 => 4.2,
         crate::codices::RELIC_TUBAL_BLADE => 4.0,
         _ => MELEE_REACH_M,
     }
@@ -226,8 +292,8 @@ pub const fn melee_reach(id: u16) -> f64 {
 
 pub fn attack_delay(id: u16) -> f64 {
     match id {
-        509 => 0.85,
-        STEEL_SPEAR => 0.75,
+        509 | 515 => 0.85,
+        _ if is_spear(id) => 0.75,
         _ => match tool(id).map(|t| t.kind) {
             Some(ToolKind::Axe) => 0.8,
             Some(ToolKind::Sword) => 0.55,
@@ -239,9 +305,11 @@ pub fn attack_delay(id: u16) -> f64 {
 
 pub fn material_color(id: u16) -> [f32; 3] {
     match id {
-        505..=508 => [0.76, 0.48, 0.25],
+        505..=508 | 515 => [0.76, 0.48, 0.25],
+        525..=529 => [0.93, 0.52, 0.26],
+        573..=577 => [0.62, 0.36, 0.95],
         510..=514 => [0.69, 0.78, 0.82],
-        520..=523 => [0.28, 0.82, 0.87],
+        516 | 520..=523 => [0.28, 0.82, 0.87],
         crate::codices::RELIC_TUBAL_BLADE => [0.88, 0.74, 0.36],
         SHIELD => [0.36, 0.52, 0.64],
         BLASTER => [0.30, 0.43, 0.52],
@@ -365,6 +433,30 @@ mod tests {
         assert!(melee_reach(509) > melee_reach(503));
         assert!(attack_delay(509) > attack_delay(503));
         assert_eq!(best_tool_for(crate::voxel::block::WORKBENCH), ToolKind::Axe);
+    }
+
+    #[test]
+    fn every_mark_has_a_full_set_and_beats_the_previous_one() {
+        let sets = [
+            [500, 501, 502, 503, 509],
+            [505, 506, 507, 508, 515],
+            [510, 511, 512, 513, STEEL_SPEAR],
+            [520, 521, 522, 523, 516],
+            [525, 526, 527, 528, 529],
+            [573, 574, 575, 576, 577],
+        ];
+        for (i, set) in sets.iter().enumerate() {
+            for (slot, id) in set.iter().enumerate() {
+                assert_eq!(usize::from(mark(*id)), i + 1, "{id}");
+                assert!(crate::crafting::repair_material(*id).is_some());
+                assert_eq!(is_spear(*id), slot == 4);
+                if i > 0 {
+                    let (old, new) = (sets[i - 1][slot], *id);
+                    assert!(tool(new).unwrap().speed > tool(old).unwrap().speed || melee_damage(new) > melee_damage(old));
+                }
+            }
+        }
+        assert!(parry_window(576) > parry_window(513) && parry_window(513) > parry_window(503));
     }
 
     #[test]

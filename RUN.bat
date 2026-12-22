@@ -27,6 +27,6 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [AETHER] Iniciando jogo. E inventario, F6 criativo, N viagens.
-start "Jaramelocraft Beta 0.01" "target\release\Jaramelocraft.exe" %SEED% --play --menu --save-dir "%~dp0saves"
+echo [AETHER] Iniciando jogo. E inventario, T chat, N viagens.
+start "Jaramelocraft Beta 0.02.3" "target\release\Jaramelocraft.exe" %SEED% --play --menu --save-dir "%~dp0saves"
 endlocal

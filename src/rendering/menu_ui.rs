@@ -47,11 +47,9 @@ enum Page {
 
 const PHOSPHOR: egui::Color32 = egui::Color32::from_rgb(205, 228, 238);
 const AMBER: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xB0, 0x00);
-const DARK_BG: egui::Color32 = egui::Color32::from_rgb(8, 16, 28);
-const DEAD_GREEN: egui::Color32 = egui::Color32::from_rgb(104, 153, 174);
 
 /// Shown on the title screen; `tools/package-beta.ps1` names the ZIP the same.
-const VERSION: &str = "0.02.3";
+pub(super) const VERSION: &str = "0.02.3";
 
 /// Title backdrop worlds the camera passes while orbiting the ship:
 /// temperate, desert, ice, lava, gas giant, ocean. Atmosphere rim per style.
@@ -187,19 +185,7 @@ impl MenuUi {
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
     ) -> Self {
-        let ctx = egui::Context::default();
-        let mut visuals = egui::Visuals::dark();
-        visuals.panel_fill = egui::Color32::from_black_alpha(200);
-        visuals.window_fill = DARK_BG;
-        visuals.window_stroke = egui::Stroke::new(2.0_f32, PHOSPHOR);
-        visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(19, 36, 51);
-        visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, PHOSPHOR);
-        visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(30, 67, 86);
-        visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.5_f32, AMBER);
-        visuals.widgets.active.fg_stroke = egui::Stroke::new(2.0_f32, AMBER);
-        visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, DEAD_GREEN);
-        visuals.override_text_color = Some(egui::Color32::from_rgb(222, 232, 238));
-        ctx.set_visuals(visuals);
+        let ctx = super::ui_context();
         ctx.style_mut(|style| {
             style.spacing.item_spacing = egui::vec2(10.0, 9.0);
             style.spacing.button_padding = egui::vec2(14.0, 9.0);
@@ -229,6 +215,11 @@ impl MenuUi {
             loading_status: String::new(),
             loading_tint: [90, 140, 170],
         }
+    }
+
+    /// Diagnostic: the settings page, for a capture.
+    pub fn open_settings(&mut self) {
+        self.page = Page::Calibration;
     }
 
     pub fn set_save_dir(&mut self, dir: Option<PathBuf>) {
@@ -587,7 +578,7 @@ impl MenuUi {
                 let profile = crate::rendering::sky_profile::SkyProfile::for_planet(&game.planet);
                 ui.label(
                     egui::RichText::new(format!(
-                        "SISTEMA  {}   ·   {}\nATMOSFERA  {}\nMASTER SEED  {}",
+                        "SISTEMA  {}   ·   {}\nATMOSFERA  {}\nSEED  {}",
                         game.navigation.system_name(),
                         game.navigation.body_label(game.active_planet).to_uppercase(),
                         profile.name.to_uppercase(),
@@ -694,21 +685,10 @@ impl MenuUi {
                 egui::Id::new("crt_backdrop"),
             ));
             background.rect_filled(screen, 0.0, egui::Color32::from_black_alpha(168));
-            let mut y = screen.top();
-            while y < screen.bottom() {
-                background.hline(screen.x_range(), y, egui::Stroke::new(1.0_f32, egui::Color32::from_black_alpha(48)));
-                y += 4.0;
-            }
-            // Amber warning frame in pause mode.
-            if mode == MenuMode::Pause {
-                background.rect_stroke(screen.shrink(2.0), 0.0, egui::Stroke::new(3.0_f32, AMBER));
-            } else {
-                background.rect_stroke(screen.shrink(2.0), 0.0, egui::Stroke::new(3.0_f32, PHOSPHOR));
-            }
 
             egui::Window::new(match mode {
                 MenuMode::MainMenu => format!("Jaramelocraft · Beta {VERSION}"),
-                MenuMode::Pause => "MODO DE BAIXA ENERGIA :: PAUSA".to_owned(),
+                MenuMode::Pause => "Pausa".to_owned(),
                 MenuMode::Loading => unreachable!(),
             })
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
@@ -717,23 +697,23 @@ impl MenuUi {
             .collapsible(false)
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
-                ui.monospace(match mode {
-                    MenuMode::MainMenu => "SYSTEM BOOT SEQUENCE — awaiting operator",
-                    MenuMode::Pause => "EXTERNAL SIMULATION FROZEN // SUIT UPLINK LIVE",
-                    MenuMode::Loading => unreachable!(),
-                });
-                ui.separator();
+                if mode == MenuMode::Pause {
+                    ui.small("O mundo está parado. Esc volta ao jogo.");
+                    ui.separator();
+                }
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut page, Page::System, "SISTEMAS");
-                    ui.selectable_value(&mut page, Page::Calibration, "CONFIGURAÇÕES");
-                    ui.selectable_value(&mut page, Page::Credits, "CRÉDITOS");
-                    ui.selectable_value(&mut page, Page::Save, "SALVAR");
+                    ui.selectable_value(&mut page, Page::System, "Início");
+                    ui.selectable_value(&mut page, Page::Calibration, "Configurações");
+                    ui.selectable_value(&mut page, Page::Credits, "Créditos");
+                    ui.selectable_value(&mut page, Page::Save, "Salvar");
                     if mode == MenuMode::MainMenu {
-                        ui.selectable_value(&mut page, Page::Load, "CARREGAR");
+                        ui.selectable_value(&mut page, Page::Load, "Carregar");
                     }
                 });
                 ui.separator();
 
+                // The settings are taller than a 720p screen.
+                egui::ScrollArea::vertical().max_height(ctx.screen_rect().height() - 190.0).show(ui, |ui| {
                 match page {
                     Page::NewUniverse => {
                         ui.heading("Novo universo");
@@ -747,7 +727,7 @@ impl MenuUi {
                         ui.text_edit_singleline(&mut self.new_seed);
                         ui.add_space(10.0);
                         ui.horizontal(|ui| {
-                            if ui.button(egui::RichText::new("► CRIAR UNIVERSO").monospace()).clicked() {
+                            if ui.button(egui::RichText::new("Criar universo")).clicked() {
                                 let text = self.new_seed.trim();
                                 let seed = (!text.is_empty()).then(|| text.parse::<u64>().unwrap_or_else(|_| seed_from_text(text)));
                                 self.commands.push(MenuCommand::NewGame { creative: self.new_creative, seed });
@@ -770,23 +750,27 @@ impl MenuUi {
                         ui.small("Sem multijogador, alienígenas ou viagens acima da velocidade da luz.");
                     }
                     Page::System => {
-                        ui.monospace(format!(
-                            "ASTRONAUTA: HP {:.0}   ST {:.0}\nALT: {:.1} m\nMODO: {:?}   BLOCOS: {}\nFPS: {:.0}\nSEED MUNDO: {}",
+                        ui.label(format!(
+                            "Vida {:.0} · Estamina {:.0}\nAltitude {:.1} m\n{} · {} itens na mochila\n{:.0} quadros por segundo\nSeed do mundo {}",
                             game.health,
                             game.stamina,
                             altitude_of(game),
-                            game.mode,
+                            match game.mode {
+                                crate::game::Mode::Foot => "A pé",
+                                crate::game::Mode::Ship => "Na SSTO",
+                                crate::game::Mode::Mothership => "Na nave-mãe",
+                            },
                             game.inventory.slots.iter().map(|s| s.count as u64).sum::<u64>(),
                             self.fps_ema,
                             game.generator.seed(),
                         ));
                         ui.separator();
                         let (commit_label, commit_cmd) = match mode {
-                            MenuMode::MainMenu => ("► INICIALIZAR SISTEMA", MenuCommand::Resume),
-                            MenuMode::Pause => ("► RETORNAR AO FLUXO ATIVO", MenuCommand::Resume),
+                            MenuMode::MainMenu => ("Continuar", MenuCommand::Resume),
+                            MenuMode::Pause => ("Voltar ao jogo", MenuCommand::Resume),
                             MenuMode::Loading => unreachable!(),
                         };
-                        if ui.button(egui::RichText::new(commit_label).monospace()).clicked() {
+                        if ui.button(commit_label).clicked() {
                             self.commands.push(commit_cmd);
                         }
                         ui.separator();
@@ -794,7 +778,7 @@ impl MenuUi {
                             MenuMode::Loading => unreachable!(),
                             MenuMode::Pause => {
                                 if ui
-                                    .button(egui::RichText::new("► ABANDONAR PARA O MENU INICIAL").monospace())
+                                    .button(egui::RichText::new("Voltar ao menu inicial"))
                                     .clicked()
                                 {
                                     self.commands.push(MenuCommand::QuitToMenu);
@@ -802,13 +786,13 @@ impl MenuUi {
                             }
                             MenuMode::MainMenu => {
                                 if ui
-                                    .button(egui::RichText::new("► NOVO JOGO (NOVA SEED)").monospace())
+                                    .button(egui::RichText::new("Novo universo"))
                                     .clicked()
                                 {
                                     page = Page::NewUniverse;
                                 }
                                 if ui
-                                    .button(egui::RichText::new("► ABORTAR OPERAÇÃO").monospace())
+                                    .button(egui::RichText::new("Sair do jogo"))
                                     .clicked()
                                 {
                                     self.commands.push(MenuCommand::Quit);
@@ -817,18 +801,22 @@ impl MenuUi {
                         }
                     }
                     Page::Calibration => {
-                        ui.monospace("CALIBRAÇÃO DO VISOR".to_string());
+                        ui.strong("Imagem");
                         ui.separator();
                         ui.horizontal(|ui| {
-                            ui.monospace("FOV");
+                            ui.label("Campo de visão");
                             ui.add(egui::Slider::new(&mut game.fov_deg, 55.0..=95.0).suffix("°"));
                         });
                         ui.horizontal(|ui| {
-                            ui.monospace("YAW RATE");
+                            ui.label("Mouse");
+                            ui.add(egui::Slider::new(&mut game.look_sensitivity, 0.2..=3.0).suffix("x"));
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Giro nas setas");
                             ui.add(egui::Slider::new(&mut game.turn_rate, 0.9..=3.6).suffix(" rad/s"));
                         });
                         ui.horizontal(|ui| {
-                            ui.monospace("QUALIDADE");
+                            ui.label("Qualidade");
                             use crate::graphics::{Graphics, Preset};
                             egui::ComboBox::from_id_source("graphics_preset")
                                 .selected_text(game.graphics.preset.label())
@@ -844,11 +832,11 @@ impl MenuUi {
                         });
                         let before = (game.graphics, game.stream_radius);
                         ui.horizontal(|ui| {
-                            ui.monospace("CHUNKS");
+                            ui.label("Distância (chunks)");
                             ui.add(egui::Slider::new(&mut game.stream_radius, 1..=6));
                         });
                         ui.horizontal(|ui| {
-                            ui.monospace("LIMITE DE FPS");
+                            ui.label("Limite de FPS");
                             egui::ComboBox::from_id_source("fps_limit")
                                 .selected_text(crate::graphics::Graphics::fps_label(game.graphics.fps_limit))
                                 .show_ui(ui, |ui| {
@@ -884,14 +872,43 @@ impl MenuUi {
                          if slider.drag_stopped() || (slider.changed() && !slider.dragged()) { game.ui_scale = scale; }
                          ui.checkbox(&mut game.show_compass, "Bússola no topo da tela");
                          ui.checkbox(&mut game.full_hud, "Interface completa desde o início (sem revelar aos poucos)");
+                         let mut alt = super::alt_colors();
+                         if ui.checkbox(&mut alt, "Cores alternativas (azul e laranja no lugar de verde e vermelho)").changed() { super::set_alt_colors(alt); }
+                         ui.horizontal(|ui| {
+                             ui.label("Dificuldade");
+                             egui::ComboBox::from_id_source("difficulty")
+                                 .selected_text(game.difficulty.label())
+                                 .show_ui(ui, |ui| {
+                                     for level in crate::preferences::Difficulty::ALL {
+                                         ui.selectable_value(&mut game.difficulty, level, level.label());
+                                     }
+                                 });
+                         });
                          if ui.button("Ver controles").clicked() { game.controls_open = true; }
+                         egui::CollapsingHeader::new("Trocar teclas").default_open(game.rebinding.is_some()).show(ui, |ui| {
+                             ui.small("Clique na tecla e aperte a nova. Se ela já tiver ação, as duas trocam. Esc cancela.");
+                             egui::Grid::new("key_remap").num_columns(4).spacing([12.0, 3.0]).show(ui, |ui| {
+                                 for (i, (_, name)) in crate::rendering::keymap::ACTIONS.iter().enumerate() {
+                                     ui.label(*name);
+                                     let text = if game.rebinding == Some(i) { "aperte…".to_string() } else { game.keymap.key_of(i) };
+                                     if ui.button(egui::RichText::new(text).monospace()).clicked() {
+                                         game.rebinding = Some(i);
+                                     }
+                                     if i % 2 == 1 { ui.end_row(); }
+                                 }
+                             });
+                             if ui.button("Restaurar teclas padrão").clicked() {
+                                 game.keymap.reset();
+                                 game.rebinding = None;
+                             }
+                         });
                         let mut tutorial = !game.vesper.muted;
                         if ui.checkbox(&mut tutorial, "Orientação de Vesper").changed() { game.vesper.muted = !tutorial; }
                         ui.label("Configurações salvas automaticamente. VSync ativado.");
                         ui.small(format!("Chunks de {}³ blocos · raio maior exige mais memória e processamento.", CHUNK_SIZE));
                     }
                     Page::Save => {
-                        ui.monospace("SINCRONIZAR LOG LOCAL".to_string());
+                        ui.strong("Salvar");
                         ui.separator();
                         ui.monospace(format!(
                             "Destino: {}",
@@ -902,7 +919,7 @@ impl MenuUi {
                         ));
                         ui.separator();
                         if ui
-                            .button(egui::RichText::new("► SALVAR E SINCRONIZAR").monospace())
+                            .button(egui::RichText::new("Salvar agora"))
                             .clicked()
                         {
                             crate::session_save::save(game, save_dir.as_deref(), true);
@@ -939,6 +956,7 @@ impl MenuUi {
                         ui.label(&self.library_message);
                     }
                 }
+                });
             });
         });
         self.page = page;
@@ -990,7 +1008,7 @@ fn altitude_of(game: &Game) -> f64 {
 }
 
 /// Summarize a save directory without touching deltas: mothership.ron plus
-/// world-v2/<world_hex>/<planet_hex>/ delta counts.
+/// world-v3/<world_hex>/<planet_hex>/ delta counts.
 fn describe_save_logs(save_dir: &std::path::Path) -> String {
     use std::fs;
     let mut out = String::new();
@@ -1005,7 +1023,7 @@ fn describe_save_logs(save_dir: &std::path::Path) -> String {
         }
     ));
     let mut delta_groups = Vec::new();
-    let world_root = save_dir.join("world-v2");
+    let world_root = save_dir.join("world-v3");
     if let Ok(worlds) = fs::read_dir(&world_root) {
         for world in worlds.flatten() {
             if let Ok(planets) = fs::read_dir(world.path()) {
@@ -1031,10 +1049,10 @@ fn describe_save_logs(save_dir: &std::path::Path) -> String {
         }
     }
     if delta_groups.is_empty() {
-        out.push_str("world-v2: nenhum delta gravado\n");
+        out.push_str("world-v3: nenhum delta gravado\n");
     } else {
         for (label, count) in delta_groups {
-            out.push_str(&format!("world-v2 {label}: {count} deltas\n"));
+            out.push_str(&format!("world-v3 {label}: {count} deltas\n"));
         }
     }
     out

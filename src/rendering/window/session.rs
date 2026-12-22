@@ -162,67 +162,14 @@ pub(super) fn resume_world_from_save(
     save_dir: Option<&std::path::Path>,
     world_seed: u64,
 ) -> bool {
-    let Some(dir) = save_dir else {
+    let Some((mut fresh, new_chunks)) =
+        try_restore_mothership(save_dir, world_seed, save_dir.map(PathBuf::from))
+    else {
         return false;
     };
-    let Ok(Some(save)) = crate::mothership_store::load(dir) else {
-        return false;
-    };
-    let sector = crate::universe::galaxy::GalaxyCell {
-        x: save.sector[0],
-        y: save.sector[1],
-        z: save.sector[2],
-    };
-    let world_seed = save.master_seed.unwrap_or(world_seed);
-    let galaxy = crate::universe::galaxy::Galaxy::with_version(world_seed, save.generation_version);
-    let system = galaxy
-        .system_at(sector)
-        .or_else(|| galaxy.system_at(crate::universe::galaxy::GalaxyCell::ORIGIN))
-        .expect("saved sector must resolve to a system");
-    let index = if save.location.is_none() {
-        save.orbit.unwrap_or(save.active_planet)
-    } else {
-        save.active_planet
-    };
-    let planet = system.planets[index.min(system.planets.len() - 1)].clone();
-    let mut fresh = Game::new(planet, world_seed);
     crate::preferences::Preferences::capture(game, false).apply(&mut fresh);
-    dock_mothership(&mut fresh);
-    if let Some(grid) = fresh.mothership.as_mut() {
-        grid.cells.clear();
-        for cell in &save.cells {
-            grid.cells.insert(
-                [cell.x, cell.y, cell.z],
-                Voxel {
-                    id: cell.id,
-                    orientation: cell.orientation,
-                    state_data: cell.state_data,
-                },
-            );
-        }
-        grid.fit_bounds();
-    }
-    let orbit = save.orbit.filter(|index| *index < system.planets.len());
-    fresh.navigation = crate::navigation::MothershipNavigationController::new_restored(
-        world_seed, sector, system, orbit,
-    );
-    crate::mothership_store::apply_carried(&mut fresh, &save);
-    crate::mothership_store::apply_location(&mut fresh, &save);
-    let (positions, batch) = spawn_row_chunks(&fresh.planet, world_seed);
-    let mut new_chunks = ChunkStreamer::new(
-        world_seed,
-        fresh.planet.seed,
-        fresh.planet.radius_m,
-        save_dir.map(PathBuf::from),
-    );
-    let mut batch = batch.into_iter();
-    let seed_row = [
-        (positions[0], batch.next().expect("spawn row chunk 0")),
-        (positions[1], batch.next().expect("spawn row chunk 1")),
-        (positions[2], batch.next().expect("spawn row chunk 2")),
-    ];
-    new_chunks.seed(seed_row);
-    new_chunks.request(fresh.stream_position());
+    // Before the save below, which would write empty lists over the files.
+    load_fluids(&mut fresh, save_dir);
     *game = fresh;
     *chunks = new_chunks;
     viewport.remesh(chunks, game);

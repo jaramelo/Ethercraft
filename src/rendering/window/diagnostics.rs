@@ -124,7 +124,21 @@ impl Diagnostics {
                 }
                 match shot.as_str() {
                     "controls" => game.controls_open = true,
+                    "config" => {
+                        game.rebinding = Some(0);
+                        viewport.menu_ui.open_settings();
+                        *app_state = AppState::Paused;
+                    }
                     "hud" => {}
+                    "dossie" => {
+                        game.progress.phyla = (0..216).step_by(7).collect();
+                        game.journal_open = true;
+                    }
+                    "nav" => {
+                        let answered = game.navigation.planets().iter().map(|p| p.seed).step_by(2).take(2).collect();
+                        game.progress.ruin_planets = answered;
+                        game.navigation.toggle_panel();
+                    }
                     tab => {
                         game.inventory_open = true;
                         viewport.hud_ui.select_tab(tab);
@@ -423,6 +437,24 @@ impl Diagnostics {
                             if kind == "forest" {
                                 let mask = crate::universe::ecology::sample(game.planet.seed,crate::core::math::Vec3d::new(home.x,home.y,home.z));
                                 if best.map_or(true, |(_, score)| mask.forest > score) { best=Some((home,mask.forest)); }
+                            } else if kind == "city" || kind == "ruin" {
+                                use crate::universe::structures_v10::{nearby, SiteKind};
+                                let want = if kind == "city" { SiteKind::City } else { SiteKind::Ruin };
+                                if let Some(site) = nearby(&game.generator, game.planet.radius_m, home, 9000.0).into_iter().find(|s| s.kind == want) {
+                                    mineral_offset = if kind == "city" { 85.0 } else { 45.0 };
+                                    best = Some((site.center, 1.0));
+                                    break;
+                                }
+                            } else if kind == "meadow" {
+                                let tufts = crate::universe::ground_cover::discover(game.planet.seed, game.planet.radius_m, home).iter().filter(|p| p.species.is_some()).count() as f64;
+                                if best.map_or(true, |(_, most)| tufts > most) { best = Some((home, tufts)); }
+                                if tufts > 2500.0 { break; }
+                            } else if kind == "stream" {
+                                if let Some(site) = crate::universe::hydrology::survey(&game.generator, game.planet.radius_m, home).into_iter().last() {
+                                    mineral_offset = 32.0;
+                                    best = Some((site, 1.0));
+                                    break;
+                                }
                             } else if kind == "river" {
                                 if let Some(site) = crate::universe::hydrology::survey(&game.generator,game.planet.radius_m,home).into_iter().next() {
                                     best=Some((site,1.0)); break;
@@ -485,7 +517,17 @@ impl Diagnostics {
                             // land in the dry clearing beside the marker.
                             game.landing_marker(center)
                         } else {
-                            (center+side*mineral_offset).normalize().to_array()
+                            // First dry spot around the subject.
+                            let other = center.normalize().cross(side);
+                            (0..12)
+                                .map(|k| f64::from(k) * std::f64::consts::TAU / 12.0)
+                                .map(|a| (center + (side * a.cos() + other * a.sin()) * mineral_offset).normalize())
+                                .find(|d| {
+                                    let c = game.generator.column(crate::core::math::Vec3d::new(d.x, d.y, d.z), game.planet.radius_m);
+                                    c.water_level().is_none_or(|w| w <= c.ground())
+                                })
+                                .unwrap_or((center + side * mineral_offset).normalize())
+                                .to_array()
                         });
                         eprintln!("[WORLDGEN] {kind} real site={center:?} score={score:.2}");
                     }
@@ -564,6 +606,12 @@ impl Diagnostics {
                             }
                         }
                     }
+                    if let Some(center) = self.smoke_hull_anchor.filter(|_| matches!(std::env::var("AETHER_WORLDGEN_SCENE").as_deref(), Ok("city" | "ruin" | "stream" | "meadow"))) {
+                        // Clear of the hull, still facing the subject.
+                        let d = (game.astronaut + (center - game.astronaut).normalize() * 12.0).normalize();
+                        let ground = game.generator.exterior_radius(crate::core::math::Vec3d::new(d.x, d.y, d.z), game.planet.radius_m);
+                        game.astronaut = d * (ground + 2.4);
+                    }
                     if let Some(center)=self.smoke_hull_anchor {
                         let (east,up,north)=game.render_basis();
                         // The ship lands on the selected centre; a
@@ -599,13 +647,52 @@ impl Diagnostics {
                     }
                     if std::env::var_os("AETHER_OPEN_INVENTORY").is_some() { game.inventory_open = true; }
                 }
+                if std::env::var_os("AETHER_SHOW").is_some() || std::env::var_os("AETHER_ENEMIES").is_some() {
+                    // Park the landed ship behind the player.
+                    let behind = game.astronaut - game.forward_direction() * 40.0;
+                    game.ship = behind.normalize() * game.astronaut.length();
+                }
+                // Diagnostic: AETHER_SHOW=corpo|arvore|drone, a scene for a capture.
+                if let Ok(show) = std::env::var("AETHER_SHOW") {
+                    let up = game.astronaut.normalize();
+                    game.first_person = true;
+                    game.drone.mark = 4;
+                    game.drone.battery = 100.0;
+                    game.drone.out = true;
+                    game.inventory.slots[0] = crate::inventory::Stack { id: if show == "drone" { 573 } else { 575 }, count: 1, wear: 0 };
+                    game.inventory.selected = 0;
+                    match show.as_str() {
+                        "corpo" => game.pitch = -1.25,
+                        "arvore" => {
+                            game.pitch = 0.0;
+                            let base = game.astronaut + game.forward_direction() * 9.0 - up * 0.5;
+                            let side = up.any_orthonormal_vector();
+                            let other = up.cross(side);
+                            use crate::universe::vegetation::{BARK, FOLIAGE};
+                            let mut blocks: Vec<_> = (0..7).map(|h| (up * f64::from(h), BARK)).collect();
+                            for a in -2..=2 {
+                                for b in -2..=2 {
+                                    blocks.extend((5..8).map(|h| (up * f64::from(h) + side * f64::from(a) + other * f64::from(b), FOLIAGE)));
+                                }
+                            }
+                            // Slowed down so the capture finds it half way.
+                            game.falling_trees.push(crate::game::marks::FallingTree { base, axis: game.forward_direction(), age: -1.4, blocks });
+                        }
+                        _ => game.pitch = 0.1,
+                    }
+                }
                 if std::env::var_os("AETHER_ENEMIES").is_some() {
                     use crate::simulation::enemies::EnemyKind as K;
                     let up = game.astronaut.normalize();
                     let f = game.forward_direction();
                     let side = f.cross(up).normalize();
                     game.first_person = true;
-                    for (i, kind) in [K::Wendigo, K::LavaBeast, K::StoneGolem, K::Guardian].into_iter().enumerate() {
+                    let line = if std::env::var("AETHER_ENEMIES").is_ok_and(|v| v == "robos") {
+                        [K::Marksman, K::Ram, K::Harpy, K::Guardian]
+                    } else {
+                        [K::Wendigo, K::LavaBeast, K::StoneGolem, K::Guardian]
+                    };
+                    for (i, kind) in line.into_iter().enumerate() {
                         let p = game.eye_position() + f * 28.0 + side * ((i as f64 - 1.5) * 5.0);
                         let d = p.normalize();
                         let r = chunks.ground_below(d, p.length() + 6.0, &game.generator, game.planet.radius_m);
@@ -667,6 +754,7 @@ impl Diagnostics {
                 game.first_person = true;
                 game.input.forward = true;
                 game.input.sprint = true;
+                game.auto_jump = true;
                 // Turn away from walls: < 1.5 m of progress in 3 s.
                 if now.duration_since(self.bench_check.0).as_secs_f64() > 3.0 {
                     if game.astronaut.distance(self.bench_check.1) < 1.5 {

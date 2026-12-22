@@ -138,6 +138,30 @@ pub fn take_materials(inventory: &mut crate::inventory::Inventory, cost: &[(u16,
 }
 
 impl super::Game {
+    /// Worlds already explored, one globe each in the ship's corridor.
+    pub fn explored_worlds(&self) -> Vec<u64> {
+        let mut worlds = self.progress.surveyed_planets.clone();
+        for seed in &self.progress.ruin_planets {
+            if !worlds.contains(seed) {
+                worlds.push(*seed);
+            }
+        }
+        worlds
+    }
+
+    /// Back aboard: points at what the expedition added to the ship.
+    pub(crate) fn show_new_globes(&mut self) {
+        let worlds = self.explored_worlds().len();
+        if worlds > self.progress.globes_seen {
+            self.progress.globes_seen = worlds;
+            self.vesper.announce(
+                "globe",
+                crate::vesper::Mood::Info,
+                format!("Pendurei um globo do mundo novo no corredor. Já são {worlds}. Isto aqui está virando casa."),
+            );
+        }
+    }
+
     /// Energy spent by one fabrication batch aboard; free on the surface.
     pub fn spend_craft_energy(&mut self, made: u16) {
         if self.mode == super::Mode::Mothership {

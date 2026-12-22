@@ -25,9 +25,27 @@ pub const HARVEST: [(&str, crate::crafting::Family); 8] = [
     ("Isótopo cristalizado", crate::crafting::Family::Radioactive),
 ];
 
+/// Lower case without accents, so "cera" finds "Cerâmica".
+pub fn fold(text: &str) -> String {
+    text.to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ã' => 'a',
+            'é' | 'ê' => 'e',
+            'í' => 'i',
+            'ó' | 'ô' | 'õ' => 'o',
+            'ú' | 'ü' => 'u',
+            'ç' => 'c',
+            c => c,
+        })
+        .collect()
+}
+
 /// Only world blocks can be placed; suit parts and harvested goods cannot.
 pub const fn is_placeable(id: u16) -> bool {
     (id != 0 && id < crate::universe::liquid::LIQUID_BASE)
+        // Natural rocks sit right after the liquids.
+        || (id >= crate::universe::geology::GRANITE && id < 300)
         || (id >= 580 && id <= crate::tools::SAPLING)
         || (id >= 700 && id < 736)
         || (id >= 800 && id <= 808)
@@ -42,6 +60,7 @@ pub const fn max_stack(id: u16) -> u16 {
         || matches!(
             id,
             crate::codices::RELIC_GOPHER_TABLET | crate::codices::RELIC_ENOCH_ASTROLABE | crate::tools::ORE_DETECTOR
+                | crate::tools::DRONE_FIRST..=crate::tools::DRONE_LAST
         )
     {
         1
@@ -81,6 +100,9 @@ pub fn definition(id: u16) -> Option<ItemDef> {
     if let Some((_, name, category)) = crate::crafts::GOODS.iter().find(|g| g.0 == id) {
         return Some(ItemDef { id, name: (*name).into(), category });
     }
+    if let Some((_, name, category)) = crate::biomatter::GOODS.iter().find(|g| g.0 == id) {
+        return Some(ItemDef { id, name: (*name).into(), category });
+    }
     if let Some((_, name, category)) = crate::tools::GOODS.iter().find(|g| g.0 == id) {
         return Some(ItemDef {
             id,
@@ -99,7 +121,7 @@ pub fn definition(id: u16) -> Option<ItemDef> {
         return Some(ItemDef {
             id,
             name: "Muda de árvore".into(),
-            category: "Vegetacao",
+            category: "Vegetação",
         });
     }
     if id == crate::voxel::block::LAMP_ID {
@@ -134,7 +156,7 @@ pub fn definition(id: u16) -> Option<ItemDef> {
         return Some(ItemDef {
             id,
             name: (*name).into(),
-            category: "Estacoes",
+            category: "Estações",
         });
     }
     if let Some(mark) = crate::equipment::suit_mark(id).filter(|_| id >= crate::equipment::MARK_BASE) {
@@ -189,47 +211,47 @@ pub fn definition(id: u16) -> Option<ItemDef> {
     }
     let (name, category) = match id {
         1 => ("Basalto", "Rochas"),
-        2 => ("Chapa de titanio", "Construcao"),
-        3 => ("Aco", "Construcao"),
-        20 => ("Minerio de ferro", "Minerios"),
-        21 => ("Piche criogenico", "Substratos"),
-        22 => ("Regolito ferrico", "Substratos"),
-        23 => ("Gelo criogenico", "Substratos"),
-        24 => ("Rocha vulcanica", "Substratos"),
+        2 => ("Chapa de titânio", "Construção"),
+        3 => ("Aço", "Construção"),
+        20 => ("Minério de ferro", "Minérios"),
+        21 => ("Piche criogênico", "Substratos"),
+        22 => ("Regolito férrico", "Substratos"),
+        23 => ("Gelo criogênico", "Substratos"),
+        24 => ("Rocha vulcânica", "Substratos"),
         25 => ("Basalto estufado", "Substratos"),
         26 => ("Sedimento", "Substratos"),
         27 => ("Casca irradiada", "Substratos"),
-        28 => ("Micelio compacto", "Substratos"),
-        6 => ("Minerio de carvao", "Minerios"),
-        7 => ("Minerio de cobre", "Minerios"),
-        8 => ("Minerio de estanho", "Minerios"),
-        9 => ("Minerio de ouro", "Minerios"),
-        11 => ("Veio de cristal", "Minerios"),
-        13 => ("Fornalha", "Estacoes"),
+        28 => ("Micélio compacto", "Substratos"),
+        6 => ("Minério de carvão", "Minérios"),
+        7 => ("Minério de cobre", "Minérios"),
+        8 => ("Minério de estanho", "Minérios"),
+        9 => ("Minério de ouro", "Minérios"),
+        11 => ("Veio de cristal", "Minérios"),
+        13 => ("Fornalha", "Estações"),
         15 => ("Semente nativa", "Agricultura"),
-        16 => ("Interruptor", "Automacao"),
-        17 => ("Fio de cobre", "Automacao"),
-        19 => ("Lampada de sinal", "Automacao"),
-        29 => ("Funil", "Automacao"),
-        14 => ("Bau", "Estacoes"),
-        130 => ("Tronco termal", "Vegetacao"),
-        131 => ("Folhagem", "Vegetacao"),
-        132 => ("Cipo fibroso", "Vegetacao"),
-        133 => ("Musgo", "Vegetacao"),
-        134 => ("Vidro", "Construcao"),
-        135 => ("Tabuas", "Construcao"),
-        136 => ("Cerca", "Construcao"),
-        137 => ("Escada de pedra", "Construcao"),
-        138 => ("Porta", "Construcao"),
-        139 => ("Bancada de trabalho", "Estacoes"),
-        800 => ("Forja de precisão", "Estacoes"),
-        801 => ("Leito de abrigo", "Construcao"),
+        16 => ("Interruptor", "Automação"),
+        17 => ("Fio de cobre", "Automação"),
+        19 => ("Lâmpada de sinal", "Automação"),
+        29 => ("Funil", "Automação"),
+        14 => ("Baú", "Estações"),
+        130 => ("Tronco termal", "Vegetação"),
+        131 => ("Folhagem", "Vegetação"),
+        132 => ("Cipó fibroso", "Vegetação"),
+        133 => ("Musgo", "Vegetação"),
+        134 => ("Vidro", "Construção"),
+        135 => ("Tábuas", "Construção"),
+        136 => ("Cerca", "Construção"),
+        137 => ("Escada de pedra", "Construção"),
+        138 => ("Porta", "Construção"),
+        139 => ("Bancada de trabalho", "Estações"),
+        800 => ("Forja de precisão", "Estações"),
+        801 => ("Leito de abrigo", "Construção"),
         802 => ("Biolâmpada de esporos", "Luz"),
         803 => ("Tecido Miogênico Quimera", "Biomassa"),
         804 => ("Matriz Óssea Calcificada", "Biomassa"),
-        805 => ("Vitral Litúrgico", "Construcao"),
-        806 => ("Bronze Litúrgico", "Construcao"),
-        807 => ("Estante de Códices", "Estacoes"),
+        805 => ("Vitral Litúrgico", "Construção"),
+        806 => ("Bronze Litúrgico", "Construção"),
+        807 => ("Estante de Códices", "Estações"),
         808 => ("Âmbar de Seiva Colossal", "Luz"),
         _ => return None,
     };
@@ -268,6 +290,7 @@ pub fn catalog() -> Vec<ItemDef> {
     ids.extend([6, 7, 8, 9, 11, 13, 14, 15, 16, 17, 19, 29]);
     ids.extend(crate::tools::GOODS.iter().map(|g| g.0));
     ids.extend(crate::crafts::GOODS.iter().map(|g| g.0));
+    ids.extend(crate::biomatter::GOODS.iter().map(|g| g.0));
     ids.extend(crate::archaeology::GOODS.iter().map(|g| g.0));
     ids.extend(crate::comfort::GOODS.iter().map(|g| g.0));
     ids.extend(580..=crate::tools::SAPLING);
@@ -326,7 +349,20 @@ pub fn tooltip(stack: crate::inventory::Stack) -> String {
             tool.durability
         ));
     }
+    let effect = crate::tools::mark(stack.id);
+    if effect > 0 {
+        use crate::tools::ToolKind as K;
+        text.push_str(&format!("\nMark {}: ", ["I", "II", "III", "IV", "V", "VI"][usize::from(effect) - 1]));
+        text.push_str(&match crate::tools::tool(stack.id).map(|t| t.kind) {
+            _ if crate::tools::is_spear(stack.id) => if effect >= 3 { "interrompe o ataque do alvo" } else { "empurra o alvo" }.to_string(),
+            Some(K::Pick) => format!("ao quebrar rocha, revela veios a {:.0} m{}", crate::game::marks::vein_radius(effect), if effect == 6 { " e a camada" } else { "" }),
+            Some(K::Shovel) => match effect { 6 => "cava 3×3 com 2 de profundidade", 3..=5 => "cava 3×3", _ => "cava 1 bloco" }.to_string() + if effect >= 3 { " (agachado: 1 bloco)" } else { "" },
+            Some(K::Axe) => match effect { 6 => "derruba a árvore inteira (agachado: 1 bloco)", 3..=5 => "derruba os galhos junto (agachado: 1 bloco)", _ => "derruba mais rápido" }.to_string(),
+            _ => format!("aparo de {:.2} s{}", crate::tools::parry_window(stack.id), if effect == 6 { ", esquiva gasta metade" } else { "" }),
+        });
+    }
     match stack.id {
+        crate::tools::DRONE_FIRST..=crate::tools::DRONE_LAST => text.push_str("\nUso (botão direito): ativa o drone ou melhora o que você tem. X solta e recolhe; recarrega na nave-mãe.\nI coleta itens do chão · II ilumina · III +20 kg de carga · IV analisa minério e perigos."),
         crate::tools::MEDKIT => text.push_str("\nUso (botão direito): restaura +35 de vida imediatamente."),
         crate::tools::ORE_DETECTOR => text.push_str("\nUso (botão direito): varre o terreno carregado em ~48 m e aponta o veio mais próximo no HUD (gasta 2% de bateria, recarga de 5 s).\nAgachado + botão direito: troca o minério (ferro, cobre, estanho, carvão)."),
         crate::tools::CLIMBING_GEAR => text.push_str("\nUso: mantenha o kit na mão e segure a frente contra uma parede para subir (gasta estamina; solta no topo)."),
@@ -403,6 +439,15 @@ mod tests {
         assert!(text(590, 0).contains("Alimento:"));
         assert!(text(500, 10).contains("120/130"));
         assert!(text(700, 0).contains("Clima ideal:"));
+    }
+    #[test]
+    fn natural_rocks_go_back_to_the_ground_and_search_ignores_accents() {
+        for id in crate::rendering::rock_blocks::all_ids() {
+            assert!(is_placeable(id), "{id}");
+        }
+        assert!(!is_placeable(300));
+        assert!(!is_placeable(crate::universe::liquid::LIQUID_BASE));
+        assert_eq!(fold("Minério de CARVÃO"), "minerio de carvao");
     }
     #[test]
     fn every_block_has_an_item_and_air_does_not() {

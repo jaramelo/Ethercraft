@@ -1,6 +1,6 @@
 [package]
 name = "aether_engine"
-version = "0.0.2-beta.2"
+version = "0.0.2-beta.3"
 autobins = false
 edition = "2021"
 rust-version = "1.80"

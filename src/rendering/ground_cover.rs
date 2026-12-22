@@ -247,6 +247,7 @@ fn upscale(small: &[[u8; 4]; 16 * 16]) -> Vec<u8> {
 pub fn mesh(
     props: &[Prop],
     harvested: &std::collections::HashSet<u64>,
+    sprouts: &std::collections::HashSet<u64>,
     origin: DVec3,
     basis: (DVec3, DVec3, DVec3),
 ) -> TexturedMesh {
@@ -272,8 +273,9 @@ pub fn mesh(
             })
             .normalize();
         let north = up.cross(east);
-        let h = f64::from(p.params.height * p.scale);
-        let w = f64::from(p.params.width * p.scale) * 0.5;
+        let young = if sprouts.contains(&p.id) { 0.35 } else { 1.0 };
+        let h = f64::from(p.params.height * p.scale) * young;
+        let w = f64::from(p.params.width * p.scale) * 0.5 * young.max(0.6);
         if (18..=19).contains(&p.cutout) {
             // Orchard trees are real volumetric block crowns, not billboards.
             let center = p.position - origin;
@@ -355,16 +357,21 @@ pub fn mesh(
             // Reserved gap between the hand-drawn set and the catalog.
             continue;
         };
-        for turn in [0.0, std::f64::consts::FRAC_PI_2] {
-            let angle = f64::from(p.yaw) + turn;
+        let genes = p.species.map(|s| s.genes);
+        // The leaf colour of a species rides above the layer index.
+        let tex = tex | genes.map_or(0, |g| u32::from(g.tint) << 16);
+        let planes = genes.map_or(2, |g| g.planes);
+        for plane in 0..planes {
+            let angle = f64::from(p.yaw) + std::f64::consts::PI * f64::from(plane) / f64::from(planes);
             let side = east * angle.cos() + north * angle.sin();
             let center = p.position - origin;
+            let tip = up * h + side.cross(up) * (h * genes.map_or(0.0, |g| f64::from(g.arch)));
             mesh.face(
                 [
                     local(center - side * w),
                     local(center + side * w),
-                    local(center + side * w + up * h),
-                    local(center - side * w + up * h),
+                    local(center + side * w + tip),
+                    local(center - side * w + tip),
                 ],
                 local(side.cross(up)),
                 1.0,
@@ -374,8 +381,14 @@ pub fn mesh(
                 // emissive factor of a bioluminescent variant rides here.
                 [1.0 + p.emissive; 4],
             );
+            let first = mesh.vertices.len() - 4;
+            // Only the tips move: the shader reads the bend from how much
+            // longer than 1 the normal is.
+            let bend = 1.0 + genes.map_or(0.8, |g| g.supple);
+            for v in &mut mesh.vertices[first + 2..] {
+                v.normal = v.normal.map(|n| n * bend);
+            }
             if let Some((u0, v0)) = sub_uv {
-                let first = mesh.vertices.len() - 4;
                 for (k, (du, dv)) in [(0.0_f32, 0.0_f32), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
                     .into_iter()
                     .enumerate()

@@ -16,13 +16,16 @@ impl Game {
         }
         let radius = self.planet.radius_m;
         if self.mode == Mode::Foot {
+            let clock = self.world_clock();
             let generator = &self.generator;
+            let villages = &mut self.progress.villages;
             self.villagers.tick(
                 dt,
                 self.astronaut,
                 self.environment.time_s,
                 generator,
                 radius,
+                |site| crate::simulation::villagers::arrive(villages, site, clock),
                 |d, r| stream.ground_below(d, r, generator, radius),
             );
             self.garrison_timer -= dt;
@@ -70,7 +73,7 @@ impl Game {
                 let armor = self.armor_factor();
                 let raw =
                     outcome.damage * armor + outcome.thermal_damage * self.environment.suit.hot_use;
-                self.health = (self.health - raw * block * self.progress.damage_factor()).max(0.0);
+                self.health = (self.health - raw * block * self.progress.damage_factor() * self.difficulty.factor()).max(0.0);
                 if std::env::var_os("AETHER_QA_DAMAGE").is_some() {
                     let closest = self
                         .enemies

@@ -464,7 +464,64 @@ fn hard_scifi_detail(art: &mut Art, front: f32, truss: f32, rear: f32) {
     }
 }
 
-pub fn build(mesh: &mut Mesh, grid: &ShipGrid, place: &dyn Fn(Vec3) -> Vec3) {
+/// What the expeditions brought home; changes the interior when it changes.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Trophies {
+    pub worlds: Vec<u64>,
+    pub archives: usize,
+    pub greenhouse: bool,
+    pub infirmary: bool,
+}
+
+impl Trophies {
+    pub fn of(game: &crate::game::Game) -> Self {
+        Self {
+            worlds: game.explored_worlds(),
+            archives: game.progress.archives.len(),
+            greenhouse: game.ship_systems.greenhouse,
+            infirmary: game.ship_systems.infirmary,
+        }
+    }
+}
+
+fn trophies(art: &mut Art, floor: f32, t: &Trophies) {
+    // One hanging globe per world, both sides of the corridor, above heads.
+    for (i, seed) in t.worlds.iter().take(28).enumerate() {
+        let class = crate::universe::planet_class::class_of(*seed).id;
+        let c = super::nav_map::class_color(class);
+        let color = [c.r(), c.g(), c.b()].map(|v| f32::from(v) / 255.0);
+        let at = Vec3::new(if i % 2 == 0 { -1.2 } else { 1.2 }, floor + 5.0, 15.0 - (i / 2) as f32 * 3.0);
+        art.sphere(at, 0.42, color);
+        art.boxy([at.x, floor + 6.1, at.z], [0.04, 1.4, 0.04], STEEL);
+        art.boxy([at.x, floor + 5.0, at.z], [1.1, 0.03, 0.03], AMBER);
+    }
+    // Fifteen lamps over the commander's screen, one per archive.
+    for i in 0..15 {
+        let color = if i < t.archives { AMBER } else { GRAPHITE };
+        art.boxy([-3.9 + i as f32 * 0.56, floor + 2.36, 26.6], [0.34, 0.16, 0.10], color);
+    }
+    if t.greenhouse {
+        art.boxy([15.4, floor + 0.4, 5.6], [2.2, 0.8, 3.4], STEEL);
+        art.boxy([15.4, floor + 0.84, 5.6], [2.0, 0.08, 3.2], [0.24, 0.16, 0.10]);
+        for i in 0..10 {
+            let (x, z) = (14.8 + (i % 2) as f32 * 1.2, 4.3 + (i / 2) as f32 * 0.65);
+            let tall = 0.5 + (i * 7 % 5) as f32 * 0.12;
+            art.boxy([x, floor + 0.88 + tall * 0.5, z], [0.10, tall, 0.10], [0.20, 0.50, 0.18]);
+            art.boxy([x, floor + 0.88 + tall, z], [0.46, 0.22, 0.46], [0.28, 0.68, 0.24]);
+        }
+        art.boxy([15.4, floor + 3.0, 5.6], [1.6, 0.10, 3.0], [1.0, 0.72, 0.86]);
+    }
+    if t.infirmary {
+        art.boxy([15.4, floor + 0.45, 15.0], [1.5, 0.5, 2.6], STEEL);
+        art.boxy([15.4, floor + 0.78, 15.0], [1.4, 0.18, 2.5], WHITE);
+        art.boxy([15.4, floor + 0.92, 16.0], [1.1, 0.16, 0.5], [0.62, 0.80, 0.90]);
+        art.boxy([16.6, floor + 1.9, 15.0], [0.10, 0.9, 1.4], SCREEN);
+        art.boxy([16.54, floor + 1.9, 15.0], [0.03, 0.5, 0.16], [0.9, 0.25, 0.22]);
+        art.boxy([16.54, floor + 1.9, 15.0], [0.03, 0.16, 0.5], [0.9, 0.25, 0.22]);
+    }
+}
+
+pub fn build(mesh: &mut Mesh, grid: &ShipGrid, t: &Trophies, place: &dyn Fn(Vec3) -> Vec3) {
     if !has_new_layout(grid) {
         return;
     }
@@ -472,6 +529,7 @@ pub fn build(mesh: &mut Mesh, grid: &ShipGrid, place: &dyn Fn(Vec3) -> Vec3) {
     let hull_z = grid.half_sizes[2] as f32;
     let mut art = Art { mesh, place };
     interior(&mut art, floor);
+    trophies(&mut art, floor, t);
     exterior(&mut art, hull_z);
 }
 

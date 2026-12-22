@@ -24,8 +24,38 @@ pub(super) fn handle_key(
     window: &Window,
     save_dir: Option<&std::path::Path>,
 ) {
-    if let PhysicalKey::Code(code) = event.physical_key {
-        let pressed = event.state == ElementState::Pressed;
+    let PhysicalKey::Code(raw) = event.physical_key else {
+        return;
+    };
+    let pressed = event.state == ElementState::Pressed;
+    if let Some(action) = game.rebinding.filter(|_| pressed) {
+        // Reserved keys leave the question open; Esc drops it.
+        if raw == KeyCode::Escape || game.keymap.bind(action, raw) {
+            game.rebinding = None;
+        }
+        return;
+    }
+    if let Some(code) = game.keymap.translate(raw) {
+        handle_code(keys, code, pressed, event.repeat, game, chunks, viewport, app_state, cursor_grabbed, window, save_dir);
+    }
+}
+
+/// `code` is the default key of the action, whatever key or button caused it.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn handle_code(
+    keys: &mut KeyState,
+    code: KeyCode,
+    pressed: bool,
+    repeat: bool,
+    game: &mut Game,
+    chunks: &ChunkStreamer,
+    viewport: &mut Viewport,
+    app_state: &mut AppState,
+    cursor_grabbed: &mut bool,
+    window: &Window,
+    save_dir: Option<&std::path::Path>,
+) {
+    {
         // A released key always lets go, even while a menu, the chat or the
         // pause screen swallows the rest of the input: otherwise W released
         // behind the inventory keeps the astronaut walking.
@@ -64,13 +94,13 @@ pub(super) fn handle_key(
             return;
         }
         if game.inventory_open && viewport.hud_ui.wants_keyboard()
-            && !matches!(code, KeyCode::Escape | KeyCode::F6) { return; }
+            && !matches!(code, KeyCode::Escape) { return; }
           let modal = game.inventory_open || game.journal_open || game.open_book.is_some() || game.navigation.panel_open() || game.controls_open;
-         if modal && !matches!(code, KeyCode::Escape | KeyCode::KeyN | KeyCode::KeyK | KeyCode::F6)
+         if modal && !matches!(code, KeyCode::Escape | KeyCode::KeyN | KeyCode::KeyK)
              && !(code == KeyCode::KeyE && !viewport.hud_ui.wants_keyboard()) { return; }
          if (*app_state) != AppState::Playing && code != KeyCode::Escape { return; }
          if code == KeyCode::F3 {
-             if pressed && !event.repeat {
+             if pressed && !repeat {
                  keys.f3_held = true;
                  keys.f3_combo = false;
              } else if !pressed {
@@ -79,7 +109,7 @@ pub(super) fn handle_key(
              }
              return;
          }
-         if keys.f3_held && pressed && !event.repeat {
+         if keys.f3_held && pressed && !repeat {
              let combo = match code {
                  KeyCode::KeyF => {
                      let step = if game.input.crouch { -1 } else { 1 };
@@ -108,8 +138,8 @@ pub(super) fn handle_key(
              }
          }
          match code {
-            KeyCode::F1 if pressed && !event.repeat => game.hud_hidden = !game.hud_hidden,
-            KeyCode::F2 if pressed && !event.repeat => {
+            KeyCode::F1 if pressed && !repeat => game.hud_hidden = !game.hud_hidden,
+            KeyCode::F2 if pressed && !repeat => {
                 let folder = save_dir.map(std::path::Path::to_path_buf).unwrap_or_else(|| PathBuf::from(".")).join("screenshots");
                 match std::fs::create_dir_all(&folder) {
                     Ok(()) => {
@@ -121,7 +151,7 @@ pub(super) fn handle_key(
                     Err(error) => game.chat.print(format!("Falha na captura: {error}")),
                 }
             }
-            KeyCode::F5 if pressed && !event.repeat => {
+            KeyCode::F5 if pressed && !repeat => {
                 // First person, third person behind, third person in front.
                 match (game.first_person, game.camera_front) {
                     (true, _) => { game.first_person = false; game.camera_front = false; }
@@ -129,25 +159,25 @@ pub(super) fn handle_key(
                     (false, true) => { game.first_person = true; game.camera_front = false; }
                 }
             }
-            KeyCode::F11 if pressed && !event.repeat => {
+            KeyCode::F11 if pressed && !repeat => {
                 let next = if window.fullscreen().is_some() { None } else { Some(winit::window::Fullscreen::Borderless(None)) };
                 window.set_fullscreen(next);
                 }
             KeyCode::Tab => game.show_players = pressed,
-            KeyCode::KeyT if pressed && !event.repeat => {
+            KeyCode::KeyT if pressed && !repeat => {
                 game.input = Default::default();
                 game.chat.open_with("");
             }
-            KeyCode::Slash if pressed && !event.repeat => {
+            KeyCode::Slash if pressed && !repeat => {
                 game.input = Default::default();
                 game.chat.open_with("/");
             }
-            KeyCode::KeyE if pressed && !event.repeat => {
+            KeyCode::KeyE if pressed && !repeat => {
                 game.inventory_open = !game.inventory_open;
                 game.input = Default::default();
                 if game.navigation.panel_open() { game.navigation.toggle_panel(); }
             }
-            KeyCode::KeyG if pressed && !event.repeat && game.inventory.creative => {
+            KeyCode::KeyG if pressed && !repeat && game.inventory.creative => {
                 game.creative_flying = !game.creative_flying;
                 game.vertical_speed = 0.0;
             }
@@ -176,7 +206,7 @@ pub(super) fn handle_key(
                     AppState::Loading => {}
                 }
             }
-            KeyCode::KeyL if pressed && !event.repeat && game.inventory.creative && (*app_state) == AppState::Playing => {
+            KeyCode::KeyL if pressed && !repeat && game.inventory.creative && (*app_state) == AppState::Playing => {
                 // Debug canister: eight finite units, not an infinite source.
                 let point = game.astronaut + game.forward_direction() * 2.0;
                 let cell = (point / crate::voxel::chunk::VOXEL_SIZE_M).floor();
@@ -187,7 +217,7 @@ pub(super) fn handle_key(
             }
             KeyCode::KeyW => {
                 game.input.forward = pressed;
-                if pressed && !event.repeat {
+                if pressed && !repeat {
                     // Double tap W sprints until W is released.
                     if keys.last_w.is_some_and(|t| t.elapsed().as_secs_f64() < 0.3) {
                         keys.w_sprint = true;
@@ -204,7 +234,7 @@ pub(super) fn handle_key(
             KeyCode::KeyD => game.input.right = pressed,
             KeyCode::Space => {
                 game.input.up = pressed;
-                if pressed && !event.repeat {
+                if pressed && !repeat {
                     // Double tap toggles flight in creative mode.
                     if game.inventory.creative && keys.last_space.is_some_and(|t| t.elapsed().as_secs_f64() < 0.3) {
                         game.creative_flying = !game.creative_flying;
@@ -223,7 +253,7 @@ pub(super) fn handle_key(
                 keys.ctrl_held = pressed;
                 game.input.sprint = pressed || keys.w_sprint;
             }
-            KeyCode::KeyQ if pressed && !event.repeat && matches!(game.mode, Mode::Foot | Mode::Mothership) => {
+            KeyCode::KeyQ if pressed && !repeat && matches!(game.mode, Mode::Foot | Mode::Mothership) => {
                 game.drop_selected(keys.ctrl_held);
             }
             KeyCode::Digit1 => game.inventory.selected = 0,
@@ -259,14 +289,15 @@ pub(super) fn handle_key(
                 }
             }
             KeyCode::KeyR => game.input.mine = pressed,
-            KeyCode::KeyF if pressed && !event.repeat => { if !game.interact() { eprintln!("Get near the ship (or land and slow down) to use F"); } },
-            KeyCode::KeyB if pressed && !event.repeat => game.orbit_view = !game.orbit_view,
-            KeyCode::KeyP if pressed && !event.repeat => game.drop_waypoint(game.input.crouch),
-            KeyCode::KeyK if pressed && !event.repeat && (*app_state) == AppState::Playing => {
+            KeyCode::KeyF if pressed && !repeat => { if !game.interact() { eprintln!("Get near the ship (or land and slow down) to use F"); } },
+            KeyCode::KeyB if pressed && !repeat => game.orbit_view = !game.orbit_view,
+            KeyCode::KeyX if pressed && !repeat => game.toggle_drone(),
+            KeyCode::KeyP if pressed && !repeat => game.drop_waypoint(game.input.crouch),
+            KeyCode::KeyK if pressed && !repeat && (*app_state) == AppState::Playing => {
                 game.journal_open = !game.journal_open;
             }
             // J: Vesper repeats the current objective; Shift+J mutes/unmutes her.
-            KeyCode::KeyJ if pressed && !event.repeat => {
+            KeyCode::KeyJ if pressed && !repeat => {
                 if game.input.crouch {
                     game.vesper.muted = !game.vesper.muted;
                 } else {
@@ -275,12 +306,12 @@ pub(super) fn handle_key(
                     game.vesper.remind(step);
                 }
             }
-            KeyCode::KeyV if pressed && !event.repeat => {
+            KeyCode::KeyV if pressed && !repeat => {
                 // The cursor grab follows the game state each frame.
                 game.first_person = !game.first_person;
                 eprintln!("Câmera: {}", if game.first_person { "1ª pessoa" } else { "3ª pessoa" });
             }
-            KeyCode::KeyZ if pressed && !event.repeat => {
+            KeyCode::KeyZ if pressed && !repeat => {
                 // Cycle: 1/4, 1/2, 3/4, whole block, stairs, wall.
                 let mode = if game.build_shape > 0 { 3 + game.build_shape } else { game.slab_quarters - 1 };
                 let next = (mode + 1) % 6;
@@ -288,11 +319,11 @@ pub(super) fn handle_key(
                 let label = ["1/4 de bloco", "meio bloco", "3/4 de bloco", "bloco inteiro", "escada", "muro"];
                 game.chat.print(format!("Colocar: {} (Z troca)", label[usize::from(next)]));
             }
-            KeyCode::KeyM if pressed && !event.repeat => {
+            KeyCode::KeyM if pressed && !repeat => {
                 viewport.ui.toggle_map(game.position().normalize());
                 game.input = Default::default();
             }
-KeyCode::KeyN if pressed && !event.repeat =>
+KeyCode::KeyN if pressed && !repeat =>
             {
                 game.navigation.toggle_panel();
                 game.inventory_open = false;

@@ -1,0 +1,547 @@
+//! Exobiology: the 216 phyla of the three compendia (fauna, general exotics,
+//! apex) and the rule that decides which of them can live at a place.
+//! Lore: engineered by the Chimera Protocol, not aliens (see `anomalies`).
+use super::exobio_table::PHYLA;
+use crate::core::seed::mix64;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LifeScaleTier {
+    MicroColony,
+    Standard,
+    ApexCreature,
+    TitanMegastructure,
+}
+
+/// Body plan: which voxels the sculptor fills and which limbs move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Plan {
+    Walker(u8),
+    Serpent,
+    Flyer,
+    Dragon,
+    Jelly,
+    Swarm,
+    Radial(u8),
+    Ball,
+    Rings,
+    Helix,
+    Jaw,
+    Vine,
+    Pitcher,
+    Flower,
+    Cactus,
+    Monolith,
+    Hill,
+    Mushroom,
+    Shelf,
+    Patch,
+    Tubes,
+    Crystals,
+    Fan,
+    Veil,
+    Blob,
+    Motes,
+    Ghost,
+    Golem,
+    /// Built from real voxels by worldgen v12 (`megaslots`), never a mesh.
+    Tree,
+}
+
+/// Where a phylum lives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Home {
+    Any,
+    Plain,
+    Desert,
+    Forest,
+    Mountain,
+    Volcano,
+    Cold,
+    Cryo,
+    Cave,
+    Sea,
+    Deep,
+    Shore,
+    Storm,
+    Night,
+    Radiation,
+    Ruin,
+    Sky,
+    Bright,
+    Salt,
+    Metal,
+    Anomaly,
+}
+
+/// What a phylum does to the world around it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Act {
+    Drift,
+    Graze,
+    Flee,
+    Guard,
+    Stalk,
+    Ambush,
+    Snap,
+    Pull,
+    Shock,
+    Recharge,
+    Breath(Element),
+    Blink,
+    Levitate,
+    Stasis,
+    Magnet,
+    Burst,
+    Cushion,
+    Slick,
+    Water,
+    Glow,
+    Pulse,
+    Corrode,
+    RevealRuin,
+    RevealOre,
+    Mimic,
+    Titan,
+    Worm,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Element {
+    Fire,
+    Frost,
+    Acid,
+    Bolt,
+    Light,
+    Steam,
+    Gamma,
+}
+
+impl Element {
+    /// Suit protection that answers it (index into `equipment::HAZARDS`).
+    pub const fn hazard(self) -> usize {
+        match self {
+            Self::Fire | Self::Light | Self::Steam => crate::equipment::HEAT,
+            Self::Frost => crate::equipment::COLD,
+            Self::Acid => crate::equipment::TOXIC,
+            Self::Bolt | Self::Gamma => crate::equipment::RADIATION,
+        }
+    }
+    pub const fn color(self) -> [f32; 3] {
+        match self {
+            Self::Fire => [1.0, 0.48, 0.12],
+            Self::Frost => [0.62, 0.90, 1.0],
+            Self::Acid => [0.66, 0.95, 0.20],
+            Self::Bolt => [0.66, 0.62, 1.0],
+            Self::Light => [1.0, 0.95, 0.62],
+            Self::Steam => [0.88, 0.92, 0.94],
+            Self::Gamma => [0.30, 0.95, 0.75],
+        }
+    }
+}
+
+/// Body features the sculptor adds (bits of [`Phylum::look`]).
+pub mod look {
+    pub const SHELL: u32 = 1;
+    pub const HORN: u32 = 2;
+    pub const CRYSTAL: u32 = 4;
+    pub const GARDEN: u32 = 8;
+    pub const FUNGI: u32 = 16;
+    pub const TUSK: u32 = 32;
+    pub const EARS: u32 = 64;
+    pub const SPINE: u32 = 128;
+    pub const WING: u32 = 256;
+    pub const TAIL: u32 = 512;
+    pub const LONG: u32 = 1024;
+    pub const GLOW: u32 = 2048;
+    pub const ICE: u32 = 4096;
+    pub const METAL: u32 = 8192;
+    pub const ROCK: u32 = 16384;
+    pub const FUR: u32 = 32768;
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Phylum {
+    pub latin: &'static str,
+    pub name: &'static str,
+    pub plan: Plan,
+    /// Largest dimension of an adult, metres.
+    pub size: f32,
+    pub look: u32,
+    pub rgb: [u8; 3],
+    pub home: Home,
+    pub act: Act,
+    /// Atomic numbers of its yield, richest first.
+    pub yields: [u8; 3],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Book {
+    Fauna,
+    Exotic,
+    Apex,
+}
+
+/// Index into the catalogue: 0..72 fauna, 72..144 exotics, 144..216 apex.
+pub type Id = u16;
+pub const COUNT: usize = 216;
+
+pub fn get(id: Id) -> &'static Phylum {
+    &PHYLA[usize::from(id) % COUNT]
+}
+pub fn find(latin: &str) -> Id {
+    PHYLA.iter().position(|p| p.latin == latin).expect("phylum in the catalogue") as Id
+}
+pub const fn book(id: Id) -> Book {
+    match id / 72 {
+        0 => Book::Fauna,
+        1 => Book::Exotic,
+        _ => Book::Apex,
+    }
+}
+/// Number printed in its compendium, 1..=72.
+pub const fn number(id: Id) -> u16 {
+    id % 72 + 1
+}
+
+impl Phylum {
+    pub fn tier(&self) -> LifeScaleTier {
+        match self.size {
+            s if s >= 180.0 => LifeScaleTier::TitanMegastructure,
+            s if s >= 15.0 => LifeScaleTier::ApexCreature,
+            s if s >= 0.8 => LifeScaleTier::Standard,
+            _ => LifeScaleTier::MicroColony,
+        }
+    }
+    pub const fn has(&self, bit: u32) -> bool {
+        self.look & bit != 0
+    }
+    /// Colonies and plants: they never leave their spot.
+    pub const fn rooted(&self) -> bool {
+        matches!(
+            self.plan,
+            Plan::Jaw | Plan::Vine | Plan::Pitcher | Plan::Flower | Plan::Cactus | Plan::Mushroom | Plan::Shelf
+                | Plan::Patch | Plan::Tubes | Plan::Crystals | Plan::Fan | Plan::Veil | Plan::Tree
+        ) || matches!(self.act, Act::Snap | Act::Cushion | Act::Slick)
+    }
+    pub const fn flies(&self) -> bool {
+        matches!(self.plan, Plan::Flyer | Plan::Dragon | Plan::Swarm | Plan::Motes | Plan::Helix | Plan::Rings)
+            || matches!((self.plan, self.home), (Plan::Jelly, Home::Sky | Home::Storm | Home::Anomaly) | (Plan::Serpent, Home::Sky))
+    }
+    pub const fn hostile(&self) -> bool {
+        matches!(self.act, Act::Stalk | Act::Ambush | Act::Snap | Act::Pull | Act::Shock | Act::Breath(_) | Act::Blink | Act::Worm)
+    }
+    /// One line for the scanner: what to do with it.
+    pub const fn advice(&self) -> &'static str {
+        match self.act {
+            Act::Drift => "Observar",
+            Act::Graze => "Manada: aproxime devagar",
+            Act::Flee => "Arisco: agache para chegar perto",
+            Act::Guard => "Só ataca se for ferido",
+            Act::Stalk => "Caça: lute ou recue",
+            Act::Ambush => "Emboscada: mantenha distância",
+            Act::Snap => "Não pise no centro",
+            Act::Pull => "Laço: corte ou corra",
+            Act::Shock => "Drena bateria",
+            Act::Recharge => "Toque: carrega bateria e queima",
+            Act::Breath(_) => "Sopro: saia da frente do brilho",
+            Act::Blink => "Salta no espaço: siga o som",
+            Act::Levitate => "Gravidade fraca ao redor",
+            Act::Stasis => "Tempo lento ao redor",
+            Act::Magnet => "Puxa o traje metálico",
+            Act::Burst => "Estoura ao pisar",
+            Act::Cushion => "Amortece quedas",
+            Act::Slick => "Piso escorregadio",
+            Act::Water => "Rende água",
+            Act::Glow => "Ilumina o entorno",
+            Act::Pulse => "Reage aos passos",
+            Act::Corrode => "Corrói: traje selado",
+            Act::RevealRuin => "Aponta ruínas próximas",
+            Act::RevealOre => "Marca um depósito mineral",
+            Act::Mimic => "Só se move sem ser visto",
+            Act::Titan => "Pode ser escalado: ande contra ele",
+            Act::Worm => "Atraído por corrida e escavação",
+        }
+    }
+    pub const fn risk(&self) -> &'static str {
+        match self.act {
+            Act::Worm | Act::Breath(_) => "extremo",
+            Act::Titan => "alto",
+            _ if self.hostile() => "alto",
+            Act::Guard | Act::Recharge | Act::Corrode | Act::Burst | Act::Magnet => "médio",
+            _ => "baixo",
+        }
+    }
+}
+
+/// Everything the viability filter reads about a place.
+#[derive(Clone, Copy, Debug)]
+pub struct ExobiologySpawnContext {
+    pub gravity_g: f32,
+    pub temp_k: f32,
+    pub pressure_atm: f32,
+    pub radiation_msv_h: f32,
+    pub war_ruin_density: f32,
+    pub seismic_activity: f32,
+    /// The planet has a biosphere: water-and-carbon life can exist.
+    pub living: bool,
+    pub place: Place,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Place {
+    pub underground: bool,
+    /// Metres of liquid over the ground.
+    pub depth: f32,
+    /// Metres above the planet's reference radius.
+    pub height: f32,
+    pub night: bool,
+    pub storm: bool,
+    pub lush: bool,
+    pub shore: bool,
+    pub anomaly: bool,
+    pub bright_star: bool,
+}
+
+pub const DOMAINS: [[&str; 4]; 2] = [
+    ["Carbo-Hydra", "Silico-Solvens", "Cryo-Ammonia", "Metallo-Ferrea"],
+    ["Hyper-Carbono", "Litho-Tectonica", "Plasma-Magnetica", "Quantum-Metrica"],
+];
+
+const fn metal(z: u8) -> bool {
+    matches!(z, 22..=30 | 40..=47 | 60 | 74..=83 | 90 | 92)
+}
+
+/// Biochemical domain, or `None` when this chemistry cannot hold together at
+/// that temperature. Apex phyla get theirs from the superphylum.
+pub fn domain(id: Id, ctx: &ExobiologySpawnContext) -> Option<u8> {
+    let p = get(id);
+    if book(id) == Book::Apex {
+        return Some(match (number(id) - 1) / 8 {
+            0 | 2 | 6 | 7 => 0,
+            1 | 3 => 1,
+            4 => 2,
+            5 => 3,
+            _ if matches!(p.latin, "Prism-Angel" | "Fractal-Leviathan" | "Genesis-Chimera") => 3,
+            _ => 1,
+        })
+        .filter(|d| match d {
+            // Flesh of carbon burns or freezes solid; rock, plasma and phase do not.
+            0 if p.tier() != LifeScaleTier::TitanMegastructure => {
+                (90.0..700.0).contains(&ctx.temp_k) && (ctx.living || !p.rooted())
+            }
+            _ => true,
+        });
+    }
+    if metal(p.yields[0]) {
+        return (ctx.temp_k < 1200.0).then_some(3);
+    }
+    match ctx.temp_k {
+        t if t < 235.0 => Some(2),
+        t if t < 350.0 => ctx.living.then_some(0),
+        t if t < 720.0 => Some(1),
+        _ => None,
+    }
+}
+
+const KINGDOMS: [&str; 8] = [
+    "Fitófago", "Predador", "Litófago", "Radiófago", "Termófago", "Eletrófago", "Decompositor", "Simbionte",
+];
+/// Metabolic kingdom from what it eats and does.
+pub fn kingdom(id: Id) -> &'static str {
+    let p = get(id);
+    KINGDOMS[match (p.home, p.act) {
+        (Home::Radiation, _) => 3,
+        (Home::Storm, _) | (_, Act::Shock | Act::Recharge) => 5,
+        (Home::Volcano, _) => 4,
+        _ if p.hostile() => 1,
+        (Home::Ruin, _) => 6,
+        (Home::Cave | Home::Metal | Home::Salt | Home::Mountain, _) => 2,
+        (_, Act::Graze | Act::Flee) => 0,
+        _ => 7,
+    }]
+}
+
+/// How well a phylum's home matches a place: 0 = impossible.
+fn fits(home: Home, c: &ExobiologySpawnContext) -> f32 {
+    let p = &c.place;
+    let wet = p.depth > 1.5;
+    if matches!(home, Home::Sea | Home::Deep) != wet || p.underground != matches!(home, Home::Cave) {
+        // Anything mineral or luminous may also be found in a cave.
+        let shared = p.underground && !wet && matches!(home, Home::Metal | Home::Anomaly | Home::Radiation | Home::Any);
+        if !shared {
+            return 0.0;
+        }
+    }
+    let when = |yes: bool, w: f32| if yes { w } else { 0.0 };
+    match home {
+        Home::Any => 0.5,
+        Home::Plain => when(p.height < 220.0, 1.0),
+        Home::Desert => when(!p.lush && c.temp_k > 275.0, 1.4),
+        Home::Forest => when(p.lush, 1.4),
+        Home::Mountain => when(p.height > 90.0 || c.gravity_g > 1.4, 1.6),
+        Home::Volcano => when(c.temp_k > 360.0 || c.seismic_activity > 0.6, 2.0),
+        Home::Cold => when(c.temp_k < 268.0, 2.0),
+        Home::Cryo => when(c.temp_k < 180.0, 2.4),
+        Home::Cave | Home::Sea => 1.0,
+        Home::Deep => when(p.depth > 25.0, 1.3),
+        Home::Shore => when(p.shore, 2.5),
+        Home::Storm => when(p.storm, 4.0),
+        Home::Night => when(p.night, 2.0),
+        Home::Radiation => when(c.radiation_msv_h > 0.5, 3.0),
+        Home::Ruin => when(c.war_ruin_density > 0.0, c.war_ruin_density * 3.0),
+        Home::Sky => when(c.pressure_atm > 0.05, 0.8),
+        Home::Bright => when(p.bright_star && !p.night, 2.0),
+        Home::Salt => when(c.temp_k > 290.0 && !p.lush, 0.8),
+        Home::Metal => when(c.seismic_activity > 0.3 || p.underground, 0.7),
+        Home::Anomaly => when(p.anomaly, 5.0),
+    }
+}
+
+/// Spawn weight of a phylum here; 0 = it cannot be born.
+pub fn viability(id: Id, c: &ExobiologySpawnContext) -> f32 {
+    let p = get(id);
+    if p.plan == Plan::Tree || p.tier() == LifeScaleTier::TitanMegastructure || p.act == Act::Worm {
+        return 0.0; // owned by `megaslots`
+    }
+    if domain(id, c).is_none() || p.flies() && c.pressure_atm < 0.05 && !matches!(p.plan, Plan::Rings | Plan::Helix) {
+        return 0.0;
+    }
+    // Rare by nature, as the compendia ask.
+    let rare = match p.latin {
+        "Chimerazoa" | "Chimeramyca" | "Fractalmite" | "Prism-Angel" => 0.08,
+        _ if p.tier() == LifeScaleTier::ApexCreature => 0.45,
+        _ => 1.0,
+    };
+    fits(p.home, c) * rare
+}
+
+/// Draws one phylum among those `keep` accepts that can live here.
+pub fn draw(hash: u64, c: &ExobiologySpawnContext, keep: impl Fn(&Phylum) -> bool) -> Option<Id> {
+    let weights: Vec<(Id, f32)> = (0..COUNT as Id)
+        .filter(|id| keep(get(*id)))
+        .map(|id| (id, viability(id, c)))
+        .filter(|(_, w)| *w > 0.0)
+        .collect();
+    let total: f32 = weights.iter().map(|(_, w)| w).sum();
+    let mut roll = super::v10::unit(hash, 0x4558_4f42) as f32 * total;
+    for (id, w) in &weights {
+        roll -= w;
+        if roll <= 0.0 {
+            return Some(*id);
+        }
+    }
+    weights.last().map(|(id, _)| *id)
+}
+
+/// The profile of one individual (contract of the Exobiology update).
+#[derive(Clone, Copy, Debug)]
+pub struct ExobiologyEntityProfile {
+    pub scale_tier: LifeScaleTier,
+    pub domain_id: u8,
+    pub kingdom: &'static str,
+    pub phylum_id: Id,
+    pub can_phase_teleport: bool,
+    pub emits_dynamic_light: bool,
+    pub terrain_deformation_radius: f32,
+}
+
+pub fn profile(id: Id, domain_id: u8) -> ExobiologyEntityProfile {
+    let p = get(id);
+    ExobiologyEntityProfile {
+        scale_tier: p.tier(),
+        domain_id,
+        kingdom: kingdom(id),
+        phylum_id: id,
+        can_phase_teleport: matches!(p.act, Act::Blink | Act::Mimic),
+        emits_dynamic_light: p.has(look::GLOW),
+        terrain_deformation_radius: match p.act {
+            Act::Worm => (p.size * 0.022).clamp(2.0, 5.0),
+            Act::Titan => (p.size * 0.008).clamp(1.5, 5.0),
+            _ => 0.0,
+        },
+    }
+}
+
+/// Individual size around the adult of its phylum: 70 % to 125 %.
+pub fn grown(id: Id, hash: u64) -> f64 {
+    f64::from(get(id).size) * (0.70 + super::v10::unit(mix64(hash), 0x5349_5a45) * 0.55)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(temp_k: f32, living: bool) -> ExobiologySpawnContext {
+        ExobiologySpawnContext {
+            gravity_g: 1.0,
+            temp_k,
+            pressure_atm: 1.0,
+            radiation_msv_h: 0.0,
+            war_ruin_density: 0.3,
+            seismic_activity: 0.2,
+            living,
+            place: Place { lush: living, ..Default::default() },
+        }
+    }
+
+    #[test]
+    fn the_catalogue_is_whole_and_unique() {
+        assert_eq!(PHYLA.len(), COUNT);
+        let mut names = std::collections::HashSet::new();
+        for (i, p) in PHYLA.iter().enumerate() {
+            assert!(names.insert(p.latin), "{} twice", p.latin);
+            assert!(p.size > 0.0 && !p.name.is_empty());
+            let pays = p.yields.iter().any(|z| crate::fabrication::element_item(*z).is_some());
+            assert!(pays, "{} yields nothing the game knows", p.latin);
+            assert!(number(i as Id) <= 72);
+        }
+        assert_eq!(get(find("Hexapodia")).yields[0], 20);
+        assert_eq!(book(find("Genesis-Chimera")), Book::Apex);
+    }
+
+    #[test]
+    fn chemistry_must_match_the_climate() {
+        let (warm, frozen, dead) = (at(290.0, true), at(100.0, false), at(290.0, false));
+        let grazer = find("Columnopoda");
+        assert_eq!(domain(grazer, &warm), Some(0));
+        assert_eq!(domain(grazer, &frozen), Some(2));
+        assert_eq!(domain(grazer, &dead), None, "carbon life on a dead world");
+        for h in 0..400u64 {
+            let id = draw(mix64(h), &frozen, |_| true).unwrap();
+            assert!(!matches!(get(id).home, Home::Forest | Home::Sea | Home::Cave | Home::Volcano), "{}", get(id).latin);
+        }
+    }
+
+    #[test]
+    fn every_small_phylum_is_reachable_somewhere() {
+        let mut seen = std::collections::HashSet::new();
+        for temp in [100.0, 200.0, 290.0, 330.0, 500.0] {
+            for bits in 0..1024u32 {
+                let on = |b: u32| bits >> b & 1 == 1;
+                let c = ExobiologySpawnContext {
+                    radiation_msv_h: if on(0) { 2.0 } else { 0.0 },
+                    seismic_activity: if on(1) { 0.8 } else { 0.1 },
+                    gravity_g: if on(2) { 1.6 } else { 0.6 },
+                    place: Place {
+                        underground: on(3),
+                        depth: if on(4) { 40.0 } else { 0.0 },
+                        height: 20.0,
+                        night: on(5),
+                        storm: on(6),
+                        lush: on(7),
+                        shore: on(8),
+                        anomaly: on(9),
+                        bright_star: true,
+                    },
+                    ..at(temp, true)
+                };
+                seen.extend((0..COUNT as Id).filter(|id| viability(*id, &c) > 0.0));
+            }
+        }
+        for id in 0..COUNT as Id {
+            let p = get(id);
+            let slot = p.plan == Plan::Tree || p.tier() == LifeScaleTier::TitanMegastructure || p.act == Act::Worm;
+            assert_eq!(seen.contains(&id), !slot, "{}", p.latin);
+        }
+    }
+}

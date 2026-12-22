@@ -92,7 +92,13 @@ fn greedy(
                             if axis != 2 {
                                 face_light = face_light.max(light(p[0], p[1], p[2] + 1));
                             }
-                            mask[j * CHUNK_SIZE + i] = Some((block, own_light.max(face_light)));
+                            let mut lit = own_light.max(face_light);
+                            // Leaf cells store no light; through the holes of a
+                            // crown they showed as black dots.
+                            if matches!(block.id, 131 | 132) {
+                                lit = lit.max(0x90);
+                            }
+                            mask[j * CHUNK_SIZE + i] = Some((block, lit));
                         }
                     }
                 }

@@ -154,6 +154,8 @@ impl ChunkData {
         // v10 arches, jigsaw sites, ships and monuments; a seed check elsewhere.
         crate::universe::relief_v10::stamp_arches(&mut chunk, pos, generator, radius_m);
         crate::universe::structures_v10::stamp(&mut chunk, pos, generator, radius_m);
+        // v12 world-trees; a seed check elsewhere.
+        crate::universe::megaslots::stamp(&mut chunk, pos, generator, radius_m);
         crate::universe::caves::decorate_chunk(&mut chunk, pos, generator, radius_m);
         for (y, row) in owned.iter().enumerate() {
             for (x, cell) in row.iter().enumerate() {
@@ -197,8 +199,8 @@ impl ChunkData {
         Some(Self { voxels: boxed })
     }
 
-    /// LOD fallback *inside* a chunk: collapse each `stride`-sized cubic block into its
-    /// dominant voxel (first non-air wins, since ore/deco must survive). The
+    /// LOD fallback *inside* a chunk: collapse each `stride`-sized cubic block into
+    /// its topmost layer's voxel, so grass stays grass and water stays water. The
     /// result is a normal-shaped copy where only the top-left corner of each
     /// block is meaningful; consumers must combine it with `Vec` stride.
     pub fn downsampled(&self, stride: usize) -> Option<ChunkData> {
@@ -211,16 +213,18 @@ impl ChunkData {
             for cy in 0..coarse {
                 for cx in 0..coarse {
                     let mut dominant = Voxel::AIR;
-                    'block: for dz in 0..stride {
+                    for dz in (0..stride).rev() {
                         for dy in 0..stride {
                             for dx in 0..stride {
                                 let voxel =
                                     self.get(cx * stride + dx, cy * stride + dy, cz * stride + dz);
-                                if voxel.is_solid() {
+                                if dominant == Voxel::AIR || voxel.is_solid() && !dominant.is_solid() {
                                     dominant = voxel;
-                                    break 'block;
                                 }
                             }
+                        }
+                        if dominant != Voxel::AIR {
+                            break;
                         }
                     }
                     out.set(cx, cy, cz, dominant);
@@ -277,6 +281,10 @@ mod tests {
         let coarse = chunk.downsampled(2).expect("stride-2 LOD copy");
         assert!(coarse.get(1, 1, 1).is_solid(), "ore of the block survives");
         assert_eq!(coarse.get(1, 1, 1).id, Voxel::IRON_ORE.id);
+        // Grass over soil reads as grass, water over a bed as water.
+        chunk.set(4, 4, 4, Voxel::BASALT);
+        chunk.set(4, 4, 5, Voxel::MYCELIAL_TURF);
+        assert_eq!(chunk.downsampled(2).unwrap().get(2, 2, 2), Voxel::MYCELIAL_TURF);
         // A fully air block becomes air.
         assert_eq!(coarse.get(0, 0, 0), Voxel::AIR);
         assert!(chunk.downsampled(1).is_none());

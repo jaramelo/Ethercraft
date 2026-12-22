@@ -326,7 +326,7 @@ impl Voxel {
 
     /// Sólido que ocupa a célula inteira.
     pub const fn is_cube(self) -> bool {
-        self.is_solid() && self.quarters() == 4 && !self.is_shaped()
+        self.is_solid() && self.quarters() == 4 && !self.is_shaped() && self.id != CROP
     }
 
     pub const fn is_solid(self) -> bool {

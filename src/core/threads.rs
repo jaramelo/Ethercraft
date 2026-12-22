@@ -20,6 +20,23 @@ pub fn lower_current_priority() {
     }
 }
 
+/// Raise the calling (render) thread above the rest of the desktop's normal
+/// threads, so a busy worker holding a core cannot cost it whole frames.
+pub fn raise_render_priority() {
+    #[cfg(windows)]
+    {
+        extern "system" {
+            fn GetCurrentThread() -> isize;
+            fn SetThreadPriority(thread: isize, priority: i32) -> i32;
+        }
+        const THREAD_PRIORITY_HIGHEST: i32 = 2;
+        // SAFETY: same calls as `lower_current_priority`, on the caller itself.
+        unsafe {
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+        }
+    }
+}
+
 /// 1 ms OS timer resolution for frame pacing (Windows defaults to 15.6 ms,
 /// so a 16 ms frame sleep often woke at 31 ms). No-op elsewhere.
 pub fn fine_timer() {

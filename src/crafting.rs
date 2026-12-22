@@ -37,6 +37,9 @@ pub fn family_of(id: u16) -> Option<Family> {
     if crate::rendering::building_blocks::in_range(id) {
         return crate::rendering::building_blocks::family(id);
     }
+    if let Some(family) = crate::biomatter::family(id) {
+        return Some(family);
+    }
     if crate::crafts::is_craft(id) {
         return crate::crafts::family(id);
     }
@@ -74,7 +77,7 @@ pub fn family_of(id: u16) -> Option<Family> {
         crate::voxel::block::FORGE => Family::Metal,
         16 | 17 | 19 | 29 => Family::Rock,
         // Tools, food, potions, books, relics and the final core are never raw material.
-        500..=529 | 550..=570 | 900..=929 => return None,
+        500..=529 | 536..=539 | 550..=570 | 573..=577 | 900..=929 => return None,
         300..=308 => return None,
         400..=407 => crate::items::HARVEST[usize::from(id - 400)].1,
         2 | 3 => Family::Alloy,
@@ -243,6 +246,7 @@ pub fn all_recipes() -> impl Iterator<Item = &'static Recipe> {
         .chain(crate::cuisine::recipes())
         .chain(crate::rendering::building_blocks::recipes())
         .chain(crate::crafts::recipes())
+        .chain(crate::biomatter::recipes())
         .chain(crate::archaeology::recipes())
         .chain(crate::comfort::recipes())
 }
@@ -364,8 +368,10 @@ pub static WORKSHOP_RECIPES: &[Recipe] = &[
 pub fn repair_material(id: u16) -> Option<Ingredient> {
     let tool = crate::tools::tool(id)?;
     Some(match id {
-        505..=508 => item(crate::tools::BRONZE_INGOT, 1),
-        520..=523 => item(crate::tools::CRYSTAL, 1),
+        505..=508 | 515 => item(crate::tools::BRONZE_INGOT, 1),
+        525..=529 => item(crate::fabrication::SUPERALLOY, 1),
+        573..=577 => item(crate::fabrication::EXOTIC_COMPOSITE, 1),
+        516 | 520..=523 => item(crate::tools::CRYSTAL, 1),
         _ if tool.level >= 2 => item(crate::tools::IRON_INGOT, 1),
         _ => any(Family::Rock, 1),
     })

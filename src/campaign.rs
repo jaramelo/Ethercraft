@@ -101,6 +101,17 @@ pub fn earth_bearing(galaxy_seed: u64) -> [f64; 3] {
     [ax / len, ay / len, az / len]
 }
 
+/// The echo chain inside one system: the world the last clue points to, or
+/// `None` before the first clue and once every world here has answered.
+pub fn next_clue(planets: &[crate::universe::planet::Planet], galaxy_seed: u64, found: &[u64]) -> Option<usize> {
+    if found.is_empty() {
+        return None;
+    }
+    (0..planets.len())
+        .filter(|i| planets[*i].landable() && !found.contains(&planets[*i].seed))
+        .min_by_key(|i| mix64(planets[*i].seed ^ galaxy_seed))
+}
+
 /// Picks the neighbor cell best aligned with the campaign signal vector.
 pub fn recommended_neighbor(
     galaxy_seed: u64,
@@ -157,6 +168,19 @@ mod tests {
         assert_eq!(current_stage(&p, false), 5);
         assert_eq!(current_stage(&p, true), 6);
         assert!(status(&p, true).0.contains("Rumo à Terra"));
+    }
+
+    #[test]
+    fn echoes_chain_every_world_once_then_point_outside() {
+        let nav = crate::navigation::MothershipNavigationController::new(72);
+        let planets = nav.planets();
+        assert_eq!(next_clue(planets, 72, &[]), None, "no clue before the first ruin");
+        let mut found = vec![0];
+        while let Some(i) = next_clue(planets, 72, &found) {
+            assert!(!found.contains(&planets[i].seed));
+            found.push(planets[i].seed);
+        }
+        assert_eq!(found.len() - 1, planets.iter().filter(|p| p.landable()).count());
     }
 
     #[test]

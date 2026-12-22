@@ -9,6 +9,8 @@ struct Camera {
     sun_dir: vec4<f32>,
     sky_light: vec4<f32>,
     sun_tint: vec4<f32>,
+    exo_lamp: vec4<f32>,
+    exo_tint: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> camera: Camera;
 
@@ -47,7 +49,10 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         fog = max(fog, smoothstep(camera.axis_e.w * 0.35, camera.axis_e.w, dist));
     }
     var albedo = input.color;
-    var emissive = input.uv_pat.w;
+    // Below -1: a titan. Its light is packed as -1 - w; it is larger than the
+    // loaded terrain, so the curtain never hides it.
+    let giant = input.uv_pat.w <= -1.0;
+    var emissive = select(input.uv_pat.w, -1.0 - input.uv_pat.w, giant);
     if input.uv_pat.z >= 16.0 {
         let code = u32(floor(input.uv_pat.z));
         let seed = fract(input.uv_pat.z);
@@ -82,6 +87,19 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
             // Smooth amphibian/cephalopod skin with soft pores.
             let pore = tex_hash(floor(px * 0.5), seed);
             grain = 0.92 + pore * 0.15;
+        } else if surface == 7u {
+            // Plasma: two crossing noise waves flicker through the texels.
+            let t = camera.sun_tint.w;
+            let wave = tex_hash(floor(px * 0.5) + floor(vec2<f32>(t * 9.0, t * 7.0)), seed);
+            let arc = 0.5 + 0.5 * sin(t * 13.0 + px.y * 0.7 + wave * 5.0);
+            grain = 0.75 + wave * 0.35 + arc * 0.35;
+            emissive = emissive * (0.75 + 0.45 * arc);
+        } else if surface == 8u {
+            // Ice, wings and membranes: light bleeds through thin parts.
+            let vein = abs(fract(px.x * 0.13 + h * 0.08) - 0.5);
+            grain = 0.94 + h * 0.10 + select(0.0, 0.14, vein < 0.06);
+            let through = pow(max(dot(normalize(input.world_pos - camera.eye_day.xyz), camera.sun_dir.xyz), 0.0), 3.0);
+            emissive = max(emissive, through * 0.8 * camera.eye_day.w);
         } else {
             // Mineral / volcanic hide for golems and magma beasts.
             let crag = tex_hash(floor(px * 0.45), seed);
@@ -122,7 +140,20 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     // eyes, photophores and magma cracks glow directly through darkness.
     let cabin = select(0.0, 0.65, camera.sky_light.w > 0.5);
     let ambient = max(cabin, 0.06 + camera.eye_day.w * 0.94);
-    let lit = albedo * max(ambient, emissive);
+    let to_lamp = camera.exo_lamp.xyz - input.world_pos;
+    let lamp = camera.exo_tint.rgb * camera.exo_lamp.w / (1.0 + dot(to_lamp, to_lamp) * 0.12) * (1.0 - camera.eye_day.w * 0.7);
+    let lit = albedo * (vec3<f32>(max(ambient, emissive)) + lamp);
+    if giant {
+        // Scale fog: distance washes a giant out but keeps its outline. Its
+        // feet sink in the same mist as the ground they stand on.
+        let high = smoothstep(-10.0, 110.0, input.world_pos.y - camera.eye_day.y);
+        let veil = mix(fog, min(1.0 - exp(-dist * camera.haze.w * 0.10), 0.62), high);
+        return vec4<f32>(mix(lit, camera.haze.rgb, veil), 1.0);
+    }
+    // Emissive 2 = a light on the horizon: thin haze, never cut by the curtain.
+    if input.uv_pat.w >= 2.0 {
+        return vec4<f32>(mix(lit, camera.haze.rgb, min(fog, 0.45)), 1.0);
+    }
     let color = mix(lit, camera.haze.rgb, fog);
     if camera.axis_e.w>0.0 {
         let fade=smoothstep(camera.axis_e.w*0.65,camera.axis_e.w,dist);

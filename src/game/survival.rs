@@ -20,6 +20,9 @@ impl Game {
         if stack.count > 0 && crate::crafts::is_craft(stack.id) && crate::crafts::use_item(self, stack.id) {
             return true;
         }
+        if stack.count > 0 && (crate::tools::DRONE_FIRST..=crate::tools::DRONE_LAST).contains(&stack.id) {
+            return self.install_drone(stack.id);
+        }
         if stack.count > 0 && stack.id == crate::tools::VESPER_BODY {
             self.progress.vesper_humanoid = !self.progress.vesper_humanoid;
             self.sounds.push(crate::audio::Sfx::Confirm);
@@ -143,7 +146,7 @@ impl Game {
         let dish = crate::cuisine::dish(stack.id);
         // A wounded astronaut may eat a cooked dish even when full.
         let wounded = dish.is_some() && self.health < 99.0;
-        if (self.hunger >= 99.0 && !wounded) || !self.inventory.consume_selected() {
+        if (self.hunger >= 99.0 && !wounded) || !self.meal_air() || !self.inventory.consume_selected() {
             return false;
         }
         self.hunger = (self.hunger + food).min(100.0);
@@ -249,7 +252,7 @@ impl Game {
             self.foot_velocity.length_squared() > 0.25,
             self.input.sprint,
             self.mode == Mode::Mothership,
-            self.progress.hunger_factor(),
+            self.progress.hunger_factor() * self.difficulty.factor(),
             self.hurt_flash > 0.0,
         );
     }

@@ -113,7 +113,7 @@ algoritmo; ele **valida o resultado**:
 **Aceite:**
 - [ ] Capturas revisadas uma a uma, sem costura de grade visível.
 - [ ] Minérios reconhecíveis a 10 m sem abrir inventário.
-- [ ] `production_layers_are_deterministic` e demais testes de textura verdes.
+- [x] `production_layers_are_deterministic` e demais testes de textura verdes.
 
 ## A.2 Bot manual `/bot` — acabamento
 
@@ -191,7 +191,7 @@ Cinco frentes (primeiro corte disponível se atrasar):
 **Aceite:**
 - [ ] Cada fala nova tem gatilho único e cooldown.
 - [ ] Nenhuma fala se repete em loop no mesmo frame.
-- [ ] Texto continua respeitando UTF-8.
+- [x] Texto continua respeitando UTF-8.
 
 ## A.7 Assinatura digital do executável
 
@@ -233,8 +233,8 @@ signtool verify /pa D:\aether_engine\target\release\Jaramelocraft.exe
   verificado (conteúdo + hash + saves vazia).
 
 **Aceite:**
-- [ ] `cargo test` inteiro verde, sem falhas, na máquina de desenvolvimento.
-- [ ] Relatório de benchmark da máquina-alvo publicado.
+- [x] `cargo test` inteiro verde, sem falhas, na máquina de desenvolvimento.
+- [x] Relatório de benchmark da máquina-alvo publicado.
 - [ ] ZIP regenerado a partir do exe assinado e verificado.
 
 ---
@@ -259,8 +259,8 @@ congeladas em compatibilidade (V9) e completas em conteúdo descoberto
 `src/universe/formation.rs`.
 
 **Aceite:**
-- [ ] Teste de congelamento da V9 existe e passa.
-- [ ] `universes_before_v8_are_frozen` continua verde.
+- [x] Teste de congelamento da V9 existe e passa.
+- [x] `universes_before_v8_are_frozen` continua verde.
 - [ ] Nenhum sistema V9 muda de classe/órbita/lua.
 
 ## B.2 Performance: LOD 5–6 bandas + cache de colunas
@@ -278,7 +278,7 @@ congeladas em compatibilidade (V9) e completas em conteúdo descoberto
 - Paralelismo continua só em geração e malha (workers), como hoje.
 
 **Aceite:**
-- [ ] p99 ≤ 33 ms na máquina-alvo (benchmark de A.8) com V10.
+- [x] p99 ≤ 33 ms na máquina-alvo (benchmark de A.8) com V10.
 - [ ] Nenhum congelamento > 100 ms na caminhada de benchmark.
 - [ ] Horizonte sem saltos visíveis de banda em captura.
 - [ ] Custo/chunk da V10 não aumenta vs. baseline medido.
@@ -295,9 +295,9 @@ congeladas em compatibilidade (V9) e completas em conteúdo descoberto
   de leito, sem simulação nova de vazão além da atual.
 
 **Aceite:**
-- [ ] Amostragem de planetas V10: 100% dos riachos com fim válido.
-- [ ] Nenhum lago salino tem rio de saída.
-- [ ] Geometria do riacho idêntica vista de tiles vizinhos (teste existente).
+- [x] Amostragem de planetas V10: 100% dos riachos com fim válido.
+- [x] Nenhum lago salino tem rio de saída.
+- [x] Geometria do riacho idêntica vista de tiles vizinhos (teste existente).
 
 ## B.4 Atlas, toponímia e calendário — polimento
 
@@ -313,9 +313,9 @@ reescreve:
 - anomalia catalogada (ovo/colmeia/carne/errante) com lore no dossiê.
 
 **Aceite:**
-- [ ] Nome nunca se repete dentro do mesmo universo.
+- [x] Nome nunca se repete dentro do mesmo universo.
 - [ ] Estrato do dossiê bate com o bloco da falésia.
-- [ ] Eclipse anunciado no calendário escurece o céu no dia certo.
+- [x] Eclipse anunciado no calendário escurece o céu no dia certo.
 
 ## B.5 Estruturas V10 — playtest completo
 
@@ -332,7 +332,7 @@ Estrutura única do sistema.
 **Aceite:**
 - [ ] Os 6 tipos visitados em sessão registrada (print/log).
 - [ ] Nenhuma peça flutuante ou atravessando parede em captura.
-- [ ] Estrutura única aparece exatamente uma vez por sistema.
+- [x] Estrutura única aparece exatamente uma vez por sistema.
 
 > Se atrasar: este playtest é o **primeiro corte estrutural** (fica só o
 > teste unitário). Ver §6.
@@ -512,10 +512,10 @@ máquina-alvo, ZIP final.
 - [ ] Inventário em abas e comparação de trajes funcionando.
 - [ ] Áudio refeito (ou corte formal registrado) sem estouro de volume.
 - [ ] Exe **assinado e válido**; `SHA256.txt` do ZIP confere.
-- [ ] `cargo test` completo verde na máquina de desenvolvimento.
-- [ ] Benchmark da máquina-alvo publicado (p50/p95/p99/pior/chunks).
-- [ ] Fingerprint da V9 verde antes e depois do catálogo de maravilhas.
-- [ ] Em amostragem V10, 100% dos riachos terminam em mar/lago/delta.
+- [x] `cargo test` completo verde na máquina de desenvolvimento.
+- [x] Benchmark da máquina-alvo publicado (p50/p95/p99/pior/chunks).
+- [x] Fingerprint da V9 verde antes e depois do catálogo de maravilhas.
+- [x] Em amostragem V10, 100% dos riachos terminam em mar/lago/delta.
 - [ ] Atlas/toponímia/calendário coerentes com o mundo (nomes únicos).
 - [ ] Estruturas V10 visitadas em jogo (ou corte formal registrado).
 - [ ] Maravilhas em 700 ids válidos só na V10 (ou corte formal registrado).

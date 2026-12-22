@@ -154,6 +154,10 @@ impl Station {
 
     /// Moves as much of a slot as fits back into the backpack.
     pub fn take(&mut self, index: usize, inventory: &mut Inventory) {
+        // Creative `add_worn` stores nothing, so taking would destroy the item.
+        if inventory.creative {
+            return;
+        }
         let Some(slot) = self.slots.get_mut(index) else {
             return;
         };
@@ -360,7 +364,8 @@ impl Station {
         true
     }
 
-    fn tick(&mut self, dt: f64) {
+    /// `air` scales how long a fire burns (see `game::planet_rules`).
+    fn tick(&mut self, dt: f64, air: f64) {
         if self.funnel {
             self.progress += dt;
         }
@@ -380,7 +385,9 @@ impl Station {
         });
         if self.burn_left <= 0.0 && result.is_some() {
             let fuel = &mut self.slots[FUEL];
-            let seconds = burn_seconds(fuel.id);
+            // The RTG cell is no fire: air does not matter to it.
+            let air = if fuel.id == tools::RTG_CELL { 1.0 } else { air };
+            let seconds = burn_seconds(fuel.id) * air;
             if fuel.count > 0 && seconds > 0.0 {
                 self.fire_temperature_k = if matches!(fuel.id, 130 | crate::voxel::block::PLANKS) {
                     1150.0
@@ -437,18 +444,19 @@ impl Stations {
 
     #[cfg(test)]
     pub fn tick(&mut self, dt: f64, planet: u64, grid: Grid) {
-        self.tick_with_lock(dt, planet, grid, |_| false);
+        self.tick_with_lock(dt, planet, 1.0, grid, |_| false);
     }
 
     pub fn tick_with_lock(
         &mut self,
         dt: f64,
         planet: u64,
+        air: f64,
         grid: Grid,
         locked: impl Fn(StationKey) -> bool,
     ) {
-        for station in self.map.values_mut() {
-            station.tick(dt);
+        for (key, station) in &mut self.map {
+            station.tick(dt, if key.0 == planet { air } else { 1.0 });
         }
         let due: Vec<StationKey> = self
             .map
@@ -461,6 +469,15 @@ impl Stations {
         for key in due {
             self.map.get_mut(&key).expect("listed above").progress = 0.0;
             self.run_funnel(key, grid);
+        }
+    }
+
+    /// An hour of unattended work, for bases left behind for years.
+    pub fn run_alone(&mut self, planet: u64, air: f64) {
+        for (_, station) in self.map.iter_mut().filter(|(k, _)| k.0 == planet) {
+            for _ in 0..3600 {
+                station.tick(1.0, air);
+            }
         }
     }
 
@@ -554,7 +571,7 @@ mod tests {
 
     fn run(s: &mut Station, seconds: f64) {
         for _ in 0..(seconds * 10.0) as usize {
-            s.tick(0.1);
+            s.tick(0.1, 1.0);
         }
     }
 
@@ -580,7 +597,7 @@ mod tests {
         run(&mut s, 3.0);
         assert!(s.progress > 0.0);
         s.slots[INPUT] = stack(tools::IRON_LUMP, 1);
-        s.tick(0.01);
+        s.tick(0.01, 1.0);
         assert_eq!(s.progress, 0.0);
         assert_eq!(s.status(), "Combustível frio demais — use carvão");
         s.slots[OUTPUT] = stack(tools::TIN_INGOT, 1);

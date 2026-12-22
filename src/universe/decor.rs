@@ -243,13 +243,25 @@ pub fn sprite(i: usize) -> Sprite {
                 }
             }
             Form::Grass => {
-                for blade in 0..6 {
-                    let x0 = 3 + blade * 2;
-                    let tall = 4 + (hash(i, 46 + blade as u64) % (top as u64 + 3)) as i32;
-                    let lean = if blade % 2 == 0 { 1 } else { -1 };
-                    for y in 0..tall {
-                        let x = x0 + lean * y / 5;
-                        put(&mut s, x, 15 - y, if y > tall - 3 { accent } else { base }, 255);
+                // Blades fan out from one crown: count, droop and seed heads
+                // belong to the drawing, colour and stature to the species.
+                let blades = 5 + (hash(i, 45) % 4) as i32;
+                let droop = 2.0 + unit(i, 48) * 5.0;
+                let seeds = hash(i, 49) % 3 == 0;
+                for blade in 0..blades {
+                    let side = (blade as f64 + 0.5) / f64::from(blades) * 2.0 - 1.0;
+                    let tall = 9.0 + unit(i, 50 + blade as u64) * 7.0 - side.abs() * 3.0;
+                    for y in 0..tall as i32 {
+                        let t = f64::from(y) / tall;
+                        let x = (7.5 + side * (3.0 + t * t * droop)).round() as i32;
+                        let c = shade(if blade % 2 == 0 { base } else { accent }, 0.62 + 0.45 * t as f32);
+                        put(&mut s, x, 15 - y, c, 255);
+                        if t < 0.45 {
+                            put(&mut s, x + 1, 15 - y, shade(c, 0.85), 255);
+                        }
+                        if seeds && blade % 2 == 1 && t > 0.72 {
+                            put(&mut s, x + 1, 15 - y, [186, 160, 96], 255);
+                        }
                     }
                 }
             }
@@ -418,7 +430,8 @@ pub fn layer(layer_offset: usize, tex_size: u32) -> Vec<u8> {
         for y in 0..half {
             for x in 0..half {
                 let src_x = x * 16 / half;
-                let src_y = y * 16 / half;
+                // Sprites are drawn top-down; plants grow from the first row up.
+                let src_y = 15 - y * 16 / half;
                 let p = sprite[src_y * 16 + src_x];
                 let i = ((oy + y) * size + ox + x) * 4;
                 out[i..i + 4].copy_from_slice(&p);

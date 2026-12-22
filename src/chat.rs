@@ -2,7 +2,7 @@
 //! echoed to the log; commands act on the game.
 use crate::{builder::Op, game::Game, voxel::block::Voxel};
 
-pub const COMMANDS: [&str; 37] = [
+pub const COMMANDS: [&str; 38] = [
     "/help",
     "/give",
     "/peso",
@@ -15,6 +15,7 @@ pub const COMMANDS: [&str; 37] = [
     "/clima",
     "/regra",
     "/tp",
+    "/filo",
     "/velocidade",
     "/hotbar",
     "/limpar_inimigos",
@@ -49,7 +50,7 @@ const MAX_LOG: usize = 100;
 const HELP_GROUPS: [(&str, &[&str]); 4] = [
     ("Mundo e jornada", &[
         "/help", "/clear", "/seed", "/coords", "/bioma", "/time", "/clima", "/regra",
-        "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/velocidade", "/hotbar",
+        "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/filo", "/velocidade", "/hotbar",
     ]),
     ("Itens e mochila", &["/give", "/peso"]),
     ("Bot e Vesper", &["/bot", "/vesper"]),
@@ -86,10 +87,10 @@ impl Chat {
     /// Tab: completes a command name, or an item name after `/give `.
     pub fn autocomplete(&mut self) {
         if let Some(query) = self.input.strip_prefix("/give ") {
-            let query = query.to_lowercase();
+            let query = crate::items::fold(query);
             if let Some(item) = crate::items::catalog()
                 .into_iter()
-                .find(|i| i.name.to_lowercase().starts_with(&query))
+                .find(|i| crate::items::fold(&i.name).starts_with(&query))
             {
                 self.input = format!("/give {}", item.name);
             }
@@ -128,16 +129,16 @@ fn find_item(query: &str) -> Option<u16> {
     if let Ok(id) = query.parse::<u16>() {
         return crate::items::definition(id).map(|d| d.id);
     }
-    let query = query.trim().to_lowercase();
+    let query = crate::items::fold(query.trim());
     if query.is_empty() {
         return None;
     }
     let catalog = crate::items::catalog();
     catalog
         .iter()
-        .find(|i| i.name.to_lowercase() == query)
-        .or_else(|| catalog.iter().find(|i| i.name.to_lowercase().starts_with(&query)))
-        .or_else(|| catalog.iter().find(|i| i.name.to_lowercase().contains(&query)))
+        .find(|i| crate::items::fold(&i.name) == query)
+        .or_else(|| catalog.iter().find(|i| crate::items::fold(&i.name).starts_with(&query)))
+        .or_else(|| catalog.iter().find(|i| crate::items::fold(&i.name).contains(&query)))
         .map(|i| i.id)
 }
 
@@ -208,7 +209,7 @@ fn execute(game: &mut Game, line: &str) -> String {
                 return format!("Item desconhecido: {name}");
             };
             let given = (0..count)
-                .take_while(|_| game.inventory.add_block(id))
+                .take_while(|_| game.inventory.give(id))
                 .count();
             if given < usize::from(count) {
                 format!("Recebido: {given} de {count} de {name} (mochila cheia; /peso mostra o que está pesando)")
@@ -337,16 +338,20 @@ fn execute(game: &mut Game, line: &str) -> String {
                 _ => "Regras: ciclo_dia, inimigos".into(),
             }
         }
+        "/filo" => game.phylum_command(rest),
         "/tp" => {
             if let Some(no) = creative_only(game) {
                 return no;
             }
             let up = game.astronaut.normalize();
             match rest {
+                _ if rest.starts_with("gigante") => game.visit_giant(rest["gigante".len()..].trim()),
                 "nave" => {
                     game.astronaut = game.ship + game.ship.normalize() * 3.0;
                     "Teleportado para a nave.".into()
                 }
+                "costas" => game.visit_back(),
+                "tunel" | "túnel" => game.visit_tunnel(),
                 "cima" => {
                     game.astronaut += up * 40.0;
                     game.creative_flying = true;
@@ -371,7 +376,7 @@ fn execute(game: &mut Game, line: &str) -> String {
                 _ => {
                     let n: Vec<f64> = rest.split_whitespace().filter_map(|v| v.parse().ok()).collect();
                     if n.len() != 3 {
-                        return "Use: /tp nave | maravilha | cima | <frente> <direita> <cima> (metros)".into();
+                        return "Use: /tp nave | maravilha | gigante [nome] | costas | tunel | cima | <frente> <direita> <cima> (metros)".into();
                     }
                     let flat = |v: glam::DVec3| (v - up * v.dot(up)).normalize_or_zero();
                     game.astronaut +=

@@ -7,8 +7,33 @@ A primeira execução pode levar alguns segundos compilando shaders.
 Requer GPU e driver com suporte a Vulkan ou DirectX 12; não há modo CPU.
 
 NOVIDADES 0.02.3 (19/12)
-- Universos novos usam a geração de mundos v10. Universos salvos antes
-  continuam exatamente como eram.
+- Exobiologia: 216 filos de seres, de plantas-mandíbula a colossos de 1 km. Mire
+  neles para catalogar. Todo ataque avisa antes; metal por perto atrai o choque.
+- Gigantes: siga a marca roxa na bússola e no mapa, escale e ande nas costas.
+  Vermes ouvem corrida e escavação: ande agachado no território deles.
+- Árvores-mundo ocas e túneis de verme, só em universos novos.
+- Biomateriais viram filtros do traje, estabilizador de voo e varredura.
+- Corrigido: faixas invisíveis nas paredes de blocos, água e grama que mudavam
+  à distância, pontos pretos nas copas e marcadores sobrepostos na bússola.
+- Criativo: itens em abas com ícone e prateleiras, busca sem acento e botão que
+  mostra onde fica o item da mão. Passe o mouse e aperte 1-9 para pôr na barra.
+- Granito, mármore e as outras rochas naturais podem ser colocadas de volta.
+- Criaturas: o bando ataca de dois em dois, desiste de quem não luta e caça
+  menos durante o dia. À noite continuam perigosas.
+- Corrigido: cristais distantes apareciam por cima dos morros da frente.
+- Dossiê (K): catálogo dos filos vistos e rastreio do gigante mais próximo.
+- Andar no alto de um titã ou torre não derruba mais os quadros por segundo.
+- Criativo: /tp costas (sobre o gigante próximo) e /tp tunel (túnel de verme).
+- Universos novos usam a geração de mundos v12. O terreno dos universos salvos
+  antes continua como era.
+- Água viva: cave ao lado de rio, lago ou mar e ela corre, cai e seca sem fonte.
+  Lava também escorre, devagar, e vira pedra ao tocar a água.
+- Rios (universos novos): alargam com afluentes, fazem curvas, têm correnteza
+  que leva você e itens soltos, e acabam no mar ou em lagos com ilhas.
+- Estruturas (universos novos): acompanham o relevo, com taludes e avenidas; cada
+  mundo tem sua arquitetura e cada lugar é uma variação dela.
+- Grama viva: espécies novas por região, com cor, altura e nome próprios; balança
+  em rajadas, abre passagem para você e rebrota depois de cortada.
 - Árvores como no Minecraft: tronco com textura de madeira, folhas soltam
   muda (1 em 8) e a muda plantada cresce numa árvore nova.
 - Chão com mais vida: pedras e cobertura em solo nu, objetos sempre apoiados
@@ -21,6 +46,17 @@ NOVIDADES 0.02.3 (19/12)
   agora têm animais. Luas vivas existem nos universos novos.
 - Navegação (N): mapa visual do sistema estelar com órbitas e fichas de cada
   planeta, e mapa 3D das estrelas próximas (arraste para girar, roda para zoom).
+- Ferramentas Mark V e VI: pá que cava 3x3 e 3x3x2, machado que derruba a
+  árvore inteira (até 600 blocos), picareta que revela veios; lanças.
+- Drone Mk I a IV (tecla X): recolhe itens, ilumina, carrega peso e lê minério.
+- Robôs novos da Égide (Atirador, Aríete, Harpia), oito criaturas novas e
+  Colosso com quatro fases. Todo golpe forte é avisado antes.
+- Coleta em órbita: gás de gigantes, anéis e cinturões de asteroides (painel N).
+- Teclas trocáveis, dificuldade e sensibilidade do mouse em Configurações.
+  Controle de Xbox para jogar; nos menus ainda é preciso o mouse. Com teclas
+  trocadas, os avisos na tela continuam mostrando as teclas padrão.
+- Viajar, carregar save e entrar no criativo não perdem mais itens.
+- Chuva não cai mais dentro de casas; menos travadas ao andar.
 - Scanner planetário: botão RELEVO, rios no zoom máximo e maravilhas do
   catálogo (nome ao passar o mouse).
 - Maravilhas: nomes únicos e textos mais variados; crateras com raios de
@@ -279,6 +315,17 @@ as edições de blocos usam arquivos delta separados e não voltam junto do RON.
 Um delta danificado mantém as edições anteriores ao dano e guarda uma cópia
 .delta.corrupt ao lado.
 Falhas de escrita dos snapshots aparecem em um aviso na tela.
+
+MUNDOS, RETORNO E CONFORTO
+Gravidade e ar mudam as regras: pulo, vigas, areia, golpes, combustível, comida
+e desgaste. Vesper resume ao pousar; o mapa NAV mostra as regras de cada mundo.
+Plantações, máquinas, criações e vilas avançam enquanto você viaja.
+Uma ruína, maravilha ou pico chama no horizonte. Ruínas apontam o planeta da
+próxima pista, ligada por linhas no mapa do sistema.
+A nave exibe um globo para cada mundo visitado.
+O HUD mostra barras e avisos quando algo muda; J traz o objetivo de volta.
+Pausa > Configurações tem cores alternativas (azul e laranja). Com controle, o
+analógico esquerdo move o cursor nos painéis, A clica e B volta.
 
 ESTADO DA BETA
 Equilíbrio: parado, andando e correndo gastam comida em ritmos diferentes.

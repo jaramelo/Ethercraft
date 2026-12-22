@@ -16,7 +16,7 @@ pub(super) struct Controls {
 /// gravity), vertical drag 0.98 per tick, ground friction 0.546 per tick and
 /// air friction 0.91 per tick (how fast velocity reaches what the keys ask).
 pub(super) const MC_GRAVITY_EARTH: f64 = 32.0;
-const EARTH_G: f64 = 9.81;
+pub(super) const EARTH_G: f64 = 9.81;
 const VERTICAL_DRAG: f64 = 0.404; // -ln(0.98) * 20
 /// A touch firmer than Minecraft's 12.1/s (-ln(0.546) * 20) so keys answer
 /// at once: full speed or a full stop in about 0.15 s.
@@ -36,7 +36,7 @@ const SPRINT_JUMP_BOOST: f64 = 2.5;
 impl Game {
     /// Player gravity: Minecraft's at Earth gravity, scaled by the planet.
     pub(super) fn player_gravity(&self) -> f64 {
-        MC_GRAVITY_EARTH * self.planet.surface_gravity_m_s2 / EARTH_G
+        MC_GRAVITY_EARTH * self.planet.surface_gravity_m_s2 / EARTH_G * self.exo.gravity_factor()
     }
 
     /// Landing speed as the matching fall speed under real gravity, so fall
@@ -123,7 +123,7 @@ impl Game {
             && self.hunger > 6.0;
         // Minecraft pace: a full backpack never slows walking; weight only
         // caps what can be carried.
-        let mut speed = 4.317 * self.progress.speed_factor();
+        let mut speed = 4.317 * self.progress.speed_factor() * self.exo.pace_factor();
         if self.swimming {
             speed *= 0.55;
         }
@@ -168,7 +168,7 @@ impl Game {
             // Minecraft inertia: firm grip on the ground (full speed in
             // about 0.2 s, quick stop), little control in the air, where
             // momentum carries the jump.
-            let grip = if self.grounded || self.swimming { GROUND_GRIP } else { AIR_GRIP };
+            let grip = if (self.grounded || self.swimming) && !self.exo.slick { GROUND_GRIP } else { AIR_GRIP };
             let tangent = self.foot_velocity - up * self.foot_velocity.dot(up);
             self.foot_velocity = tangent + (desired_velocity - tangent) * (1.0 - (-grip * dt).exp());
             if self.dodge_timer > 0.0 {
@@ -180,7 +180,8 @@ impl Game {
                 (self.vertical_speed + (self.player_gravity() + 9.0) * dt).min(11.0);
             self.environment.battery = (self.environment.battery - dt * 0.35).max(0.0);
         }
-        let mut next = (self.astronaut + self.foot_velocity * dt).normalize();
+        let drift = chunks.as_deref().filter(|_| self.swimming).map_or(DVec3::ZERO, |c| self.current_at(self.astronaut, c));
+        let mut next = (self.astronaut + (self.foot_velocity + drift) * dt).normalize();
         let standing_height = if self.crouched {
             crate::core::player::PLAYER_CROUCH_TORSO_HEIGHT_M
         } else {
@@ -234,7 +235,7 @@ impl Game {
                     }
                 }
             }
-            let step = self.foot_velocity * dt;
+            let step = (self.foot_velocity + drift) * dt;
             let (da, db) = (axis_a * step.dot(axis_a), axis_b * step.dot(axis_b));
             let order = if da.length_squared() >= db.length_squared() { [da, db] } else { [db, da] };
             let mut wall = None;
@@ -345,6 +346,8 @@ impl Game {
         } else {
             ground
         };
+        let (met, ground, grip) = self.meet_titans(up, next, ground, standing_height, direction, dt);
+        next = met;
         let standing = ground + standing_height;
         if ((self.input.up && !self.jump_latched) || auto_jump)
             && self.grounded
@@ -396,8 +399,13 @@ impl Game {
             self.grounded = false;
             self.stamina = (self.stamina - dt * 18.0).max(0.0);
         }
+        if grip.is_some() {
+            self.grounded = false;
+        }
         if !self.grounded {
-            if self.swimming {
+            if let Some(climb) = grip {
+                self.vertical_speed = climb;
+            } else if self.swimming {
                 // Active buoyancy and dive steering above already
                 // apply drag; do not fight the controls with gravity.
             } else if climbing_wall {
@@ -408,6 +416,10 @@ impl Game {
                 self.vertical_speed = ((self.vertical_speed - self.player_gravity() * dt)
                     * (-VERTICAL_DRAG * dt).exp())
                 .max(-78.4);
+                if self.input.up && self.vertical_speed < -6.0 && self.environment.battery > 0.0 && self.inventory.carries(crate::biomatter::STABILIZER) {
+                    self.vertical_speed = -6.0;
+                    self.environment.battery = (self.environment.battery - dt * 0.4).max(0.0);
+                }
             }
             let radius = self.astronaut.length() + self.vertical_speed * dt;
             self.height_above_ground = (radius - standing).max(0.0);
@@ -437,12 +449,14 @@ impl Game {
                 if impact < -8.0 && !self.swimming {
                     self.camera_kick = (self.camera_kick + 0.5).min(1.0);
                 }
-                if impact < -safe && !self.swimming {
+                if impact < -safe && !self.swimming && !self.exo.cushion {
                     self.health = (self.health - (-impact - safe) * 4.0).max(0.0);
                 }
-                self.vertical_speed = 0.0;
+                // Living cushions throw the body back up.
+                let bounce = self.exo.cushion && impact < -5.0;
+                self.vertical_speed = if bounce { -self.vertical_speed * 0.7 } else { 0.0 };
                 self.height_above_ground = 0.0;
-                self.grounded = true;
+                self.grounded = !bounce;
                 self.last_safe_position = self.astronaut;
             }
         } else {
@@ -516,6 +530,8 @@ impl Game {
             .generator
             .exterior_radius(to_core(self.ship), self.planet.radius_m)
             + 1.3;
+        let keel = self.ship - self.ship.normalize() * 1.3;
+        let surface = self.titan_floor(keel).map_or(surface, |deck| surface.max(deck + 1.3));
         if self.ship.length() < surface {
             let normal = self.ship.normalize();
             self.ship = normal * surface;

@@ -13,6 +13,22 @@ pub struct SkyProfile {
     pub pressure: f32,
     pub scale_height: f32,
 }
+/// Hue (0..1) of the ground patches: across the wheel from the horizon, so
+/// sky, rock and patches make three clear colours on every world.
+pub fn ground_accent(horizon: [f32; 3]) -> f32 {
+    let [r, g, b] = horizon;
+    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+    let span = (max - min).max(1.0e-4);
+    let hue = if max == r {
+        (g - b) / span
+    } else if max == g {
+        2.0 + (b - r) / span
+    } else {
+        4.0 + (r - g) / span
+    } / 6.0;
+    (hue + 0.42).rem_euclid(1.0).max(0.001)
+}
+
 impl SkyProfile {
     /// Art-directed stellar spectrum shared by sky and terrain lighting.
     pub fn stellar_light(
@@ -206,6 +222,14 @@ impl SkyProfile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ground_accent_sits_across_from_the_sky() {
+        let amber = ground_accent([0.88, 0.54, 0.23]);
+        assert!((0.4..0.6).contains(&amber), "dusty sky, blue-green patches: {amber}");
+        let blue = ground_accent([0.52, 0.68, 0.82]);
+        assert!(!(0.2..0.9).contains(&blue), "blue sky, warm patches: {blue}");
+    }
     #[test]
     fn stellar_spectra_differ_and_only_atmospheres_redden_sunset() {
         use crate::universe::star_system::StarKind::*;

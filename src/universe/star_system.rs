@@ -55,11 +55,7 @@ impl StarSystem {
             if version >= super::formation::V9 {
                 // Same formation, new marker: v9 terrain diverges only
                 // through features gated by `formation::v9`.
-                let marker = if version >= super::formation::V10 {
-                    super::formation::V10_MARKER
-                } else {
-                    super::formation::V9_MARKER
-                };
+                let marker = (0xA370 + u64::from(version)) << 48;
                 for planet in &mut planets {
                     planet.seed = (planet.seed & 0x0000_ffff_ffff_ffff) | marker;
                 }

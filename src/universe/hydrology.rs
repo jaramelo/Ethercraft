@@ -2,6 +2,8 @@
 //! Sources follow shared downhill grid nodes. Plans have a finite influence
 //! radius and a bounded cache; chunk order does not participate in generation.
 //! This produces short streams and headwater ponds, not continental rivers.
+mod rivers;
+pub use rivers::stream_at;
 use super::planet::PlanetGenerator;
 use crate::{
     core::{
@@ -36,13 +38,17 @@ struct Segment {
     b: DVec3,
     ha: f64,
     hb: f64,
+    /// Half-width at `a` and at `b`.
     width: f64,
+    width_b: f64,
 }
 #[derive(Clone, Copy, Debug)]
 struct Pond {
     center: DVec3,
     height: f64,
     radius: f64,
+    /// Outline of a v11 lake; older ponds are discs.
+    lake: Option<super::water_taxonomy::Lake>,
 }
 #[derive(Default)]
 struct Plan {
@@ -63,6 +69,11 @@ thread_local! {
 /// Called by the render thread so a cache miss cannot stall a frame.
 pub fn never_build_on_this_thread() {
     NO_BUILD.with(|flag| flag.set(true));
+}
+
+/// This thread may see land without its rivers.
+pub fn builds_on_this_thread() -> bool {
+    !NO_BUILD.with(std::cell::Cell::get)
 }
 
 fn core(p: DVec3) -> Vec3d {
@@ -181,6 +192,7 @@ fn build_raw(generator: &PlanetGenerator, radius: f64, key: [i64; 3]) -> (Plan, 
                                         node.b,
                                         node.face as i64,
                                     ) % 5) as f64,
+                                lake: None,
                             });
                         }
                         ends_in_water = true;
@@ -214,6 +226,7 @@ fn build_raw(generator: &PlanetGenerator, radius: f64, key: [i64; 3]) -> (Plan, 
                             ha: h - 0.6,
                             hb: nh - 0.6,
                             width,
+                            width_b: width,
                         });
                     }
                     node = down;
@@ -226,6 +239,7 @@ fn build_raw(generator: &PlanetGenerator, radius: f64, key: [i64; 3]) -> (Plan, 
                         center: at(grid, node, radius),
                         height: h - 0.6,
                         radius: 9.0 + (spatial_seed(generator.seed(), 0x4241_5349, node.a, node.b, node.face as i64) % 6) as f64,
+                        lake: None,
                     });
                 }
             }
@@ -235,6 +249,9 @@ fn build_raw(generator: &PlanetGenerator, radius: f64, key: [i64; 3]) -> (Plan, 
 }
 
 fn build(generator: &PlanetGenerator, radius: f64, key: [i64; 3]) -> Plan {
+    if super::formation::v11(generator.seed()) {
+        return rivers::build(generator, radius, key);
+    }
     let (mut plan, center) = build_raw(generator, radius, key);
     // Keep only geometry able to affect this tile, limiting query cost.
     let overlaps = |p: DVec3, margin: f64| (p - center).abs().max_element() < TILE * 0.5 + margin;
@@ -249,8 +266,12 @@ fn build(generator: &PlanetGenerator, radius: f64, key: [i64; 3]) -> Plan {
     plan
 }
 
+fn tile_m(generator: &PlanetGenerator) -> f64 {
+    if super::formation::v11(generator.seed()) { rivers::TILE } else { TILE }
+}
+
 fn plan(generator: &PlanetGenerator, radius: f64, p: DVec3) -> Arc<Plan> {
-    let tile = (p / TILE).floor();
+    let tile = (p / tile_m(generator)).floor();
     let key = (
         generator.seed(),
         radius.to_bits(),
@@ -268,7 +289,7 @@ fn plan(generator: &PlanetGenerator, radius: f64, p: DVec3) -> Arc<Plan> {
     }
     // The render thread never pays for a plan: terrain workers build it, and
     // until then a query simply sees the unmodified ground.
-    if NO_BUILD.with(std::cell::Cell::get) {
+    if !builds_on_this_thread() {
         return Arc::new(Plan::default());
     }
     // Never hold the cache mutex while evaluating terrain.
@@ -323,6 +344,9 @@ pub fn column(
     let up = DVec3::new(direction.x, direction.y, direction.z).normalize();
     let p = up * radius;
     let plan = plan(generator, radius, up * ground);
+    if super::formation::v11(generator.seed()) {
+        return rivers::column(&plan, generator, radius, up, ground);
+    }
     let mut apply = |distance: f64, width: f64, level: f64| {
         if distance > width + 2.5 {
             return;
@@ -362,13 +386,13 @@ pub fn column(
     result
 }
 
-/// Survey of the real water sites of the 512 m tile around `near`. Builds the
+/// Survey of the real water sites of the plan tile around `near`. Builds the
 /// plan without caching it, so an atlas sweep never evicts the player's tiles.
 pub fn survey(generator: &PlanetGenerator, radius: f64, near: DVec3) -> Vec<DVec3> {
     if !enabled(generator) {
         return Vec::new();
     }
-    let tile = (near / TILE).floor();
+    let tile = (near / tile_m(generator)).floor();
     let plan = build(generator, radius, [tile.x as i64, tile.y as i64, tile.z as i64]);
     plan.ponds
         .iter()

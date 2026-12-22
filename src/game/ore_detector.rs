@@ -20,6 +20,8 @@ pub struct OreDetector {
     pub ping: Option<(DVec3, u16, f64)>,
     /// Last sweep found nothing (shown until the next sweep).
     pub empty: bool,
+    /// Host rock of the vein (Mark VI pick only).
+    pub layer: Option<u16>,
 }
 
 impl Game {
@@ -68,10 +70,11 @@ impl Game {
             return;
         }
         let ore = TARGETS[d.target].0;
-        let found = nearest_ore(chunks, self.astronaut, self.ore_detector_radius(), ore);
+        let found = nearest_ore(chunks, self.astronaut, self.ore_detector_radius(), |v| v.id == ore);
         let d = &mut self.ore_detector;
+        d.layer = None;
         d.empty = found.is_none();
-        d.ping = found.map(|at| (at, ore, 0.0));
+        d.ping = found.map(|(at, _)| (at, ore, 0.0));
     }
 
     /// HUD line: arrow toward the vein relative to where the player looks,
@@ -79,7 +82,7 @@ impl Game {
     pub fn ore_detector_hint(&self) -> Option<String> {
         let holding = self.inventory.slots[self.inventory.selected].id == crate::tools::ORE_DETECTOR;
         let name = TARGETS[self.ore_detector.target].1;
-        let Some((at, _, _)) = self.ore_detector.ping else {
+        let Some((at, ore, _)) = self.ore_detector.ping else {
             return holding.then(|| {
                 if self.ore_detector.empty {
                     format!("Detector · {name}: nada em {:.0} m", self.ore_detector_radius())
@@ -88,6 +91,11 @@ impl Game {
                 }
             });
         };
+        let name = TARGETS.iter().find(|t| t.0 == ore).map_or_else(
+            || crate::items::definition(ore).map_or(String::new(), |d| d.name),
+            |t| t.1.to_string(),
+        );
+        let layer = self.ore_detector.layer.and_then(crate::items::definition).map_or(String::new(), |d| format!(" · camada: {}", d.name));
         let up = self.astronaut.normalize_or_zero();
         let to = at - self.astronaut;
         let depth = -to.dot(up);
@@ -108,15 +116,15 @@ impl Game {
         } else {
             String::new()
         };
-        Some(format!("{arrow} {name} a {:.0} m{vertical}", to.length()))
+        Some(format!("{arrow} {name} a {:.0} m{vertical}{layer}", to.length()))
     }
 }
 
-/// Closest loaded voxel of `ore` within `radius` of `from`.
-fn nearest_ore(chunks: &ChunkStreamer, from: DVec3, radius: f64, ore: u16) -> Option<DVec3> {
+/// Closest loaded voxel accepted by `wanted` within `radius` of `from`, and its id.
+pub(super) fn nearest_ore(chunks: &ChunkStreamer, from: DVec3, radius: f64, wanted: impl Fn(crate::voxel::block::Voxel) -> bool) -> Option<(DVec3, u16)> {
     let grid = chunks.grid;
     let reach = radius + CHUNK_SIZE as f64 * 0.9;
-    let mut best: Option<(f64, DVec3)> = None;
+    let mut best: Option<(f64, DVec3, u16)> = None;
     for (&pos, chunk) in &chunks.chunks {
         if grid.chunk_center(pos).distance(from) > reach {
             continue;
@@ -124,19 +132,20 @@ fn nearest_ore(chunks: &ChunkStreamer, from: DVec3, radius: f64, ore: u16) -> Op
         for z in 0..CHUNK_SIZE {
             for y in 0..CHUNK_SIZE {
                 for x in 0..CHUNK_SIZE {
-                    if chunk.get(x, y, z).id != ore {
+                    let voxel = chunk.get(x, y, z);
+                    if !wanted(voxel) {
                         continue;
                     }
                     let at = grid.chunk_point(pos, x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.5);
                     let d = at.distance(from);
-                    if d <= radius && best.is_none_or(|(b, _)| d < b) {
-                        best = Some((d, at));
+                    if d <= radius && best.is_none_or(|(b, _, _)| d < b) {
+                        best = Some((d, at, voxel.id));
                     }
                 }
             }
         }
     }
-    best.map(|(_, at)| at)
+    best.map(|(_, at, id)| (at, id))
 }
 
 #[cfg(test)]

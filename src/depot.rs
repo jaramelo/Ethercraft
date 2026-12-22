@@ -70,6 +70,10 @@ impl Depot {
     /// Takes up to `amount` units of `id` into the inventory (stops when the
     /// backpack is full or too heavy). Returns the units taken.
     pub fn withdraw(&mut self, inventory: &mut Inventory, id: u16, amount: u32) -> u32 {
+        // Creative `add_block` stores nothing, so taking would destroy the item.
+        if inventory.creative {
+            return 0;
+        }
         let have = self.items.get(&id).copied().unwrap_or(0);
         let mut taken = 0;
         while taken < amount.min(have) && inventory.add_block(id) {
@@ -110,6 +114,11 @@ mod tests {
         let have = depot.items[&id];
         assert_eq!(depot.withdraw(&mut inv, id, 3), 3.min(have));
         assert_eq!(depot.total() + 3.min(have), before);
+        inv.set_creative(true);
+        let kept = depot.total();
+        assert_eq!(depot.withdraw(&mut inv, id, 1), 0, "creative destroys nothing");
+        assert_eq!(depot.total(), kept);
+        inv.set_creative(false);
         depot.items.insert(1, CAPACITY);
         inv.slots[30] = Stack { id: 2, count: 5, wear: 0 };
         assert_eq!(depot.store(&mut inv, 30..31), 0, "a full depot refuses");

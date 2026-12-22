@@ -30,6 +30,8 @@ pub struct AudioCtx {
     pub sanctuary: bool,
     /// The world has a biosphere: birds, insects and frogs can be heard.
     pub living: bool,
+    /// Something hunts the player and has not reached them yet.
+    pub stalked: bool,
 }
 
 impl Default for AudioCtx {
@@ -49,6 +51,7 @@ impl Default for AudioCtx {
             sacred: false,
             sanctuary: false,
             living: false,
+            stalked: false,
         }
     }
 }
@@ -234,7 +237,7 @@ pub fn thunder_odds(c: &AudioCtx) -> u32 {
 /// Short sounds that happen now and then, chosen from where you stand.
 pub fn occasional(c: &AudioCtx) -> &'static [Clip] {
     use Clip::File as F;
-    if c.aboard || c.flying || c.underground || c.underwater || c.airless {
+    if c.aboard || c.flying || c.underground || c.underwater || c.airless || c.stalked {
         return &[];
     }
     // Animals go quiet under rain, storms and blizzards.
@@ -312,6 +315,27 @@ pub fn surface_of(id: u16) -> Surface {
         Some(Family::Sediment) => Surface::Sand,
         Some(Family::Carbon) => Surface::Dirt,
         _ => Surface::Stone,
+    }
+}
+
+/// How much of the beds and music is left: the world holds its breath while
+/// something approaches.
+pub fn hush(c: &AudioCtx) -> f32 {
+    if c.stalked { 0.18 } else { 1.0 }
+}
+
+/// Caves answer back; water swallows the echo.
+pub fn echoes(c: &AudioCtx) -> bool {
+    c.underground && !c.underwater
+}
+
+/// Pitch that tells apart surfaces sharing the same recordings.
+pub fn step_pitch(s: Surface) -> f32 {
+    match s {
+        Surface::Ice => 1.35,
+        Surface::Metal => 1.5,
+        Surface::Sand => 0.8,
+        _ => 1.0,
     }
 }
 
@@ -403,6 +427,22 @@ mod tests {
             class: Some(class),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn every_surface_steps_differently_and_danger_brings_silence() {
+        use Surface::*;
+        let all = [Stone, Dirt, Grass, Sand, Snow, Ice, Wood, Metal, Water];
+        for (i, a) in all.iter().enumerate() {
+            for b in &all[i + 1..] {
+                assert!(steps(*a) != steps(*b) || step_pitch(*a) != step_pitch(*b), "{a:?} = {b:?}");
+            }
+        }
+        let calm = AudioCtx { living: true, ..ctx(BiomeClass::ExoticBiosphere) };
+        let hunted = AudioCtx { stalked: true, ..calm };
+        assert!(!occasional(&calm).is_empty() && occasional(&hunted).is_empty());
+        assert!(hush(&hunted) < 0.5 && hush(&calm) == 1.0);
+        assert!(echoes(&AudioCtx { underground: true, ..calm }) && !echoes(&calm));
     }
 
     fn base(c: &AudioCtx) -> Clip {

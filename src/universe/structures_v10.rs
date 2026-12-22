@@ -3,7 +3,9 @@
 //! foundations, so no piece floats; giant crashed ships, ruins inside caves,
 //! clade monuments and one unique great structure per system. Few, valuable
 //! sites, found with the compass (`nearest`) and seen on the far horizon.
-use super::v10::{frame, on, own_cell, unit, Feature};
+use super::architecture::{style, Style, ROOF_MAX};
+use super::formation::v11;
+use super::v10::{frame, on, own_cell, smooth, unit, Feature};
 use crate::core::{math::Vec3d, seed::mix64};
 use crate::voxel::{
     block::{Voxel, CHEST, LAMP_ID, STAIRS},
@@ -12,7 +14,7 @@ use crate::voxel::{
 };
 use glam::DVec3;
 use std::collections::{HashMap, HashSet};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PieceKind {
@@ -115,6 +117,61 @@ pub fn assemble(hash: u64, scale: Scale) -> Vec<Piece> {
     out
 }
 
+/// v11: every surface piece rises or sinks with the land, at most one step
+/// from the piece it opens onto, so doors always connect. Vaults hang under
+/// their stair.
+fn settle(pieces: &mut [Piece], land: impl Fn(f64, f64) -> f64) {
+    for i in 1..pieces.len() {
+        let p = pieces[i];
+        if p.kind == PieceKind::Vault {
+            pieces[i].y0 += pieces[i - 1].y0;
+            continue;
+        }
+        let opens_onto = |o: &&Piece| {
+            let (cx, cz) = (p.x0 == o.x0 + o.w / 2 - p.w / 2, p.z0 == o.z0 + o.d / 2 - p.d / 2);
+            o.kind != PieceKind::Vault
+                && (cx && (p.z0 == o.z0 + o.d || p.z0 == o.z0 - p.d) || cz && (p.x0 == o.x0 + o.w || p.x0 == o.x0 - p.w))
+        };
+        if let Some(from) = pieces[..i].iter().find(opens_onto).map(|o| o.y0) {
+            let want = land(f64::from(p.x0) + f64::from(p.w) * 0.5, f64::from(p.z0) + f64::from(p.d) * 0.5).round() as i32;
+            pieces[i].y0 = want.clamp(from - 1, from + 1);
+        }
+    }
+}
+
+/// What a site is made of, resolved once.
+struct Layout {
+    pieces: Vec<Piece>,
+    style: Option<Style>,
+}
+
+/// Ground reshaped around the pieces: cut or filled in a slope, and paved.
+struct Apron {
+    /// Heights in the site's frame.
+    target: f64,
+    ground: f64,
+    top: u16,
+    fill: u16,
+    paving: Option<u16>,
+}
+
+impl Apron {
+    fn voxel(&self, y: f64, current: Voxel) -> Option<Voxel> {
+        let plant = matches!(current.id, 130..=132);
+        let open = current == Voxel::AIR || plant;
+        let cut = self.target < self.ground - 0.4;
+        if y >= self.target {
+            // Trees leave with the ground they stood on.
+            let gone = cut && y < self.ground + 1.0 || plant && (self.target - self.ground).abs() > 0.5;
+            return (gone && current != Voxel::AIR).then_some(Voxel::AIR);
+        }
+        if y >= self.target - 1.0 {
+            return (open || cut || self.paving.is_some()).then(|| vox(self.paving.unwrap_or(self.top)));
+        }
+        (open && y > self.ground - 1.0).then(|| vox(self.fill))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SiteKind {
     Ruin,
@@ -190,6 +247,10 @@ fn unique_dir(seed: u64) -> DVec3 {
 }
 
 fn ground(generator: &super::planet::PlanetGenerator, radius: f64, d: DVec3) -> f64 {
+    // Rivers are planned lazily on some threads; the bare land is the same on all.
+    if v11(generator.seed()) {
+        return generator.macro_surface_radius(Vec3d::new(d.x, d.y, d.z), radius);
+    }
     generator.surface_radius(Vec3d::new(d.x, d.y, d.z), radius)
 }
 
@@ -218,17 +279,30 @@ fn resolve(generator: &super::planet::PlanetGenerator, radius: f64, kind: SiteKi
             return None;
         }
     }
+    // v11: nobody built in a riverbed or at the bottom of a lake.
+    if v11(seed) && kind != SiteKind::CaveRuin {
+        let water = |v: DVec3| {
+            let d = (up * radius + v).normalize();
+            super::hydrology::column(generator, radius, Vec3d::new(d.x, d.y, d.z), ground(generator, radius, d)).level.is_some()
+        };
+        if [DVec3::ZERO, east, -east, north, -north].into_iter().any(|v| water(v * 25.0)) {
+            return None;
+        }
+    }
     Some(Site { kind, center: up * g, ground: g, hash: c.hash })
 }
 
 fn site_at(generator: &super::planet::PlanetGenerator, radius: f64, kind: SiteKind, p: DVec3) -> Option<Site> {
-    type Key = (u64, u64, u8, i64, i64, i64);
+    type Key = (u64, u64, u8, i64, i64, i64, bool);
     static CACHE: OnceLock<Mutex<HashMap<Key, Option<Site>>>> = OnceLock::new();
     let (cell, ..) = kind.lattice();
     let b = (p / cell).floor();
-    let key = (generator.seed(), radius.to_bits(), kind as u8, b.x as i64, b.y as i64, b.z as i64);
+    // The render thread cannot see unplanned rivers: its answer is provisional
+    // and must never reach the workers that build the chunks.
+    let sure = !v11(generator.seed()) || super::hydrology::builds_on_this_thread();
+    let key = |sure| (generator.seed(), radius.to_bits(), kind as u8, b.x as i64, b.y as i64, b.z as i64, sure);
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(hit) = cache.lock().ok().and_then(|c| c.get(&key).copied()) {
+    if let Some(hit) = cache.lock().ok().and_then(|c| c.get(&key(true)).or_else(|| if sure { None } else { c.get(&key(false)) }).copied()) {
         return hit;
     }
     let found = resolve(generator, radius, kind, p);
@@ -236,7 +310,7 @@ fn site_at(generator: &super::planet::PlanetGenerator, radius: f64, kind: SiteKi
         if c.len() > 8192 {
             c.clear();
         }
-        c.insert(key, found);
+        c.insert(key(sure), found);
     }
     found
 }
@@ -301,7 +375,8 @@ pub fn nearby_labels(generator: &super::planet::PlanetGenerator, radius: f64, p:
     let mut out: Vec<(Site, String)> = nearby(generator, radius, p, reach_m)
         .into_iter()
         .map(|site| {
-            let label = format!("{} · {:.0} m", site.kind.label(), (site.center - p).length());
+            let order = if v11(generator.seed()) && site.kind != SiteKind::Ship { format!(" · {}", style(generator.seed(), site.hash).name()) } else { String::new() };
+            let label = format!("{}{order} · {:.0} m", site.kind.label(), (site.center - p).length());
             (site, label)
         })
         .collect();
@@ -311,6 +386,10 @@ pub fn nearby_labels(generator: &super::planet::PlanetGenerator, radius: f64, p:
 
 fn materials(seed: u64, hash: u64) -> (u16, u16) {
     use super::geology::*;
+    if v11(seed) {
+        let s = style(seed, hash);
+        return (s.stone, s.accent);
+    }
     let stones = [GRANITE, SANDSTONE, MARBLE, LIMESTONE, ANDESITE, 1];
     let stone = stones[((mix64(seed ^ 0x5354_4e) ^ hash) % stones.len() as u64) as usize];
     let accent = if hash % 3 == 0 { crate::voxel::block::SACRED_BRONZE } else { crate::voxel::block::STAINED_GLASS };
@@ -339,20 +418,31 @@ impl Site {
             _ => 36.0,
         }
     }
-    fn pieces(&self) -> Vec<Piece> {
-        type Key = (u64, u8);
-        static CACHE: OnceLock<Mutex<HashMap<Key, Vec<Piece>>>> = OnceLock::new();
+    /// Whether the land around is reshaped to meet the pieces.
+    fn shapes_land(&self, seed: u64) -> bool {
+        v11(seed) && matches!(self.kind, SiteKind::Ruin | SiteKind::City | SiteKind::Unique)
+    }
+
+    fn layout(&self, generator: &super::planet::PlanetGenerator, radius: f64) -> Arc<Layout> {
+        type Key = (u64, u64, u8);
+        static CACHE: OnceLock<Mutex<HashMap<Key, Arc<Layout>>>> = OnceLock::new();
         let scale = match self.kind {
             SiteKind::City => Scale::City,
             SiteKind::Unique => Scale::Unique,
             _ => Scale::Ruin,
         };
-        let key = (self.hash, self.kind as u8);
+        let seed = generator.seed();
+        let key = (seed, self.hash, self.kind as u8);
         let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
         if let Some(v) = cache.lock().ok().and_then(|c| c.get(&key).cloned()) {
             return v;
         }
-        let v = assemble(self.hash, scale);
+        let mut pieces = assemble(self.hash, scale);
+        if self.shapes_land(seed) {
+            let (east, north) = frame(self.center.normalize());
+            settle(&mut pieces, |x, z| ground(generator, radius, (self.center + east * x + north * z).normalize()) - self.ground);
+        }
+        let v = Arc::new(Layout { pieces, style: v11(seed).then(|| style(seed, self.hash)) });
         if let Ok(mut c) = cache.lock() {
             if c.len() > 512 {
                 c.clear();
@@ -360,6 +450,43 @@ impl Site {
             c.insert(key, v.clone());
         }
         v
+    }
+
+    /// Slope and paving of the column at `p`, when it lies near the pieces.
+    fn apron(&self, generator: &super::planet::PlanetGenerator, radius: f64, layout: &Layout, p: DVec3) -> Option<Apron> {
+        const PAVED: f64 = 2.0;
+        const SLOPE_MAX: f64 = 14.0;
+        const AVENUE_M: f64 = 95.0;
+        let l = self.local(p);
+        let (x, z) = (l.x.floor() as i32, l.z.floor() as i32);
+        let (d, lift) = layout.pieces.iter().filter(|p| p.kind != PieceKind::Vault).map(|p| {
+            let dx = (p.x0 - x).max(x - (p.x0 + p.w - 1)).max(0);
+            let dz = (p.z0 - z).max(z - (p.z0 + p.d - 1)).max(0);
+            (f64::from(dx * dx + dz * dz).sqrt(), p.y0)
+        }).min_by(|a, b| a.0.total_cmp(&b.0))?;
+        let avenue = self.kind == SiteKind::City && (x.abs() <= 2 || z.abs() <= 2) && l.x.hypot(l.z) < AVENUE_M;
+        // Chunks well under or over the site skip the costly column.
+        let far = (l.y - f64::from(lift)).abs() > 56.0;
+        if d == 0.0 || far || d > SLOPE_MAX && !avenue {
+            return None;
+        }
+        let up = p.normalize();
+        let column = generator.column(Vec3d::new(up.x, up.y, up.z), radius);
+        if column.water_level().is_some_and(|w| w > column.ground()) {
+            return None;
+        }
+        let ground = column.ground() - self.ground;
+        let floor = f64::from(lift + 1);
+        let width = (3.0 + (ground - floor).abs() * 1.5).min(SLOPE_MAX);
+        let top = column.surface_block();
+        let worn = mix64(self.hash ^ (x as u64) << 32 ^ (z as u32 as u64)) % 100 < 22;
+        Some(Apron {
+            target: floor + (ground - floor) * smooth(0.0, width, d),
+            ground,
+            top,
+            fill: if crate::simulation::turf::is_grass(top) { crate::simulation::turf::soil_of(top) } else { top },
+            paving: layout.style.filter(|_| (avenue || d <= PAVED && self.kind != SiteKind::Ruin) && !worn).map(|s| s.trim),
+        })
     }
 
     /// Local frame: x east, y up, z north, origin on the floor.
@@ -373,27 +500,28 @@ impl Site {
 
     /// The voxel this site puts at `p` (`None` leaves the terrain), given the
     /// terrain voxel already there.
-    pub fn voxel(&self, seed: u64, p: DVec3, current: Voxel) -> Option<Voxel> {
+    fn voxel(&self, seed: u64, layout: &Layout, p: DVec3, current: Voxel) -> Option<Voxel> {
         let l = self.local(p);
         match self.kind {
             SiteKind::Ship => self.ship_voxel(l),
             SiteKind::Monument => self.monument_voxel(seed, l),
-            _ => self.jigsaw_voxel(seed, l, current),
+            _ => self.jigsaw_voxel(seed, layout, l, current),
         }
     }
 
-    fn jigsaw_voxel(&self, seed: u64, l: DVec3, current: Voxel) -> Option<Voxel> {
+    fn jigsaw_voxel(&self, seed: u64, layout: &Layout, l: DVec3, current: Voxel) -> Option<Voxel> {
         let (x, y, z) = (l.x.floor() as i32, l.y.floor() as i32, l.z.floor() as i32);
         let (stone, accent) = materials(seed, self.hash);
-        let decay = match self.kind { SiteKind::Unique => 5, SiteKind::City => 25, _ => 45 };
-        let pieces = self.pieces();
+        let style = layout.style;
+        let decay = (match self.kind { SiteKind::Unique => 5, SiteKind::City => 25, _ => 45 }) + style.map_or(0, |s| s.decay.max(-20));
+        let pieces = &layout.pieces;
         // A cave ruin opens to the surface through a stepped 45° tunnel.
         if self.kind == SiteKind::CaveRuin && (7..=52).contains(&x) && z.abs() <= 1 && y >= x - 8 && y <= x - 4 {
             return Some(vox(if y == x - 8 { STAIRS } else { 0 }));
         }
         // Stair shafts first: steps from a stair piece down into its vault.
         for piece in pieces.iter().filter(|p| p.kind == PieceKind::Stair) {
-            let (lx, lz) = (x - piece.x0, z - piece.z0);
+            let (lx, y, lz) = (x - piece.x0, y - piece.y0, z - piece.z0);
             if (1..piece.w - 1).contains(&lx) && (1..piece.d - 1).contains(&lz) && y < 0 && y >= -9 {
                 let step = -(lx - 1 + (lz - 1) * 3) * 9 / 8;
                 return Some(if y == step - 1 { vox(STAIRS) } else { vox(0) });
@@ -406,13 +534,21 @@ impl Site {
             .chain(pieces.iter().filter(|p| p.kind == PieceKind::Plaza));
         for &piece in ordered {
             // Foundations: fill air under the footprint so nothing floats.
-            if piece.y0 == 0 && y < 0 && y >= -26 && x >= piece.x0 && x < piece.x0 + piece.w && z >= piece.z0 && z < piece.z0 + piece.d {
+            if piece.kind != PieceKind::Vault && y < piece.y0 && y >= piece.y0 - 26 && x >= piece.x0 && x < piece.x0 + piece.w && z >= piece.z0 && z < piece.z0 + piece.d {
                 return (current.id == 0 || crate::universe::liquid::get(current.id).is_some()).then_some(vox(stone));
             }
+            let (lx, ly, lz) = (x - piece.x0, y - piece.y0, z - piece.z0);
             if !piece.contains(x, y, z) {
+                let up = ly - piece.h;
+                let tiled = matches!(piece.kind, PieceKind::Hall | PieceKind::House | PieceKind::Tower)
+                    && (1..=ROOF_MAX).contains(&up) && (0..piece.w).contains(&lx) && (0..piece.d).contains(&lz)
+                    && style.is_some_and(|s| s.roof_at(lx, lz, piece.w, piece.d, up));
+                // The whole roof stands or has fallen: no loose tiles in the air.
+                if let Some(s) = style.filter(|_| tiled && (piece.hash >> 50) as i32 % 100 >= decay) {
+                    return Some(vox(s.trim));
+                }
                 continue;
             }
-            let (lx, ly, lz) = (x - piece.x0, y - piece.y0, z - piece.z0);
             let edge = lx == 0 || lz == 0 || lx == piece.w - 1 || lz == piece.d - 1;
             let roll = (mix64(self.hash ^ ((x as u64) << 40) ^ ((y as u64 & 0xffff) << 20) ^ (z as u64 & 0xfffff)) % 100) as i32;
             let crumbled = |height: i32| roll < decay * height / piece.h.max(1);
@@ -442,6 +578,17 @@ impl Site {
                             vox(0)
                         } else if piece.kind == PieceKind::Tower && ly % 5 == 3 && (lx == piece.w / 2 || lz == piece.d / 2) {
                             vox(accent)
+                        } else if let Some(s) = style {
+                            let (along, len) = if lx == 0 || lx == piece.w - 1 { (lz, piece.d) } else { (lx, piece.w) };
+                            // Towers repeat their windows on every storey.
+                            let storey = if piece.kind == PieceKind::Tower { ly % 6 } else { ly };
+                            if s.window_at(along, len, storey, piece.h) && ly < piece.h - 1 {
+                                vox(if s.glazed { crate::voxel::block::STAINED_GLASS } else { 0 })
+                            } else if s.band && ly == piece.h - 1 || s.pillars > 0 && along % s.pillars == 0 {
+                                vox(s.trim)
+                            } else {
+                                vox(stone)
+                            }
                         } else {
                             vox(stone)
                         }
@@ -524,15 +671,23 @@ pub fn stamp(chunk: &mut ChunkData, pos: ChunkPos, generator: &super::planet::Pl
         let delta = center - site.center;
         let h = delta.dot(up);
         let lateral = (delta - up * h).length();
-        let below = if site.kind == SiteKind::CaveRuin { 70.0 } else { 45.0 };
-        if lateral > site.reach() + CHUNK_SIZE as f64 || h < -below || h > site.top() + CHUNK_SIZE as f64 {
+        let shaped = site.shapes_land(seed);
+        // Room for pieces that follow the land up or down, and for roofs.
+        let slack = if shaped { 34.0 } else { 0.0 };
+        let below = if site.kind == SiteKind::CaveRuin { 70.0 } else { 45.0 } + slack;
+        if lateral > site.reach() + CHUNK_SIZE as f64 || h < -below || h > site.top() + slack + CHUNK_SIZE as f64 {
             continue;
         }
+        let layout = site.layout(generator, radius);
         for y in 0..CHUNK_SIZE {
             for x in 0..CHUNK_SIZE {
+                let middle = grid.chunk_point(pos, x as f64 + 0.5, y as f64 + 0.5, CHUNK_SIZE as f64 * 0.5);
+                let apron = if shaped { site.apron(generator, radius, &layout, middle) } else { None };
                 for z in 0..CHUNK_SIZE {
                     let p = grid.chunk_point(pos, x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.5);
-                    if let Some(v) = site.voxel(seed, p, chunk.get(x, y, z)) {
+                    let current = chunk.get(x, y, z);
+                    let v = site.voxel(seed, &layout, p, current).or_else(|| apron.as_ref()?.voxel(site.local(p).y, current));
+                    if let Some(v) = v {
                         chunk.set(x, y, z, v);
                     }
                 }
@@ -572,8 +727,8 @@ pub fn silhouettes(generator: &super::planet::PlanetGenerator, radius: f64, near
         let (stone, _) = materials(seed, site.hash);
         match site.kind {
             SiteKind::City | SiteKind::Unique | SiteKind::Ruin => {
-                for p in site.pieces().iter().filter(|p| p.kind == PieceKind::Tower) {
-                    let at = site.center + east * f64::from(p.x0 + p.w / 2) + north * f64::from(p.z0 + p.d / 2);
+                for p in site.layout(generator, radius).pieces.iter().filter(|p| p.kind == PieceKind::Tower) {
+                    let at = site.center + east * f64::from(p.x0 + p.w / 2) + north * f64::from(p.z0 + p.d / 2) + up * f64::from(p.y0);
                     parts.push(Part { base: at, axis: up, length: f64::from(p.h), base_r: f64::from(p.w) * 0.5, top_r: f64::from(p.w) * 0.45, block: stone });
                 }
             }
@@ -611,6 +766,71 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn settled_pieces_follow_the_land_one_step_at_a_time() {
+        let (mut up, mut down) = (0, 0);
+        for h in 0..200u64 {
+            let flat = assemble(mix64(h), Scale::City);
+            let mut pieces = flat.clone();
+            settle(&mut pieces, |_, _| 0.0);
+            assert_eq!(pieces, flat, "flat land changes nothing");
+            settle(&mut pieces, |x, _| x * 0.1);
+            for (i, (p, old)) in pieces.iter().zip(&flat).enumerate() {
+                if p.kind == PieceKind::Vault {
+                    assert_eq!(p.y0 - pieces[i - 1].y0, old.y0);
+                } else if i > 0 {
+                    let land = f64::from(p.x0) * 0.1;
+                    assert!((f64::from(p.y0) - land).abs() < 6.0, "piece {} blocks off the land", f64::from(p.y0) - land);
+                }
+            }
+            up += pieces.iter().filter(|p| p.y0 > 2).count();
+            down += pieces.iter().filter(|p| p.y0 < -2 && p.kind != PieceKind::Vault).count();
+        }
+        assert!(up > 100 && down > 100, "{up} {down}");
+    }
+
+    #[test]
+    fn v11_sites_stand_on_dry_land() {
+        let planets = (0..60u64).flat_map(|i| StarSystem::generate_version(mix64(i ^ 0x7e), formation::V11, false).planets);
+        let mut dry = 0;
+        for p in planets.filter(|p| p.landable()) {
+            let g = crate::universe::planet::PlanetGenerator::new(p.seed);
+            let Some((_, level)) = g.sea() else { continue };
+            for k in 0..40 {
+                let y = 1.0 - 2.0 * (f64::from(k) + 0.5) / 40.0;
+                let (sin, cos) = (f64::from(k) * 2.399_963).sin_cos();
+                let r = (1.0 - y * y).sqrt();
+                for kind in [SiteKind::Ruin, SiteKind::City] {
+                    let Some(s) = site_at(&g, p.radius_m, kind, DVec3::new(r * cos, y, r * sin) * p.radius_m) else { continue };
+                    let up = s.center.normalize();
+                    let c = g.column(Vec3d::new(up.x, up.y, up.z), p.radius_m);
+                    assert!(c.water_level().is_none_or(|w| w <= s.ground + 0.5), "{kind:?} under {:?} m, sea {level}", c.water_level().map(|w| w - s.ground));
+                    dry += 1;
+                }
+            }
+            if dry > 40 {
+                return;
+            }
+        }
+        panic!("only {dry} sites");
+    }
+
+    #[test]
+    fn an_apron_fills_hollows_and_cuts_banks() {
+        let soil = vox(26);
+        let apron = |target, ground, paving| Apron { target, ground, top: 28, fill: 26, paving };
+        let fill = apron(3.0, 0.0, None);
+        assert_eq!(fill.voxel(3.5, Voxel::AIR), None);
+        assert_eq!(fill.voxel(2.5, Voxel::AIR), Some(vox(28)));
+        assert_eq!(fill.voxel(1.5, Voxel::AIR), Some(soil));
+        assert_eq!(fill.voxel(-5.5, Voxel::AIR), None, "caves stay open");
+        let cut = apron(0.0, 4.0, None);
+        assert_eq!(cut.voxel(2.5, soil), Some(Voxel::AIR));
+        assert_eq!(cut.voxel(-0.5, soil), Some(vox(28)));
+        assert_eq!(cut.voxel(-1.5, soil), None);
+        assert_eq!(apron(1.0, 1.0, Some(278)).voxel(0.5, soil), Some(vox(278)));
     }
 
     #[test]

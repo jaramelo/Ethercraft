@@ -1,12 +1,43 @@
 //! User preferences live outside universe saves, so a new world retains them.
 use serde::{Deserialize, Serialize};
 
+/// Scales the damage enemies deal and how fast hunger grows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Difficulty {
+    Explorer,
+    #[default]
+    Survivor,
+    Hard,
+}
+
+impl Difficulty {
+    pub const ALL: [Self; 3] = [Self::Explorer, Self::Survivor, Self::Hard];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Explorer => "Explorador (metade do dano e da fome)",
+            Self::Survivor => "Sobrevivente (padrão)",
+            Self::Hard => "Difícil (+50% de dano e de fome)",
+        }
+    }
+
+    pub fn factor(self) -> f64 {
+        match self {
+            Self::Explorer => 0.5,
+            Self::Survivor => 1.0,
+            Self::Hard => 1.5,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
     pub fullscreen: bool,
     pub fov: f32,
+    /// Arrow-key turn rate (rad/s).
     pub sensitivity: f64,
+    pub mouse_sensitivity: f64,
     pub chunks: i64,
     pub volume: f32,
     pub music_volume: f32,
@@ -25,6 +56,10 @@ pub struct Preferences {
     pub auto_jump: bool,
     pub view_bob: f32,
     pub dynamic_fov: bool,
+    pub difficulty: Difficulty,
+    /// Blue and orange instead of green and red.
+    pub alt_colors: bool,
+    pub keymap: crate::rendering::keymap::KeyMap,
 }
 
 impl Default for Preferences {
@@ -33,6 +68,7 @@ impl Default for Preferences {
             fullscreen: true,
             fov: 70.0,
             sensitivity: 1.8,
+            mouse_sensitivity: 1.0,
             chunks: 3,
             volume: 0.7,
             music_volume: 1.0,
@@ -48,6 +84,9 @@ impl Default for Preferences {
             auto_jump: false,
             view_bob: 0.6,
             dynamic_fov: true,
+            difficulty: Difficulty::default(),
+            alt_colors: false,
+            keymap: Default::default(),
         }
     }
 }
@@ -56,6 +95,7 @@ impl Preferences {
     pub fn apply(&self, game: &mut crate::game::Game) {
         game.fov_deg = self.fov;
         game.turn_rate = self.sensitivity;
+        game.look_sensitivity = self.mouse_sensitivity;
         game.stream_radius = self.chunks;
         game.volume = self.volume;
         game.music_volume = self.music_volume;
@@ -73,12 +113,16 @@ impl Preferences {
         game.auto_jump = self.auto_jump;
         game.view_bob = self.view_bob;
         game.dynamic_fov = self.dynamic_fov;
+        game.difficulty = self.difficulty;
+        crate::rendering::set_alt_colors(self.alt_colors);
+        game.keymap = self.keymap.clone();
     }
     pub fn capture(game: &crate::game::Game, fullscreen: bool) -> Self {
         Self {
             fullscreen,
             fov: game.fov_deg,
             sensitivity: game.turn_rate,
+            mouse_sensitivity: game.look_sensitivity,
             chunks: game.stream_radius,
             volume: game.volume,
             music_volume: game.music_volume,
@@ -95,6 +139,9 @@ impl Preferences {
             auto_jump: game.auto_jump,
             view_bob: game.view_bob,
             dynamic_fov: game.dynamic_fov,
+            difficulty: game.difficulty,
+            alt_colors: crate::rendering::alt_colors(),
+            keymap: game.keymap.clone(),
         }
     }
     fn path() -> std::path::PathBuf {
@@ -104,16 +151,18 @@ impl Preferences {
             .unwrap_or_else(|| "config.ron".into())
     }
     pub fn load() -> Self {
-        let mut p: Self = std::fs::read_to_string(Self::path())
-            .ok()
-            .and_then(|s| ron::from_str(&s).ok())
-            .unwrap_or_default();
+        let mut p: Self = crate::core::save_file::read(&Self::path()).unwrap_or_default();
         if !p.fov.is_finite() {
             p.fov = 70.0;
         }
         if !p.sensitivity.is_finite() {
             p.sensitivity = 1.8;
         }
+        p.mouse_sensitivity = if p.mouse_sensitivity.is_finite() {
+            p.mouse_sensitivity.clamp(0.2, 3.0)
+        } else {
+            1.0
+        };
         if !p.volume.is_finite() {
             p.volume = 0.7;
         }
@@ -133,10 +182,8 @@ impl Preferences {
         p
     }
     pub fn save(&self) {
-        if let Ok(text) = ron::ser::to_string_pretty(self, Default::default()) {
-            if let Err(e) = std::fs::write(Self::path(), text) {
-                eprintln!("[CONFIG] {e}");
-            }
+        if let Err(e) = crate::core::save_file::write(&Self::path(), self) {
+            eprintln!("[CONFIG] {e}");
         }
     }
 }
@@ -150,7 +197,7 @@ mod tests {
         assert_eq!(ron::from_str::<super::Preferences>(&text).unwrap(), default);
         let old: super::Preferences = ron::from_str("(fullscreen:false)").unwrap();
         assert!(!old.fullscreen);
-        assert_eq!(old.fov, 70.0);
+        assert_eq!((old.fov, old.mouse_sensitivity), (70.0, 1.0));
         assert!(!old.auto_jump && old.dynamic_fov);
         assert_eq!(old.view_bob, 0.6);
         assert_eq!(

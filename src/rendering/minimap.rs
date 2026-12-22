@@ -30,7 +30,7 @@ struct Request {
 
 pub struct Minimap {
     input: mpsc::SyncSender<Request>,
-    output: mpsc::Receiver<(egui::ColorImage, DVec3, f64)>,
+    output: mpsc::Receiver<(u64, egui::ColorImage, DVec3, f64)>,
     requested: Option<(u64, DVec3)>,
     texture: Option<egui::TextureHandle>,
     center: DVec3,
@@ -94,7 +94,7 @@ impl Minimap {
                 crate::core::threads::lower_current_priority();
                 while let Ok(request) = requests.recv() {
                     let (image, ground) = survey(&request);
-                    if done.send((image, request.center, ground)).is_err() {
+                    if done.send((request.seed, image, request.center, ground)).is_err() {
                         break;
                     }
                 }
@@ -124,6 +124,11 @@ impl Minimap {
             return;
         }
         let seed = game.planet.seed;
+        // Another planet's picture (and ground height) says nothing here.
+        if self.requested.is_some_and(|(s, _)| s != seed) {
+            self.texture = None;
+            self.ground = None;
+        }
         let stale = self
             .requested
             .map_or(true, |(s, at)| s != seed || at.distance(position) > 24.0);
@@ -139,7 +144,7 @@ impl Minimap {
         {
             self.requested = Some((seed, position));
         }
-        if let Ok((image, center, ground)) = self.output.try_recv() {
+        if let Some((_, image, center, ground)) = self.output.try_recv().ok().filter(|done| done.0 == seed) {
             self.ground = Some(ground);
             self.center = center;
             self.texture = Some(ctx.load_texture("minimap", image, egui::TextureOptions::NEAREST));
@@ -185,9 +190,23 @@ impl Minimap {
                             9.0,
                             egui::Color32::YELLOW,
                         );
+                        // Giants and the footsteps of their migration route.
+                        let scale = PANEL as f64 / (PIXELS as f64 * METERS_PER_PIXEL);
+                        let violet = egui::Color32::from_rgb(196, 150, 235);
+                        for t in &game.exo.titans {
+                            let spot = |p: DVec3| {
+                                let d = p.normalize() * position.length() - position;
+                                egui::vec2((d.dot(east) * scale) as f32, (-d.dot(north) * scale) as f32)
+                            };
+                            for p in t.trail(game.planet.radius_m) {
+                                painter.circle_filled(rect.center() + spot(p), 1.5, violet.gamma_multiply(0.7));
+                            }
+                            let v = spot(t.pose.base);
+                            let v = if v.length() > PANEL * 0.46 { v.normalized() * PANEL * 0.46 } else { v };
+                            painter.circle_filled(rect.center() + v, 4.0, violet);
+                        }
                         if let Some(mark) = mark {
                             let delta = mark.normalize() * position.length() - position;
-                            let scale = PANEL as f64 / (PIXELS as f64 * METERS_PER_PIXEL);
                             let v = egui::vec2(
                                 (delta.dot(east) * scale) as f32,
                                 (-delta.dot(north) * scale) as f32,
@@ -205,13 +224,12 @@ impl Minimap {
                             );
                             ui.small(format!("Marcação: {:.0} m", delta.length()));
                         }
-                        ui.small(format!(
+                        if game.debug_overlay { ui.small(format!(
                             "Lat {:.2}° · Lon {:.2}° · Alt {:.0} m",
                             up.y.asin().to_degrees(),
                             up.z.atan2(up.x).to_degrees(),
                             altitude
-                        ));
-                        ui.small("M: abrir mapa e marcar");
+                        )); }
                     });
             });
     }

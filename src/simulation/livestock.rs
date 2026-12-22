@@ -150,25 +150,7 @@ pub fn tick(
                 && a.animal.position.distance(b.animal.position) < BREED_M
                 && herd.len() + born.len() < MAX_HERD
             {
-                let parent = a.animal.clone();
-                let id =
-                    mix64(parent.spawn.id ^ b.animal.spawn.id ^ time.to_bits()) & !(7_u64 << 61);
-                born.push(Tame {
-                    planet,
-                    animal: Animal {
-                        spawn: Spawn {
-                            id,
-                            home: parent.position,
-                            ..parent.spawn.clone()
-                        },
-                        ..parent
-                    },
-                    fed: false,
-                    cooldown: BREED_COOLDOWN_S,
-                    petted_in: 0.0,
-                    product_in: PRODUCT_COOLDOWN_S,
-                    growth: 0.58,
-                });
+                born.push(calf(a, b.animal.spawn.id ^ time.to_bits()));
                 for k in [i, j] {
                     herd[k].fed = false;
                     herd[k].cooldown = BREED_COOLDOWN_S;
@@ -182,6 +164,47 @@ pub fn tick(
 }
 
 /// Tamed carnivore companions charge and bite nearby hostile creatures.
+/// A newborn beside `parent`; `salt` keeps its id unique.
+fn calf(parent: &Tame, salt: u64) -> Tame {
+    let animal = parent.animal.clone();
+    let id = mix64(animal.spawn.id ^ salt) & !(7_u64 << 61);
+    Tame {
+        planet: parent.planet,
+        animal: Animal {
+            spawn: Spawn { id, home: animal.position, ..animal.spawn.clone() },
+            ..animal
+        },
+        fed: false,
+        cooldown: BREED_COOLDOWN_S,
+        petted_in: 0.0,
+        product_in: PRODUCT_COOLDOWN_S,
+        growth: 0.58,
+    }
+}
+
+/// Each pair of adults of one species left on `planet` had one young.
+pub fn births_while_away(herd: &mut Vec<Tame>, planet: u64) -> usize {
+    let mut single: Vec<usize> = Vec::new();
+    let mut born = Vec::new();
+    for i in 0..herd.len() {
+        let t = &herd[i];
+        if t.planet != planet || t.growth < 0.95 || herd.len() + born.len() >= MAX_HERD {
+            continue;
+        }
+        let mate = single.iter().position(|j| herd[*j].animal.spawn.species.id == t.animal.spawn.species.id);
+        match mate {
+            Some(j) => {
+                let other = single.swap_remove(j);
+                born.push(calf(t, herd[other].animal.spawn.id ^ herd.len() as u64));
+            }
+            None => single.push(i),
+        }
+    }
+    let births = born.len();
+    herd.extend(born);
+    births
+}
+
 pub fn tick_companion_guards(
     herd: &mut [Tame],
     enemies: &mut super::enemies::Enemies,

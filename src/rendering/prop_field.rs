@@ -13,12 +13,14 @@ pub struct PropRequest {
     pub origin: DVec3,
     pub basis: (DVec3, DVec3, DVec3),
     pub harvested: HashSet<u64>,
+    pub sprouts: HashSet<u64>,
+    pub cover_version: usize,
 }
 
 type RequestKey = ((i64, i64, i64), u64, DVec3, usize, u64);
 
 pub struct PropResult {
-    pub harvested_count: usize,
+    pub cover_version: usize,
     pub terrain_version: u64,
     pub cover: crate::voxel::vertex::TexturedMesh,
     pub planet: u64,
@@ -73,6 +75,7 @@ impl PropField {
                     let cover = super::ground_cover::mesh(
                         &props,
                         &request.harvested,
+                        &request.sprouts,
                         request.origin,
                         request.basis,
                     );
@@ -100,7 +103,7 @@ impl PropField {
                     ));
                     if done
                         .send(PropResult {
-                            harvested_count: request.harvested.len(),
+                            cover_version: request.cover_version,
                             terrain_version: request.terrain_version,
                             cover,
                             planet: request.planet,
@@ -129,7 +132,7 @@ impl PropField {
             request.center,
             request.planet,
             request.origin,
-            request.harvested.len(),
+            request.cover_version,
             request.terrain_version,
         );
         if self.last != Some(key) && self.input.try_send(request).is_ok() {

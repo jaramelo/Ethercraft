@@ -4,6 +4,7 @@ mod agent;
 mod app;
 mod audio;
 mod builder;
+mod biomatter;
 mod campaign;
 mod chat;
 mod codices;

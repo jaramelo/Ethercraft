@@ -57,6 +57,8 @@ pub struct MothershipSave {
     #[serde(default)]
     pub ship_systems: crate::game::ship::ShipSystems,
     #[serde(default)]
+    pub drone: crate::game::drone::Drone,
+    #[serde(default)]
     pub crops: Vec<(u64, [i64; 3], [u8; 3], f64)>,
     /// Hives and mushroom beds with their fill timers.
     #[serde(default)]
@@ -172,6 +174,7 @@ pub fn snapshot(game: &Game) -> Option<MothershipSave> {
         progress: game.progress.clone(),
         depot: game.depot.clone(),
         ship_systems: game.ship_systems.clone(),
+        drone: game.drone.clone(),
         crops: game
             .crops
             .iter()
@@ -282,6 +285,7 @@ pub fn apply_carried(game: &mut Game, save: &MothershipSave) {
     game.progress = save.progress.clone();
     game.depot = save.depot.clone();
     game.ship_systems = save.ship_systems.clone();
+    game.drone = save.drone.clone().sanitized();
     game.crops = save
         .crops
         .iter()
@@ -349,7 +353,8 @@ pub fn apply_carried(game: &mut Game, save: &MothershipSave) {
             crate::equipment::LEGS_CAPACITY_KG
         } else {
             0.0
-        } + save.progress.cargo_bonus_kg();
+        } + save.progress.cargo_bonus_kg()
+            + game.drone.cargo_kg();
     game.landing_site = save.landing_site.and_then(|p| {
         let d = glam::DVec3::from_array(p);
         if d.is_finite() {
@@ -553,6 +558,7 @@ mod tests {
             progress: Default::default(),
             depot: Default::default(),
             ship_systems: Default::default(),
+            drone: Default::default(),
             crops: Vec::new(),
             producers: Vec::new(),
             livestock: Vec::new(),
@@ -599,6 +605,7 @@ mod tests {
             progress: Default::default(),
             depot: Default::default(),
             ship_systems: Default::default(),
+            drone: Default::default(),
             crops: Vec::new(),
             producers: Vec::new(),
             livestock: Vec::new(),

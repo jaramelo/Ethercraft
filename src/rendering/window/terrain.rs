@@ -65,7 +65,7 @@ impl Viewport {
                 pos.z,
             )
         });
-        let cover_state = (terrain_version, game.harvested.len());
+        let cover_state = (terrain_version, game.cover_version());
         if self.cover_state != cover_state {
             game.nearby_props.retain(|p| {
                 p.cutout == crate::universe::props::SOLID_PROP || crate::rendering::prop_field::supported(p, chunks.grid, &terrain)
@@ -73,6 +73,7 @@ impl Viewport {
             let mesh = crate::rendering::ground_cover::mesh(
                 &game.nearby_props,
                 &game.harvested,
+                &game.sprouts(),
                 self.origin,
                 self.basis,
             );
@@ -94,8 +95,7 @@ impl Viewport {
             }
             if result.planet != game.planet.seed
                 || result.origin != self.origin
-                || result.terrain_version != terrain_version
-                || result.harvested_count != game.harvested.len()
+                || result.cover_version != game.cover_version()
             {
                 continue;
             }
@@ -105,6 +105,10 @@ impl Viewport {
                 .upload(&self.queue, &result.cover)
                 .unwrap_or_else(TerrainGpuMesh::empty);
             game.nearby_props = result.props;
+            // Built on slightly older terrain: shown now, checked against the
+            // current one next frame. Waiting for an exact match left the
+            // ground bare for as long as chunks kept arriving.
+            self.cover_state = (result.terrain_version, result.cover_version);
             self.hot_springs = result.springs;
         }
         if game.altitude() < 180.0 {
@@ -117,6 +121,8 @@ impl Viewport {
                 origin: self.origin,
                 basis: self.basis,
                 harvested: game.harvested.clone(),
+                sprouts: game.sprouts(),
+                cover_version: game.cover_version(),
             });
         }
     }
@@ -330,7 +336,7 @@ impl Viewport {
     /// chase position through loaded voxels and stop 0.4 m before the first
     /// solid cell, so the camera never ends up inside a hill (which showed as
     /// dark clipped triangles at the screen corners). Smoothed over frames.
-    /// Which 4 m columns around the player have something solid overhead,
+    /// Which 2 m columns around the player have something solid overhead,
     /// sampled from loaded chunks only, four times a second. Unloaded cells
     /// count as open sky. Precipitation is not spawned in covered columns.
     pub(super) fn refresh_rain_shelter(&mut self, chunks: &ChunkStreamer, game: &Game, dt: f64) {
@@ -341,12 +347,11 @@ impl Viewport {
         self.shelter_clock = 0.25;
         let center = game.eye_position();
         let (east, up, north) = self.basis;
-        let mut covered = [false; 81];
-        let mut canopy = [(0.0_f32, 0_u8); 81];
+        let mut covered = [false; SHELTER_SIDE * SHELTER_SIDE];
+        let mut canopy = [(0.0_f32, 0_u8); SHELTER_SIDE * SHELTER_SIDE];
         for (i, cell) in covered.iter_mut().enumerate() {
-            let dx = (i % 9) as f64 - 4.0;
-            let dz = (i / 9) as f64 - 4.0;
-            let column = center + east * (dx * 4.0) + north * (dz * 4.0);
+            let (dx, dz) = shelter_offset(i);
+            let column = center + east * dx + north * dz;
             // From just above head height to well above the tallest canopy.
             // The first solid block decides: foliage drops leaves, a roof
             // or a rock overhang only shelters.

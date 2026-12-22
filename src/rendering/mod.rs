@@ -1,3 +1,48 @@
+/// Interface context. egui's proportional fonts have no arrows, which showed
+/// as empty boxes; its bundled monospace font covers them.
+fn ui_context() -> egui::Context {
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.families.entry(egui::FontFamily::Proportional).or_default().push("Hack".into());
+    let ctx = egui::Context::default();
+    ctx.set_fonts(fonts);
+    // One look for menu, HUD and navigation: dark glass, cyan edges, amber accents.
+    let mut visuals = egui::Visuals::dark();
+    let rgb = egui::Color32::from_rgb;
+    visuals.panel_fill = egui::Color32::from_rgba_unmultiplied(12, 19, 27, 230);
+    visuals.window_fill = rgb(12, 20, 30);
+    visuals.window_stroke = egui::Stroke::new(1.0_f32, rgb(58, 96, 116));
+    visuals.widgets.inactive.bg_fill = rgb(26, 39, 50);
+    visuals.widgets.inactive.weak_bg_fill = rgb(26, 39, 50);
+    visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, rgb(220, 230, 235));
+    visuals.widgets.hovered.bg_fill = rgb(35, 63, 76);
+    visuals.widgets.hovered.weak_bg_fill = rgb(35, 63, 76);
+    visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.5_f32, rgb(100, 205, 215));
+    visuals.selection.bg_fill = rgb(30, 93, 110);
+    visuals.override_text_color = Some(rgb(222, 232, 238));
+    ctx.set_visuals(visuals);
+    ctx
+}
+
+/// Colour-blind option: blue and orange instead of green and red.
+static ALT_COLORS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn alt_colors() -> bool {
+    ALT_COLORS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_alt_colors(on: bool) {
+    ALT_COLORS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// "All right" and "danger" in every panel.
+pub fn good() -> egui::Color32 {
+    if alt_colors() { egui::Color32::from_rgb(110, 180, 255) } else { egui::Color32::from_rgb(140, 210, 155) }
+}
+
+pub fn bad() -> egui::Color32 {
+    if alt_colors() { egui::Color32::from_rgb(255, 160, 40) } else { egui::Color32::from_rgb(255, 100, 88) }
+}
+
 pub mod atmosphere;
 mod blocks_pixel;
 pub mod blocks_registry;
@@ -5,15 +50,18 @@ mod blocks_surface;
 pub mod blocks_textures;
 pub mod clouds;
 mod crack_overlay;
+mod creative_ui;
 mod frame_capture;
 pub mod frame_probe;
 pub mod frontend_ship;
 pub mod gpu_particles;
+mod exo_models;
 mod ground_cover;
 pub mod hud_ui;
 pub mod look_info;
 mod item_icons;
 mod journey;
+pub mod keymap;
 pub mod menu_ui;
 mod mesh_arena;
 mod minimap;
@@ -35,5 +83,6 @@ pub mod sky;
 pub mod sky_profile;
 pub mod sky_v10;
 pub mod terrain_jobs;
+mod bloom;
 mod water_depth;
 pub mod window;

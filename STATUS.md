@@ -1,5 +1,34 @@
-# STATUS (19/12/2026)
-- **Worldgen:** v10 é o padrão dos universos novos (`AETHER_WORLDGEN=9` cria v9). v8 e v9 seguem congeladas pelos testes.
+# STATUS (21/12/2026)
+- **Update 21/12 (535 testes passando, 27 ignorados):** perda de itens em viagem/save/criativo; prioridade da thread de render; ferramentas Mark V-VI, drone, coleta orbital, robôs e criaturas novas, teclas trocáveis, controle, dificuldade; cinturões de asteroides agora existem; chuva não entra em casas. Pendências: assinatura do exe, sessão de 2 h, conferência visual de maravilhas, auroras e itens de conforto.
+- **Worldgen:** v12 (marcador A37C) é o padrão dos universos novos; `AETHER_WORLDGEN=8` a `11` cria uma anterior. v8 a v11 ficam congeladas.
+- **Fechamento da Exobiologia (594 testes passando, 29 ignorados):**
+  - `rendering/creative_ui.rs`: catálogo criativo em 12 abas com ícone e prateleiras com nome, mais Mochila e Construtor; busca sem acento, "Onde fica o item da mão?", 1–9 sobre o item, botão direito esvazia a barra;
+  - as 22 rochas naturais (278–299) voltaram a ser colocáveis e têm ícone de cubo; nomes com acento e gênero certos;
+  - `simulation/exobio.rs`: até 2 atacantes por vez, caçada cansa em 12 s (descanso 40 s), menos caçadores de dia, ácido sobreposto não soma; passear 10 min de dia custa ~12 de vida (era ~650);
+  - `scene::slot_silhouettes`: cristais e torres distantes não aparecem mais por cima dos morros da frente.
+- **Polimento final da Exobiologia (589 testes passando, 28 ignorados):**
+  - a pé no alto (titãs, torres) o jogo caía a 8 quadros/s: `ground_below` agora pula o céu sem terreno carregado;
+  - copas da v12 cobrem a ponta do tronco; anel distante usa a textura mais comum da célula e desenha rios contínuos;
+  - dossiê (K) rola em vez de passar da tela; bússola ignora gigantes a mais de 40 km;
+  - comandos (criativo): `/tp costas` (sobre o gigante mais próximo), `/tp tunel` (túnel de verme, só v12).
+- **Correções de renderização (586 testes passando, 28 ignorados):**
+  - faixas invisíveis nas paredes: a malha reduzida (> 96 m) escondia a parede de um degrau na emenda; anel distante ganhou saias curtas e é pintado de fora para dentro;
+  - malha reduzida mostra o topo da coluna (grama, água), textura em pé e alinhada à malha fina; faces atrás de folhas e sob plantações não somem;
+  - bússola empilha marcadores; filos catalogados e rastreio de gigantes no dossiê (K).
+- **Update Exobiologia (585 testes passando, 28 ignorados):**
+  - `universe/exobio*.rs`: 216 filos (fauna, exóticos, ápices), filtro por temperatura/pressão/química, corpos em voxel; as árvores seguem no genoma vegetal;
+  - `universe/megaslots.rs`: bacias, árvores-mundo ocas com rampa e túneis de verme (só v12); titãs e criaturas valem da v10 em diante;
+  - `simulation/exobio.rs`, `titans.rs`, `game/exobio.rs`: aviso → bote → recarga, titãs escaláveis, vermes que ouvem passos, para-raios de metal, scanner;
+  - `biomatter.rs`: quitina, resina, núcleo, filtros do traje, estabilizador e módulo de varredura (itens 965–972);
+  - `rendering/bloom.rs`: halo em cores brilhantes, desligado junto com as sombras; `voxel/streamer.rs`: o que está à frente do movimento gera primeiro;
+  - comandos (criativo): `/filo`, `/filo <nome>[,<nome>]`, `/filo gigante`, `/tp gigante [nome]`.
+- **Update 22/12 (água, rios, terreno, grama; 563 testes passando, 27 ignorados):**
+  - `simulation/water.rs`: todo líquido escorre por níveis (0 = nascente, 1–7, 8 = caindo), procura queda a até 4 blocos, seca sem fonte; lava é lenta e vira pedra com água;
+  - `universe/hydrology/rivers.rs` (v11): rios alargam com afluentes, serpenteiam, furam barreiras de até 10 m e acabam no mar ou em lago; margem fecha a água; correnteza em `game/currents.rs`;
+  - `structures_v10.rs` (v11): peças sobem/descem 1 bloco por vizinha, talude de até 14 m, avenidas sobre o relevo, nada dentro d'água;
+  - `universe/architecture.rs`, `cover_species.rs`, `water_taxonomy.rs`: estilos, espécies e corpos d'água saem de genes por semente, com nome;
+  - `game/regrowth.rs`: planta cortada rebrota em 10 min e fica adulta em 25; grama só se espalha com céu ou lâmpada;
+  - correção: os desenhos do catálogo de decoração estavam de cabeça para baixo desde a v10; a cobertura não espera mais o terreno parar de carregar.
 - **Update 19/12 parte 3 (feito, 514 testes passando):**
   - saves: delta corrompido não fecha mais o jogo (guarda os registros bons e uma cópia `.corrupt`); compactação via arquivo temporário + rename; sem fsync por edição no render; lixeira leva os `.bak` do universo legado;
   - bloco em queda grava o destino antes de apagar a origem; inimigos sobem no máximo 1 bloco (não atravessam paredes);
@@ -186,3 +215,16 @@
 - **Rodada 7 (melhoria):** cobertura para o núcleo da nave em `src/game/ship.rs`: reciclagem de água (gasta 40% da taxa bruta) e queda sem refrigerante; alinhamento só desgasta com o núcleo ativo; estufa só colhe com potência e água.
   - **Verificação:** `cargo test --release game::ship` → 3 passaram; `cargo check` 0 warnings.
   - Pendente: os "Aberto" de desempenho/estabilidade continuam; a próxima rodada volta a caçar bug.
+
+## 22/12/2026 · polimento, regras de cada mundo e base para multijogador
+- **Base multijogador:** simulação separada da tela (`game/world_tick.rs`: `advance`, `tick_world`); continua um jogador, sem rede.
+- **Gravidade e ar:** queda de areia, alcance de vigas, empurrão, golpe em queda, combustível, comida com capacete e desgaste mudam por planeta (`game/planet_rules.rs`).
+- **Voltar importa:** plantações, máquinas, criações e vilas avançam na ausência (`game/away.rs`).
+- **Horizonte:** ruína, maravilha ou pico chama o jogador (`game/horizon.rs`). Pistas ligam planetas no mapa NAV; a estrela recomendada só aparece com pistas.
+- **Nave:** globos dos mundos visitados, luzes de arquivo, estufa e enfermaria visíveis no casco.
+- **HUD:** barras, traje, objetivo e item na mão aparecem quando mudam ou quando há risco.
+- **Visual e idioma:** um só tema para menu, HUD e mapa; textos em português; manchas de cor de destaque no terreno.
+- **Som:** eco em cavernas, passo por superfície, silêncio antes do perigo.
+- **Acessibilidade:** cores alternativas, controle nos menus, avisos com a tecla trocada.
+- **Correções:** chuva dentro de abrigos em primeira pessoa; minimapa não mostra mais o planeta anterior.
+- **Pendente:** benchmark com o PC livre; `AETHER_LATENCY=2` para testar as esperas de vídeo.

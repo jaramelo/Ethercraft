@@ -97,6 +97,7 @@ pub fn stamp(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator, 
     // New tree architectures are v10-only: frozen universes must keep
     // byte-identical chunks.
     let v10_world = super::formation::v10(generator.seed());
+    let v12_world = super::formation::v12(generator.seed());
     let grid = crate::voxel::cubesphere::Grid::new(radius);
     let (chunk_face, chunk_a) = crate::voxel::cubesphere::split(pos.x);
     // Tree voxel scans revisit the same 1024 radial directions.
@@ -614,9 +615,19 @@ pub fn stamp(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator, 
                                 let a = d.dot(east);
                                 let b = d.dot(north);
                                 if let (Some(genome), false) = (genome.as_ref(), fallen) {
-                                    if let Some((id, state)) =
-                                        scenic_cell(genome, shape.as_ref(), a, h, b, hash, dead, v10_world)
-                                    {
+                                    let cell = |a, h, b| scenic_cell(genome, shape.as_ref(), a, h, b, hash, dead, v10_world);
+                                    if let Some((mut id, mut state)) = cell(a, h, b) {
+                                        // v12: a trunk ending inside its crown is
+                                        // capped by leaves, not by a bare log.
+                                        if v12_world && id == BARK && cell(a, h + 1.0, b).is_none() {
+                                            if let Some(leaf) = [(2.0, 0.0), (-2.0, 0.0), (0.0, 2.0), (0.0, -2.0)]
+                                                .into_iter()
+                                                .filter_map(|(x, y)| cell(a + x, h, b + y))
+                                                .find(|c| c.0 == FOLIAGE)
+                                            {
+                                                (id, state) = leaf;
+                                            }
+                                        }
                                         if matches!(existing.id, FOLIAGE | VINE) && id != BARK {
                                             continue;
                                         }
@@ -1368,6 +1379,41 @@ mod tests {
         for ((id, state), n) in tally {
             eprintln!("bloco {id} cor {state}: {n}");
         }
+    }
+    /// v12: seen from above, a crown shows leaves and not the end of its trunk.
+    #[test]
+    fn crowns_cover_the_end_of_their_trunk() {
+        use crate::voxel::{chunk::{ChunkData, ChunkPos}, cubesphere::Grid};
+        let (mut bark, mut bare) = (0, 0);
+        let planets = (0..40u64)
+            .flat_map(|s| crate::universe::star_system::StarSystem::generate_version(crate::core::seed::mix64(s ^ 0x4d45), super::super::formation::V12, false).planets)
+            .filter(|p| p.landable() && p.radius_m > 300_000.0);
+        for planet in planets {
+            let (g, r) = (PlanetGenerator::new(planet.seed), planet.radius_m);
+            let grid = Grid::new(r);
+            for d in [DVec3::Y, DVec3::X, DVec3::new(0.3, -0.7, 0.5).normalize()] {
+                let ground = g.surface_radius(Vec3d::new(d.x, d.y, d.z), r);
+                if super::super::ecology::community(&g, r, d * ground).trees < 0.5 {
+                    continue;
+                }
+                let base = grid.chunk(d * (ground + 12.0));
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1)] {
+                    let chunk = ChunkData::generate(ChunkPos::new(base.x + dx, base.y + dy, base.z), &g, r);
+                    for (x, y, z) in (2..30).flat_map(|x| (2..30).flat_map(move |y| (0..31).map(move |z| (x, y, z)))) {
+                        if chunk.get(x, y, z).id != BARK {
+                            continue;
+                        }
+                        bark += 1;
+                        let crown = [(x + 2, y), (x - 2, y), (x, y + 2), (x, y - 2)].iter().all(|(x, y)| chunk.get(*x, *y, z).id == FOLIAGE);
+                        bare += usize::from(crown && chunk.get(x, y, z + 1).id == 0);
+                    }
+                }
+            }
+            if bark > 3_000 {
+                break;
+            }
+        }
+        assert!(bark > 300 && bare * 200 < bark, "{bare} bare tops in {bark} logs");
     }
     /// Um tronco fino não pode cair entre os centros das células: se ele
     /// some e a copa continua, a árvore vira folhagem flutuante. A varredura

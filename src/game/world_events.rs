@@ -98,25 +98,27 @@ impl Game {
             Kind::RuinedCity => &[
                 EnemyKind::ScoutDrone,
                 EnemyKind::ScrapHound,
-                EnemyKind::ScrapHound,
+                EnemyKind::Marksman,
+                EnemyKind::Ram,
                 EnemyKind::EnforcerMech,
             ],
             Kind::Bunker => &[
                 EnemyKind::BastionTurret,
                 EnemyKind::EnforcerMech,
+                EnemyKind::Ram,
                 EnemyKind::ScoutDrone,
             ],
             Kind::Laboratory => &[
-                EnemyKind::ScoutDrone,
+                EnemyKind::Harpy,
                 EnemyKind::EnforcerMech,
                 EnemyKind::BastionTurret,
             ],
             Kind::CommandVault => &[
                 EnemyKind::BastionTurret,
-                EnemyKind::EnforcerMech,
+                EnemyKind::Marksman,
                 EnemyKind::Guardian,
             ],
-            Kind::RelayTower => &[EnemyKind::ScoutDrone, EnemyKind::BastionTurret],
+            Kind::RelayTower => &[EnemyKind::Harpy, EnemyKind::Marksman, EnemyKind::BastionTurret],
             Kind::Wreck => &[EnemyKind::ScrapHound, EnemyKind::ScoutDrone],
             Kind::Shelter => &[EnemyKind::ScoutDrone],
         };
@@ -133,12 +135,7 @@ impl Game {
             };
             let candidate = (site + (east * angle.cos() + north * angle.sin()) * dist).normalize();
             let g = stream.ground_below(candidate, site.length() + 14.0, &self.generator, radius);
-            let hover = if robot == EnemyKind::ScoutDrone {
-                1.6
-            } else {
-                0.0
-            };
-            self.enemies.spawn(robot, candidate * (g + hover));
+            self.enemies.spawn(robot, candidate * (g + crate::simulation::enemies::hover_m(robot)));
         }
         self.vesper.announce(
             "ruin_garrison",
@@ -222,7 +219,13 @@ impl Game {
         }
         if !self.progress.archives.contains(&hash) {
             self.progress.archives.push(hash);
-            self.journal_open = true;
+            self.sounds.push(crate::audio::Sfx::Confirm);
+            let next = crate::campaign::next_clue(self.navigation.planets(), self.navigation.galaxy_seed(), &self.progress.ruin_planets);
+            let trail = match next {
+                Some(i) => format!("O eco saiu daqui e aponta para {}. Está no mapa do sistema.", self.navigation.body_label(i)),
+                None => "O eco não aponta para nenhum mundo daqui. Ele aponta para fora: veja o mapa da galáxia.".into(),
+            };
+            self.vesper.announce("echo", crate::vesper::Mood::Info, trail);
         }
         self.progress.xp += 25;
         let stage_after = crate::campaign::current_stage(&self.progress, has_core);

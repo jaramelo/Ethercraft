@@ -161,6 +161,7 @@ pub fn decor(seed: u64, radius: f64, anchor: glam::DVec3) -> Vec<super::props::P
                 }
                 found.push(Prop {
                     cutout: 255,
+                    species: None,
                     id: mix64(hash ^ 0x5245_4546),
                     position: home,
                     yaw: (unit_float(hash >> 7) * std::f64::consts::TAU) as f32,

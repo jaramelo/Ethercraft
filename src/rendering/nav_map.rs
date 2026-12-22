@@ -150,7 +150,16 @@ fn planet_card(planets: &[Planet], index: usize) -> String {
 }
 
 /// Draw the active system. Returns the body the player clicked.
-pub fn system_map(ui: &mut Ui, planets: &[Planet], star: StarKind, selected: usize, current: usize) -> Option<usize> {
+/// `trail`: the worlds that already answered, oldest first, and the one the
+/// last echo points to.
+pub fn system_map(
+    ui: &mut Ui,
+    planets: &[Planet],
+    star: StarKind,
+    selected: usize,
+    current: usize,
+    trail: (&[u64], Option<usize>),
+) -> Option<usize> {
     let size = Vec2::new(ui.available_width().max(240.0), 320.0);
     let (response, painter) = ui.allocate_painter(size, Sense::click());
     backdrop(&painter, response.rect);
@@ -203,7 +212,7 @@ pub fn system_map(ui: &mut Ui, planets: &[Planet], star: StarKind, selected: usi
         };
         painter.circle_filled(pos, radius, class_color(planet.class().id));
         if crate::universe::ecology::biosphere(planet.seed) {
-            painter.circle_stroke(pos, radius + 1.5, Stroke::new(1.0_f32, Color32::from_rgb(110, 230, 120)));
+            painter.circle_stroke(pos, radius + 1.5, Stroke::new(1.0_f32, super::good()));
         }
         if index == current {
             painter.circle_stroke(pos, radius + 3.0, Stroke::new(1.5_f32, Color32::WHITE));
@@ -218,6 +227,20 @@ pub fn system_map(ui: &mut Ui, planets: &[Planet], star: StarKind, selected: usi
             Color32::from_gray(190),
         );
         bodies.push((index, pos, radius));
+    }
+
+    let place = |index: usize| bodies.iter().find(|b| b.0 == index).map(|b| b.1);
+    let heard: Vec<Pos2> = trail
+        .0
+        .iter()
+        .filter_map(|seed| planets.iter().position(|p| p.seed == *seed).and_then(place))
+        .collect();
+    for pair in heard.windows(2) {
+        painter.line_segment([pair[0], pair[1]], Stroke::new(1.5_f32, AMBER));
+    }
+    if let (Some(from), Some(to)) = (heard.last(), trail.1.and_then(place)) {
+        painter.extend(egui::Shape::dashed_line(&[*from, to], Stroke::new(1.5_f32, AMBER), 6.0, 5.0));
+        painter.text(to + Vec2::new(0.0, 18.0), Align2::CENTER_CENTER, "eco", FontId::monospace(9.0), AMBER);
     }
 
     corner_card(&painter, response.rect, planet_card(planets, selected));

@@ -137,6 +137,7 @@ impl Game {
             .get(index)
             .cloned()
             .ok_or(crate::navigation::NavigationError::UnknownPlanet)?;
+        self.leave_planet();
         let mut fresh = Game::new(planet, self.navigation.galaxy_seed());
         std::mem::swap(&mut fresh.inventory, &mut self.inventory);
         std::mem::swap(&mut fresh.navigation, &mut self.navigation);
@@ -156,9 +157,31 @@ impl Game {
             .environment
             .sun_elevation(fresh.astronaut.to_array())
             .max(0.0);
+        fresh.environment.oxygen = self.environment.oxygen;
+        fresh.environment.battery = self.environment.battery;
+        fresh.environment.dose_msv = self.environment.dose_msv;
         fresh.first_person = self.first_person;
-        fresh.fov_deg = self.fov_deg;
-        fresh.stream_radius = self.stream_radius;
+        fresh.camera_front = self.camera_front;
+        fresh.creative_flying = self.creative_flying;
+        fresh.creative_mobs = self.creative_mobs;
+        fresh.fly_speed = self.fly_speed;
+        fresh.slab_quarters = self.slab_quarters;
+        fresh.build_shape = self.build_shape;
+        fresh.manual_track = self.manual_track;
+        fresh.controls_open = self.controls_open;
+        fresh.death_site = self.death_site;
+        fresh.ship_systems = std::mem::take(&mut self.ship_systems);
+        fresh.depot = std::mem::take(&mut self.depot);
+        fresh.drone = std::mem::take(&mut self.drone);
+        fresh.producers = std::mem::take(&mut self.producers);
+        fresh.waypoints = std::mem::take(&mut self.waypoints);
+        fresh.quarter_bank = std::mem::take(&mut self.quarter_bank);
+        fresh.saved_hotbars = std::mem::take(&mut self.saved_hotbars);
+        // Settings read Vesper's mute, so they go before she is moved.
+        crate::preferences::Preferences::capture(self, false).apply(&mut fresh);
+        fresh.chat = std::mem::take(&mut self.chat);
+        fresh.vesper = std::mem::take(&mut self.vesper);
+        fresh.bot = self.bot.take();
         fresh.mothership = self.mothership.take();
         fresh.park_in_orbit();
         *self = fresh;
@@ -166,6 +189,7 @@ impl Game {
     }
     /// Conta a viagem no calendário e devolve o aviso mostrado ao despertar.
     pub fn record_voyage(&mut self, sector: GalaxyCell) -> String {
+        self.leave_planet();
         let from = self.progress.last_sector;
         let cells = (((sector.x - from[0]).pow(2)
             + (sector.y - from[1]).pow(2)
@@ -405,7 +429,9 @@ impl Game {
             self.flight_phase = FlightPhase::Atmospheric;
             self.orbit_view = false;
             self.ship_velocity = DVec3::ZERO;
+            self.arrive_on_surface();
         } else {
+            self.leave_planet();
             let _ = self.navigation.enter_planet_orbit(self.active_planet);
             self.mode = Mode::Ship;
             self.flight_phase = FlightPhase::Vacuum;
@@ -693,6 +719,34 @@ mod tests {
         );
         assert!(game.interact(), "pressing F must land the astronaut");
         assert_eq!(game.mode, Mode::Foot);
+    }
+
+    #[test]
+    fn travel_keeps_depot_markers_settings_and_bot() {
+        let nav = crate::navigation::MothershipNavigationController::new(12345);
+        let mut game = Game::new(nav.planets()[0].clone(), 12345);
+        crate::rendering::window::dock_mothership(&mut game);
+        game.depot.items.insert(1, 500);
+        game.waypoints.push((7, [1.0, 2.0, 3.0]));
+        game.ship_systems.energy = 41.0;
+        game.producers.insert(
+            (7, crate::voxel::chunk::ChunkPos::new(0, 0, 0), [1, 2, 3]),
+            9.0,
+        );
+        game.volume = 0.25;
+        game.look_sensitivity = 1.7;
+        game.drone.mark = 3;
+        game.vesper.muted = true;
+        game.environment.oxygen = 33.0;
+        game.set_bot(true);
+        game.travel_planet(0).unwrap();
+        assert_eq!(game.depot.items.get(&1), Some(&500));
+        assert_eq!((game.waypoints.len(), game.drone.mark), (1, 3));
+        assert_eq!(game.ship_systems.energy, 41.0);
+        assert_eq!(game.producers.len(), 1);
+        assert_eq!((game.volume, game.look_sensitivity), (0.25, 1.7));
+        assert!(game.vesper.muted && game.bot.is_some());
+        assert_eq!(game.environment.oxygen, 33.0);
     }
 
     #[test]

@@ -28,9 +28,8 @@ impl Game {
         let props = self.nearby_props.iter().enumerate().filter_map(|(i, p)| {
             let size = f64::from(p.scale).clamp(0.5, 3.0);
             let center = p.position + p.position.normalize() * size * 0.6;
-            (!self.harvested.contains(&p.id))
-                .then(|| hit(center, 0.25 + size * 0.35))
-                .flatten()
+            hit(center, 0.25 + size * 0.35)
+                .filter(|_| !self.spent(p.id))
                 .map(|t| (t, Aim::Prop(i)))
         });
         let animals = self
@@ -62,7 +61,7 @@ impl Game {
             Some(Aim::Prop(index)) => {
                 let prop = self.nearby_props[index];
                 if self.inventory.add_block(prop.yields) {
-                    self.harvested.insert(prop.id);
+                    self.take_prop(&prop);
                     self.progress.xp += 1;
                     self.sounds.push(Sfx::Dug(mix::surface_of(prop.yields)));
                 }

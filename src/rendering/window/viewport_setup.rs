@@ -78,13 +78,14 @@ impl Viewport {
             alpha_mode: caps.alpha_modes[0],
             view_formats: vec![],
             // One frame in flight: input shows on screen a frame sooner.
-            desired_maximum_frame_latency: 1,
+            desired_maximum_frame_latency: std::env::var("AETHER_LATENCY").ok().and_then(|v| v.parse().ok()).unwrap_or(1),
         };
         surface.configure(&device, &config);
+        let bloom = crate::rendering::bloom::Bloom::new(&device, config.format);
         let water_depth = crate::rendering::water_depth::WaterDepth::new(&device, (size.width, size.height));
         let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("camera"),
-            contents: bytemuck::cast_slice(&[0.0_f32; 52]),
+            contents: bytemuck::cast_slice(&[0.0_f32; 60]),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         let camera_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -628,6 +629,7 @@ impl Viewport {
             queue,
             config,
             water_depth,
+            bloom,
             shadow,
             window: window.clone(),
             menu_ui,
@@ -672,8 +674,8 @@ impl Viewport {
             prop_field: crate::rendering::prop_field::PropField::new(),
             hot_springs: Vec::new(),
             steam_clock: 0.0,
-            rain_shelter: (DVec3::ZERO, [false; 81]),
-            leaf_canopy: [(0.0, 0); 81],
+            rain_shelter: (DVec3::ZERO, [false; SHELTER_SIDE * SHELTER_SIDE]),
+            leaf_canopy: [(0.0, 0); SHELTER_SIDE * SHELTER_SIDE],
             wetness: 0.0,
             shelter_clock: 0.0,
             actors,

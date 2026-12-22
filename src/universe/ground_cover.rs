@@ -349,9 +349,27 @@ pub fn discover(seed: u64, radius: f64, anchor: DVec3) -> Vec<Prop> {
                         0.9
                     };
                 }
+                // v10+: grasses, ferns, reeds and wildflowers are species of
+                // their region, with their own colour, stature and posture.
+                let species = (super::formation::v10(seed)
+                    && !edible
+                    && cutout != props::PETAL_CUTOUT
+                    && matches!(kind, PropKind::Grass | PropKind::Fern | PropKind::Reeds | PropKind::Flower))
+                .then(|| {
+                    let id = super::cover_species::at(seed, biome.surface_id(), kind, home, hash);
+                    super::cover_species::Species { id, genes: super::cover_species::genes(seed, id, kind) }
+                });
+                if let Some(s) = species {
+                    // Meadows alternate cropped and tall stands every ~45 m.
+                    let stand = if kind == PropKind::Grass { 1.0 + super::v10::noise(seed, 0x5354_414e, home, 1.0 / 45.0) * 0.4 } else { 1.0 };
+                    params.height = (f64::from(s.genes.height_m) * (0.8 + v * 0.4) * sward_scale * stand).clamp(0.15, 1.9) as f32;
+                    params.width = s.genes.width_m;
+                }
                 // v10: the generated decoration catalog supplies the sprite
                 // (1000 botanical + 1000 lithic ornaments, picked by biome).
-                let final_cutout: u16 = if !edible && super::formation::v10(seed) {
+                let final_cutout: u16 = if let Some(s) = species {
+                    super::cover_species::sprite(s.id, kind)
+                } else if !edible && super::formation::v10(seed) {
                     let rock = matches!(
                         kind,
                         PropKind::Boulder | PropKind::Spire | PropKind::Crystal
@@ -377,6 +395,7 @@ pub fn discover(seed: u64, radius: f64, anchor: DVec3) -> Vec<Prop> {
                 found.push(Prop {
                     id: mix64(hash ^ 0x4355_544f_5554),
                     cutout: final_cutout,
+                    species,
                     position: d * ((surface + 0.5).floor() + 0.012),
                     yaw: (u * std::f64::consts::TAU) as f32,
                     scale: 0.85 + v as f32 * 0.3,
@@ -401,7 +420,8 @@ pub fn discover(seed: u64, radius: f64, anchor: DVec3) -> Vec<Prop> {
                         }
                     } else {
                         c.variant.emissive as f32 * 1.4
-                    },
+                    }
+                    .max(species.map_or(0.0, |s| s.genes.glow)),
                 });
             }
         }

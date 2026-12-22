@@ -1,8 +1,20 @@
-param([switch]$AllowMissingIcon, [string]$Version = '0.02.3')
+param([switch]$AllowMissingIcon, [string]$Version = '0.02.3', [string]$SignThumbprint)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root 'target\release\Jaramelocraft.exe'
-if (!(Test-Path $exe)) { throw 'Compile a versao release antes de empacotar.' }
+Push-Location $root
+try {
+    cargo build --release --locked
+    if ($LASTEXITCODE -ne 0) { throw 'A compilacao falhou; pacote nao gerado.' }
+} finally { Pop-Location }
+# Assinatura opcional: exige um certificado de assinatura de codigo instalado.
+if ($SignThumbprint) {
+    $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName | Select-Object -Last 1
+    if (!$signtool) { throw 'signtool.exe nao encontrado (Windows SDK).' }
+    & $signtool.FullName sign /fd SHA256 /sha1 $SignThumbprint /tr http://timestamp.digicert.com /td SHA256 $exe
+    if ($LASTEXITCODE -ne 0) { throw 'A assinatura falhou; pacote nao gerado.' }
+    if ((Get-AuthenticodeSignature $exe).Status -ne 'Valid') { throw 'Assinatura invalida; pacote nao gerado.' }
+}
 if (!(Test-Path "$root\assets\jaramelocraft.ico") -and !$AllowMissingIcon) {
     throw 'Icone pendente. Execute prepare-icon.ps1 e recompile antes do ZIP final.'
 }
