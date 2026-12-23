@@ -8,7 +8,7 @@ use crate::{
         titans::{Contact, Titan, Worm, WormEvent, WormState, TERRITORY_M},
     },
     universe::{
-        exobio::{self as life, Act, ExobiologySpawnContext, Home, Id, Place, Plan},
+        exobio::{self as life, Act, Element, ExobiologySpawnContext, Home, Id, Place, Plan, Quirk},
         exobio_body::{GLOWS, HARD},
         megaslots::{self, Use},
     },
@@ -18,6 +18,9 @@ use crate::{
 /// Titans are simulated and drawn from here.
 const TITAN_REACH_M: f64 = 5_500.0;
 const CLIMB_M_S: f64 = 8.0;
+
+/// The one that hunts ships.
+const HUNTER: u64 = 0x4a45_5457_0000;
 
 /// The scanner's four lines.
 #[derive(Clone, Debug)]
@@ -127,7 +130,9 @@ impl Game {
         }
         let mut s = self.senses();
         self.tick_titans(dt, &s);
+        self.tick_auras(dt, &s);
         if self.mode != Mode::Foot {
+            self.chase_ship(dt);
             return;
         }
         let radius = self.planet.radius_m;
@@ -179,9 +184,17 @@ impl Game {
                 wet(0.3).then(|| p.length() + (1..12).map(f64::from).find(|h| !wet(h + 0.3)).unwrap_or(12.0))
             },
         );
+        for c in exo.creatures.iter_mut().filter(|c| c.phylum().act == Act::Mimic && c.position.distance(s.player) < 60.0) {
+            let under = stream.voxel_at(c.position - c.position.normalize() * 0.3, &self.generator, radius);
+            c.tint = under.is_solid().then(|| crate::rendering::scene::voxel_color(under.id));
+        }
         self.exo = exo;
         self.exo.slick = out.slick;
         self.exo.cushion = out.bounce;
+        (self.exo.warm, self.exo.fog) = (out.warm, out.fog);
+        let env = &mut self.environment;
+        env.oxygen = (env.oxygen + out.oxygen).min(100.0);
+        env.dose_msv = (env.dose_msv - out.shield).max(0.0);
         self.foot_velocity += out.push;
         self.camera_kick = (self.camera_kick + out.shake).min(1.0);
         for (voice, at, range) in out.voices {
@@ -243,6 +256,7 @@ impl Game {
             self.exo.titans.retain(|t| slots.iter().any(|s| s.hash == t.slot.hash));
             self.exo.worms.retain(|w| slots.iter().any(|s| s.hash == w.slot.hash));
             self.exo.riding = None;
+            self.exo.trees = slots.iter().filter(|s| s.kind == Use::Tree && s.center.distance(here) < 700.0).cloned().collect();
             for slot in slots {
                 let known = self.exo.titans.iter().any(|t| t.slot.hash == slot.hash) || self.exo.worms.iter().any(|w| w.slot.hash == slot.hash);
                 match slot.kind {
@@ -289,6 +303,9 @@ impl Game {
                 self.camera_kick = (self.camera_kick + felt * felt * (stomp.size / 500.0).min(1.2)).min(1.0);
                 self.hear(THUD, 0.9, stomp.at, stomp.size * 1.6 + 120.0);
             }
+            if stomp.freezes && d < 140.0 {
+                self.exo.edits.push(Edit::Freeze { at: stomp.at, radius: stomp.radius });
+            }
             if d < 140.0 {
                 let (east, north) = crate::universe::v10::frame(stomp.at.normalize());
                 for i in 0..10 {
@@ -318,19 +335,121 @@ impl Game {
         }
     }
 
+    /// What giants do to everything around them, each in its own way.
+    pub(super) fn tick_auras(&mut self, dt: f64, s: &Senses) {
+        use crate::simulation::environment::Weather as W;
+        if self.mode != Mode::Foot {
+            return;
+        }
+        self.exo.aura_clock -= dt;
+        let beat = self.exo.aura_clock <= 0.0;
+        if beat {
+            self.exo.aura_clock = 4.0;
+        }
+        let radius = self.planet.radius_m;
+        let feet = self.feet();
+        let giants = self.exo.titans.iter().map(|t| (t.id, t.pose.base, t.size));
+        let trees = self.exo.trees.iter().map(|t| (t.phylum, t.center.normalize() * (radius + t.floor), f64::from(life::get(t.phylum).size)));
+        let near: Vec<_> = giants.chain(trees).filter(|(_, at, size)| at.distance(feet) < size * 1.2 + 200.0).collect();
+        let up = feet.normalize_or_zero();
+        let (east, north) = crate::universe::v10::frame(up);
+        // The same spot for everybody who stands here now.
+        let now = self.planet.seed ^ (self.environment.time_s / 4.0) as u64;
+        let roll = |n: u64| crate::universe::v10::unit(now, n);
+        let spot = (east * (roll(1) - 0.5) + north * (roll(2) - 0.5)) * 50.0;
+        for (id, at, size) in near {
+            let d = at.distance(feet);
+            match life::get(id).latin {
+                "Solar-Goliath" if d < size * 0.9 && self.environment.daylight > 0.25 && self.exo.shade < 0.5 => self.suffer(1.8 * dt, Some(Element::Light.hazard())),
+                "Glacier-Behemoth" if d < size * 0.8 => self.suffer(1.4 * dt, Some(Element::Frost.hazard())),
+                "Canyon-Maw" | "Trench-Kraken" if d < size * 0.8 && d > size * 0.1 && self.exo.riding.is_none() && !s.peaceful => {
+                    let to = at - feet;
+                    self.foot_velocity += (to - up * to.dot(up)).normalize_or_zero() * 6.0 * dt;
+                }
+                "Obelisk-Walker" if beat => {
+                    self.hear(THUD, 0.7, at, size * 2.0);
+                    self.camera_kick = self.camera_kick.max(0.25 * (1.0 - d / (size * 1.2 + 200.0)));
+                }
+                "Pando-Brain" | "Solaris-Mat" if beat && s.vibration > 0.5 => {
+                    self.hear(clips(Voice::Chime), 0.9, feet + spot, 80.0);
+                    for i in 0..6 {
+                        self.burst(feet + spot + up * f64::from(i), [0.70, 0.55, 1.0]);
+                    }
+                }
+                "Aero-Spire" if beat && d < 220.0 && matches!(self.environment.weather, W::ElectricStorm | W::IonStorm | W::DustStorm | W::CryoBlizzard) => {
+                    let hit = feet + spot;
+                    self.hear(clips(Voice::Crackle), 1.0, hit, 200.0);
+                    for i in 0..12 {
+                        self.burst(hit + up * f64::from(i) * 2.0, Element::Bolt.color());
+                    }
+                    if spot.length() < 5.0 {
+                        self.suffer(22.0, Some(Element::Bolt.hazard()));
+                    }
+                }
+                // One in five beats: what falls stays on the ground.
+                "Cloud-Piercer" if beat && d < 150.0 && roll(3) < 0.2 && self.party.leads() => {
+                    self.drops.spawn(Voxel::ICE.id, 1, feet + spot + up * 25.0, DVec3::ZERO);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// A supersonic wyvern now and then takes a low, fast ship for prey.
+    fn chase_ship(&mut self, dt: f64) {
+        let ship = self.ship;
+        let speed = self.ship_velocity.length();
+        let found = self.exo.creatures.iter().position(|c| c.key == HUNTER);
+        let sky = self.mode == Mode::Ship && (60.0..6_000.0).contains(&self.altitude());
+        let Some(i) = found else {
+            let stretch = 1 + (self.environment.time_s / 120.0) as u64;
+            let calm = self.inventory.creative && !self.creative_mobs;
+            if !sky || calm || speed < 60.0 || self.exo.hunted == stretch || self.planet.atmosphere().surface_pressure_pa < 20_000.0 {
+                return;
+            }
+            self.exo.hunted = stretch;
+            if crate::universe::v10::unit(self.planet.seed ^ stretch, 0x4a57) < 0.3 {
+                self.exo.place_one(life::find("Jet-Wyvern"), ship - self.ship_velocity / speed * 160.0);
+                if let Some(c) = self.exo.creatures.last_mut() {
+                    (c.key, c.velocity) = (HUNTER, self.ship_velocity);
+                }
+                self.vesper.announce("exo_hunter", crate::vesper::Mood::Warn, "Wyvern-Supersônico atrás da nave! Mude de rumo quando ele brilhar, ou suba.");
+            }
+            return;
+        };
+        let c = &mut self.exo.creatures[i];
+        let burns = c.pursue(dt, ship, self.ship_velocity);
+        let (maw, aim, flame) = (c.center(), c.aim(), c.state == State::Strike);
+        if !sky || c.spent(ship) {
+            self.exo.creatures.remove(i);
+            return;
+        }
+        if flame {
+            self.burst(maw + aim * ((self.environment.time_s * 9.0).fract() * 70.0), Element::Fire.color());
+        }
+        if burns {
+            // The hull holds; the blast throws it about.
+            self.ship_velocity += (aim * 14.0 - self.ship_velocity * 0.25) * dt;
+            self.camera_kick = self.camera_kick.max(0.5);
+        }
+    }
+
     fn tick_worms(&mut self, dt: f64, s: &Senses, feet: DVec3) {
         let mut worms = std::mem::take(&mut self.exo.worms);
         for w in &mut worms {
             let quiet = s.peaceful && !std::env::var_os("AETHER_WORM").is_some();
             match w.tick(dt, feet, if quiet { 0.0 } else { s.vibration }) {
                 WormEvent::Rumble(at) => {
+                    if self.party.on {
+                        self.party.deeds.push((crate::net::proto::ALL, crate::net::proto::Deed::Worm { slot: w.slot.hash, at }));
+                    }
                     self.hear(THUD, 1.0, at, 400.0);
                     self.vesper.announce("exo_worm", crate::vesper::Mood::Warn, "O chão está cedendo. Saia daqui agora!");
                 }
                 WormEvent::Broke(at) => {
                     self.camera_kick = 1.0;
                     self.hear(clips(Voice::Roar), 1.0, at, 500.0);
-                    self.exo.edits.push(Edit::Crater { at, radius: f64::from(life::profile(w.id, 0).terrain_deformation_radius), key: w.slot.hash });
+                    self.exo.edits.push(Edit::Crater { at, radius: f64::from(life::profile(w.id, 0).terrain_deformation_radius), key: w.slot.hash, ores: ores(w.id) });
                     if feet.distance(at) < w.girth() * 1.5 {
                         self.suffer(38.0, None);
                         self.foot_velocity += (feet - at).normalize_or(self.right_direction()) * 13.0;
@@ -433,6 +552,9 @@ impl Game {
         self.camera_kick = (self.camera_kick + 0.5).min(1.0);
         self.burst(at, [0.86, 0.52, 0.34]);
         let c = &mut self.exo.creatures[i];
+        if c.phylum().quirk() == Some(Quirk::Charged) {
+            self.environment.battery = (self.environment.battery + 8.0).min(100.0);
+        }
         if let Some(track) = c.remote {
             c.flash = 0.18;
             let mob = crate::net::proto::MobId::Creature(c.key);
@@ -470,6 +592,8 @@ impl Game {
         let p = life::get(id);
         self.pay(p.yields, 2, at, u64::from(left));
         let special = match slot {
+            // The lagoon it carries.
+            _ if p.latin == "Cradle-Titan" => crate::tools::WATER,
             GLOWS => biomatter::CORE,
             HARD => biomatter::CHITIN,
             _ if left % 2 == 0 => biomatter::CHITIN,
@@ -573,6 +697,9 @@ impl Game {
         } else if self.exo.titans.iter().any(|t| !t.pose.legs.is_empty() && t.pose.base.distance(here) < t.size * 1.2 + 80.0) {
             out.push(("SISMO", false));
         }
+        if self.exo.fog {
+            out.push(("NÉVOA VIVA", false));
+        }
         if self.exo.creatures.iter().any(|c| c.phylum().home == Home::Radiation && c.position.distance(here) < 20.0) {
             out.push(("RADIAÇÃO", true));
         }
@@ -590,15 +717,16 @@ impl Game {
         let mut changed = 0;
         for edit in std::mem::take(&mut self.exo.edits) {
             let cells = match edit {
-                Edit::Print { at, radius } => self.dent(chunks, at, radius, 1.0, None),
-                Edit::Crater { at, radius, key } => self.dent(chunks, at, radius, radius * 0.7, Some(key)),
+                Edit::Print { at, radius } => self.dent(chunks, at, radius, 1.0, None, ores(0)),
+                Edit::Freeze { at, radius } => self.freeze(chunks, at, radius),
+                Edit::Crater { at, radius, key, ores } => self.dent(chunks, at, radius, radius * 0.7, Some(key), ores),
             };
             changed += chunks.edit_many(&cells).unwrap_or(0);
         }
         self.exo.coat_clock -= dt;
         if self.exo.coat_clock <= 0.0 {
             self.exo.coat_clock = 5.0;
-            changed += self.creep(chunks);
+            changed += self.creep(chunks) + self.sow(chunks);
         }
         changed
     }
@@ -615,7 +743,7 @@ impl Game {
         (slab || v == made(mid)).then_some(v)
     }
 
-    fn dent(&self, chunks: &ChunkStreamer, at: DVec3, radius: f64, depth: f64, cache: Option<u64>) -> Vec<(crate::voxel::chunk::ChunkPos, [u8; 3], Voxel)> {
+    fn dent(&self, chunks: &ChunkStreamer, at: DVec3, radius: f64, depth: f64, cache: Option<u64>, ores: [u16; 3]) -> Vec<(crate::voxel::chunk::ChunkPos, [u8; 3], Voxel)> {
         let up = at.normalize();
         let (east, north) = crate::universe::v10::frame(up);
         let grid = chunks.grid;
@@ -644,7 +772,7 @@ impl Game {
                         Voxel::AIR
                     } else if h % 24 == 0 {
                         // The blow opens the rock: a few veins show.
-                        Voxel { id: [crate::voxel::block::COPPER_ORE, crate::voxel::block::CRYSTAL_ORE, crate::voxel::block::TIN_ORE][(h >> 8) as usize % 3], orientation: 0, state_data: 0 }
+                        Voxel { id: ores[(h >> 8) as usize % 3], orientation: 0, state_data: 0 }
                     } else if crate::simulation::turf::is_grass(v.id) {
                         Voxel { id: crate::simulation::turf::soil_of(v.id), orientation: 0, state_data: 0 }
                     } else {
@@ -662,6 +790,45 @@ impl Game {
             }
         }
         cells.into_iter().map(|((pos, xyz), v)| (pos, xyz, v)).collect()
+    }
+
+    /// The sea round a glacial foot turns to ice.
+    fn freeze(&self, chunks: &ChunkStreamer, at: DVec3, radius: f64) -> Vec<(crate::voxel::chunk::ChunkPos, [u8; 3], Voxel)> {
+        let Some(level) = self.generator.sea().map(|(_, level)| self.planet.radius_m + level) else { return Vec::new() };
+        let (east, north) = crate::universe::v10::frame(at.normalize());
+        let reach = radius.min(9.0).ceil() as i32;
+        let cells: std::collections::HashSet<_> = (-reach..=reach)
+            .flat_map(|x| (-reach..=reach).map(move |y| (x, y)))
+            .filter(|(x, y)| x * x + y * y <= reach * reach)
+            .map(|(x, y)| (at + east * f64::from(x) + north * f64::from(y)).normalize() * (level - 0.5))
+            .filter(|p| chunks.chunks.contains_key(&chunks.grid.chunk(*p)) && chunks.voxel_at(*p, &self.generator, self.planet.radius_m).id == 270)
+            .map(|p| chunks.grid.cell(p))
+            .collect();
+        cells.into_iter().map(|(pos, xyz)| (pos, xyz, Voxel::ICE)).collect()
+    }
+
+    /// A gardener leaves up to two saplings on wild grass.
+    fn sow(&mut self, chunks: &mut ChunkStreamer) -> usize {
+        use crate::voxel::block::{CROP, SAPLING_ORIENTATION};
+        let turn = (self.environment.time_s / 5.0) as u64;
+        let pick = self.exo.creatures.iter().find(|c| {
+            c.phylum().quirk() == Some(Quirk::Sow) && self.exo.coated.get(&c.key).copied().unwrap_or(0) < 2 && c.position.distance(self.astronaut) < 60.0 && crate::core::seed::mix64(c.key ^ turn) % 6 == 0
+        });
+        let Some((key, at)) = pick.map(|c| (c.key, c.position)) else { return 0 };
+        let up = at.normalize();
+        let floor = chunks.ground_below(up, at.length() + 1.0, &self.generator, self.planet.radius_m);
+        let grass = self.natural(chunks, up * (floor - 0.1)).is_some_and(|v| crate::simulation::turf::is_grass(v.id));
+        let clear = (0..7).all(|h| chunks.voxel_at(up * (floor + 0.5 + f64::from(h)), &self.generator, self.planet.radius_m) == Voxel::AIR);
+        if !grass || !clear {
+            return 0;
+        }
+        *self.exo.coated.entry(key).or_insert(0) += 1;
+        let (pos, xyz) = chunks.grid.cell(up * (floor + 0.5));
+        let planted = chunks.edit_many(&[(pos, xyz, Voxel { id: CROP, orientation: SAPLING_ORIENTATION, state_data: 0 })]).unwrap_or(0);
+        if planted > 0 {
+            self.crops.insert((self.planet.seed, pos, xyz), 0.0);
+        }
+        planted
     }
 
     /// Symbiosis: a colony slowly coats a few natural blocks around it.
@@ -821,6 +988,17 @@ impl Game {
         self.astronaut = megaslots::tunnel_axis(&self.generator, radius, &nest);
         self.creative_flying = true;
         "Dentro do túnel do verme.".into()
+    }
+}
+
+/// What a worm brings up; a footprint shows the common veins.
+fn ores(id: Id) -> [u16; 3] {
+    use crate::{rendering::spring_blocks::BLUE_ICE, universe::geology::SULFUR, voxel::block::{COPPER_ORE, CRYSTAL_ORE, TIN_ORE}};
+    match life::get(id).latin {
+        "Magma-Wyrm" => [SULFUR, Voxel::BASALT.id, SULFUR],
+        "Cryo-Serpent" => [BLUE_ICE, Voxel::ICE.id, BLUE_ICE],
+        "Bore-Leviathan" => [Voxel::IRON_ORE.id, CRYSTAL_ORE, COPPER_ORE],
+        _ => [COPPER_ORE, CRYSTAL_ORE, TIN_ORE],
     }
 }
 

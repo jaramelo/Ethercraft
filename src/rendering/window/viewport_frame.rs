@@ -389,7 +389,7 @@ impl Viewport {
         // Haze per metre. Storms close in, but a world's permanent weather
         // (acid rain on acid basins, ash on volcanic worlds) must still let
         // the player read the landscape a few hundred metres out.
-        let weather = match game.environment.weather {
+        let weather: f64 = match game.environment.weather {
             crate::simulation::environment::Weather::Clear => 0.0006,
             crate::simulation::environment::Weather::DustStorm => 0.009,
             crate::simulation::environment::Weather::AcidRain => 0.0035,
@@ -403,6 +403,7 @@ impl Viewport {
             crate::simulation::environment::Weather::ElectricStorm => 0.0070,
             crate::simulation::environment::Weather::IonStorm => 0.0035,
         };
+        let weather = if game.exo.fog { weather.max(0.030) } else { weather };
         // Dense air thickens the haze, but sub-linearly (Venus-like worlds
         // are murky, not blind) and never past ~15 m of visibility.
         let fog_density = |density: f64, weather: f64| (density.max(0.0).sqrt() * weather).min(0.02);

@@ -24,6 +24,7 @@ fn same(a: &Row, b: &Row, slow: bool) -> bool {
         (Row::Station(a), Row::Station(b)) => if slow { a == b } else { a.slots == b.slots },
         (Row::Clock(a), Row::Clock(b)) => (a - b).abs() < CLOCK_JUMP_S && *a >= b - 1.0,
         (Row::Harvest, Row::Harvest) => true,
+        (Row::Village(a), Row::Village(b)) => a == b,
         (Row::Tame(a), Row::Tame(b)) => {
             a.fed == b.fed && (a.growth - b.growth).abs() < 0.1 && a.product_in < b.product_in + 1.0 && a.cooldown < b.cooldown + 1.0
         }
@@ -68,6 +69,9 @@ impl Tables {
         }
         for (key, fill) in &game.producers {
             check(&mut seen, &mut self.known, Key::Producer(*key), &news(Row::Clock(*fill)));
+        }
+        for v in &game.progress.villages {
+            check(&mut seen, &mut self.known, Key::Village(v.site), &news(Row::Village(v.clone())));
         }
         for tame in &game.livestock {
             let key = Key::Tame(tame.planet, tame.animal.spawn.id);
@@ -167,6 +171,14 @@ impl Tables {
                     }
                 }
             }
+            (Key::Village(site), Some(Row::Village(v))) => {
+                let mine = &mut game.progress.villages;
+                match mine.iter_mut().find(|m| m.site == *site) {
+                    Some(m) => *m = v.clone(),
+                    None => mine.push(v.clone()),
+                }
+            }
+            (Key::Village(site), None) => game.progress.villages.retain(|v| v.site != *site),
             (Key::Tame(planet, id), None) => game.livestock.retain(|a| a.planet != *planet || a.animal.spawn.id != *id),
             _ => return,
         }

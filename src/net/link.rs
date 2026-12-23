@@ -5,9 +5,10 @@
 //! nobody opens a port.
 use super::proto::{Msg, MAX_MESSAGE, MAX_PLAYERS, VERSION};
 use iroh::{
-    endpoint::{presets, Connection, RecvStream, SendStream},
+    endpoint::{presets, Connection, QuicTransportConfig, RecvStream, SendStream},
     Endpoint, EndpointAddr, PublicKey, SecretKey,
 };
+use iroh_mdns_address_lookup::MdnsAddressLookup;
 use std::{
     collections::HashMap,
     sync::{
@@ -20,6 +21,8 @@ use tokio::sync::mpsc as chan;
 
 const ALPN: &[u8] = b"jaramelocraft/1";
 const HELLO_WAIT: Duration = Duration::from_secs(12);
+/// A machine that vanished is noticed after this long.
+const SILENCE: Duration = Duration::from_secs(14);
 const DIAL_WAIT: Duration = Duration::from_secs(40);
 /// Unread snapshots of a slow connection are skipped, never queued.
 const MAX_SNAPSHOTS: usize = 3;
@@ -37,8 +40,9 @@ pub enum Lane {
 }
 
 pub enum Event {
-    /// The relay knows this host: friends can dial from anywhere.
-    Online,
+    /// Friends can dial: from anywhere once the relay knows this host, until
+    /// then from the same local network.
+    Online(bool),
     Joined(Conn, [u8; 32], String),
     Got(Conn, Msg),
     Closed(Conn, String),
@@ -183,9 +187,17 @@ async fn serve(
     let endpoint = builder
         .secret_key(SecretKey::from_bytes(&secret))
         .alpns(vec![ALPN.to_vec()])
+        .transport_config(QuicTransportConfig::builder().max_idle_timeout(SILENCE.try_into().ok()).build())
         .bind()
         .await
         .map_err(|e| format!("Rede indisponível: {e}"))?;
+    // Friends in the same house find each other without internet.
+    if !offline {
+        match MdnsAddressLookup::builder().advertise(dial.is_none()).build(endpoint.id()) {
+            Ok(near) => drop(endpoint.address_lookup().map(|all| all.add(near))),
+            Err(e) => eprintln!("[REDE] busca na rede local indisponível: {e}"),
+        }
+    }
     if let Ok(mut s) = sockets.lock() {
         *s = endpoint.bound_sockets();
     }
@@ -210,10 +222,11 @@ async fn serve(
         None => {
             let (host, online) = (endpoint.clone(), out.clone());
             tokio::spawn(async move {
-                if !offline {
+                if !offline && tokio::time::timeout(Duration::from_secs(10), host.online()).await.is_err() {
+                    let _ = online.send(Event::Online(false));
                     host.online().await;
                 }
-                let _ = online.send(Event::Online);
+                let _ = online.send(Event::Online(true));
             });
             tokio::spawn(admit(endpoint.clone(), access, ready.clone(), out.clone()));
         }
@@ -422,7 +435,7 @@ mod tests {
         let secret = new_key();
         let token = new_token();
         let host = Link::start(secret, Access { token, banned: Vec::new() }, None, true);
-        wait(&host, |e| matches!(e, Event::Online).then_some(()));
+        wait(&host, |e| matches!(e, Event::Online(_)).then_some(()));
         let to = host.nearby(&secret);
         let wrong = Link::start(new_key(), Access::default(), Some((Some(to.clone()), "intruso".into())), true);
         let why = wait(&wrong, |e| match e {

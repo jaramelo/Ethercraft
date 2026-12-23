@@ -27,6 +27,9 @@ impl Game {
         if self.party.leads() {
             changed += self.tick_eruption(dt, chunks);
             changed += self.tick_exo_ground(dt, chunks);
+        } else {
+            // Whoever leads here makes the same marks.
+            self.exo.edits.clear();
         }
         if self.mode == Mode::Foot {
             self.tick_ore_detector(dt, chunks);

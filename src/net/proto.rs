@@ -17,7 +17,7 @@ pub const HOST: PlayerId = 0;
 /// Everybody but the sender.
 pub const ALL: PlayerId = 255;
 /// Players of different builds would decode each other's messages wrongly.
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/1");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/2");
 pub const MAX_PLAYERS: usize = 16;
 /// A profile carries a whole hull; nothing else comes close.
 pub const MAX_MESSAGE: usize = 16 << 20;
@@ -61,6 +61,7 @@ pub enum Key {
     Producer(StationKey),
     Harvest(u64),
     Tame(u64, u64),
+    Village(u64),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -70,6 +71,7 @@ pub enum Row {
     Clock(f64),
     Harvest,
     Tame(SavedTame),
+    Village(crate::simulation::villagers::Village),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -121,6 +123,7 @@ pub enum MobId {
     Enemy(u64),
     Animal(u64),
     Creature(u64),
+    Villager(u64),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -128,6 +131,7 @@ pub enum Mob {
     Enemy { uid: u64, kind: EnemyKind, at: DVec3, health: f64, windup: f32, flash: f32, phase: u8, trial: bool },
     Animal { id: u64, biome: u16, species: u64, home: DVec3, at: DVec3, heading: f64, hurt: f32, dying: f32, strike: f32, resting: f32 },
     Creature { key: u64, id: u16, at: DVec3, heading: DVec3, size: f64, health: f64, state: u8, clock: f64, flash: f32, aim: DVec3, tilt: (f64, f64) },
+    Villager { id: u64, at: DVec3, heading: f64 },
 }
 
 impl Mob {
@@ -136,6 +140,7 @@ impl Mob {
             Self::Enemy { uid, .. } => MobId::Enemy(*uid),
             Self::Animal { id, .. } => MobId::Animal(*id),
             Self::Creature { key, .. } => MobId::Creature(*key),
+            Self::Villager { id, .. } => MobId::Villager(*id),
         }
     }
 }
@@ -150,6 +155,8 @@ pub enum Deed {
     Gone(MobId),
     /// A creature changes hands when its keeper walks away from it.
     Adopt(Mob),
+    /// The worm of this nest was woken and will break out at `at`.
+    Worm { slot: u64, at: DVec3 },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -203,6 +210,7 @@ impl Mob {
     fn valid(&self) -> bool {
         match self {
             Self::Enemy { at, health, .. } => place(*at) && health.is_finite(),
+            Self::Villager { at, heading, .. } => place(*at) && heading.is_finite(),
             Self::Animal { at, home, heading, .. } => place(*at) && place(*home) && heading.is_finite(),
             Self::Creature { at, heading, size, health, clock, aim, tilt, id, .. } => {
                 place(*at) && heading.is_finite() && aim.is_finite() && [*size, *health, *clock, tilt.0, tilt.1].iter().all(|v| v.is_finite())
@@ -235,6 +243,7 @@ impl Msg {
                 Deed::Reward { xp, .. } => *xp < 100_000,
                 Deed::Adopt(mob) => mob.valid(),
                 Deed::Gone(_) => true,
+                Deed::Worm { at, .. } => place(*at) && at.length() > 1.0,
             },
             Self::Pose(_, p) => {
                 p.mode < 3 && [p.at, p.ship].iter().all(|v| place(*v)) && [p.velocity, p.ship_velocity].iter().all(|v| v.is_finite())
@@ -263,6 +272,7 @@ fn row((k, row): &(Key, Option<Row>)) -> bool {
             (Key::Tame(planet, id), Some(Row::Tame(t))) => {
                 t.planet == *planet && t.id == *id && t.home.iter().chain(&t.position).all(|v| v.is_finite()) && t.phase.is_finite() && t.cooldown.is_finite() && t.product_in.is_finite() && t.niche < 5
             }
+            (Key::Village(site), Some(Row::Village(v))) => v.site == *site && v.level <= 3 && v.since.is_finite() && v.thanks.is_finite(),
             _ => false,
         };
     };

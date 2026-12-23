@@ -94,6 +94,8 @@ pub struct Villager {
     pub speed: f64,
     pub phase: f64,
     pub fall: f64,
+    /// Walked by another player's machine.
+    pub remote: Option<crate::net::track::Track>,
 }
 
 /// What a village owes to the player's trades.
@@ -231,6 +233,7 @@ impl Villagers {
         &mut self,
         dt: f64,
         player: DVec3,
+        others: &[DVec3],
         time: f64,
         generator: &PlanetGenerator,
         radius: f64,
@@ -279,6 +282,7 @@ impl Villagers {
                                     speed: 0.0,
                                     phase: unit_float(vid >> 16) * std::f64::consts::TAU,
                                     fall: 0.0,
+                                    remote: None,
                                 });
                             }
                         }
@@ -300,7 +304,15 @@ impl Villagers {
             };
             let east = ref_v.cross(up).normalize();
             let north = up.cross(east);
-            let to_player = player - v.position;
+            if let Some(mut track) = v.remote.filter(|t| t.silence < 1.0) {
+                let (to, heading) = track.glide(dt);
+                v.speed = to.distance(v.position) / dt.max(1e-6);
+                v.phase += v.speed * dt * 4.0;
+                (v.position, v.heading, v.remote, v.fall) = (to, heading, Some(track), 0.0);
+                continue;
+            }
+            v.remote = None;
+            let to_player = others.iter().chain([&player]).map(|p| *p - v.position).min_by(|a, b| a.length_squared().total_cmp(&b.length_squared())).unwrap_or_default();
             let dist = to_player.length();
             if dist < 4.8 {
                 // Stop and face the astronaut politely when conversing.

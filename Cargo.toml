@@ -16,6 +16,7 @@ egui-winit = "0.28"
 egui-wgpu = "0.28"
 glam = { version = "0.27", features = ["serde"] }
 iroh = { version = "1.7", default-features = false, features = ["tls-ring", "portmapper"] }
+iroh-mdns-address-lookup = "0.6.1"
 pollster = "0.3"
 png = "0.17"
 postcard = { version = "1", features = ["use-std"] }

@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{mpsc, OnceLock},
 };
-type Drops = Vec<([f64; 3], crate::inventory::Stack)>;
+pub type Drops = Vec<([f64; 3], crate::inventory::Stack)>;
 struct WriteJob {
     dir: PathBuf,
     state: mothership_store::MothershipSave,
@@ -34,15 +34,17 @@ fn ground_items(game: &Game) -> Drops {
         .map(|(p, s)| (p.to_array(), *s))
         .collect();
     for drop in &game.drops.items {
-        let mut left = drop.count;
-        while left > 0 {
-            let count = left.min(u32::from(u16::MAX)) as u16;
-            left -= u32::from(count);
-            all.push((
-                drop.position.to_array(),
-                crate::inventory::Stack { id: drop.id, count, wear: drop.wear },
-            ));
-        }
+        all.extend(stacks(drop.position, drop.id, drop.count, drop.wear));
+    }
+    all
+}
+/// A pile, in the pieces a file can hold.
+pub fn stacks(at: glam::DVec3, id: u16, mut left: u32, wear: u16) -> Drops {
+    let mut all = Drops::new();
+    while left > 0 {
+        let count = left.min(u32::from(u16::MAX)) as u16;
+        left -= u32::from(count);
+        all.push((at.to_array(), crate::inventory::Stack { id, count, wear }));
     }
     all
 }
@@ -63,8 +65,7 @@ pub fn save(game: &Game, dir: Option<&Path>, flush: bool) {
                         mothership_store::write_snapshot(&job.state, &job.dir)?;
                         job.fluids
                             .save(&job.dir.join(format!("fluids-{:016x}.ron", job.seed)))?;
-                        let path = job.dir.join(format!("items-{:016x}.ron", job.seed));
-                        crate::core::save_file::write(&path, &job.drops)?;
+                        crate::core::save_file::write(&drops_path(&job.dir, job.seed), &job.drops)?;
                         Ok(())
                     })();
                     report(&result);
@@ -104,22 +105,25 @@ pub fn save(game: &Game, dir: Option<&Path>, flush: bool) {
         eprintln!("Save queue busy; retrying at next autosave.");
     }
 }
+pub fn drops_path(dir: &Path, planet: u64) -> std::path::PathBuf {
+    dir.join(format!("items-{planet:016x}.ron"))
+}
+
+/// What lies on a planet; nothing when it was never saved.
+pub fn read_drops(dir: &Path, planet: u64) -> std::io::Result<Drops> {
+    let mut drops = match crate::core::save_file::read::<Drops>(&drops_path(dir, planet)) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        other => other?,
+    };
+    drops.retain(|(p, s)| p.iter().all(|v| v.is_finite()) && s.count > 0 && crate::items::definition(s.id).is_some());
+    Ok(drops)
+}
+
 pub fn load_drops(game: &mut Game, dir: Option<&Path>) {
     let Some(dir) = dir else { return };
-    let path = dir.join(format!("items-{:016x}.ron", game.planet.seed));
-    match crate::core::save_file::read::<Drops>(&path) {
-        Ok(drops) => {
-            game.dropped_items = drops
-                .into_iter()
-                .filter(|(p, s)| {
-                    p.iter().all(|v| v.is_finite())
-                        && s.count > 0
-                        && crate::items::definition(s.id).is_some()
-                })
-                .map(|(p, s)| (glam::DVec3::from_array(p), s))
-                .collect()
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+    match read_drops(dir, game.planet.seed) {
+        Ok(drops) if drops.is_empty() => {}
+        Ok(drops) => game.dropped_items = drops.into_iter().map(|(p, s)| (glam::DVec3::from_array(p), s)).collect(),
         Err(error) => eprintln!("Item drops ignored: {error}"),
     }
 }

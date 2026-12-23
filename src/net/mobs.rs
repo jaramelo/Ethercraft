@@ -8,6 +8,7 @@ use crate::{
     simulation::{
         biosphere::{Animal, Motion, Spawn},
         exobio::{Creature, State},
+        titans::WormState,
     },
 };
 use glam::DVec3;
@@ -64,6 +65,7 @@ pub fn pack(game: &Game) -> Vec<Mob> {
         .chain(wild.map(animal))
         .chain(herd.map(|t| animal(&t.animal)))
         .chain(game.exo.creatures.iter().filter(|c| c.remote.is_none() && seen(c.position)).map(creature))
+        .chain(game.villagers.items.iter().filter(|v| game.party.keeper(v.home) == game.party.me && seen(v.position)).map(|v| Mob::Villager { id: v.id, at: v.position, heading: v.heading }))
         .take(1000)
         .collect()
 }
@@ -117,6 +119,14 @@ pub fn absorb(game: &mut Game, by: PlayerId, list: &[Mob]) {
                 a.motion.strike = f64::from(*strike);
                 a.motion.resting = *resting;
             }
+            Mob::Villager { id, at, heading } => {
+                // Each machine knows its villages; one of them walks the people.
+                let Some(i) = game.villagers.items.iter().position(|v| v.id == *id) else { continue };
+                if !mine(game, game.villagers.items[i].home) {
+                    let v = &mut game.villagers.items[i];
+                    follow(&mut v.remote, by, (v.position, v.heading), *at, *heading);
+                }
+            }
             Mob::Creature { key, at, heading, health, state: s, clock, flash, aim, tilt, .. } => {
                 if game.exo.dead.contains(key) {
                     continue;
@@ -164,6 +174,7 @@ fn place(game: &mut Game, mob: &Mob) -> Option<usize> {
             game.exo.creatures.push(c);
             Some(game.exo.creatures.len() - 1)
         }
+        Mob::Villager { .. } => None,
     }
 }
 
@@ -238,6 +249,7 @@ pub fn suffer(game: &mut Game, by: PlayerId, deed: Deed) {
                 MobId::Enemy(uid) => game.enemies.items.iter_mut().find(|e| e.uid == uid).map(|e| &mut e.remote),
                 MobId::Creature(key) if game.exo.dead.contains(&key) => return,
                 MobId::Creature(key) => game.exo.creatures.iter_mut().find(|c| c.key == key).map(|c| &mut c.remote),
+                MobId::Villager(_) => return,
                 MobId::Animal(id) => {
                     let herd = game.livestock.iter_mut().map(|t| &mut t.animal);
                     herd.chain(&mut game.biosphere.animals).find(|a| a.spawn.id == id).map(|a| &mut a.motion.remote)
@@ -248,7 +260,13 @@ pub fn suffer(game: &mut Game, by: PlayerId, deed: Deed) {
                 None => drop(place(game, &mob)),
             }
         }
+        Deed::Worm { slot, at } => {
+            if let Some(w) = game.exo.worms.iter_mut().find(|w| w.slot.hash == slot && w.state == WormState::Quiet) {
+                w.call(at);
+            }
+        }
         Deed::Gone(id) => match id {
+            MobId::Villager(_) => {}
             MobId::Enemy(uid) => game.enemies.items.retain(|e| e.uid != uid),
             MobId::Animal(id) => game.biosphere.animals.retain(|a| a.spawn.id != id),
             MobId::Creature(key) => {
@@ -272,6 +290,7 @@ fn sane(mut h: Harm) -> Harm {
 
 fn strike(game: &mut Game, mob: MobId, damage: f64, push: DVec3, stun: f64) -> (u32, u32) {
     match mob {
+        MobId::Villager(_) => (0, 0),
         MobId::Enemy(uid) => {
             let Some(i) = game.enemies.items.iter().position(|e| e.uid == uid && e.remote.is_none()) else { return (0, 0) };
             let e = &mut game.enemies.items[i];

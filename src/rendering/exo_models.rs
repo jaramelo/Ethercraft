@@ -312,7 +312,11 @@ fn creature(mesh: &mut Mesh, c: &Creature, time: f32, origin: DVec3, basis: Basi
         State::Strike if matches!(p.act, Act::Breath(_)) => 0.6,
         _ => 0.0,
     };
-    let skin = Skin::of(p, false, (c.flash as f32 * 5.0).max(charge));
+    let mut skin = Skin::of(p, false, (c.flash as f32 * 5.0).max(charge));
+    if let Some(tint) = c.tint {
+        // The block palette holds display colours too.
+        skin.main = Vec3::from(tint).powf(2.2);
+    }
     let quiver = if c.state == State::Alert { (time * 60.0).sin() * 0.012 } else { 0.0 };
     // Flyers' grids hang around mid height; the others stand on it.
     let drop = if p.flies() { c.size * 0.45 } else { 0.0 };

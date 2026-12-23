@@ -139,6 +139,43 @@ impl Element {
     }
 }
 
+/// What one phylum of the compendia does besides its [`Act`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Quirk {
+    /// Travels in leaps: take-off speed and how much faster it goes in the air.
+    Hop(f64, f64),
+    /// Runs through rock.
+    Phase,
+    /// Jumps this many metres ahead every so many seconds, leaving a trail.
+    Dash(f64, f64),
+    /// Turns up behind whoever looks away.
+    Vanish,
+    /// Hangs from the roof until it drops on somebody.
+    Hang,
+    /// Blind: hunts by the ground's tremor, up to this far.
+    Hears(f64),
+    /// Hardly ever moves.
+    Still,
+    /// Strikes only who comes close or hurts it.
+    Shy,
+    /// Always faces north.
+    North,
+    /// Heals the beings around it.
+    Mend,
+    /// Plants saplings.
+    Sow,
+    /// Breathes oxygen into the suit.
+    Air,
+    /// Stops radiation and clears the dose.
+    Shield,
+    /// Keeps the cold away.
+    Warm,
+    /// Hides everything around it.
+    Fog,
+    /// Blows on it charge the suit.
+    Charged,
+}
+
 /// Body features the sculptor adds (bits of [`Phylum::look`]).
 pub mod look {
     pub const SHELL: u32 = 1;
@@ -227,6 +264,30 @@ impl Phylum {
         matches!(self.plan, Plan::Flyer | Plan::Dragon | Plan::Swarm | Plan::Motes | Plan::Helix | Plan::Rings)
             || matches!((self.plan, self.home), (Plan::Jelly, Home::Sky | Home::Storm | Home::Anomaly) | (Plan::Serpent, Home::Sky))
     }
+    pub fn quirk(&self) -> Option<Quirk> {
+        Some(match self.latin {
+            "Tripodia" => Quirk::Hop(8.0, 2.5),
+            "Spherozoa" => Quirk::Hop(7.0, 2.0),
+            "Glaciohopper" => Quirk::Hop(15.0, 6.0),
+            "Phase-Stag" | "Plasmorpha" => Quirk::Phase,
+            "Portal-Manta" => Quirk::Dash(50.0, 14.0),
+            "Tachyon-Moth" => Quirk::Dash(14.0, 2.5),
+            "Null-Mimic" => Quirk::Vanish,
+            "Stalactozoo" => Quirk::Hang,
+            "Tremoridae" => Quirk::Hears(50.0),
+            "Peltierbeast" | "Tungstenback" => Quirk::Still,
+            "Thermoventricle" | "Voltstrider" | "Crownedusa" => Quirk::Shy,
+            "Magnetoradia" => Quirk::North,
+            "Cleanermite" => Quirk::Mend,
+            "Sporecarrier" => Quirk::Sow,
+            "Stromatolita" => Quirk::Air,
+            "Melanocrusta" | "Radioshield" => Quirk::Shield,
+            "Cushionmoss" => Quirk::Warm,
+            "Sporecloud" => Quirk::Fog,
+            "Fulminar" => Quirk::Charged,
+            _ => return None,
+        })
+    }
     /// Glowing flyers of the dark gather at lamps.
     pub const fn seeks_light(&self) -> bool {
         self.flies() && matches!(self.act, Act::Glow)
@@ -239,7 +300,23 @@ impl Phylum {
         matches!(self.act, Act::Stalk | Act::Ambush | Act::Snap | Act::Pull | Act::Shock | Act::Breath(_) | Act::Blink | Act::Worm)
     }
     /// One line for the scanner: what to do with it.
-    pub const fn advice(&self) -> &'static str {
+    pub fn advice(&self) -> &'static str {
+        match self.quirk() {
+            Some(Quirk::Phase) if self.act == Act::Flee => return "Atravessa pedra ao fugir",
+            Some(Quirk::Dash(..)) => return "Salta adiante e deixa rastro de luz",
+            Some(Quirk::Hang) => return "Cai do teto: olhe para cima",
+            Some(Quirk::Hears(_)) => return "Cego: agachado, não ouve você",
+            Some(Quirk::Shy) => return "Só reage de perto ou ferido",
+            Some(Quirk::North) => return "Aponta sempre para o norte",
+            Some(Quirk::Mend) => return "Cura os seres em volta",
+            Some(Quirk::Sow) => return "Planta mudas onde passa",
+            Some(Quirk::Air) => return "Solta oxigênio: fique perto",
+            Some(Quirk::Shield) => return "Barra a radiação: fique perto",
+            Some(Quirk::Warm) => return "Abrigo contra o frio",
+            Some(Quirk::Fog) => return "Névoa viva: esconde o caminho",
+            Some(Quirk::Charged) => return "Golpes nele carregam a bateria",
+            _ => {}
+        }
         match self.act {
             Act::Drift => "Observar",
             Act::Graze => "Manada: aproxime devagar",
@@ -505,6 +582,17 @@ mod tests {
         }
         assert_eq!(get(find("Hexapodia")).yields[0], 20);
         assert_eq!(book(find("Genesis-Chimera")), Book::Apex);
+    }
+
+    #[test]
+    fn every_quirk_names_a_phylum_that_can_show_it() {
+        use Quirk::*;
+        let with: Vec<_> = PHYLA.iter().filter_map(|p| p.quirk().map(|q| (p, q))).collect();
+        assert_eq!(with.len(), 24, "a name in `quirk` is misspelt");
+        for (p, q) in with {
+            let walks = matches!(q, Hop(..) | Phase | Dash(..) | Vanish | Hang | Hears(_) | Still | Shy | North | Sow);
+            assert!(!walks || !p.rooted(), "{} cannot do that rooted", p.latin);
+        }
     }
 
     #[test]

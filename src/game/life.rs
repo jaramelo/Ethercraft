@@ -28,6 +28,7 @@ impl Game {
             self.villagers.tick(
                 dt,
                 self.astronaut,
+                &self.party.prey.iter().map(|p| p.at).collect::<Vec<_>>(),
                 self.environment.time_s,
                 generator,
                 radius,

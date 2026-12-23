@@ -68,6 +68,7 @@ pub struct Stomp {
     pub size: f64,
     /// Radius of the print pressed into the ground.
     pub dent: f64,
+    pub freezes: bool,
 }
 
 impl Titan {
@@ -185,7 +186,7 @@ impl Titan {
                 + if hips.len() >= 6 { out * hip.y * 0.34 + up * hip.y * 0.62 } else { forward * hip.y * 0.05 };
             let landed = self.pose.legs.get(i).is_some_and(|l: &Leg| l.stride != k);
             if landed {
-                stomps.push(Stomp { at: foot, radius: self.leg_radius() * 1.5, size: self.size, dent: f64::from(exobio::profile(self.id, 0).terrain_deformation_radius) });
+                stomps.push(Stomp { at: foot, radius: self.leg_radius() * 1.5, size: self.size, dent: f64::from(exobio::profile(self.id, 0).terrain_deformation_radius), freezes: exobio::get(self.id).latin == "Glacier-Behemoth" });
             }
             legs.push(Leg { hip: world_hip, knee, foot, stride: k, #[cfg(test)] planted });
         }

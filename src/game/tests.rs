@@ -895,6 +895,7 @@ fn flesh_worlds_codices_relics_and_posthuman_villagers_work_end_to_end() {
         speed: 0.0,
         phase: 0.0,
         fall: 0.0,
+        remote: None,
     });
     g.inventory.slots[0] = Stack {
         id: crate::tools::GOLD_INGOT,
@@ -1306,7 +1307,7 @@ fn a_giants_step_marks_wild_ground_but_never_a_build() {
     let wild: Vec<_> = near.iter().map(|p| (*p, ChunkData::generate(*p, &g.generator, g.planet.radius_m))).collect();
     stream.seed(wild.clone());
     let floor = stream.ground_below(up, at.length() + 4.0, &g.generator, g.planet.radius_m);
-    let step = || vec![Edit::Crater { at: up * floor, radius: 4.0, key: 7 }];
+    let step = || vec![Edit::Crater { at: up * floor, radius: 4.0, key: 7, ores: [7, 8, 11] }];
     g.exo.coat_clock = 100.0;
     g.exo.edits = step();
     assert!(g.tick_exo_ground(0.1, &mut stream) > 10, "wild ground takes the print");
@@ -1332,6 +1333,34 @@ fn killing_a_being_pays_its_elements() {
     assert!(g.strike_life(6.0, 1e6));
     assert!(g.exo.creatures.iter().all(|c| c.health <= 0.0));
     assert!(g.progress.xp > xp && !g.drops.items.is_empty());
+}
+
+/// What a giant does to whoever stands by it, each in its own way.
+#[test]
+fn giants_act_on_the_astronaut_beside_them() {
+    use crate::{simulation::titans::Titan, universe::{exobio, megaslots::{Slot, Use}}};
+    let beside = |name: &str| {
+        let mut g = game();
+        g.mode = Mode::Foot;
+        g.inventory.creative = false;
+        g.environment.daylight = 1.0;
+        let feet = g.astronaut;
+        let id = exobio::find(name);
+        let slot = Slot { hash: 5, center: feet, phylum: id, kind: Use::Basin, floor: 0.0 };
+        let mut t = Titan::new(slot);
+        let side = feet.normalize().any_orthonormal_vector();
+        t.pose.base = feet + side * t.size * 0.4;
+        g.exo.titans.push(t);
+        let s = crate::simulation::exobio::Senses { peaceful: false, vibration: 1.0, ..g.senses() };
+        let (health, sounds) = (g.health, g.sounds.len());
+        g.tick_auras(0.1, &s);
+        (health - g.health, g.foot_velocity.dot(side), g.sounds.len() > sounds || !g.feedback_bursts.is_empty())
+    };
+    assert!(beside("Solar-Goliath").0 > 0.0 && beside("Glacier-Behemoth").0 > 0.0);
+    assert!(beside("Canyon-Maw").1 > 0.0, "the wind blows into the maw");
+    assert!(beside("Solaris-Mat").2);
+    let calm = beside("Titanosuchus");
+    assert_eq!((calm.0, calm.1, calm.2), (0.0, 0.0, false));
 }
 
 /// The same walk as the wild fauna, on generated ground instead of a mock-up.

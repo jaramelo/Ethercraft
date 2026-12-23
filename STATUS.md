@@ -9,7 +9,9 @@
   - `net/tables.rs`: baús, plantações, colmeias, colheita e rebanho por diferença; `net/mobs.rs` e `party.rs`: cada criatura roda na máquina do líder do grupo mais próximo;
   - `rendering/window/online.rs`: entrar, sair, voltar ao próprio universo; `players/<chave>.ron` guarda cada visitante; `multiplayer.ron` guarda o convite;
   - ensaio com duas cópias: `AETHER_NET=host|join` e `AETHER_NET_INVITE=<arquivo>`;
-  - **limites:** vermes, moradores e fluido de teste são locais; itens no chão de planeta sem o anfitrião somem ao fechar; sem descoberta em rede local sem internet.
+  - vermes (`Deed::Worm`), moradores (`Mob::Villager`) e vilas (`Key::Village`) são de todos; itens no chão de planeta sem o anfitrião ficam em `items-<planeta>.ron`;
+  - rede local sem internet por mDNS (`iroh-mdns-address-lookup`); máquina que some é notada em 14 s;
+  - **limites:** o fluido de teste do teclado é local; Wyvern que caça a nave só aparece para quem pilota; nunca testado entre duas casas.
 - **Física dos seres e pedidos atrasados (618 testes passando, 29 ignorados):**
   - `simulation/body.rs`: caminhante único (degrau, parede, gravidade, desvio) para fauna, rebanho, moradores e filos; inimigos usam queda e desvio próprios;
   - `game/angling.rs`: pesca, composteira, adubo e luz que impede nascimento de inimigo; `game/trials.rs`: provação em baú, invasão de vila, mapa no baú, animal que acha semente;
@@ -33,6 +35,7 @@
   - bússola empilha marcadores; filos catalogados e rastreio de gigantes no dossiê (K).
 - **Update Exobiologia (585 testes passando, 28 ignorados):**
   - `universe/exobio*.rs`: 216 filos (fauna, exóticos, ápices), filtro por temperatura/pressão/química, corpos em voxel; as árvores seguem no genoma vegetal;
+  - `Quirk` em `universe/exobio.rs`: o que cada filo tem de próprio no compêndio (saltar, atravessar pedra, cair do teto, curar, plantar, dar oxigênio…); `tick_auras` em `game/exobio.rs`: calor, frio, vento, raio e gelo dos gigantes;
   - `universe/megaslots.rs`: bacias, árvores-mundo ocas com rampa e túneis de verme (só v12); titãs e criaturas valem da v10 em diante;
   - `simulation/exobio.rs`, `titans.rs`, `game/exobio.rs`: aviso → bote → recarga, titãs escaláveis, vermes que ouvem passos, para-raios de metal, scanner;
   - `biomatter.rs`: quitina, resina, núcleo, filtros do traje, estabilizador e módulo de varredura (itens 965–972);

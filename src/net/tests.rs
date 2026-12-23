@@ -72,6 +72,90 @@ fn enter(host: &mut Side, key: [u8; 32]) -> Side {
     side
 }
 
+/// Three at once: what one guest does reaches the other through the host.
+#[test]
+fn three_players_share_villages_worms_villagers_and_far_ground() {
+    use crate::{simulation::{titans::{Worm, WormState}, villagers::{self, Clade, Villager}}, universe::{exobio, megaslots::{Slot, Use}}};
+    let dir = std::env::temp_dir().join(format!("aether-net3-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let nav = crate::navigation::MothershipNavigationController::new(777);
+    let planet = nav.planets()[0].clone();
+    let far = nav.planets()[1].seed;
+    let mut game = Game::new(planet.clone(), 777);
+    crate::rendering::window::dock_mothership(&mut game);
+    game.mode = Mode::Foot;
+    game.ship = game.astronaut + DVec3::Y * 9.0;
+    // Left there on another day.
+    let item = crate::tools::MEAT;
+    let old: Drops = vec![([planet.radius_m, 5.0, 5.0], Stack { id: item, count: 7, wear: 0 })];
+    crate::core::save_file::write(&session_save::drops_path(&dir, far), &old).unwrap();
+    let mut chunks = ChunkStreamer::new(777, planet.seed, planet.radius_m, Some(dir.clone()));
+    let room = Room::open(&dir).unwrap();
+    let net = Session::host_on(Link::start(room.secret, room.access(), None, true), room, &mut game, &mut chunks, &dir).unwrap();
+    let mut host = Side { game, chunks, net };
+    let start = Instant::now();
+    while !host.net.online {
+        assert!(start.elapsed() < Duration::from_secs(20));
+        host.beat();
+    }
+    let mut ana = enter(&mut host, link::new_key());
+    let mut bia = enter(&mut host, link::new_key());
+    let all = |what: &str, host: &mut Side, ana: &mut Side, bia: &mut Side, done: &dyn Fn(&Side, &Side, &Side) -> bool| {
+        let start = Instant::now();
+        while !done(host, ana, bia) {
+            assert!(start.elapsed() < Duration::from_secs(20), "never happened: {what}");
+            host.beat();
+            ana.beat();
+            bia.beat();
+            std::thread::sleep(Duration::from_millis(3));
+        }
+    };
+    let here = host.game.astronaut;
+    (ana.game.astronaut, bia.game.astronaut) = (here + DVec3::Z * 2.0, here - DVec3::Z * 2.0);
+    all("everybody sees everybody", &mut host, &mut ana, &mut bia, &|h, a, b| {
+        [h, a, b].iter().all(|s| s.game.party.peers.iter().filter(|p| p.pose.is_some()).count() == 2)
+    });
+    assert!(host.game.party.leads() && !ana.game.party.leads() && !bia.game.party.leads());
+
+    // One guest trades: the shelf is emptier for the other.
+    villagers::record_trade(&mut ana.game.progress.villages, 42, 100.0);
+    all("the trade", &mut host, &mut ana, &mut bia, &|h, _, b| {
+        [h, b].iter().all(|s| villagers::stock(&s.game.progress.villages, 42, 100.0) == villagers::STOCK - 1)
+    });
+
+    // One guest wakes the worm: it rises for all, at the same spot.
+    let slot = Slot { hash: 9, center: here, phylum: exobio::find("Shai-Hulud-Mega"), kind: Use::Nest, floor: 0.0 };
+    for s in [&mut host, &mut ana, &mut bia] {
+        s.game.exo.worms.push(Worm::new(slot.clone()));
+        let home = here + DVec3::X * 6.0;
+        s.game.villagers.items.push(Villager { id: 3, clade: Clade::Gnome, home, position: home, heading: 0.0, speed: 0.0, phase: 0.0, fall: 0.0, remote: None });
+    }
+    ana.game.party.deeds.push((ALL, Deed::Worm { slot: 9, at: here }));
+    all("the worm", &mut host, &mut ana, &mut bia, &|h, _, b| {
+        [h, b].iter().all(|s| matches!(s.game.exo.worms[0].state, WormState::Rumble { at, .. } if at == here))
+    });
+
+    // The host walks the villagers of this place.
+    host.game.villagers.items[0].position += DVec3::X * 2.0;
+    all("the villager", &mut host, &mut ana, &mut bia, &|h, a, b| {
+        h.game.villagers.items[0].remote.is_none() && [a, b].iter().all(|s| s.game.villagers.items[0].remote.is_some_and(|mut t| t.glide(0.12).0.distance(h.game.villagers.items[0].position) < 1.0))
+    });
+
+    // A planet the host is not on: what lay there is found, what is added stays.
+    ana.net.cast(Lane::Ordered, &Msg::Planet(far), None);
+    let uid = ana.game.party.fresh_id();
+    let new = Drop { uid, planet: far, id: item, count: 2, wear: 0, at: DVec3::X * planet.radius_m, velocity: DVec3::ZERO, thrown: false, kept: true };
+    ana.net.cast(Lane::Ordered, &Msg::Drop(new), None);
+    all("far ground", &mut host, &mut ana, &mut bia, &|h, _, _| matches!(&h.net.role, Role::Host(h) if h.drops.values().filter(|d| d.0.planet == far).count() == 2));
+    drop((ana, bia));
+    let Side { mut game, mut chunks, net } = host;
+    net.leave(&mut game, &mut chunks);
+    let kept = session_save::read_drops(&dir, far).unwrap();
+    assert_eq!(kept.iter().map(|(_, s)| s.count).sum::<u16>(), 9, "{kept:?}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 use crate::universe::planet::Planet;
 
 #[test]
@@ -208,7 +292,6 @@ fn two_players_share_one_saved_world() {
         std::thread::sleep(Duration::from_millis(3));
     }
     bye.join().unwrap();
-    std::thread::sleep(Duration::from_millis(300));
     let guest = enter(&mut host, key);
     assert_eq!(guest.game.inventory.slots[30].count, 3, "the pack waited here");
     assert_eq!(guest.game.stations.map[&chest].slots[0].count, 2, "the world is the host's");

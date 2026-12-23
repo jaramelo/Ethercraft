@@ -6,7 +6,7 @@ use super::titans::{Titan, Worm};
 use crate::{
     core::seed::mix64,
     universe::{
-        exobio::{self, Act, Element, ExobiologySpawnContext, Id, LifeScaleTier, Phylum},
+        exobio::{self, Act, Element, ExobiologySpawnContext, Id, LifeScaleTier, Phylum, Quirk},
         v10::{frame, own_cell, unit},
     },
 };
@@ -67,6 +67,10 @@ pub struct Creature {
     voice: f64,
     /// Lamp shining on it or, for those that shun light, on whom they hunt.
     lamp: Option<DVec3>,
+    /// Radius of the roof a hanging one holds to; 0 unknown, below 0 none.
+    roof: f64,
+    /// Colour borrowed from the ground (mimics).
+    pub tint: Option<[f32; 3]>,
     /// Run by another player's machine.
     pub remote: Option<crate::net::track::Track>,
 }
@@ -93,6 +97,40 @@ impl Creature {
     /// One that another player's machine reports.
     pub fn seen(id: Id, key: u64, at: DVec3) -> Self {
         born(id, key, at, key)
+    }
+    /// Hunts a ship in flight; true while its flame reaches the hull.
+    pub fn pursue(&mut self, dt: f64, ship: DVec3, velocity: DVec3) -> bool {
+        const FLAME_M: f64 = 75.0;
+        self.chase += dt;
+        self.clock -= dt;
+        let to = ship - self.position;
+        let (d, way) = (to.length(), to.normalize_or(self.heading));
+        // Gains on the ship, keeps behind it, and tires in the end.
+        let gain = if self.chase < 35.0 { (d - 35.0).clamp(-20.0, 25.0) } else { -40.0 };
+        // Too heavy to turn as sharply as the ship does.
+        self.velocity += (velocity + way * gain - self.velocity).clamp_length_max(60.0 * dt);
+        self.position += self.velocity * dt;
+        self.heading = way;
+        self.state = match self.state {
+            State::Idle | State::Recharge if self.clock <= 0.0 && d < FLAME_M => {
+                (self.aim, self.clock) = (way, 1.2);
+                State::Alert
+            }
+            State::Alert if self.clock <= 0.0 => {
+                self.clock = 1.4;
+                State::Strike
+            }
+            State::Strike if self.clock <= 0.0 => {
+                self.clock = 4.0;
+                State::Recharge
+            }
+            now => now,
+        };
+        self.state == State::Strike && d < FLAME_M && way.dot(self.aim) > 0.97
+    }
+    /// It has given the hunt up.
+    pub fn spent(&self, ship: DVec3) -> bool {
+        self.chase > 45.0 || self.position.distance(ship) > 900.0
     }
     pub fn watch(&mut self, heading: DVec3, health: f64, state: State, clock: f64, aim: DVec3, tilt: (f64, f64)) {
         (self.heading, self.health, self.state, self.clock, self.aim, self.tilt) = (heading, health, state, clock, aim, tilt);
@@ -173,6 +211,11 @@ pub struct Outcome {
     pub gravity: f64,
     pub pace: f64,
     pub slick: bool,
+    /// Oxygen given, radiation dose cleared, shelter from cold, living mist.
+    pub oxygen: f64,
+    pub shield: f64,
+    pub warm: bool,
+    pub fog: bool,
 }
 
 #[derive(Default)]
@@ -200,6 +243,13 @@ pub struct Life {
     pace: f64,
     pub slick: bool,
     pub cushion: bool,
+    pub warm: bool,
+    pub fog: bool,
+    /// World-trees near enough to act on the astronaut.
+    pub trees: Vec<crate::universe::megaslots::Slot>,
+    pub aura_clock: f64,
+    /// Last two-minute stretch of flight in which a hunter was drawn for.
+    pub hunted: u64,
     /// 0..1: a titan stands between the astronaut and the sun.
     pub shade: f32,
     /// Index of the titan the astronaut is standing on or holding.
@@ -221,7 +271,9 @@ pub struct Life {
 #[derive(Clone, Copy, Debug)]
 pub enum Edit {
     Print { at: DVec3, radius: f64 },
-    Crater { at: DVec3, radius: f64, key: u64 },
+    Crater { at: DVec3, radius: f64, key: u64, ores: [u16; 3] },
+    /// Open water turns to ice.
+    Freeze { at: DVec3, radius: f64 },
 }
 
 impl Life {
@@ -324,6 +376,10 @@ impl Life {
         let mut out = Outcome { gravity: 1.0, pace: 1.0, ..Default::default() };
         let busy = |c: &Creature| !c.phylum().rooted() && matches!(c.state, State::Alert | State::Strike);
         let mut attackers = self.creatures.iter().filter(|c| busy(c)).count();
+        let healers: Vec<DVec3> = self.creatures.iter().filter(|c| c.phylum().quirk() == Some(Quirk::Mend)).map(|c| c.position).collect();
+        for c in self.creatures.iter_mut().filter(|c| c.health > 0.0 && healers.iter().any(|h| h.distance(c.position) < 12.0 + c.size)) {
+            c.health = (c.health + 2.0 * dt).min(max_health(c.phylum()));
+        }
         let crowd: Vec<(DVec3, f64)> = self.creatures.iter().map(|c| (c.position, c.size)).collect();
         for (i, c) in self.creatures.iter_mut().enumerate() {
             let was = busy(c);
@@ -333,7 +389,13 @@ impl Life {
             if let Some(mut track) = c.remote {
                 let (to, _) = track.glide(dt);
                 c.remote = Some(track);
-                c.gait += to.distance(c.position);
+                let leap = to.distance(c.position);
+                c.gait += leap;
+                if leap > 4.0 && matches!((c.phylum().act, c.phylum().quirk()), (Act::Blink, _) | (_, Some(Quirk::Dash(..) | Quirk::Vanish))) {
+                    c.ghost = Some((c.position, 1.2));
+                } else if let Some((at, left)) = c.ghost {
+                    c.ghost = (left > dt).then_some((at, left - dt));
+                }
                 c.position = to;
                 c.clock -= dt;
                 c.flash = (c.flash - dt).max(0.0);
@@ -494,6 +556,8 @@ fn born(id: Id, key: u64, spot: DVec3, hash: u64) -> Creature {
         chase: 0.0,
         voice: 4.0 + unit(hash, 5) * 20.0,
         lamp: None,
+        roof: 0.0,
+        tint: None,
         remote: None,
     }
 }
@@ -528,6 +592,15 @@ fn fields(c: &mut Creature, dt: f64, s: &Senses, out: &mut Outcome) -> bool {
     let toward = flat(to, up).normalize_or_zero();
     let here = c.position;
     let say = |out: &mut Outcome, v: Voice, range: f64| out.voices.push((v, here, range));
+    if reach < body + 5.0 {
+        match p.quirk() {
+            Some(Quirk::Air) => out.oxygen += 1.5 * dt,
+            Some(Quirk::Shield) => out.shield = 4.0 * dt,
+            Some(Quirk::Warm) => out.warm = true,
+            Some(Quirk::Fog) => out.fog = true,
+            _ => {}
+        }
+    }
     match p.act {
         Act::Levitate if reach < field_m(c) => out.gravity = out.gravity.min(0.32),
         Act::Stasis if reach < field_m(c) => out.pace = out.pace.min(SLOW),
@@ -537,7 +610,8 @@ fn fields(c: &mut Creature, dt: f64, s: &Senses, out: &mut Outcome) -> bool {
         Act::Corrode if reach < body + 0.7 && !out.hazards.iter().any(|h| h.0 == Element::Acid) => out.hazards.push((Element::Acid, 5.0 * dt)),
         Act::Cushion if gap < body => out.bounce = true,
         Act::Recharge if reach < body + 1.6 => {
-            out.battery += 5.0 * dt;
+            // A storm fills them faster than it can be drained.
+            out.battery += if s.storm { 12.0 } else { 5.0 } * dt;
             out.hazards.push((Element::Bolt, 1.2 * dt));
             if c.voice < 0.0 {
                 c.voice = 2.0;
@@ -584,7 +658,9 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
         c.chase = (c.chase + dt).min(0.0);
     }
     let bored = c.chase < 0.0 && c.angry <= 0.0;
-    let fight = !s.peaceful && !bored && (p.hostile() || c.angry > 0.0 && p.act != Act::Flee && p.act != Act::Graze);
+    let quirk = p.quirk();
+    let minds = p.hostile() && (quirk != Some(Quirk::Shy) || reach < body + 4.0 || c.state != State::Idle);
+    let fight = !s.peaceful && !bored && (minds || c.angry > 0.0 && p.act != Act::Flee && p.act != Act::Graze);
     let mut wish = DVec3::ZERO;
     let mut rush = 1.0;
     let toward = flat(to, up).normalize_or_zero();
@@ -616,7 +692,7 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
                 _ if p.tier() == LifeScaleTier::ApexCreature => 0.8 + s.vibration * 0.12 + s.charge * 0.2 + if s.storm { 0.4 } else { 0.0 },
                 _ => 1.0,
             };
-            let sees = reach < (14.0 + c.size * 0.9).min(60.0) * smell * if s.crouched { 0.45 } else { 1.0 };
+            let sees = if let Some(Quirk::Hears(far)) = quirk { noticed && reach < far } else { reach < (14.0 + c.size * 0.9).min(60.0) * smell * if s.crouched { 0.45 } else { 1.0 } };
             let ready = c.clock <= 0.0;
             match p.act {
                 Act::Snap if fight && ready && noticed && reach < body + 1.6 => {
@@ -640,7 +716,15 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
                 }
                 Act::Mimic => {
                     let watched = s.look.dot((c.center() - s.eye).normalize_or_zero()) > 0.55;
-                    if !s.peaceful && !watched && (3.0..28.0).contains(&reach) {
+                    // It waits for the back to turn, then is suddenly there.
+                    if quirk == Some(Quirk::Vanish) && !s.peaceful && !watched && ready && (8.0..28.0).contains(&reach) {
+                        let d = (s.player - toward * (3.5 + c.size)).normalize();
+                        if let Some(floor) = ground(d * (s.player.length() + 1.5)).filter(|f| (f - s.player.length()).abs() < 3.0) {
+                            c.ghost = Some((c.position, 1.2));
+                            c.position = d * floor;
+                            c.clock = 9.0;
+                        }
+                    } else if !s.peaceful && !watched && (3.0..28.0).contains(&reach) {
                         wish = toward;
                         rush = 1.4;
                     }
@@ -750,8 +834,19 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
         }
         _ => {}
     }
+    if let Some(Quirk::Dash(far, every)) = quirk.filter(|_| c.state == State::Idle && c.clock <= 0.0) {
+        c.clock = every;
+        let d = (here + flat(c.heading, up).normalize_or_zero() * far).normalize();
+        // Never into a hill, nor over ground that is not there yet.
+        if let Some(floor) = ground(d * here.length()).filter(|f| *f < here.length()) {
+            c.ghost = Some((here, 1.2));
+            c.position = d * here.length().min(floor + 5.0 + c.size);
+            out.bursts.extend((0..8).map(|i| (here.lerp(c.position, f64::from(i) / 7.0), p.rgb.map(|v| f32::from(v) / 255.0))));
+        }
+    }
+    let still = quirk == Some(Quirk::Still) && c.angry <= 0.0 || quirk == Some(Quirk::Hang);
     // —— Movement ——
-    if !p.rooted() && wish == DVec3::ZERO && matches!(c.state, State::Idle | State::Recharge) {
+    if !still && !p.rooted() && wish == DVec3::ZERO && matches!(c.state, State::Idle | State::Recharge) {
         // Wander: drift around home, turning slowly; herds share a phase.
         let herd = (c.key >> 4) as f64 * 1e-3 % 100.0;
         let turn = ((time * 0.07 + herd).sin() + (time * 0.023 + (c.key & 15) as f64).sin()) * 0.5;
@@ -768,6 +863,17 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
     }
     // Shut in a blow it stands, but keeps facing whom it warned.
     let face = if matches!(c.state, State::Alert) { if matches!(p.act, Act::Breath(_)) { flat(c.aim, up).normalize_or_zero() } else { toward } } else { DVec3::ZERO };
+    if quirk == Some(Quirk::Hang) && c.state == State::Idle && c.angry <= 0.0 && !c.used {
+        let r = here.length();
+        if c.roof == 0.0 {
+            // Asked from inside rock, the floor comes back above the question.
+            c.roof = (2..32).map(|h| r + f64::from(h) * 0.5).find(|h| ground(up * *h).is_some_and(|f| f > *h)).map_or(-1.0, |h| h + 0.5);
+        }
+        if c.roof > 0.0 {
+            c.position = up * (c.roof - c.size).max(r);
+        }
+        return;
+    }
     travel(c, index, crowd, Going { wish, rush, face, fight }, dt, time, s, ground, water, out);
     if c.voice < 0.0 {
         c.voice = 14.0 + unit(c.key, time as u64) * 26.0;
@@ -804,6 +910,12 @@ fn travel(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], go: Going, dt:
     // Legs step up what they are tall enough for.
     let leg = (c.size * 0.45).max(1.1);
     let native = water(c.home).is_some();
+    let phases = p.quirk() == Some(Quirk::Phase);
+    let hop = match p.quirk() {
+        Some(Quirk::Hop(up, along)) => Some((up, along)),
+        _ => None,
+    };
+    let airborne = hop.is_some() && c.fall != 0.0;
     let depth = |d: DVec3, floor: f64| water(d * floor).map_or(0.0, |level| level - floor);
     let wet = depth(up, from) > 0.0;
     // Change of height towards `dir`, or nothing if it cannot go there.
@@ -811,9 +923,11 @@ fn travel(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], go: Going, dt:
         let d = (c.position + dir * (c.size * 0.5 + 0.6).min(6.0)).normalize();
         let floor = ground(d * (from + leg))?;
         let rise = floor - from;
-        let fits = if flies {
+        let fits = if flies && !phases {
             // Inside rock above and below: a cave wall, not a hill.
             rise <= leg || ground(d * (from + 9.0))? < from + 9.0
+        } else if phases {
+            true
         } else if native {
             rise <= leg && depth(d, floor) > c.size * 0.35
         } else {
@@ -850,7 +964,9 @@ fn travel(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], go: Going, dt:
     let pace = speed(p) * go.rush;
     let target = c.heading * (pace * ((c.heading.dot(way) - 0.2) / 0.8).clamp(0.0, 1.0));
     c.velocity = flat(c.velocity, up);
-    c.velocity += (target - c.velocity).clamp_length_max(speed(p) * 3.5 * dt);
+    if !airborne {
+        c.velocity += (target - c.velocity).clamp_length_max(speed(p) * 3.5 * dt);
+    }
     c.knock *= (-dt * 5.0).exp();
     let mut push = flat(c.knock, up);
     // Bodies keep apart, the astronaut's included.
@@ -874,6 +990,15 @@ fn travel(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], go: Going, dt:
         return;
     };
     let mut next = next;
+    if phases && floor - from > leg {
+        // Through the rock, at the height it came in.
+        if c.ghost.is_none() {
+            c.ghost = Some((c.position, 0.6));
+        }
+        c.gait += (next * from).distance(c.position);
+        c.position = next * from;
+        return;
+    }
     if floor - from > leg && (!flies || way == DVec3::ZERO) || native && depth(next, floor) < c.size * 0.2 && depth(up, ground(c.position).unwrap_or(from)) >= c.size * 0.2 {
         // A wall, or the shore for who breathes water.
         (c.velocity, c.knock, c.veer.1) = (c.velocity * 0.5, DVec3::ZERO, 0.0);
@@ -914,7 +1039,10 @@ fn travel(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], go: Going, dt:
             from + gap * ease(8.0 / (1.0 + c.size * 0.05))
         } else {
             let grounded = gap > -0.05 && c.fall <= 0.0;
-            if grounded && c.size <= 3.0 && ahead > 0.3 && c.velocity.length() > 0.3 {
+            if let Some((leap, along)) = hop.filter(|_| grounded && way != DVec3::ZERO && c.velocity.length() > 0.3) {
+                c.fall = leap;
+                c.velocity = c.heading * pace * along;
+            } else if grounded && c.size <= 3.0 && ahead > 0.3 && c.velocity.length() > 0.3 {
                 // Hops the ledge in front of it.
                 c.fall = (2.0 * s.gravity * (ahead + 0.25)).sqrt();
             } else if grounded {
@@ -925,12 +1053,18 @@ fn travel(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], go: Going, dt:
             let r = from + c.fall * dt;
             if r <= floor {
                 c.fall = c.fall.max(0.0);
+                if airborne {
+                    c.velocity = c.velocity.clamp_length_max(pace);
+                }
                 floor.min(from + (7.0 + c.size) * dt)
             } else {
                 r
             }
         }
     };
+    if p.quirk() == Some(Quirk::North) {
+        c.heading = frame(up).1;
+    }
     let k = ease(6.0);
     c.tilt.0 += (lean.0 - c.tilt.0) * k;
     c.tilt.1 += (lean.1 - c.tilt.1) * k;
@@ -961,6 +1095,119 @@ mod tests {
         life.place_one(exobio::find(name), (DVec3::Y * R + DVec3::X * at).normalize() * R);
         (life, s)
     }
+    /// Every quirk of the compendia, seen from outside.
+    #[test]
+    fn each_quirk_does_what_its_page_says() {
+        let far = |c: &Creature, from: DVec3| flat(c.position - from, DVec3::Y).length();
+        // Leaps of tens of metres when it flees.
+        let (mut life, s) = alone("Glaciohopper", 6.0);
+        let (mut top, mut long, mut from) = (0.0_f64, 0.0_f64, life.creatures[0].position);
+        for i in 0..600 {
+            life.tick(1.0 / 60.0, f64::from(i) / 60.0, &s, |_| Some(R), |_| None);
+            let c = &life.creatures[0];
+            top = top.max(c.position.length() - R);
+            if c.position.length() - R < 0.01 {
+                from = c.position;
+            }
+            long = long.max(far(c, from));
+        }
+        assert!(top > 2.0 && long > 12.0, "leapt {top:.1} m up, {long:.1} m along");
+
+        // A cliff all around stops a grazer, not a phase stag.
+        let cliff = |p: DVec3| Some(if flat(p, DVec3::Y).x > 14.0 && p.length() < R + 30.0 { p.length() + 0.75 } else { R });
+        let fled = |name: &str| {
+            let (mut life, s) = alone(name, 6.0);
+            for i in 0..600 {
+                life.tick(1.0 / 60.0, f64::from(i) / 60.0, &s, cliff, |_| None);
+            }
+            life.creatures[0].position.x
+        };
+        assert!(fled("Phase-Stag") > 20.0, "{}", fled("Phase-Stag"));
+        assert!(fled("Methaneelk") < 15.0, "{}", fled("Methaneelk"));
+
+        // Blind: a crouched astronaut does not exist, a walking one does.
+        let near = |crouched: bool| {
+            let (mut life, mut s) = alone("Tremoridae", 30.0);
+            (s.crouched, s.vibration) = (crouched, if crouched { 0.0 } else { 1.0 });
+            run(&mut life, &s, 9.0);
+            far(&life.creatures[0], s.player)
+        };
+        assert!(near(false) < 6.0 && near(true) > 15.0, "{} {}", near(false), near(true));
+
+        // Calm from afar, reactive from close by.
+        let blow = |at: f64| {
+            let (mut life, s) = alone("Thermoventricle", at);
+            life.creatures[0].heading = DVec3::X;
+            run(&mut life, &s, 4.0).iter().any(|o| !o.hazards.is_empty())
+        };
+        assert!(blow(2.0) && !blow(12.0));
+
+        // A long way in one step; a trail stays behind.
+        let (mut life, s) = alone("Portal-Manta", 60.0);
+        let before = life.creatures[0].position;
+        life.tick(1.0 / 60.0, 0.0, &s, |_| Some(R - 90.0), |_| None);
+        assert!(far(&life.creatures[0], before) > 45.0 && life.creatures[0].ghost.is_some());
+
+        // Behind the back at once, still while looked at.
+        let (mut life, mut s) = alone("Null-Mimic", 20.0);
+        s.look = DVec3::X;
+        run(&mut life, &s, 0.5);
+        assert!(far(&life.creatures[0], s.player) > 18.0);
+        s.look = -DVec3::X;
+        run(&mut life, &s, 0.1);
+        assert!(far(&life.creatures[0], s.player) < 6.0);
+
+        // From the roof onto whoever walks under it.
+        let (mut life, mut s) = alone("Stalactozoo", 12.0);
+        let cave = |p: DVec3| Some(if p.length() > R + 6.0 { p.length() + 0.75 } else { R });
+        for i in 0..30 {
+            life.tick(1.0 / 60.0, f64::from(i) / 60.0, &s, cave, |_| None);
+        }
+        let c = &life.creatures[0];
+        assert!(c.position.length() > R + 2.0, "hangs at {}", c.position.length() - R);
+        s.player = c.home;
+        let hurt: f64 = (0..180).map(|i| life.tick(1.0 / 60.0, 1.0 + f64::from(i) / 60.0, &s, cave, |_| None).blow).sum();
+        assert!(hurt > 0.0 && life.creatures[0].position.length() < R + 0.5);
+
+        // What helps the astronaut, and what helps the others.
+        let gift = |name: &str| {
+            let (mut life, s) = alone(name, 1.0);
+            run(&mut life, &s, 0.1).pop().unwrap()
+        };
+        assert!(gift("Stromatolita").oxygen > 0.0 && gift("Melanocrusta").shield > 0.0 && gift("Cushionmoss").warm && gift("Sporecloud").fog);
+        let (mut life, s) = alone("Cleanermite", 40.0);
+        life.place_one(exobio::find("Hexapodia"), life.creatures[0].position + DVec3::X * 3.0);
+        life.creatures[1].health = 1.0;
+        run(&mut life, &s, 3.0);
+        assert!(life.creatures[1].health > 6.0);
+
+        let (mut life, s) = alone("Magnetoradia", 30.0);
+        run(&mut life, &s, 2.0);
+        let c = &life.creatures[0];
+        assert!(c.heading.dot(frame(c.position.normalize()).1) > 0.999);
+    }
+
+    #[test]
+    fn a_ship_that_turns_escapes_the_flame_and_the_hunter_gives_up() {
+        let chase = |turn: f64| {
+            let mut c = born(exobio::find("Jet-Wyvern"), 1, DVec3::Y * R - DVec3::X * 160.0, 1);
+            c.velocity = DVec3::X * 120.0;
+            let (mut ship, mut v, mut burnt, mut secs) = (DVec3::Y * R, DVec3::X * 120.0, 0.0, 0.0);
+            while !c.spent(ship) {
+                assert!(secs < 60.0, "never tires");
+                ship += v / 60.0;
+                if c.state == State::Alert {
+                    v = glam::DQuat::from_rotation_y(turn / 60.0) * v;
+                }
+                burnt += f64::from(u8::from(c.pursue(1.0 / 60.0, ship, v))) / 60.0;
+                secs += 1.0 / 60.0;
+            }
+            burnt
+        };
+        let (straight, turning) = (chase(0.0), chase(1.5));
+        assert!(straight > 3.0 && turning < straight * 0.7, "{straight:.1} s against {turning:.1} s");
+    }
+
     fn run(life: &mut Life, s: &Senses, secs: f64) -> Vec<Outcome> {
         (0..(secs * 60.0) as i32).map(|i| life.tick(1.0 / 60.0, f64::from(i) / 60.0, s, |_| Some(R), |_| None)).collect()
     }
@@ -1174,7 +1421,7 @@ mod tests {
                 let (at, heading) = (life.creatures[0].position, life.creatures[0].heading);
                 life.tick(1.0 / 60.0, f64::from(i) / 60.0, &s, ground, sea);
                 let c = &life.creatures[0];
-                assert!(c.position.is_finite() && c.position.distance(at) < 0.9, "{} jumped {:.2} m", p.latin, c.position.distance(at));
+                assert!(c.position.is_finite() && (c.position.distance(at) < 0.9 || matches!(p.quirk(), Some(Quirk::Dash(..)))), "{} jumped {:.2} m", p.latin, c.position.distance(at));
                 turned += c.heading.angle_between(heading);
                 went += flat(c.position - at, DVec3::Y).length();
             }

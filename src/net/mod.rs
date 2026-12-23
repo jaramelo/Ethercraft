@@ -12,6 +12,7 @@ pub mod track;
 use crate::{
     game::{Game, Mode},
     inventory::Stack,
+    session_save::{self, Drops},
     mothership_store::{self, MothershipSave},
     voxel::{chunk::ChunkPos, streamer::ChunkStreamer},
 };
@@ -29,7 +30,6 @@ use std::{
 use tables::Tables;
 use track::Track;
 
-// shortcut: things lying on planets the host is not on are forgotten when the session closes, save them per planet if players complain.
 /// Terrain sent to newcomers, per frame.
 const UPLOAD_BUDGET: Duration = Duration::from_millis(4);
 const DROP_LIFE_S: f64 = 600.0;
@@ -97,8 +97,12 @@ struct Host {
     uploads: VecDeque<(Conn, u64, Vec<ChunkPos>)>,
     /// Everything lying on any ground: who takes one is decided here.
     drops: HashMap<u64, (Drop, f64)>,
-    /// Planets whose saved ground items are already in `drops`.
-    grounds: HashSet<u64>,
+    /// Planets whose saved ground items are already in `drops`, and what
+    /// their files hold; `None` when one did not open and must stay as it is.
+    grounds: HashMap<u64, Option<Drops>>,
+    /// Newest profile of each guest: the disk may still be writing it when
+    /// they come back.
+    packs: HashMap<[u8; 32], Box<MothershipSave>>,
     profiles: Option<std::sync::mpsc::Sender<(PathBuf, Box<MothershipSave>)>>,
     writer: Option<std::thread::JoinHandle<()>>,
 }
@@ -273,7 +277,7 @@ impl Session {
                 }
             }
         })?;
-        let host = Host { dir: dir.into(), room, guests: HashMap::new(), uploads: VecDeque::new(), drops: HashMap::new(), grounds: HashSet::new(), profiles: Some(profiles), writer: Some(writer) };
+        let host = Host { dir: dir.into(), room, guests: HashMap::new(), uploads: VecDeque::new(), drops: HashMap::new(), grounds: HashMap::new(), packs: HashMap::new(), profiles: Some(profiles), writer: Some(writer) };
         let mut session = Self::new(link, Role::Host(host), "Abrindo o mundo…");
         session.begin(game, chunks, HOST);
         session.arrive(game);
@@ -417,9 +421,9 @@ impl Session {
                     out.push(Signal::Ended(why));
                     true
                 }
-                Event::Online => {
+                Event::Online(anywhere) => {
                     self.online = true;
-                    self.status = "Mundo aberto. Mande o convite para os amigos.".into();
+                    self.status = if anywhere { "Mundo aberto. Mande o convite para os amigos." } else { "Sem internet: só entra quem está na mesma rede da casa." }.into();
                     false
                 }
                 Event::Joined(conn, key, name) => {
@@ -478,14 +482,15 @@ impl Session {
             peer.sprint += (f64::from(u8::from(pose.flags & flag::SPRINTING != 0)) - peer.sprint) * blend;
             peer.swim += (f64::from(u8::from(pose.flags & flag::SWIMMING != 0)) - peer.swim) * blend;
         }
-        let me = (game.mode == Mode::Foot && game.health > 0.0).then_some(game.astronaut);
-        game.party.arrange(game.planet.seed, me);
+        let walks = game.mode == Mode::Foot && game.health > 0.0;
+        let at = if game.mode == Mode::Foot { game.astronaut } else { game.ship };
+        game.party.arrange(game.planet.seed, at, walks);
         let follows = !game.party.leads();
         let prey = game.party.prey.clone();
         (game.enemies.prey, game.enemies.follows) = (prey.clone(), follows);
         (game.exo.prey, game.exo.follows) = (prey.clone(), follows);
         game.biosphere.prey = prey;
-        if me.is_some() {
+        if walks {
             mobs::tend(game);
         }
         // Two opened the same chest at once: the first player keeps it.
@@ -547,6 +552,9 @@ impl Session {
             if let Role::Visitor(v) = &mut self.role {
                 v.dirty = false;
             }
+        }
+        if self.is_host() && self.profile.due() {
+            self.store_grounds(game);
         }
         if let Some(name) = game.party.kick.take() {
             let said = self.kick(game, &name);
@@ -690,8 +698,10 @@ impl Session {
     fn arrive(&mut self, game: &mut Game) {
         match &mut self.role {
             Role::Host(h) => {
-                if !h.grounds.insert(self.planet) {
+                if h.grounds.contains_key(&self.planet) {
                     game.dropped_items.clear();
+                } else {
+                    h.grounds.insert(self.planet, Some(Vec::new()));
                 }
                 let here: Vec<_> = h.drops.values().filter(|d| d.0.planet == self.planet).copied().collect();
                 for (d, age) in here {
@@ -708,6 +718,39 @@ impl Session {
 
     // —— Host ——
 
+    /// What lies on a planet the host is not on, read from its file once.
+    fn load_ground(&mut self, game: &mut Game, planet: u64) {
+        let Role::Host(h) = &mut self.role else { return };
+        if planet == self.planet || h.grounds.contains_key(&planet) {
+            return;
+        }
+        let saved = session_save::read_drops(&h.dir, planet);
+        for (at, s) in saved.iter().flatten() {
+            let uid = game.party.fresh_id();
+            let d = Drop { uid, planet, id: s.id, count: s.count.into(), wear: s.wear, at: DVec3::from_array(*at), velocity: DVec3::ZERO, thrown: false, kept: true };
+            h.drops.insert(uid, (d, 0.0));
+        }
+        h.grounds.insert(planet, saved.map_err(|e| eprintln!("[REDE] itens do planeta {planet:016x} não abriram: {e}")).ok());
+    }
+
+    /// Writes what changed on the planets the world's own save does not cover.
+    fn store_grounds(&mut self, game: &mut Game) {
+        let Role::Host(h) = &mut self.role else { return };
+        for (planet, stored) in h.grounds.iter_mut().filter(|g| *g.0 != game.planet.seed) {
+            let Some(stored) = stored else { continue };
+            let mut lying: Vec<&Drop> = h.drops.values().map(|d| &d.0).filter(|d| d.planet == *planet).collect();
+            lying.sort_by_key(|d| d.uid);
+            let now: Drops = lying.iter().flat_map(|d| session_save::stacks(d.at, d.id, d.count, d.wear)).collect();
+            if now == *stored {
+                continue;
+            }
+            match crate::core::save_file::write(&session_save::drops_path(&h.dir, *planet), &now) {
+                Ok(()) => *stored = now,
+                Err(e) => game.chat.print(format!("Itens no chão de outro planeta não foram salvos: {e}")),
+            }
+        }
+    }
+
     fn welcome(&mut self, game: &mut Game, conn: Conn, key: [u8; 32], name: &str) {
         let Role::Host(h) = &mut self.role else { return };
         // The same player again: their old connection is a ghost.
@@ -718,7 +761,8 @@ impl Session {
         let Role::Host(h) = &mut self.role else { return };
         let id = (1..MAX_PLAYERS as PlayerId).find(|id| !h.guests.values().any(|g| g.id == *id));
         let path = h.dir.join("players").join(format!("{}.ron", hex(&key)));
-        let stored = match crate::core::save_file::read::<MothershipSave>(&path) {
+        let newest = h.packs.get(&key).map(|save| Ok((**save).clone()));
+        let stored = match newest.unwrap_or_else(|| crate::core::save_file::read::<MothershipSave>(&path)) {
             Ok(save) => Ok(save),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => newcomer(game).ok_or("O mundo ainda não está pronto.".to_owned()),
             // Never start over on top of a profile that merely failed to open.
@@ -735,6 +779,13 @@ impl Session {
         save.producers = world.producers;
         save.harvested = world.harvested;
         save.livestock = world.livestock;
+        // Villages belong to the world: those this guest knew alone are kept.
+        for v in save.progress.villages {
+            if !game.progress.villages.iter().any(|w| w.site == v.site) {
+                game.progress.villages.push(v);
+            }
+        }
+        save.progress.villages = game.progress.villages.clone();
         save.environment_time_s = world.environment_time_s;
         save.master_seed = world.master_seed;
         save.generation_version = world.generation_version;
@@ -824,6 +875,8 @@ impl Session {
         match msg {
             Msg::Planet(planet) => {
                 h.guests.get_mut(&conn)?.planet = planet;
+                self.load_ground(game, planet);
+                let Role::Host(h) = &mut self.role else { return None };
                 let list = match chunks.store.as_ref().map(|s| s.list(planet)) {
                     Some(Ok(list)) => list,
                     Some(Err(e)) => {
@@ -865,7 +918,9 @@ impl Session {
             }
             Msg::Profile(mut save) => {
                 strip(&mut save);
-                let path = h.dir.join("players").join(format!("{}.ron", hex(&h.guests.get(&conn)?.key)));
+                let key = h.guests.get(&conn)?.key;
+                let path = h.dir.join("players").join(format!("{}.ron", hex(&key)));
+                h.packs.insert(key, save.clone());
                 if let Some(profiles) = &h.profiles {
                     let _ = profiles.send((path, save));
                 }
@@ -1037,6 +1092,7 @@ impl Session {
             }
             self.last_profiles(game, chunks, waiting);
         }
+        self.store_grounds(game);
         drop(self.link);
         if let Role::Host(mut h) = self.role {
             h.profiles = None;

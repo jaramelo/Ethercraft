@@ -29,6 +29,13 @@ NOVIDADES 0.02.3 (19/12)
 - Lâmpada espanta caçadores de noite e de caverna, a menos que estejam feridos;
   mariposas luminosas a seguem. Perto de seres de tempo lento os tiros
   enfraquecem, os magnéticos atraem o tiro e a gravidade fraca o alonga.
+- Cada filo age como no compêndio: a pulga salta longe, o cervo atravessa pedra,
+  o morcego cai do teto, o mímico surge às suas costas, o ácaro cura os outros,
+  o besouro planta mudas. Estromatólito dá oxigênio e a crosta negra barra a
+  radiação: fique perto.
+- Gigantes mudam o lugar: o Golias queima de dia, a geleira congela o mar, a
+  garganta puxa com o vento. Um wyvern pode caçar a nave: mude de rumo.
+- Corrigido: o disparador não atravessa mais paredes distantes.
 - Gigantes: siga a marca roxa na bússola e no mapa, escale e ande nas costas.
   Vermes ouvem corrida e escavação: ande agachado no território deles.
 - Árvores-mundo ocas e túneis de verme, só em universos novos.
@@ -349,7 +356,8 @@ analógico esquerdo move o cursor nos painéis, A clica e B volta.
 JOGAR COM AMIGOS (até 16 pessoas)
 Não precisa abrir portas no roteador. É preciso internet e a mesma versão.
 Quem recebe: entre no seu mundo, Esc > Amigos > Abrir este mundo para amigos,
-espere "Mundo aberto" e mande o convite.
+espere "Mundo aberto" e mande o convite. Sem internet, vale na mesma rede da
+casa (aceite o aviso do firewall do Windows em rede privada).
 Quem entra: menu inicial > JOGAR COM AMIGOS, cole o convite e clique em Entrar.
 O mundo é salvo no computador de quem abriu, com a mochila, o progresso e a
 nave de cada um em players/. O convite continua valendo da próxima vez;

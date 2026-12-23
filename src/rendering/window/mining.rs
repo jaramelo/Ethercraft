@@ -266,7 +266,13 @@ impl Viewport {
         }
         let target =
             interaction::raycast(game.eye_position(), game.forward_direction(), chunks, reach(game));
-        let wall = target.map_or(f64::MAX, |h| {
+        // A shot flies past the hand's reach, but not through what stands there.
+        let wall = if game.inventory.slots[game.inventory.selected].id == crate::tools::BLASTER {
+            interaction::raycast(game.eye_position(), game.forward_direction(), chunks, crate::tools::BLASTER_RANGE_M * 1.5)
+        } else {
+            target
+        };
+        let wall = wall.map_or(f64::MAX, |h| {
             h.cell.center(chunks.grid).distance(game.eye_position())
         });
         if game.try_fire(wall) {

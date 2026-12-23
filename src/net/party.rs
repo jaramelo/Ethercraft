@@ -8,6 +8,8 @@ use glam::DVec3;
 /// Within this distance a group shares one keeper, who runs the creatures.
 const JOIN_M: f64 = 64.0;
 const PART_M: f64 = 90.0;
+/// A flyer this near leaves eruptions and marks on the ground to others.
+const SHARE_M: f64 = 1500.0;
 
 #[derive(Clone, Debug)]
 pub struct Peer {
@@ -57,6 +59,8 @@ pub struct Party {
     /// What other players' creatures did to me, until the next step.
     pub wound: Harm,
     keepers: Vec<(PlayerId, DVec3, PlayerId)>,
+    /// Off the ground, near somebody else who runs that place.
+    passes: bool,
     fresh: u32,
 }
 
@@ -81,10 +85,17 @@ impl Party {
         self.peer(id).map_or("alguém", |p| &p.name)
     }
 
-    /// Recomputes who keeps what. `me` is `None` off the surface.
-    pub fn arrange(&mut self, planet: u64, me: Option<DVec3>) {
+    /// Recomputes who keeps what, from where I am and whether I walk there.
+    pub fn arrange(&mut self, planet: u64, at: DVec3, walks: bool) {
         self.planet = planet;
-        let mut all: Vec<(PlayerId, DVec3)> = me.map(|p| (self.me, p)).into_iter().collect();
+        let mut all: Vec<(PlayerId, DVec3)> = walks.then_some((self.me, at)).into_iter().collect();
+        self.passes = !walks && self.peers.iter().any(|p| {
+            p.pose.is_some_and(|q| q.planet == planet && match q.mode {
+                0 => p.at.distance(at) < SHARE_M,
+                1 => p.id < self.me && p.ship.distance(at) < SHARE_M,
+                _ => false,
+            })
+        });
         all.extend(self.peers.iter().filter_map(|p| p.pose.filter(|q| q.planet == planet && q.mode == 0).map(|_| (p.id, p.at))));
         all.sort_by_key(|p| p.0);
         let mut next: Vec<(PlayerId, DVec3, PlayerId)> = Vec::new();
@@ -129,7 +140,7 @@ impl Party {
     /// This player brings new creatures in, and is not a guest in the area of
     /// another.
     pub fn leads(&self) -> bool {
-        self.keepers.iter().find(|k| k.0 == self.me).map_or(true, |k| k.2 == self.me)
+        self.keepers.iter().find(|k| k.0 == self.me).map_or(!self.passes, |k| k.2 == self.me)
     }
     /// Others close enough to see what I keep.
     pub fn watched(&self, planet: u64, at: DVec3) -> bool {
@@ -202,7 +213,7 @@ mod tests {
         for me in 0..4_u8 {
             let mut party = Party { on: true, me, ..Default::default() };
             party.peers = (0..4_u8).filter(|i| *i != me).map(|i| peer(i, spots[usize::from(i)])).collect();
-            party.arrange(5, Some(place(spots[usize::from(me)])));
+            party.arrange(5, place(spots[usize::from(me)]), true);
             // 0 leads 1; 2 is too far from 0 and leads itself; so does 3.
             assert_eq!([0.0, 55.0, 95.0, 390.0].map(|x| party.keeper(place(x))), [0, 0, 2, 3]);
             assert_eq!(party.leads(), me != 1);
@@ -211,7 +222,11 @@ mod tests {
             assert!(party.runs(&at(5), Some(&at(5))), "whoever uses it");
             // The one who left is nobody's keeper any more.
             party.peers.retain(|p| p.id != 0);
-            party.arrange(5, Some(place(spots[usize::from(me)])));
+            party.arrange(5, place(spots[usize::from(me)]), false);
+            assert!(!party.leads(), "flying over somebody on foot");
+            party.arrange(5, place(9000.0), false);
+            assert!(party.leads(), "flying alone");
+            party.arrange(5, place(spots[usize::from(me)]), true);
             if me != 0 {
                 assert_eq!(party.keeper(place(0.0)), 1);
             }
