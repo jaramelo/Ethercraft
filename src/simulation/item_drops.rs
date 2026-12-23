@@ -35,14 +35,33 @@ pub struct ItemDrop {
     pub settled: bool,
     /// Seconds left during which the magnet ignores a player-thrown stack.
     pub owner_drop: f64,
+    /// Name shared with the other players; 0 until the session gives one.
+    pub uid: u64,
+    /// Never despawns.
+    pub kept: bool,
+    /// Seconds until the host may be asked for it again.
+    asked: f64,
 }
 
 #[derive(Default)]
 pub struct ItemDrops {
     pub items: Vec<ItemDrop>,
+    /// With company the host decides who gets a drop: walking over one only
+    /// asks for it.
+    pub shared: bool,
+    pub grabs: Vec<u64>,
 }
 
 impl ItemDrops {
+    /// The oldest goes first, but never one that must wait for its owner.
+    fn make_room(&mut self) {
+        if self.items.len() >= MAX_DROPS {
+            if let Some(oldest) = self.items.iter().position(|d| !d.kept) {
+                self.items.remove(oldest);
+            }
+        }
+    }
+
     pub fn spawn(&mut self, id: u16, count: u32, position: DVec3, velocity: DVec3) {
         self.spawn_worn(id, count, 0, position, velocity);
     }
@@ -52,14 +71,12 @@ impl ItemDrops {
             return;
         }
         if let Some(pile) = self.items.iter_mut().find(|d| {
-            d.id == id && d.wear == wear && d.settled && d.position.distance(position) < 1.0
+            d.uid == 0 && d.id == id && d.wear == wear && d.settled && d.position.distance(position) < 1.0
         }) {
             pile.count += count;
             return;
         }
-        if self.items.len() >= MAX_DROPS {
-            self.items.remove(0);
-        }
+        self.make_room();
         self.items.push(ItemDrop {
             id,
             count,
@@ -69,6 +86,9 @@ impl ItemDrops {
             age: 0.0,
             settled: false,
             owner_drop: 0.0,
+            uid: 0,
+            kept: false,
+            asked: 0.0,
         });
     }
 
@@ -78,10 +98,35 @@ impl ItemDrops {
         if count == 0 {
             return;
         }
-        if self.items.len() >= MAX_DROPS {
-            self.items.remove(0);
+        self.make_room();
+        self.items.push(ItemDrop { id, count, wear, position, velocity, age: 0.0, settled: false, owner_drop: THROWN_IGNORE_S, uid: 0, kept: false, asked: 0.0 });
+    }
+
+    /// One that another player dropped.
+    pub fn lay(&mut self, d: crate::net::proto::Drop, age: f64) {
+        self.make_room();
+        self.items.push(ItemDrop {
+            id: d.id,
+            count: d.count,
+            wear: d.wear,
+            position: d.at,
+            velocity: d.velocity,
+            age,
+            settled: false,
+            owner_drop: if d.thrown { THROWN_PICKUP_S } else { 0.0 },
+            uid: d.uid,
+            kept: d.kept,
+            asked: 0.0,
+        });
+    }
+
+    /// Asks the host for a drop.
+    pub fn grab(&mut self, index: usize) {
+        let drop = &mut self.items[index];
+        if drop.uid != 0 && drop.asked <= 0.0 {
+            drop.asked = 1.5;
+            self.grabs.push(drop.uid);
         }
-        self.items.push(ItemDrop { id, count, wear, position, velocity, age: 0.0, settled: false, owner_drop: THROWN_IGNORE_S });
     }
 
     pub fn tick(
@@ -95,8 +140,10 @@ impl ItemDrops {
         // Snapshot for the tick: the pack crossing the mark mid-tick only
         // stops the next tick's pulls, which is fine.
         let ground_stop = inventory.weight_kg() >= inventory.capacity_kg * GROUND_STOP_SHARE;
-        for drop in &mut self.items {
+        let mut wanted = Vec::new();
+        for (index, drop) in self.items.iter_mut().enumerate() {
             drop.age += dt;
+            drop.asked = (drop.asked - dt).max(0.0);
             drop.owner_drop = (drop.owner_drop - dt).max(0.0);
             let distance = drop.position.distance(player);
             let thrown = drop.owner_drop > 0.0;
@@ -112,6 +159,12 @@ impl ItemDrops {
             };
             let delay = if thrown { THROWN_PICKUP_S } else { PICKUP_DELAY_S };
             if drop.age > delay && distance < reach {
+                if distance < COLLECT_M && self.shared {
+                    if inventory.clone().add_worn(drop.id, drop.wear) {
+                        wanted.push(index);
+                    }
+                    continue;
+                }
                 if distance < COLLECT_M {
                     while drop.count > 0 && inventory.add_worn(drop.id, drop.wear) {
                         drop.count -= 1;
@@ -139,7 +192,10 @@ impl ItemDrops {
                 drop.position = next;
             }
         }
-        self.items.retain(|d| d.count > 0 && d.age < DESPAWN_S);
+        for index in wanted {
+            self.grab(index);
+        }
+        self.items.retain(|d| d.count > 0 && (d.kept || d.age < DESPAWN_S));
     }
 }
 
@@ -231,5 +287,11 @@ mod tests {
             );
         }
         assert_eq!(drops.items.len(), MAX_DROPS);
+        drops.items[0].kept = true;
+        let pack = drops.items[0].position;
+        for i in 0..400 {
+            drops.spawn(2, 1, DVec3::new(1000.0, f64::from(i) * 3.0, 50.0), DVec3::ZERO);
+        }
+        assert_eq!((drops.items.len(), drops.items[0].position), (MAX_DROPS, pack), "a death pack stays");
     }
 }

@@ -89,16 +89,10 @@ pub(super) fn jump_world_to_new_system(
     viewport: &mut Viewport,
     save_dir: Option<&std::path::Path>,
     sector: crate::universe::galaxy::GalaxyCell,
-    world_seed: u64,
 ) {
     crate::session_save::save(game, save_dir, true);
     game.travel_system(sector);
-    *chunks = ChunkStreamer::new(
-        world_seed,
-        game.planet.seed,
-        game.planet.radius_m,
-        save_dir.map(PathBuf::from),
-    );
+    *chunks = chunks.elsewhere(game.planet.seed, game.planet.radius_m);
     load_fluids(game, save_dir);
     chunks.request(game.stream_position());
     viewport.remesh(chunks, game);
@@ -223,19 +217,13 @@ pub(super) fn jump_world_to_planet(
     viewport: &mut Viewport,
     save_dir: Option<&std::path::Path>,
     planet_index: usize,
-    world_seed: u64,
 ) {
     crate::session_save::save(game, save_dir, true);
     if let Err(error) = game.travel_planet(planet_index) {
         eprintln!("Viagem recusada: {error}");
         return;
     }
-    *chunks = ChunkStreamer::new(
-        world_seed,
-        game.planet.seed,
-        game.planet.radius_m,
-        save_dir.map(PathBuf::from),
-    );
+    *chunks = chunks.elsewhere(game.planet.seed, game.planet.radius_m);
     chunks.request(game.stream_position());
     load_fluids(game, save_dir);
     viewport.remesh(chunks, game);
@@ -285,6 +273,17 @@ pub(super) fn try_restore_mothership(
             return None;
         }
     };
+    let seed = save.master_seed.unwrap_or(world_seed);
+    let store = save_dir_clone.map(|p| std::sync::Arc::new(crate::voxel::storage::DeltaStore::new(p, seed)));
+    Some(restore(&save, world_seed, store))
+}
+
+/// The world a save describes, its terrain edits read from `store`.
+pub(crate) fn restore(
+    save: &crate::mothership_store::MothershipSave,
+    world_seed: u64,
+    store: Option<std::sync::Arc<crate::voxel::storage::DeltaStore>>,
+) -> (Game, ChunkStreamer) {
     let sector = crate::universe::galaxy::GalaxyCell {
         x: save.sector[0],
         y: save.sector[1],
@@ -322,15 +321,10 @@ pub(super) fn try_restore_mothership(
     game.navigation = crate::navigation::MothershipNavigationController::new_restored(
         world_seed, sector, system, orbit,
     );
-    crate::mothership_store::apply_carried(&mut game, &save);
-    crate::mothership_store::apply_location(&mut game, &save);
+    crate::mothership_store::apply_carried(&mut game, save);
+    crate::mothership_store::apply_location(&mut game, save);
     let (positions, batch) = spawn_row_chunks(&game.planet, world_seed);
-    let mut chunks = ChunkStreamer::new(
-        world_seed,
-        game.planet.seed,
-        game.planet.radius_m,
-        save_dir_clone,
-    );
+    let mut chunks = ChunkStreamer::with_store(game.planet.seed, game.planet.radius_m, store);
     let mut batch = batch.into_iter();
     let seed_row = [
         (positions[0], batch.next().expect("spawn row chunk 0")),
@@ -339,5 +333,5 @@ pub(super) fn try_restore_mothership(
     ];
     chunks.seed(seed_row);
     chunks.request(game.stream_position());
-    Some((game, chunks))
+    (game, chunks)
 }

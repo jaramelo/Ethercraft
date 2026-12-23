@@ -148,7 +148,7 @@ fn cube(mesh: &mut Mesh, at: Vec3, size: f32, paint: ([f32; 3], f32, f32)) {
 
 /// Moving parts in unit space. `open` is the jaw/petal angle, `gait` the
 /// distance walked in body lengths.
-fn limbs(mesh: &mut Mesh, p: &Phylum, shape: &Body, f: &Frame, skin: &Skin, time: f32, gait: f32, open: f32) {
+fn limbs(mesh: &mut Mesh, p: &Phylum, shape: &Body, f: &Frame, skin: &Skin, time: f32, gait: f32, stride: f32, open: f32) {
     let main = skin.paint(exobio_body::MAIN);
     let light = skin.paint(LIGHT);
     let glow = skin.paint(if p.has(GLOW) { GLOWS } else { LIGHT });
@@ -159,7 +159,8 @@ fn limbs(mesh: &mut Mesh, p: &Phylum, shape: &Body, f: &Frame, skin: &Skin, time
             let thick = if p.has(LONG) { 0.045 } else { 0.075 } * if shape.hips.len() >= 6 { 0.65 } else { 1.0 };
             for (i, hip) in shape.hips.iter().enumerate() {
                 let phase = gait * 9.0 + (i % 2) as f32 * std::f32::consts::PI + (i / 2) as f32 * 1.9;
-                let (swing, lift) = (phase.sin() * 0.09, phase.cos().max(0.0) * 0.05);
+                // The planted foot goes back as fast as the body goes on.
+                let (swing, lift) = (phase.sin() * 0.13 * stride, phase.cos().max(0.0) * 0.07 * stride);
                 let splay = if shape.hips.len() >= 6 { 1.9 } else { 1.05 };
                 let foot = Vec3::new(hip.x * splay, lift, hip.z + swing);
                 let knee = if shape.hips.len() >= 6 {
@@ -313,7 +314,9 @@ fn creature(mesh: &mut Mesh, c: &Creature, time: f32, origin: DVec3, basis: Basi
     let quiver = if c.state == State::Alert { (time * 60.0).sin() * 0.012 } else { 0.0 };
     // Flyers' grids hang around mid height; the others stand on it.
     let drop = if p.flies() { c.size * 0.45 } else { 0.0 };
-    let mut f = Frame::new(c.position - up * drop, up.cross(forward), up, forward, c.size, origin, basis);
+    let right = up.cross(forward);
+    let lean = glam::DQuat::from_axis_angle(forward, -c.tilt.1) * glam::DQuat::from_axis_angle(right, -c.tilt.0);
+    let mut f = Frame::new(c.position - up * drop, lean * right, lean * up, lean * forward, c.size, origin, basis);
     f.base += f.x * quiver * f.size;
     let gait = (c.gait / c.size) as f32;
     match p.plan {
@@ -323,7 +326,7 @@ fn creature(mesh: &mut Mesh, c: &Creature, time: f32, origin: DVec3, basis: Basi
     }
     let shape = exobio_body::body(c.id, c.key >> 4, distance > 26.0 + c.size * 3.5);
     body(mesh, &shape, &f, &skin);
-    limbs(mesh, p, &shape, &f, &skin, time, gait, c.open() as f32);
+    limbs(mesh, p, &shape, &f, &skin, time, gait, (c.velocity.length() as f32 * 1.5).min(1.0), c.open() as f32);
     let trail = |mesh: &mut Mesh, at: DVec3, k: f32| {
         for i in 0..9 {
             let a = i as f32 * 2.4 + time * 7.0;
@@ -364,7 +367,7 @@ fn titan(mesh: &mut Mesh, t: &Titan, time: f32, origin: DVec3, basis: Basis) {
         }
         cube(mesh, foot + f.y * thick * 0.2, thick * 1.5, skin.paint(HARD));
     }
-    limbs(mesh, p, &shape, &f, &skin, time, time * 0.012, 0.8);
+    limbs(mesh, p, &shape, &f, &skin, time, time * 0.012, 1.0, 0.8);
 }
 
 fn worm(mesh: &mut Mesh, w: &Worm, origin: DVec3, basis: Basis) {

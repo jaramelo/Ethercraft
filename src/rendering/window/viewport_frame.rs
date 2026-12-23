@@ -206,6 +206,19 @@ impl Viewport {
         };
         let view_up = Quat::from_axis_angle((target - eye).normalize_or_zero(), tilt) * Vec3::Y;
         let mvp = (projection * Mat4::look_at_rh(eye, target, view_up)).to_cols_array();
+        let on_screen = Mat4::from_cols_array(&mvp);
+        self.hud_ui.name_tags = game
+            .party
+            .peers
+            .iter()
+            .filter_map(|p| {
+                let pose = p.pose.filter(|q| q.planet == game.planet.seed && q.mode == u8::from(game.mode == Mode::Mothership) * 2)?;
+                let head = p.at + p.at.normalize_or_zero() * 1.45;
+                let distance = p.at.distance(game.astronaut);
+                let clip = on_screen * crate::rendering::scene::local(head, self.origin, self.basis).extend(1.0);
+                (distance < 80.0 && clip.w > 0.1).then(|| (p.name.clone(), [clip.x / clip.w, clip.y / clip.w], pose.health))
+            })
+            .collect();
         self.service_globes(game);
         if game.mode == Mode::Mothership && !orbit {
             let seed = game.planet.seed;

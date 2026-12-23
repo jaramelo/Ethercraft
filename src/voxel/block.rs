@@ -44,7 +44,7 @@ pub const HEARTWOOD_AMBER: u16 = 808;
 pub type CellBox = ([f64; 3], [f64; 3]);
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Voxel {
     pub id: u16,
     pub orientation: u8,

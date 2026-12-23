@@ -1,6 +1,7 @@
 //! Exobiology up to 60 m: who lives around the astronaut and what it does.
 //! Groups belong to 96 m cells and are drawn from the local chemistry, so a
 //! place always offers the same life; only the dead are remembered.
+use crate::net::{party::Prey, proto::{Harm, PlayerId}};
 use super::titans::{Titan, Worm};
 use crate::{
     core::seed::mix64,
@@ -52,12 +53,20 @@ pub struct Creature {
     pub angry: f64,
     /// Where a phase being was before its last jump.
     pub ghost: Option<(DVec3, f64)>,
+    /// Nose up and right side down, radians: the lie of the land, or a bank.
+    pub tilt: (f64, f64),
+    pub velocity: DVec3,
+    fall: f64,
+    /// Way round an obstacle, and the seconds it still holds to it.
+    veer: (DVec3, f64),
     aim: DVec3,
     used: bool,
     /// Seconds spent hunting; past `CHASE_S` it loses interest and the count
     /// runs up from below zero while it rests.
     chase: f64,
     voice: f64,
+    /// Run by another player's machine.
+    pub remote: Option<crate::net::track::Track>,
 }
 
 impl Creature {
@@ -78,6 +87,13 @@ impl Creature {
     }
     pub fn aim(&self) -> DVec3 {
         self.aim
+    }
+    /// One that another player's machine reports.
+    pub fn seen(id: Id, key: u64, at: DVec3) -> Self {
+        born(id, key, at, key)
+    }
+    pub fn watch(&mut self, heading: DVec3, health: f64, state: State, clock: f64, aim: DVec3, tilt: (f64, f64)) {
+        (self.heading, self.health, self.state, self.clock, self.aim, self.tilt) = (heading, health, state, clock, aim, tilt);
     }
 }
 
@@ -109,6 +125,24 @@ pub struct Senses {
     pub storm: bool,
     /// Metal standing near the astronaut: it takes an electric blow for them.
     pub rod: Option<DVec3>,
+    pub gravity: f64,
+}
+
+impl Senses {
+    /// The same moment as felt by another player.
+    pub fn of(&self, p: &Prey) -> Self {
+        let up = p.at.normalize_or_zero();
+        Self {
+            player: p.at - up * if p.crouched { crate::core::player::PLAYER_CROUCH_TORSO_HEIGHT_M } else { crate::core::player::PLAYER_TORSO_HEIGHT_M },
+            eye: p.at + up * 0.6,
+            look: p.look,
+            vibration: p.vibration,
+            crouched: p.crouched,
+            peaceful: p.peaceful,
+            rod: None,
+            ..*self
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,12 +176,19 @@ pub struct Outcome {
 #[derive(Default)]
 pub struct Life {
     pub creatures: Vec<Creature>,
+    /// Other players on foot here, and what these creatures did to them.
+    pub prey: Vec<Prey>,
+    pub harm: Vec<(PlayerId, Harm)>,
+    pub burst: Vec<(PlayerId, u64)>,
+    /// Another player brings the creatures of this area in.
+    pub follows: bool,
     pub titans: Vec<Titan>,
     pub worms: Vec<Worm>,
     /// Planet these lives belong to.
     pub planet: u64,
-    dead: HashSet<u64>,
+    pub dead: HashSet<u64>,
     refresh: f64,
+    turn: usize,
     pub slots_clock: f64,
     /// Current effect of beings that bend gravity and time around them; 0
     /// until the first tick.
@@ -201,10 +242,18 @@ impl Life {
             return;
         }
         self.refresh = 1.6;
+        if self.follows {
+            return;
+        }
+        // With company, each round serves one of the group.
+        let group: Vec<Senses> = self.prey.iter().filter(|p| p.mine).map(|p| s.of(p)).collect();
+        self.turn = (self.turn + 1) % (group.len() + 1);
+        let s = group.get(self.turn).unwrap_or(s);
         // Night, storm and depth each bring their own residents.
         let shift = u64::from(s.night) | u64::from(s.storm) << 1 | u64::from(underground) << 2;
-        let far = |c: &Creature, m: f64| c.position.distance(s.player) > m + c.size;
-        self.creatures.retain(|c| !far(c, FORGET_M) && (c.key >> 61 == shift || !far(c, 45.0)));
+        let others: Vec<DVec3> = self.prey.iter().filter(|p| p.mine).map(|p| p.at).collect();
+        let far = |c: &Creature, m: f64| !others.iter().chain([&s.player]).any(|p| c.position.distance(*p) <= m + c.size);
+        self.creatures.retain(|c| c.remote.is_some() || !far(c, FORGET_M) && (c.key >> 61 == shift || !far(c, 45.0)));
         let q = s.player.normalize() * radius_m;
         let (east, north) = frame(q.normalize());
         for ring in 0..9 {
@@ -271,15 +320,52 @@ impl Life {
         let mut out = Outcome { gravity: 1.0, pace: 1.0, ..Default::default() };
         let busy = |c: &Creature| !c.phylum().rooted() && matches!(c.state, State::Alert | State::Strike);
         let mut attackers = self.creatures.iter().filter(|c| busy(c)).count();
-        for c in &mut self.creatures {
+        let crowd: Vec<(DVec3, f64)> = self.creatures.iter().map(|c| (c.position, c.size)).collect();
+        for (i, c) in self.creatures.iter_mut().enumerate() {
             let was = busy(c);
             if !was && attackers >= ATTACKERS && c.state == State::Idle && !c.phylum().rooted() {
                 c.clock = c.clock.max(0.1);
             }
-            step(c, dt, time, s, &ground, &water, &mut out);
+            if let Some(mut track) = c.remote {
+                let (to, _) = track.glide(dt);
+                c.remote = Some(track);
+                c.gait += to.distance(c.position);
+                c.position = to;
+                c.clock -= dt;
+                c.flash = (c.flash - dt).max(0.0);
+                if fields(c, dt, s, &mut out) {
+                    // It burst under this player: the keeper has to know.
+                    self.burst.push((track.owner, c.key));
+                }
+                continue;
+            }
+            // It minds whoever is nearest; what it does to another player is
+            // sent there. Fields act on everyone, each on their own machine.
+            let near = |p: &Prey| p.at.distance_squared(c.position);
+            let other = self.prey.iter().filter(|p| !p.peaceful && (s.peaceful || near(p) < s.player.distance_squared(c.position))).min_by(|a, b| near(a).total_cmp(&near(b)));
+            if fields(c, dt, s, &mut out) {
+                continue;
+            }
+            if let Some(p) = other {
+                let theirs = s.of(p);
+                let mut felt = Outcome::default();
+                step(c, i, &crowd, dt, time, &theirs, &ground, &water, &mut felt);
+                out.voices.append(&mut felt.voices);
+                out.bursts.append(&mut felt.bursts);
+                let mut harm = Harm { battery: felt.battery, blow: felt.blow, push: felt.push, ..Default::default() };
+                for (element, dose) in felt.hazards {
+                    harm.hazards[element.hazard()] += dose;
+                }
+                if harm != Harm::default() {
+                    self.harm.push((p.id, harm));
+                }
+            } else {
+                step(c, i, &crowd, dt, time, s, &ground, &water, &mut out);
+            }
             attackers += usize::from(!was && busy(c));
         }
-        self.creatures.retain(|c| c.health > 0.0);
+        // The spent ones are remembered only when they died of this.
+        self.creatures.retain(|c| c.health > 0.0 || c.remote.is_some());
         // Ease the fields so nobody is thrown when crossing their edge.
         let ease = 1.0 - (-dt * 3.0).exp();
         self.gravity = self.gravity_factor() + (out.gravity - self.gravity_factor()) * ease;
@@ -360,10 +446,15 @@ fn born(id: Id, key: u64, spot: DVec3, hash: u64) -> Creature {
         knock: DVec3::ZERO,
         angry: 0.0,
         ghost: None,
+        tilt: (0.0, 0.0),
+        velocity: DVec3::ZERO,
+        fall: 0.0,
+        veer: (DVec3::ZERO, 0.0),
         aim: DVec3::ZERO,
         used: false,
         chase: 0.0,
         voice: 4.0 + unit(hash, 5) * 20.0,
+        remote: None,
     }
 }
 
@@ -371,8 +462,54 @@ fn flat(v: DVec3, up: DVec3) -> DVec3 {
     v - up * v.dot(up)
 }
 
+/// Fields and touch: what a being does to the astronaut without choosing to.
+/// True when it burst.
+fn fields(c: &mut Creature, dt: f64, s: &Senses, out: &mut Outcome) -> bool {
+    let p = c.phylum();
+    let up = c.position.normalize();
+    let to = s.player - c.position;
+    let gap = flat(to, up).length();
+    let reach = gap.max(to.dot(up).abs() - c.size * 0.5);
+    let body = c.size * 0.5;
+    let noticed = s.vibration > 0.5 && !s.crouched;
+    let toward = flat(to, up).normalize_or_zero();
+    let here = c.position;
+    let say = |out: &mut Outcome, v: Voice, range: f64| out.voices.push((v, here, range));
+    match p.act {
+        Act::Levitate if reach < 5.0 + c.size * 2.0 => out.gravity = out.gravity.min(0.32),
+        Act::Stasis if reach < 5.0 + c.size * 1.6 => out.pace = out.pace.min(0.38),
+        Act::Magnet if reach < 4.0 + c.size * 2.0 && reach > body + 0.6 => out.push += toward * -1.0 * 5.5 * dt,
+        Act::Slick if gap < body => out.slick = true,
+        // Overlapping bodies burn like one.
+        Act::Corrode if reach < body + 0.7 && !out.hazards.iter().any(|h| h.0 == Element::Acid) => out.hazards.push((Element::Acid, 5.0 * dt)),
+        Act::Cushion if gap < body => out.bounce = true,
+        Act::Recharge if reach < body + 1.6 => {
+            out.battery += 5.0 * dt;
+            out.hazards.push((Element::Bolt, 1.2 * dt));
+            if c.voice < 0.0 {
+                c.voice = 2.0;
+                say(out, Voice::Crackle, 25.0);
+            }
+        }
+        Act::Burst if reach < body + 0.6 && !s.crouched && !s.peaceful => {
+            c.health = 0.0;
+            out.hazards.push((Element::Acid, 9.0));
+            out.voices.push((Voice::Snap, c.position, 30.0));
+            out.bursts.extend((0..5).map(|i| (c.position + up * (0.4 + 0.3 * f64::from(i)), [0.72, 0.84, 0.36])));
+            return true;
+        }
+        Act::Pulse if noticed && reach < 14.0 && c.state == State::Idle => {
+            c.state = State::Recharge;
+            c.clock = 5.0;
+            say(out, Voice::Chime, 30.0);
+        }
+        _ => {}
+    }
+    false
+}
+
 #[allow(clippy::too_many_arguments)]
-fn step(c: &mut Creature, dt: f64, time: f64, s: &Senses, ground: &impl Fn(DVec3) -> Option<f64>, water: &impl Fn(DVec3) -> Option<f64>, out: &mut Outcome) {
+fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f64, s: &Senses, ground: &impl Fn(DVec3) -> Option<f64>, water: &impl Fn(DVec3) -> Option<f64>, out: &mut Outcome) {
     let p = c.phylum();
     let up = c.position.normalize();
     let to = s.player - c.position;
@@ -404,37 +541,6 @@ fn step(c: &mut Creature, dt: f64, time: f64, s: &Senses, ground: &impl Fn(DVec3
         c.state = State::Alert;
         c.clock = secs;
     };
-    // —— Fields and touch: act without choosing to ——
-    match p.act {
-        Act::Levitate if reach < 5.0 + c.size * 2.0 => out.gravity = out.gravity.min(0.32),
-        Act::Stasis if reach < 5.0 + c.size * 1.6 => out.pace = out.pace.min(0.38),
-        Act::Magnet if reach < 4.0 + c.size * 2.0 && reach > body + 0.6 => out.push += toward * -1.0 * 5.5 * dt,
-        Act::Slick if gap < body => out.slick = true,
-        // Overlapping bodies burn like one.
-        Act::Corrode if reach < body + 0.7 && !out.hazards.iter().any(|h| h.0 == Element::Acid) => out.hazards.push((Element::Acid, 5.0 * dt)),
-        Act::Cushion if gap < body => out.bounce = true,
-        Act::Recharge if reach < body + 1.6 => {
-            out.battery += 5.0 * dt;
-            out.hazards.push((Element::Bolt, 1.2 * dt));
-            if c.voice < 0.0 {
-                c.voice = 2.0;
-                say(out, Voice::Crackle, 25.0);
-            }
-        }
-        Act::Burst if reach < body + 0.6 && !s.crouched && !s.peaceful => {
-            c.health = 0.0;
-            out.hazards.push((Element::Acid, 9.0));
-            out.voices.push((Voice::Snap, c.position, 30.0));
-            out.bursts.extend((0..5).map(|i| (c.position + up * (0.4 + 0.3 * f64::from(i)), [0.72, 0.84, 0.36])));
-            return;
-        }
-        Act::Pulse if noticed && reach < 14.0 && c.state == State::Idle => {
-            c.state = State::Recharge;
-            c.clock = 5.0;
-            say(out, Voice::Chime, 30.0);
-        }
-        _ => {}
-    }
     // —— Intent ——
     match c.state {
         State::Idle => {
@@ -517,6 +623,7 @@ fn step(c: &mut Creature, dt: f64, time: f64, s: &Senses, ground: &impl Fn(DVec3
                         c.ghost = Some((c.position, 1.2));
                         let d = c.aim.normalize();
                         c.position = d * floor;
+                        (c.velocity, c.fall) = (DVec3::ZERO, 0.0);
                         out.bursts.push((c.position + d, [0.62, 0.40, 1.0]));
                     }
                 }
@@ -578,57 +685,24 @@ fn step(c: &mut Creature, dt: f64, time: f64, s: &Senses, ground: &impl Fn(DVec3
         _ => {}
     }
     // —— Movement ——
-    let pace = speed(p);
-    if pace > 0.0 {
-        if wish == DVec3::ZERO && matches!(c.state, State::Idle | State::Recharge) {
-            // Wander: drift around home, turning slowly; herds share a phase.
-            let herd = (c.key >> 4) as f64 * 1e-3 % 100.0;
-            let turn = ((time * 0.07 + herd).sin() + (time * 0.023 + (c.key & 15) as f64).sin()) * 0.5;
-            c.heading = (flat(c.heading, up) + up.cross(c.heading) * turn * dt).normalize_or_zero();
-            let back = flat(c.home - c.position, up);
-            if back.length() > 30.0 + c.size {
-                c.heading = (c.heading + back.normalize() * dt * 1.5).normalize_or_zero();
-            }
-            let rests = !p.flies() && (time * 0.05 + herd + (c.key & 15) as f64 * 0.7).sin() > 0.25;
-            wish = if rests { DVec3::ZERO } else { c.heading };
-            rush = 0.45;
-        }
-        let mut velocity = wish * pace * rush;
-        c.knock *= (-dt * 5.0).exp();
-        velocity += c.knock;
-        if wish != DVec3::ZERO {
-            c.heading = (c.heading + wish * (dt * 5.0)).normalize_or_zero();
-        }
-        // Keep the bodies apart from the astronaut's.
-        let inside = body * 0.55 + 0.35 - gap;
-        if inside > 0.0 && !p.flies() {
-            velocity -= toward * inside * 4.0;
-        }
-        let next = (c.position + velocity * dt).normalize();
-        let Some(floor) = ground(next * (c.position.length() + 1.5)) else { return };
-        let rise = floor - c.position.length();
-        // Legs step up what they are tall enough for; walls turn them back.
-        if p.flies() || rise < (c.size * 0.45).max(1.1) {
-            let target = match water(next * floor) {
-                Some(level) if !p.flies() => floor.max((c.home.length()).clamp(floor, (level - c.size * 0.4).max(floor))),
-                _ if p.flies() => {
-                    let hover = if fight && c.state != State::Idle { 2.5 } else { 3.5 + c.size * 0.9 };
-                    floor + hover + (time * 0.8 + (c.key & 63) as f64).sin() * 0.5
-                }
-                _ => floor,
-            };
-            let r = c.position.length();
-            let r = r + (target - r) * (1.0 - (-dt * if p.flies() { 1.5 } else { 9.0 }).exp());
-            c.gait += flat(velocity, up).length() * dt;
-            // Dust behind whoever charges.
-            if rush > 1.0 && c.size > 1.5 && (time * 9.0).fract() < dt * 9.0 {
-                out.bursts.push((c.position - c.heading * c.size * 0.4 + up * 0.3, if p.flies() { [0.8, 0.86, 0.92] } else { [0.62, 0.55, 0.44] }));
-            }
-            c.position = next * r;
+    if !p.rooted() && wish == DVec3::ZERO && matches!(c.state, State::Idle | State::Recharge) {
+        // Wander: drift around home, turning slowly; herds share a phase.
+        let herd = (c.key >> 4) as f64 * 1e-3 % 100.0;
+        let turn = ((time * 0.07 + herd).sin() + (time * 0.023 + (c.key & 15) as f64).sin()) * 0.5;
+        let back = flat(c.home - c.position, up);
+        let rests = !p.flies() && (time * 0.05 + herd + (c.key & 15) as f64 * 0.7).sin() > 0.25;
+        wish = if rests {
+            DVec3::ZERO
+        } else if back.length() > 30.0 + c.size {
+            back.normalize()
         } else {
-            c.heading = -c.heading;
-        }
+            (flat(c.heading, up) + up.cross(c.heading) * turn * dt).normalize_or_zero()
+        };
+        rush = 0.45;
     }
+    // Shut in a blow it stands, but keeps facing whom it warned.
+    let face = if matches!(c.state, State::Alert) { if matches!(p.act, Act::Breath(_)) { flat(c.aim, up).normalize_or_zero() } else { toward } } else { DVec3::ZERO };
+    travel(c, index, crowd, Going { wish, rush, face, fight }, dt, time, s, ground, water, out);
     if c.voice < 0.0 {
         c.voice = 14.0 + unit(c.key, time as u64) * 26.0;
         if !p.rooted() {
@@ -638,6 +712,171 @@ fn step(c: &mut Creature, dt: f64, time: f64, s: &Senses, ground: &impl Fn(DVec3
     }
 }
 
+/// What the creature decided this frame.
+struct Going {
+    wish: DVec3,
+    rush: f64,
+    face: DVec3,
+    fight: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn travel(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], go: Going, dt: f64, time: f64, s: &Senses, ground: &impl Fn(DVec3) -> Option<f64>, water: &impl Fn(DVec3) -> Option<f64>, out: &mut Outcome) {
+    let p = c.phylum();
+    let (up, from) = (c.position.normalize(), c.position.length());
+    if p.rooted() {
+        // Plants drop with the soil dug from under them.
+        if let Some(floor) = ground(c.position).filter(|f| *f < from - 0.05) {
+            c.fall -= s.gravity * dt;
+            c.position = up * (from + c.fall * dt).max(floor);
+        } else {
+            c.fall = 0.0;
+        }
+        return;
+    }
+    let flies = p.flies();
+    // Legs step up what they are tall enough for.
+    let leg = (c.size * 0.45).max(1.1);
+    let native = water(c.home).is_some();
+    let depth = |d: DVec3, floor: f64| water(d * floor).map_or(0.0, |level| level - floor);
+    let wet = depth(up, from) > 0.0;
+    // Change of height towards `dir`, or nothing if it cannot go there.
+    let open = |dir: DVec3| -> Option<f64> {
+        let d = (c.position + dir * (c.size * 0.5 + 0.6).min(6.0)).normalize();
+        let floor = ground(d * (from + leg))?;
+        let rise = floor - from;
+        let fits = if flies {
+            // Inside rock above and below: a cave wall, not a hill.
+            rise <= leg || ground(d * (from + 9.0))? < from + 9.0
+        } else if native {
+            rise <= leg && depth(d, floor) > c.size * 0.35
+        } else {
+            rise <= leg && (rise > -(c.size * 0.7).max(3.2) || wet) && (wet || depth(d, floor) < c.size * 0.6)
+        };
+        fits.then_some(rise)
+    };
+    let turned = |v: DVec3, a: f64| glam::DQuat::from_axis_angle(up, a) * v;
+    let (mut way, mut ahead) = (DVec3::ZERO, 0.0);
+    let mut veer = (c.veer.0, c.veer.1 - dt);
+    if go.wish != DVec3::ZERO {
+        let last = up.dot(go.wish.cross(veer.0));
+        let side = if last != 0.0 { last.signum() } else if c.key & 1 == 0 { 1.0 } else { -1.0 };
+        let kept = Some(flat(veer.0, up).normalize_or_zero()).filter(|d| veer.1 > 0.0 && *d != DVec3::ZERO).and_then(|d| open(d).map(|rise| (d, rise)));
+        let turns = [0.0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2, std::f64::consts::PI];
+        if let Some(found) = kept {
+            (way, ahead) = found;
+        } else if let Some((a, rise)) = turns.into_iter().find_map(|a| open(turned(go.wish, a * side)).map(|rise| (a, rise))) {
+            (way, ahead) = (turned(go.wish, a * side), rise);
+            veer = if a == 0.0 { (veer.0, 0.0) } else { (way, 1.6) };
+        }
+    }
+    c.veer = veer;
+    let front = flat(c.heading, up).normalize_or(up.any_orthonormal_vector());
+    let look = if way != DVec3::ZERO { way } else { go.face };
+    let mut swing = 0.0;
+    if look != DVec3::ZERO {
+        // Turn first, then go: heavy bodies come about slowly.
+        let angle = up.dot(front.cross(look)).atan2(front.dot(look));
+        let rate = 5.0 / (1.0 + c.size * 0.12);
+        swing = angle.clamp(-rate * dt, rate * dt);
+    }
+    c.heading = turned(front, swing);
+    let pace = speed(p) * go.rush;
+    let target = c.heading * (pace * ((c.heading.dot(way) - 0.2) / 0.8).clamp(0.0, 1.0));
+    c.velocity = flat(c.velocity, up);
+    c.velocity += (target - c.velocity).clamp_length_max(speed(p) * 3.5 * dt);
+    c.knock *= (-dt * 5.0).exp();
+    let mut push = flat(c.knock, up);
+    // Bodies keep apart, the astronaut's included.
+    if !flies {
+        let gap = flat(s.player - c.position, up);
+        let inside = c.size * 0.275 + 0.35 - gap.length();
+        if inside > 0.0 {
+            push -= gap.normalize_or_zero() * inside * 4.0;
+        }
+    }
+    for (i, (at, size)) in crowd.iter().enumerate() {
+        let apart = flat(c.position - *at, up);
+        let room = (c.size + size) * 0.3 - apart.length();
+        if i != index && room > 0.0 && (at.length() - from).abs() < c.size.max(*size) {
+            push += apart.try_normalize().unwrap_or(c.heading * if i > index { 1.0 } else { -1.0 }) * room.min(1.0) * 3.0;
+        }
+    }
+    let next = (c.position + (c.velocity + push) * dt).normalize();
+    let Some(mut floor) = ground(next * (from + leg)) else {
+        c.velocity = DVec3::ZERO;
+        return;
+    };
+    let mut next = next;
+    if floor - from > leg && (!flies || way == DVec3::ZERO) || native && depth(next, floor) < c.size * 0.2 && depth(up, ground(c.position).unwrap_or(from)) >= c.size * 0.2 {
+        // A wall, or the shore for who breathes water.
+        (c.velocity, c.knock, c.veer.1) = (c.velocity * 0.5, DVec3::ZERO, 0.0);
+        let Some(here) = ground(c.position) else { return };
+        (next, floor) = (up, here);
+    }
+    let mut lean = (0.0, 0.0);
+    let ease = |rate: f64| 1.0 - (-dt * rate).exp();
+    let r = if flies {
+        let high = floor.max(from + ahead);
+        let mut hover = if go.fight && c.state != State::Idle { 2.5 } else { 3.5 + c.size * 0.9 } + (time * 0.8 + (c.key & 63) as f64).sin() * 0.5;
+        // Under a low roof it flies lower.
+        if ground(next * (high + hover + c.size * 0.5)).is_some_and(|f| f > high + 1.0) {
+            hover = hover.min(1.0 + c.size * 0.3);
+        }
+        let climb = ((high + hover - from) * 1.5).clamp(-6.0, 7.0);
+        lean = ((climb * 0.06).clamp(-0.4, 0.4), (swing / dt.max(1e-4) * 0.25).clamp(-0.6, 0.6));
+        from + climb * dt
+    } else if let Some(level) = water(next * floor) {
+        // Bottom dwellers keep their depth, the others float.
+        c.fall = 0.0;
+        let to = c.home.length().clamp(floor, (level - c.size * 0.4).max(floor));
+        from + (to - from) * ease(3.0)
+    } else {
+        if c.size > 1.2 {
+            // Stands on the lie of the land, not on one block of it.
+            let d = c.size * 0.3;
+            let side = up.cross(c.heading);
+            let at = |v: DVec3| ground((next * from + v * d).normalize() * (from + leg)).filter(|f| (f - floor).abs() <= leg).unwrap_or(floor);
+            let (f, b, l, r) = (at(c.heading), at(-c.heading), at(-side), at(side));
+            lean = (((f - b) / (2.0 * d)).atan().clamp(-0.45, 0.45), ((l - r) / (2.0 * d)).atan().clamp(-0.35, 0.35));
+            if c.size > 3.0 {
+                floor = floor.max((f + b + l + r) * 0.25);
+            }
+        }
+        let gap = floor - from;
+        if c.size > 3.0 && gap.abs() <= leg && c.fall == 0.0 {
+            from + gap * ease(8.0 / (1.0 + c.size * 0.05))
+        } else {
+            let grounded = gap > -0.05 && c.fall <= 0.0;
+            if grounded && c.size <= 3.0 && ahead > 0.3 && c.velocity.length() > 0.3 {
+                // Hops the ledge in front of it.
+                c.fall = (2.0 * s.gravity * (ahead + 0.25)).sqrt();
+            } else if grounded {
+                c.fall = 0.0;
+            } else {
+                c.fall = (c.fall - s.gravity * dt).max(-50.0);
+            }
+            let r = from + c.fall * dt;
+            if r <= floor {
+                c.fall = c.fall.max(0.0);
+                floor.min(from + (7.0 + c.size) * dt)
+            } else {
+                r
+            }
+        }
+    };
+    let k = ease(6.0);
+    c.tilt.0 += (lean.0 - c.tilt.0) * k;
+    c.tilt.1 += (lean.1 - c.tilt.1) * k;
+    let place = next * r;
+    c.gait += flat(place - c.position, up).length();
+    // Dust behind whoever charges.
+    if go.rush > 1.0 && c.velocity.length() > 1.0 && c.size > 1.5 && (time * 9.0).fract() < dt * 9.0 {
+        out.bursts.push((c.position - c.heading * c.size * 0.4 + up * 0.3, if flies { [0.8, 0.86, 0.92] } else { [0.62, 0.55, 0.44] }));
+    }
+    c.position = place;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -645,7 +884,7 @@ mod tests {
 
     const R: f64 = 500_000.0;
     fn senses(player: DVec3) -> Senses {
-        Senses { player, eye: player + DVec3::Y * 1.6, look: DVec3::X, vibration: 1.0, crouched: false, charge: 1.0, peaceful: false, night: false, storm: false, rod: None }
+        Senses { player, eye: player + DVec3::Y * 1.6, look: DVec3::X, vibration: 1.0, crouched: false, charge: 1.0, peaceful: false, night: false, storm: false, rod: None, gravity: 32.0 }
     }
     fn context() -> ExobiologySpawnContext {
         ExobiologySpawnContext { gravity_g: 1.0, temp_k: 290.0, pressure_atm: 1.0, radiation_msv_h: 0.0, war_ruin_density: 0.4, seismic_activity: 0.4, living: true, place: Place { lush: true, ..Default::default() } }
@@ -799,6 +1038,47 @@ mod tests {
         let (mut life, mut s) = alone("Pyrodraco", 12.0);
         s.peaceful = true;
         assert!(run(&mut life, &s, 10.0).iter().all(|o| o.blow == 0.0 && o.hazards.is_empty()));
+    }
+
+    /// Every walker and flyer over steps, walls, a cliff and a sea.
+    #[test]
+    fn nobody_teleports_spins_or_sticks_on_rough_ground() {
+        let land = |p: DVec3| {
+            let (x, z) = (p.x.floor(), p.z.floor());
+            let hills = ((x / 5.0).floor() + (z / 7.0).floor()).rem_euclid(3.0);
+            let wall = if x.rem_euclid(31.0) < 1.0 && z.rem_euclid(17.0) < 9.0 { 6.0 } else { 0.0 };
+            R + hills + wall - if x > 60.0 { 12.0 } else { 0.0 }
+        };
+        let ground = |p: DVec3| {
+            let top = land(p.normalize() * R);
+            Some(if p.length() + 0.5 < top { p.length() + 0.75 } else { top })
+        };
+        let sea = |p: DVec3| (p.length() < R - 3.0).then_some(R - 3.0);
+        let mut still = Vec::new();
+        for (id, p) in (0..exobio::COUNT as Id).map(|id| (id, exobio::get(id))) {
+            if p.rooted() || p.tier() == LifeScaleTier::TitanMegastructure || p.act == Act::Worm {
+                continue;
+            }
+            let mut s = senses((DVec3::Y * R + DVec3::X * 400.0).normalize() * R);
+            s.peaceful = true;
+            let mut life = Life::default();
+            let start = DVec3::new(3.5, R, 3.5).normalize();
+            life.place_one(id, start * land(start * R));
+            let (mut turned, mut went) = (0.0, 0.0);
+            for i in 0..60 * 130 {
+                let (at, heading) = (life.creatures[0].position, life.creatures[0].heading);
+                life.tick(1.0 / 60.0, f64::from(i) / 60.0, &s, ground, sea);
+                let c = &life.creatures[0];
+                assert!(c.position.is_finite() && c.position.distance(at) < 0.9, "{} jumped {:.2} m", p.latin, c.position.distance(at));
+                turned += c.heading.angle_between(heading);
+                went += flat(c.position - at, DVec3::Y).length();
+            }
+            assert!(turned < 200.0, "{} spun {turned:.0} rad", p.latin);
+            if went < 3.0 {
+                still.push(p.latin);
+            }
+        }
+        assert!(still.len() < 6, "never left: {still:?}");
     }
 
     #[test]

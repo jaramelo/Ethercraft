@@ -27,6 +27,7 @@ pub fn smelt(id: u16) -> Option<u16> {
         tools::FRUIT => tools::ROAST,
         tools::EGG => tools::COOKED_EGG,
         tools::MEAT => tools::COOKED_MEAT,
+        crate::comfort::FISH => crate::comfort::GRILLED_FISH,
         // Harvested grain bakes into bread; berries and fruit roast.
         590 | 591 => crate::cuisine::BREAD,
         592..=595 => tools::ROAST,
@@ -55,7 +56,7 @@ pub fn process_temperature(id: u16) -> f64 {
         tools::COPPER_LUMP => 1400.0,
         tools::TIN_LUMP => 800.0,
         tools::GOLD_LUMP => 1350.0,
-        tools::FRUIT | tools::MEAT | tools::EGG | 590..=595 => 450.0,
+        tools::FRUIT | tools::MEAT | crate::comfort::FISH | tools::EGG | 590..=595 => 450.0,
         // Boiling point at one atmosphere: the steam is condensed clean.
         _ if family_of(id) == Some(Family::Ice) => 373.0,
         _ => f64::INFINITY,
@@ -86,6 +87,19 @@ pub struct Station {
 }
 
 impl Station {
+    /// Fit to be stored: it came from another machine.
+    pub fn valid(&self) -> bool {
+        let slots = match (self.crafting > 0, self.furnace, self.funnel) {
+            (true, ..) => 0,
+            (_, true, _) => 3,
+            (_, _, true) => 1,
+            _ => CHEST_SLOTS,
+        };
+        self.slots.len() == slots
+            && self.slots.iter().all(|s| s.count == 0 || crate::items::definition(s.id).is_some())
+            && [self.burn_left, self.burn_total, self.progress, self.temperature_k, self.fire_temperature_k].iter().all(|v| v.is_finite())
+    }
+
     pub fn new(block: u16) -> Self {
         // Station code (fabrication::station): assembler, alloy forge, or one
         // of the specialised P3 benches.
@@ -444,7 +458,7 @@ impl Stations {
 
     #[cfg(test)]
     pub fn tick(&mut self, dt: f64, planet: u64, grid: Grid) {
-        self.tick_with_lock(dt, planet, 1.0, grid, |_| false);
+        self.tick_with_lock(dt, planet, 1.0, grid, |_| true, |_| false);
     }
 
     pub fn tick_with_lock(
@@ -453,16 +467,17 @@ impl Stations {
         planet: u64,
         air: f64,
         grid: Grid,
+        mine: impl Fn(&StationKey) -> bool,
         locked: impl Fn(StationKey) -> bool,
     ) {
-        for (key, station) in &mut self.map {
+        for (key, station) in self.map.iter_mut().filter(|(key, _)| mine(key)) {
             station.tick(dt, if key.0 == planet { air } else { 1.0 });
         }
         let due: Vec<StationKey> = self
             .map
             .iter()
             .filter(|(key, s)| {
-                key.0 == planet && s.funnel && s.progress >= FUNNEL_SECONDS && !locked(**key)
+                key.0 == planet && s.funnel && s.progress >= FUNNEL_SECONDS && mine(key) && !locked(**key)
             })
             .map(|(key, _)| *key)
             .collect();

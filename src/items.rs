@@ -59,7 +59,7 @@ pub const fn max_stack(id: u16) -> u16 {
     if crate::tools::tool(id).is_some()
         || matches!(
             id,
-            crate::codices::RELIC_GOPHER_TABLET | crate::codices::RELIC_ENOCH_ASTROLABE | crate::tools::ORE_DETECTOR
+            crate::codices::RELIC_GOPHER_TABLET | crate::codices::RELIC_ENOCH_ASTROLABE | crate::tools::ORE_DETECTOR | crate::comfort::ROD
                 | crate::tools::DRONE_FIRST..=crate::tools::DRONE_LAST
         )
     {

@@ -18,6 +18,12 @@ impl Game {
         if self.mode == Mode::Foot {
             let clock = self.world_clock();
             let generator = &self.generator;
+            let blocks = crate::simulation::livestock::Ground {
+                grid: stream.grid,
+                gravity: self.player_gravity(),
+                solid: |p: DVec3| stream.voxel_at(p, generator, radius).is_solid(),
+                liquid: |p: DVec3| stream.voxel_at(p, generator, radius).is_liquid(),
+            };
             let villages = &mut self.progress.villages;
             self.villagers.tick(
                 dt,
@@ -27,6 +33,7 @@ impl Game {
                 radius,
                 |site| crate::simulation::villagers::arrive(villages, site, clock),
                 |d, r| stream.ground_below(d, r, generator, radius),
+                &blocks,
             );
             self.garrison_timer -= dt;
             if self.garrison_timer <= 0.0 {
@@ -39,23 +46,54 @@ impl Game {
                 )
                 .filter(|(pos, _, _)| pos.distance(self.astronaut) <= 38.0)
                 .map(|(_, kind, _)| kind);
-                self.check_ruin_garrison(stream);
+                if self.party.leads() {
+                    self.check_ruin_garrison(stream);
+                }
                 self.check_landmarks();
             }
             let ctx = self.audio_context();
+            let heard = self.senses();
             let surroundings = Surroundings {
                 player: self.astronaut,
                 class: ctx.class,
-                night: ctx.night,
+                // A storm darkens the day enough for them.
+                night: ctx.night || heard.storm,
                 underground: ctx.underground,
                 peaceful: self.inventory.creative && !self.creative_mobs,
                 seed: self.planet.seed,
                 living: self.environment.living,
+                gravity: self.player_gravity(),
+                sense_m: crate::simulation::enemies::SENSE_M * if self.crouched { 0.5 } else if heard.vibration >= 3.0 { 1.4 } else { 1.0 },
             };
             let generator = &self.generator;
-            let outcome = self.enemies.tick(dt, &surroundings, |d, r| {
+            let mut outcome = self.enemies.tick(dt, &surroundings, |d, r| {
                 stream.ground_below(d, r, generator, radius)
             });
+            if outcome.risen {
+                // Light, glass and low slabs keep a place safe.
+                let spot = self.enemies.items.last().map(|e| e.position).unwrap_or_default();
+                let floor = stream.voxel_at(spot - spot.normalize() * 0.1, generator, radius);
+                if floor.is_see_through() || floor.quarters() < 4 || super::angling::lit(stream, generator, radius, spot) {
+                    self.enemies.items.pop();
+                }
+            }
+            // Blows of creatures that other players keep.
+            let wound = std::mem::take(&mut self.party.wound);
+            outcome.damage += wound.damage;
+            outcome.thermal_damage += wound.thermal;
+            self.foot_velocity += wound.push;
+            self.biosphere.bites += wound.bites;
+            if wound.battery < 0.0 {
+                outcome.battery_drain -= wound.battery;
+            }
+            if wound.blow > 0.0 {
+                self.suffer(wound.blow, None);
+            }
+            for (hazard, dose) in wound.hazards.into_iter().enumerate().filter(|h| h.1 > 0.0) {
+                self.suffer(dose, Some(hazard));
+            }
+            self.tick_trial(dt, stream);
+            self.tick_sniffer(dt);
             for (clips, volume, at) in outcome.growls {
                 if let Some(sound) = self.sound_at(clips, volume, at, 30.0) {
                     self.sounds.push(sound);
@@ -96,6 +134,10 @@ impl Game {
                             self.eye_position() + self.forward_direction() * 0.9,
                             [0.45, 0.92, 1.0],
                         ));
+                    }
+                    if let Some((mob, peer)) = wound.attacker {
+                        let push = self.forward_direction() * 9.5;
+                        self.party.deeds.push((peer, crate::net::proto::Deed::Hit { mob, damage: 0.0, push, stun: 1.65 }));
                     }
                     if let Some(idx) = outcome.last_attacker {
                         if let Some(attacker) = self.enemies.items.get_mut(idx) {

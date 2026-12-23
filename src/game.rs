@@ -15,6 +15,8 @@ use crate::{
 use glam::DVec3;
 
 mod actions;
+pub mod angling;
+pub mod trials;
 mod away;
 mod combat;
 mod digging;
@@ -298,7 +300,17 @@ pub struct Game {
     /// Hives and mushroom beds: seconds toward their next fill level.
     pub producers: std::collections::HashMap<crate::stations::StationKey, f64>,
     producer_timer: f64,
+    /// Fishing line in the water.
+    pub line: Option<angling::Line>,
+    pub trial: Option<trials::Trial>,
+    sniff_timer: f64,
+    /// Seconds of unprotected cold (0..=7); slows the walk.
+    chill: f64,
     pub livestock: Vec<crate::simulation::livestock::Tame>,
+    /// The other players, while a session is open.
+    pub party: crate::net::party::Party,
+    /// What friends see over the head (preferences).
+    pub player_name: String,
     pub open_station: Option<crate::stations::StationKey>,
     /// Station installed in the hull the player is using aboard (station
     /// code; None = the Fab-Core printer). Runtime only, never saved.
@@ -350,6 +362,13 @@ pub struct Game {
     /// Usado para evitar reposicionamento acidental para o SDF analítico
     /// quando chunks abaixo não estão carregados durante uma queda.
     last_safe_position: DVec3,
+}
+
+/// East and north of the tangent plane at `up`; the zero of every yaw.
+pub fn surface_axes(up: DVec3) -> (DVec3, DVec3) {
+    let reference = if up.z.abs() > 0.95 { DVec3::X } else { DVec3::Z };
+    let east = reference.cross(up).normalize();
+    (east, up.cross(east).normalize())
 }
 
 impl Game {
@@ -480,7 +499,13 @@ impl Game {
             horizon: Default::default(),
             producers: Default::default(),
             producer_timer: 0.0,
+            line: None,
+            trial: None,
+            sniff_timer: 480.0,
+            chill: 0.0,
             livestock: Vec::new(),
+            party: Default::default(),
+            player_name: "Astronauta".into(),
             open_station: None,
             aboard_station: None,
             ship_systems: Default::default(),
@@ -786,13 +811,7 @@ impl Game {
             }
         }
         let up = self.position().normalize();
-        let reference = if up.z.abs() > 0.95 {
-            DVec3::X
-        } else {
-            DVec3::Z
-        };
-        let east = reference.cross(up).normalize();
-        let north = up.cross(east).normalize();
+        let (east, north) = surface_axes(up);
         (east, up, north)
     }
 
@@ -1436,11 +1455,19 @@ impl Game {
         if let Some(stream) = chunks {
             self.tick_cozy(dt, stream);
             self.tick_recall(dt);
+            self.tick_line(dt, stream);
             self.tick_life(dt, stream);
             self.tick_exobiology(dt, stream);
             let lure = self.holding_food();
             let radius = self.planet.radius_m;
             let generator = &self.generator;
+            let gravity = self.player_gravity();
+            let ground = crate::simulation::livestock::Ground {
+                grid: stream.grid,
+                gravity,
+                solid: |p: DVec3| stream.voxel_at(p, generator, radius).is_solid(),
+                liquid: |p: DVec3| stream.voxel_at(p, generator, radius).is_liquid(),
+            };
             let births = crate::simulation::livestock::tick(
                 &mut self.livestock,
                 dt,
@@ -1448,7 +1475,7 @@ impl Game {
                 self.environment.time_s,
                 self.astronaut,
                 lure,
-                |d, r| stream.ground_below(d, r + 1.5, generator, radius),
+                &ground,
             );
             if births > 0 {
                 self.progress.flags |= crate::progression::FLAG_BIRTH;
@@ -1459,7 +1486,7 @@ impl Game {
                 &mut self.enemies,
                 self.planet.seed,
                 dt,
-                |d, r| stream.ground_below(d, r + 1.5, generator, radius),
+                &ground,
             );
             let herd = &self.livestock;
             self.biosphere
@@ -1578,6 +1605,7 @@ impl Game {
                 self.sounds.push(crate::audio::Sfx::Confirm);
             }
             if let Some(stream) = chunks {
+                let gravity = self.player_gravity();
                 self.biosphere.tick(
                     dt,
                     self.astronaut,
@@ -1585,6 +1613,7 @@ impl Game {
                     self.environment.daylight,
                     &self.generator,
                     self.planet.radius_m,
+                    gravity,
                     stream,
                 );
             }
@@ -1635,8 +1664,15 @@ impl Game {
             planet_seed,
             planet_rules::fuel_yield(planet_rules::oxygen_pa(&self.planet)),
             crate::voxel::cubesphere::Grid::new(self.planet.radius_m),
-            |(_, pos, xyz)| {
-                chunks.is_some_and(|s| {
+            |key| self.party.runs(key, self.open_station.as_ref()),
+            |(planet, pos, xyz)| {
+                // A neighbour somebody has open is left alone.
+                let grid = crate::voxel::cubesphere::Grid::new(self.planet.radius_m);
+                let beside = |dz: i32| {
+                    let (p, c) = grid.offset(pos, xyz, [0, 0, dz]);
+                    self.party.using(&(planet, p, c)).is_some()
+                };
+                self.party.on && (beside(1) || beside(-1)) || chunks.is_some_and(|s| {
                     s.chunks.get(&pos).is_some_and(|c| {
                         let v = c.get(xyz[0] as usize, xyz[1] as usize, xyz[2] as usize);
                         v.id == crate::voxel::block::FUNNEL && v.state_data & 1 == 1
@@ -1681,7 +1717,25 @@ impl Game {
         let (eye, forward, right) = (self.eye_position(), self.forward_direction(), self.right_direction());
         self.bat.humanoid = self.progress.vesper_humanoid;
         let typing = speaking && self.vesper.typing();
+        let perch = self.bat.position;
         self.bat.update(dt, self.astronaut, eye, forward, right, speaking, typing);
+        if let Some(chunks) = chunks.filter(|_| self.mode == Mode::Foot) {
+            // She comes closer instead of hovering inside a wall.
+            let up = self.astronaut.normalize_or_zero();
+            let inside = |p: DVec3| {
+                [(0.0, -0.4), (0.0, 0.7), (-0.9, 0.0), (0.9, 0.0)].iter().any(|(x, h)| chunks.voxel_at(p + right * *x + up * *h, &self.generator, self.planet.radius_m).is_solid())
+            };
+            let wish = self.bat.position;
+            if inside(wish) {
+                self.bat.velocity = DVec3::ZERO;
+                // Holding still beats creeping back into the wall every frame.
+                self.bat.position = if perch.distance(eye) < 3.5 && !inside(perch) {
+                    perch
+                } else {
+                    (1..=8).map(|i| wish.lerp(eye - up * 0.3, f64::from(i) / 10.0)).find(|p| !inside(*p)).unwrap_or(wish)
+                };
+            }
+        }
         self.tick_hunger(dt);
         if self.health <= 0.0 {
             self.respawn();

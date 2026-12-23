@@ -76,10 +76,7 @@ impl DynamicBlockRegistry {
         match voxel.id {
             // A display case shows the piece donated into it (state_data is
             // its museum code; 0 is the empty case).
-            super::building_blocks::DISPLAY_CASE => {
-                self.get(voxel.id).texture_index
-                    + u32::from(voxel.state_data).min(super::building_blocks::DISPLAY_VARIANTS)
-            }
+            super::building_blocks::DISPLAY_CASE => super::building_blocks::case_layer(voxel.state_data),
             130 => first + u32::from(voxel.state_data & 7),
             131 | 132 => {
                 first

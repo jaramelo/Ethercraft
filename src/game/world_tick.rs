@@ -24,8 +24,10 @@ impl Game {
     pub fn tick_world(&mut self, dt: f64, chunks: &mut ChunkStreamer) -> bool {
         let mut changed = self.tick_crops(dt, chunks);
         changed += self.tick_producers(dt, chunks);
-        changed += self.tick_eruption(dt, chunks);
-        changed += self.tick_exo_ground(dt, chunks);
+        if self.party.leads() {
+            changed += self.tick_eruption(dt, chunks);
+            changed += self.tick_exo_ground(dt, chunks);
+        }
         if self.mode == Mode::Foot {
             self.tick_ore_detector(dt, chunks);
             self.tick_marks(dt);
@@ -33,6 +35,7 @@ impl Game {
             self.tick_horizon(dt);
             changed += self.light_village(chunks);
             self.block_ticks.loose_falls = self.gravity_ratio() >= planet_rules::LOOSE_HOLDS_G;
+            self.block_ticks.follows = !self.party.leads();
             self.tick_currents(dt, chunks);
             self.tick_regrowth();
             self.water.gravity_g = self.gravity_ratio();

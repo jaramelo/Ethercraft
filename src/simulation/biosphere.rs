@@ -1,6 +1,7 @@
 //! Bounded, on-demand fauna. Site discovery runs below render priority on a
 //! worker; at most 24 animals are simulated locally, at 20 Hz. No planet-wide
 //! population, combat, breeding or persistent animal mutations yet.
+use crate::net::{party::Prey, proto::{Harm, PlayerId}};
 use crate::{
     core::{
         math::Vec3d,
@@ -17,6 +18,7 @@ use glam::DVec3;
 use std::sync::mpsc;
 const SITE: f64 = 48.0;
 const MAX_ANIMALS: usize = 24;
+const STEP_S: f64 = 0.05;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Behavior {
@@ -114,6 +116,17 @@ pub struct Motion {
     pub head_yaw: f32,
     /// Roll angle (radians) while banking in flight or swimming.
     pub bank: f32,
+    /// Vertical speed of walkers, m/s; 0 on the ground.
+    pub fall: f64,
+    /// Eased 0..: how much of its walking speed it is using.
+    pub throttle: f64,
+    /// Way round an obstacle, and the seconds it still holds to it.
+    pub detour: (DVec3, f64),
+    /// The simulation runs at 20 Hz: what to add to position, heading and
+    /// stride so this frame draws between two steps.
+    pub lag: (DVec3, f64, f64),
+    /// Run by another player's machine.
+    pub remote: Option<crate::net::track::Track>,
 }
 impl Motion {
     pub fn dead(&self) -> bool {
@@ -175,6 +188,62 @@ pub fn steer_heading(current: f64, target: f64, dt: f64) -> f64 {
         - std::f64::consts::PI;
     current + delta.clamp(-dt * 3.5, dt * 3.5)
 }
+/// Moves a land animal: `goal` is where it wants to go (zero to stand).
+/// Wild and tame animals share it.
+#[allow(clippy::too_many_arguments)]
+pub fn walk(animal: &mut Animal, goal: DVec3, top_speed: f64, push: DVec3, gravity: f64, dt: f64, grid: crate::voxel::cubesphere::Grid, solid: &impl Fn(DVec3) -> bool, liquid: &impl Fn(DVec3) -> bool) {
+    use super::body::{Body, Frame};
+    let size = animal.spawn.species.size_m;
+    let body = Body { half_width: (size * 0.3).clamp(0.15, 0.8), height: (size * 0.65).max(0.5) };
+    let up = animal.position.normalize();
+    let reference = if up.z.abs() > 0.95 { DVec3::X } else { DVec3::Z };
+    let east = reference.cross(up).normalize();
+    let north = up.cross(east);
+    let frame = Frame::on_grid(grid, animal.position);
+    let m = &mut animal.motion;
+    let mut way = goal;
+    if m.detour.1 < 0.0 {
+        // A way round that failed: a moment's pause, not a spin.
+        m.detour.1 = (m.detour.1 + dt).min(0.0);
+        way = DVec3::ZERO;
+    } else if goal != DVec3::ZERO && m.fall == 0.0 {
+        let holding = m.detour.1 > dt;
+        m.detour.1 = (m.detour.1 - dt).max(0.0);
+        // In water already: any way out will do.
+        let wet = liquid(animal.position + up * 0.2);
+        let avoid = |p: DVec3| !wet && liquid(p);
+        let kept = Some(m.detour.0).filter(|d| m.detour.1 > 0.0 && body.passable(animal.position, frame, *d, 2.2, solid, &avoid));
+        way = kept.unwrap_or_else(|| {
+            // Keeps to the flank it took last.
+            let last = up.dot(goal.cross(m.detour.0));
+            let side = if last != 0.0 { last.signum() } else if animal.spawn.id & 1 == 0 { 1.0 } else { -1.0 };
+            let found = body.detour(animal.position, frame, goal, side, 2.2, solid, &avoid)
+                // Boxed in: it risks a taller drop.
+                .or_else(|| body.detour(animal.position, frame, goal, side, 5.2, solid, &avoid))
+                .unwrap_or(DVec3::ZERO);
+            if holding {
+                m.detour.1 = -0.5;
+                return DVec3::ZERO;
+            }
+            m.detour = if found == goal { (m.detour.0, 0.0) } else { (found, 1.6) };
+            found
+        });
+    }
+    let mut wanted = 0.0;
+    if way != DVec3::ZERO {
+        animal.heading = steer_heading(animal.heading, way.dot(east).atan2(way.dot(north)), dt);
+        // Turn first, then go: nobody slides sideways.
+        let ahead = east * animal.heading.sin() + north * animal.heading.cos();
+        wanted = ((ahead.dot(way) - 0.4) / 0.6).clamp(0.0, 1.0);
+    }
+    m.throttle += (wanted - m.throttle).clamp(-5.0 * dt, 3.0 * dt);
+    let ahead = east * animal.heading.sin() + north * animal.heading.cos();
+    let contact = body.walk(&mut animal.position, &mut m.fall, frame, ahead * (top_speed * m.throttle) + push, gravity, dt, solid);
+    if contact.blocked {
+        m.detour.1 = m.detour.1.min(0.0);
+        m.throttle *= 0.5;
+    }
+}
 pub struct Biosphere {
     pub animals: Vec<Animal>,
     request: mpsc::SyncSender<(i64, i64, i64)>,
@@ -182,10 +251,15 @@ pub struct Biosphere {
     center: Option<(i64, i64, i64)>,
     requested: Option<(i64, i64, i64)>,
     accumulator: f64,
+    /// Position, heading and stride of everybody before the last step.
+    before: Vec<(DVec3, f64, f64)>,
     breed_clock: f64,
     breed_tick: u64,
     /// Damage dealt to the player since the game last read it.
     pub bites: f64,
+    /// Other players on foot here, and what these animals did to them.
+    pub prey: Vec<Prey>,
+    pub harm: Vec<(PlayerId, Harm)>,
 }
 impl Biosphere {
     pub fn new(planet: &Planet) -> Self {
@@ -213,9 +287,12 @@ impl Biosphere {
             center: None,
             requested: None,
             accumulator: 0.0,
+            before: Vec::new(),
             breed_clock: 0.0,
             breed_tick: 0,
             bites: 0.0,
+            prey: Vec::new(),
+            harm: Vec::new(),
         }
     }
     #[allow(clippy::too_many_arguments)]
@@ -227,6 +304,29 @@ impl Biosphere {
         daylight: f64,
         generator: &PlanetGenerator,
         radius: f64,
+        gravity: f64,
+        chunks: &ChunkStreamer,
+    ) {
+        self.advance(dt, player, time, daylight, generator, radius, gravity, chunks);
+        // Draw between the last two steps; a newcomer has no "before" yet.
+        let behind = 1.0 - (self.accumulator / STEP_S).min(1.0);
+        for (i, a) in self.animals.iter_mut().enumerate() {
+            a.motion.lag = self.before.get(i).filter(|b| b.0.distance_squared(a.position) < 4.0).map_or((DVec3::ZERO, 0.0, 0.0), |b| {
+                let turn = (b.1 - a.heading + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+                ((b.0 - a.position) * behind, turn * behind, (b.2 - a.motion.phase) * behind)
+            });
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn advance(
+        &mut self,
+        dt: f64,
+        player: DVec3,
+        time: f64,
+        daylight: f64,
+        generator: &PlanetGenerator,
+        radius: f64,
+        gravity: f64,
         chunks: &ChunkStreamer,
     ) {
         let p = (player / SITE).floor();
@@ -239,7 +339,9 @@ impl Biosphere {
                 continue;
             }
             self.center = Some(cell);
-            self.animals.retain(|a| a.position.distance(player) < 135.0);
+            let prey = &self.prey;
+            self.animals.retain(|a| a.motion.remote.is_some() || a.position.distance(player) < 135.0 || prey.iter().any(|p| p.mine && a.position.distance(p.at) < 60.0));
+            self.before.clear();
             for spawn in spawns {
                 if self.animals.len() >= MAX_ANIMALS {
                     break;
@@ -256,19 +358,24 @@ impl Biosphere {
             }
         }
         self.accumulator += dt;
-        if self.accumulator < 0.05 {
+        if self.accumulator < STEP_S {
             return;
         }
-        let step = self.accumulator.min(0.1);
-        self.accumulator = 0.0;
+        // Slow frames take one longer step instead of falling behind.
+        let step = if self.accumulator < 2.0 * STEP_S { STEP_S } else { self.accumulator.min(0.1) };
+        self.accumulator = (self.accumulator - step).min(STEP_S * 0.99);
         // Finished death animations leave the world.
         self.animals.retain(|a| a.motion.dying < DEATH_SECONDS);
         self.breed_clock += step;
         if self.breed_clock >= 45.0 {
             self.breed_clock = 0.0;
             self.breed_tick += 1;
-            wild_breeding(&mut self.animals, generator.seed(), self.breed_tick);
+            // Only the keeper of the area adds young.
+            if self.animals.iter().all(|a| a.motion.remote.is_none()) {
+                wild_breeding(&mut self.animals, generator.seed(), self.breed_tick);
+            }
         }
+        self.before = self.animals.iter().map(|a| (a.position, a.heading, a.motion.phase)).collect();
         let mut bites = 0.0;
         let neighbours: Vec<_> = self
             .animals
@@ -291,6 +398,21 @@ impl Biosphere {
                 continue;
             }
             let previous = animal.position;
+            if let Some(track) = &mut animal.motion.remote {
+                (animal.position, animal.heading) = track.glide(step);
+                animal.active = true;
+                animal.motion.alert = (animal.motion.alert - step).max(0.0);
+                animal.record_motion(previous, step);
+                continue;
+            }
+            // It minds whoever is nearest.
+            let other = self.prey.iter().filter(|p| !p.peaceful && p.at.distance_squared(animal.position) < player.distance_squared(animal.position)).min_by(|a, b| a.at.distance_squared(animal.position).total_cmp(&b.at.distance_squared(animal.position)));
+            let player = other.map_or(player, |p| p.at);
+            let harm = &mut self.harm;
+            let mut bite = |mine: &mut f64, damage: f64| match other {
+                Some(p) => harm.push((p.id, Harm { bites: damage, ..Default::default() })),
+                None => *mine += damage,
+            };
             let species = &animal.spawn.species;
             let cell = Cell::at(chunks.grid, animal.position);
             animal.active =
@@ -308,9 +430,15 @@ impl Biosphere {
             let east = reference.cross(up).normalize();
             let north = up.cross(east);
             let phase = time * 0.065 + animal.spawn.phase;
-            let wander = animal.spawn.home
-                + east * (phase.sin() * 9.0)
-                + north * ((phase * 0.73).cos() * 9.0);
+            let roams = animal.spawn.water.is_some() || species.body == species::BodyPlan::Glider;
+            let wander = if roams {
+                animal.spawn.home + east * (phase.sin() * 9.0) + north * ((phase * 0.73).cos() * 9.0)
+            } else {
+                // Walk to a spot, graze there, pick another.
+                let trip = crate::core::seed::mix64(animal.spawn.id ^ (time / 11.0 + animal.spawn.phase) as u64);
+                let angle = unit_float(trip) * std::f64::consts::TAU;
+                animal.spawn.home + (east * angle.cos() + north * angle.sin()) * (9.0 * unit_float(trip >> 20).sqrt())
+            };
             let distance = animal.position.distance(player);
             // A threat lingers after the player backs away, preventing jitter
             // between flight and grazing at the detection radius.
@@ -371,7 +499,7 @@ impl Biosphere {
                             && animal.motion.strike <= 0.0
                             && animal.motion.hurt <= 0.0
                         {
-                            bites += bite_damage(species);
+                            bite(&mut bites, bite_damage(species));
                             animal.motion.strike = 1.3;
                         }
                         if distance > reach * 0.8 {
@@ -410,7 +538,7 @@ impl Biosphere {
                     let reach = (species.size_m * 0.6 + 1.3).min(2.6);
                     if distance <= reach && animal.motion.strike <= 0.0 && animal.motion.hurt <= 0.0
                     {
-                        bites += bite_damage(species);
+                        bite(&mut bites, bite_damage(species));
                         animal.motion.strike = 1.4;
                     }
                     if distance > reach * 0.8 {
@@ -481,7 +609,8 @@ impl Biosphere {
                 }
             }
             let flat = delta - up * delta.dot(up);
-            let moving = flat.length() > 0.35 && !tucked;
+            // Starting takes a farther goal than going on: no stop-and-go.
+            let moving = flat.length() > if animal.motion.throttle > 0.05 { 0.5 } else { 1.2 } && !tucked;
             let prev_heading = animal.heading;
             if moving {
                 animal.heading =
@@ -507,49 +636,18 @@ impl Biosphere {
             };
             animal.motion.head_yaw +=
                 (desired_look - animal.motion.head_yaw) * (step as f32 * 5.0).min(1.0);
-            let mut direction = if moving {
+            let direction = if moving {
                 east * animal.heading.sin() + north * animal.heading.cos()
             } else {
                 DVec3::ZERO
             };
-            let activity = if species.nocturnal {
+            let activity = if animal.motion.alert > 0.0 || pace > 1.0 {
+                1.0
+            } else if species.nocturnal {
                 1.0 - daylight * 0.8
             } else {
                 0.2 + daylight * 0.8
             };
-            if animal.spawn.water.is_none() && species.body != species::BodyPlan::Glider && moving {
-                // Probe a body-width ahead and try both flanks before moving.
-                // The actual ground resolution below remains authoritative.
-                let clear = |direction: DVec3| {
-                    let probe = animal.position + direction * (species.size_m * 0.7).max(0.8);
-                    let feet = chunks.voxel_at(probe + up * 0.2, generator, radius);
-                    let body = chunks.voxel_at(
-                        probe + up * (species.size_m * 0.65).max(0.5),
-                        generator,
-                        radius,
-                    );
-                    !body.is_solid()
-                        && feet.id != 270
-                        && chunks
-                            .voxel_at(probe - up * 0.85, generator, radius)
-                            .is_solid()
-                };
-                if !clear(direction) {
-                    let side = up.cross(direction);
-                    let preference = if animal.spawn.id & 1 == 0 { 1.0 } else { -1.0 };
-                    direction = [
-                        direction + side * preference * 1.5,
-                        direction - side * preference * 1.5,
-                    ]
-                    .into_iter()
-                    .map(DVec3::normalize)
-                    .find(|d| clear(*d))
-                    .unwrap_or(DVec3::ZERO);
-                    if direction != DVec3::ZERO {
-                        animal.heading = direction.dot(east).atan2(direction.dot(north));
-                    }
-                }
-            }
             if let Some((bed, top)) = animal.spawn.water {
                 // Swim in 3-D between the seabed and the surface: horizontal
                 // steering from the behaviour, a slow depth oscillation, and
@@ -571,6 +669,10 @@ impl Biosphere {
                         == 270
                 {
                     animal.position = next;
+                } else {
+                    // The shore: turn back to open water.
+                    let back = animal.spawn.home - animal.position;
+                    animal.heading = steer_heading(prev_heading, back.dot(east).atan2(back.dot(north)), step);
                 }
                 animal.record_motion(previous, step);
                 continue;
@@ -607,17 +709,22 @@ impl Biosphere {
                         * (pace * if soar { 1.45 } else { 0.7 })
                     + knock * step;
                 let d = next_flat.normalize();
-                let surface = generator.surface_radius(Vec3d::new(d.x, d.y, d.z), radius);
+                let r = animal.position.length();
+                let surface = chunks.ground_below(d, r, generator, radius);
                 let alt_target = if soar {
                     3.2 + ((phase * 1.9).sin() * 0.5 + 0.5) * 4.8
                 } else {
                     0.06
                 };
-                let cur_alt = (animal.position.length() - surface).max(0.04);
-                let next_alt = cur_alt + (alt_target - cur_alt).clamp(-3.2 * step, 4.0 * step);
-                let candidate = d * (surface + next_alt);
-                if !chunks.voxel_at(candidate, generator, radius).is_solid() {
+                let candidate = d * (r + (surface + alt_target - r).clamp(-3.2 * step, 4.0 * step));
+                let open = |p: DVec3| !chunks.voxel_at(p, generator, radius).is_solid();
+                if open(candidate) {
                     animal.position = candidate;
+                } else if open(animal.position + up * (4.0 * step + 0.3)) {
+                    // A trunk or a cliff ahead: over it.
+                    animal.position += up * (4.0 * step);
+                } else {
+                    animal.heading += step * 3.5;
                 }
                 animal.record_motion(previous, step);
                 continue;
@@ -625,47 +732,11 @@ impl Biosphere {
             // Knockback is added on top of the gait and decays in ~0.3 s.
             let knock = animal.motion.knock - up * animal.motion.knock.dot(up);
             animal.motion.knock *= (-step * 7.0).exp();
-            let step_len = species.speed_m_s * step * activity * pace;
-            // Shared box collision (see simulation::body): the whole body
-            // width is tested, diagonals slide along walls per tangent axis,
-            // and half-block ledges are climbed.
             let solid = |p: DVec3| chunks.voxel_at(p, generator, radius).is_solid();
-            let body = crate::simulation::body::Body {
-                half_width: (species.size_m * 0.3).clamp(0.15, 0.8),
-                height: (species.size_m * 0.65).max(0.5),
-            };
-            let frame = crate::simulation::body::Frame::at(animal.position, east, north);
-            let delta = direction * step_len + knock * step;
-            let moved = body.slide(animal.position + up * 0.05, frame, delta, 0.55, &solid);
-            let d = moved.normalize();
-            let surface = generator.surface_radius(Vec3d::new(d.x, d.y, d.z), radius);
-            if (surface - animal.position.length()).abs() > 1.5 {
-                animal.record_motion(previous, step);
-                continue;
-            }
-            // Settle on the real (edited) voxel top, to a few centimetres.
-            let Some(ground) = crate::simulation::body::ground_top(
-                d,
-                moved.length() + 0.6,
-                moved.length() - 1.5,
-                &solid,
-            ) else {
-                animal.active = false;
-                animal.motion.speed = 0.0;
-                continue;
-            };
-            let candidate = d * (ground + 0.02);
-            // Edited terrain, cliffs and shorelines must not be walked through.
-            if (candidate.length() - previous.length()).abs() > 0.85
-                || chunks.voxel_at(candidate + up * 0.15, generator, radius).id == 270
-            {
-                animal.position = previous;
-            } else {
-                animal.position = candidate;
-            }
-            if moving && animal.position.distance(previous) < 0.001 {
-                animal.heading += step * 2.5;
-            }
+            let liquid = |p: DVec3| chunks.voxel_at(p, generator, radius).is_liquid();
+            let goal = if moving { flat.normalize_or_zero() } else { DVec3::ZERO };
+            let top_speed = species.speed_m_s * activity * pace;
+            walk(animal, goal, top_speed, knock, gravity, step, chunks.grid, &solid, &liquid);
             animal.record_motion(previous, step);
         }
         self.bites += bites;
@@ -945,6 +1016,50 @@ mod tests {
         assert_eq!(a.motion.phase, phase);
         assert!(a.motion.speed < speed * 0.001);
     }
+    /// Terraces of one block, with walls four blocks tall across the way.
+    #[test]
+    fn a_land_animal_crosses_rough_ground_without_sticking_spinning_or_jumping_in_height() {
+        let biome = crate::universe::biome::Biome::from_surface_id(161).unwrap();
+        let radius = 500_000.0;
+        let grid = crate::voxel::cubesphere::Grid::new(radius);
+        let height = |p: DVec3| {
+            let g = grid.locate(p);
+            let (x, y) = (g.a.floor() as i64, g.b.floor() as i64);
+            radius.floor() + [0.0, 1.0, 2.0, 1.0][(x.div_euclid(3) + y.div_euclid(4)).rem_euclid(4) as usize] + if x.rem_euclid(23) == 0 && y.rem_euclid(9) < 5 { 4.0 } else { 0.0 }
+        };
+        let solid = |p: DVec3| p.length() < height(p);
+        let mut stuck = 0;
+        for id in 0..12_u64 {
+            let species = species::fauna(id, biome, (id % 3) as u8);
+            if species.body == species::BodyPlan::Glider {
+                continue;
+            }
+            let start = (DVec3::new(0.31, 0.83, 0.22 + id as f64 * 1e-4)).normalize();
+            let start = start * (height(start * radius) + 0.1);
+            let mut a = Animal {
+                position: start,
+                heading: id as f64,
+                active: true,
+                motion: Motion::default(),
+                spawn: Spawn { id, home: start, species, phase: 0.0, water: None },
+            };
+            let goal = start.normalize().any_orthonormal_vector();
+            let mut turned = 0.0;
+            for i in 0..600 {
+                let (before, heading) = (a.position, a.heading);
+                walk(&mut a, goal, 1.5, DVec3::ZERO, 32.0, 0.05, grid, &solid, &|_| false);
+                let sunk = solid(a.position + a.position.normalize() * 0.05);
+                assert!(!sunk, "{id} inside a block at step {i}");
+                assert!(i == 0 || a.position.distance(before) < 1.0, "{id} teleported");
+                turned += (a.heading - heading).abs();
+            }
+            let went = (a.position - start).dot(goal);
+            stuck += u32::from(went < 12.0);
+            assert!(turned < 75.0, "{id} spun {turned:.0} rad");
+        }
+        assert!(stuck <= 1, "{stuck} animals stayed behind");
+    }
+
     #[test]
     fn social_species_have_groups_but_territorial_animals_stay_solitary() {
         let biome = crate::universe::biome::Biome::from_surface_id(161).unwrap();
@@ -1075,7 +1190,15 @@ mod tests {
                         base_pos.y + dy,
                         base_pos.z + dz,
                     );
-                    stream.seed([(c, ChunkData::empty())]);
+                    // Level ground at the height of the probe.
+                    let mut chunk = ChunkData::empty();
+                    for i in 0..32 * 32 * 32 {
+                        let (x, y, z) = (i % 32, i / 32 % 32, i / 1024);
+                        if stream.grid.chunk_point(c, x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.5).length() < ground_r {
+                            chunk.set(x, y, z, crate::voxel::block::Voxel::STEEL);
+                        }
+                    }
+                    stream.seed([(c, chunk)]);
                 }
             }
         }
@@ -1105,12 +1228,11 @@ mod tests {
                 1.0,
                 &generator,
                 planet.radius_m,
+                32.0,
                 &stream,
             );
         }
-        let d = bio.animals[0].position.normalize();
-        let local_ground = generator.surface_radius(Vec3d::new(d.x, d.y, d.z), planet.radius_m);
-        let alt = bio.animals[0].position.length() - local_ground;
+        let alt = bio.animals[0].position.length() - ground_r;
         assert!(
             alt > 2.0 && bio.animals[0].motion.airborne > 0.5,
             "alt={alt}"

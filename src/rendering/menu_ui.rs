@@ -32,6 +32,12 @@ pub enum MenuCommand {
     ToggleFullscreen,
     LoadUniverse(PathBuf),
     TrashUniverse(PathBuf),
+    /// Let friends into the running world.
+    OpenWorld,
+    JoinWorld(String),
+    NewInvite,
+    /// Close it to friends, or leave a friend's.
+    CloseWorld,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -43,6 +49,7 @@ enum Page {
     Load,
     Credits,
     NewUniverse,
+    Multiplayer,
 }
 
 const PHOSPHOR: egui::Color32 = egui::Color32::from_rgb(205, 228, 238);
@@ -169,6 +176,8 @@ pub struct MenuUi {
     page: Page,
     new_seed: String,
     new_creative: bool,
+    pub net: crate::net::View,
+    invite: String,
     planet_art: [Option<egui::TextureHandle>; TITLE_WORLDS],
     fps_ema: f64,
     pub loading_title: String,
@@ -206,6 +215,8 @@ impl MenuUi {
             page: Page::default(),
             new_seed: String::new(),
             new_creative: false,
+            net: Default::default(),
+            invite: String::new(),
             planet_art: Default::default(),
             fps_ema: 60.0,
             loading_title: String::new(),
@@ -232,6 +243,74 @@ impl MenuUi {
             .map(crate::universe_library::entries)
             .unwrap_or_default();
     }
+    pub fn open_multiplayer(&mut self) {
+        self.page = Page::Multiplayer;
+    }
+
+    fn draw_multiplayer(&mut self, ui: &mut egui::Ui, game: &mut Game, mode: MenuMode) {
+        ui.heading("Jogar com amigos");
+        ui.horizontal(|ui| {
+            ui.label("Seu nome");
+            // Everyone already knows the old one.
+            let field = egui::TextEdit::singleline(&mut game.player_name).char_limit(crate::net::proto::MAX_NAME).desired_width(180.0);
+            ui.add_enabled(!self.net.active, field);
+        });
+        ui.separator();
+        if self.net.hosting {
+            ui.label("Mande este convite para quem vai entrar. Não precisa abrir portas no roteador.");
+            ui.add(egui::TextEdit::multiline(&mut self.net.code.as_str()).font(egui::TextStyle::Monospace).desired_rows(2).desired_width(480.0));
+            ui.horizontal(|ui| {
+                if ui.button("Copiar convite").clicked() {
+                    ui.output_mut(|o| o.copied_text.clone_from(&self.net.code));
+                }
+                if ui.button("Trocar o convite").on_hover_text("O convite atual deixa de valer e quem foi removido pode voltar com o novo.").clicked() {
+                    self.commands.push(MenuCommand::NewInvite);
+                }
+            });
+            ui.small("Só passe o convite para quem você confia: quem entra pode construir, quebrar e abrir baús, e os dois computadores ficam sabendo o endereço de internet um do outro.");
+        } else if self.net.active {
+            ui.label(if self.net.online { "Você está no mundo de um amigo." } else { "Conectando…" });
+        } else if mode == MenuMode::Pause {
+            ui.label("Seus amigos entram neste mundo com um convite, sem abrir portas no roteador. O mundo é salvo aqui, no seu computador, com a mochila e a nave de cada um.");
+            if ui.button("Abrir este mundo para amigos").clicked() {
+                self.commands.push(MenuCommand::OpenWorld);
+            }
+        } else {
+            ui.label("Convite do amigo");
+            ui.add(egui::TextEdit::multiline(&mut self.invite).font(egui::TextStyle::Monospace).desired_rows(2).desired_width(480.0).hint_text("Cole aqui o convite"));
+            if ui.add_enabled(!self.invite.trim().is_empty(), egui::Button::new("Entrar")).clicked() {
+                self.commands.push(MenuCommand::JoinWorld(self.invite.trim().to_owned()));
+            }
+            ui.small("Para receber amigos: entre no seu mundo, aperte Esc e abra esta mesma página.");
+        }
+        if !self.net.status.is_empty() {
+            ui.colored_label(AMBER, &self.net.status);
+        }
+        if !self.net.active {
+            return;
+        }
+        ui.separator();
+        for (name, route) in &self.net.players {
+            ui.horizontal(|ui| {
+                ui.label(name);
+                if let Some((ms, relay)) = route {
+                    ui.small(format!("{ms} ms · {}", if *relay { "via retransmissor" } else { "conexão direta" }));
+                }
+                if self.net.hosting && ui.small_button("Remover").clicked() {
+                    game.party.kick = Some(name.clone());
+                }
+            });
+        }
+        let label = match (self.net.hosting, self.net.online) {
+            (true, _) => "Fechar para os amigos",
+            (false, true) => "Sair deste mundo",
+            (false, false) => "Cancelar",
+        };
+        if ui.button(label).clicked() {
+            self.commands.push(MenuCommand::CloseWorld);
+        }
+    }
+
     pub fn open_library(&mut self) {
         self.refresh_library();
         self.page = Page::Load;
@@ -530,6 +609,12 @@ impl MenuUi {
                         true,
                     ),
                     (
+                        "JOGAR COM AMIGOS",
+                        "Entrar no mundo de um amigo com um convite",
+                        MenuCommand::JoinWorld(String::new()),
+                        true,
+                    ),
+                    (
                         "UNIVERSOS SALVOS",
                         "Carregar ou excluir universos antigos",
                         MenuCommand::LoadSave,
@@ -546,6 +631,8 @@ impl MenuUi {
                         if matches!(command, MenuCommand::LoadSave) {
                             self.refresh_library();
                             *page = Page::Load;
+                        } else if matches!(command, MenuCommand::JoinWorld(_)) {
+                            *page = Page::Multiplayer;
                         } else if matches!(command, MenuCommand::NewGame { .. }) {
                             *page = Page::NewUniverse;
                         } else {
@@ -698,11 +785,12 @@ impl MenuUi {
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 if mode == MenuMode::Pause {
-                    ui.small("O mundo está parado. Esc volta ao jogo.");
+                    ui.small(if game.party.on { "O mundo continua andando. Esc volta ao jogo." } else { "O mundo está parado. Esc volta ao jogo." });
                     ui.separator();
                 }
                 ui.horizontal(|ui| {
                     ui.selectable_value(&mut page, Page::System, "Início");
+                    ui.selectable_value(&mut page, Page::Multiplayer, "Amigos");
                     ui.selectable_value(&mut page, Page::Calibration, "Configurações");
                     ui.selectable_value(&mut page, Page::Credits, "Créditos");
                     ui.selectable_value(&mut page, Page::Save, "Salvar");
@@ -738,6 +826,7 @@ impl MenuUi {
                             }
                         });
                     }
+                    Page::Multiplayer => self.draw_multiplayer(ui, game, mode),
                     Page::Credits => {
                         ui.heading("Jaramelocraft");
                         ui.label(format!("Beta {VERSION} · uma jornada pela diáspora humana"));
@@ -745,9 +834,9 @@ impl MenuUi {
                         ui.label(egui::RichText::new("sua mãe").size(26.0).color(PHOSPHOR));
                         ui.label("Agradecimentos especiais");
                         ui.separator();
-                        ui.label("Construído com Rust · wgpu · winit · egui · rodio");
+                        ui.label("Construído com Rust · wgpu · winit · egui · rodio · iroh");
                         ui.label("Arte procedural original e recursos de terceiros creditados em licenses/ no pacote.");
-                        ui.small("Sem multijogador, alienígenas ou viagens acima da velocidade da luz.");
+                        ui.small("Sem alienígenas inteligentes ou viagens acima da velocidade da luz.");
                     }
                     Page::System => {
                         ui.label(format!(

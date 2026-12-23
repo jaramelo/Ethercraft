@@ -1974,6 +1974,19 @@ pub fn characters(game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) -> M
         add_vesper_bat(&mut mesh, &game.bat, origin, basis);
         add_drone(&mut mesh, game, origin, basis);
     }
+    if let Some(line) = &game.line {
+        let up = line.at.normalize();
+        let dip = if line.bite > 0.0 { -0.12 + (game.environment.time_s * 30.0).sin() * 0.05 } else { (game.environment.time_s * 2.0).sin() * 0.03 };
+        let float = line.at + up * (0.08 + dip);
+        mesh.block(local(float, origin, basis), Vec3::splat(0.16), [0.80, 0.14, 0.10], |p| p);
+        mesh.block(local(float + up * 0.11, origin, basis), Vec3::splat(0.10), [0.92, 0.90, 0.86], |p| p);
+        let tip = game.eye_position() + game.forward_direction() * 0.9 + game.right_direction() * 0.35;
+        for i in 1..24 {
+            let u = f64::from(i) / 24.0;
+            let at = tip.lerp(float, u) - up * ((1.0 - (2.0 * u - 1.0).powi(2)) * 0.5);
+            mesh.block(local(at, origin, basis), Vec3::splat(0.025), [0.86, 0.88, 0.90], |p| p);
+        }
+    }
     for tree in &game.falling_trees {
         add_falling_tree(&mut mesh, tree, origin, basis);
     }
@@ -1982,7 +1995,6 @@ pub fn characters(game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) -> M
             add_asteroids(&mut mesh, game, |center, p| local(grid.anchor + center + p, origin, basis));
         }
     }
-    let astronaut = local(game.astronaut, origin, basis);
     for animal in &game.biosphere.animals {
         if animal.active && animal.position.distance_squared(game.astronaut) < 110.0_f64.powi(2) {
             add_fauna(
@@ -2006,147 +2018,25 @@ pub fn characters(game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) -> M
     // player looks down.
     let own_body = game.first_person && game.pitch < -0.6 && game.swim_blend < 0.5 && !game.spectator;
     if game.mode == Mode::Foot && (!game.first_person || own_body) {
-        let rotation = Mat3::from_rotation_y(game.yaw as f32);
-        let crouch = if game.crouched {
-            crate::core::player::CROUCH_SQUASH
-        } else {
-            1.0
-        };
-        // Native model proportions are ~2.16 m tall; rescale to the 1.85 m spec.
-        let s = (crate::core::player::PLAYER_HEIGHT_M / 2.16) as f32;
-        let transform = |p: Vec3| {
-            let p = Vec3::new(p.x, p.y * crouch, p.z);
-            let lean = game.swim_blend as f32 * 1.3
-                + game.sprint_blend as f32 * (1.0 - game.swim_blend as f32) * 0.10;
-            let back = Vec3::new(0.0, 0.0, if own_body { -0.24 } else { 0.0 });
-            astronaut + rotation * (Mat3::from_rotation_x(lean) * p + back)
-        };
-        let astronaut_block = |mesh: &mut Mesh, center: Vec3, size: Vec3, color: [f32; 3]| {
-            mesh.block(center * s, size * s, color, transform);
-        };
-        let worn = game.inventory.suit;
-        let skin = [0.78, 0.58, 0.46];
-        let shade = skin.map(|c| c * 0.86);
-        let hair = [0.17, 0.12, 0.09];
-        let suit = [0.72, 0.73, 0.68];
-        let dark = [0.18, 0.22, 0.24];
-        let orange = [0.82, 0.38, 0.12];
         let up = game.astronaut.normalize_or_zero();
         let velocity = game.foot_velocity - up * game.foot_velocity.dot(up);
-        let stride = (velocity.length() as f32 / 3.0).clamp(0.0, 1.0);
-        let mut part = |center: [f32; 3], size: [f32; 3], color: [f32; 3]| {
-            // Bare arm and sleeve share the same shoulder pivot, so clothing
-            // follows the limb rather than remaining rigid on the torso.
-            let arm = center[0].abs() > 0.3 && (0.05..0.9).contains(&center[1]);
-            let leg = center[1] < -0.1 && center[0].abs() > 0.08 && center[0].abs() < 0.3;
-            if own_body && (center[1] > 0.8 || center[0].abs() > 0.3) {
-                return;
-            }
-            if arm || leg {
-                let side = center[0].signum();
-                let pivot = Vec3::new(center[0], if arm { 0.86 } else { 0.1 }, 0.0);
-                let walk = game.walk_phase.sin() as f32
-                    * stride
-                    * side
-                    * if arm { 0.55 } else { -0.70 }
-                    * (1.0 + game.sprint_blend as f32 * 0.35);
-                let swim = if arm {
-                    (game.walk_phase as f32 + side * 1.5).sin() * 1.6 - 0.8
-                } else {
-                    (game.walk_phase * 1.7).sin() as f32 * side * 0.35
-                };
-                let mut angle = walk + (swim - walk) * game.swim_blend as f32;
-                if arm && side > 0.0 {
-                    angle += game.arm_active as f32
-                        * (game.arm_phase as f32 * std::f32::consts::TAU).sin()
-                        * 0.9;
-                }
-                let swing = Mat3::from_rotation_x(angle);
-                mesh.block(
-                    Vec3::from_array(center) * s,
-                    Vec3::from_array(size) * s,
-                    color,
-                    |p| transform(pivot * s + swing * (p - pivot * s)),
-                );
-                return;
-            }
-            astronaut_block(
-                &mut mesh,
-                Vec3::from_array(center),
-                Vec3::from_array(size),
-                color,
-            );
-        };
-        // Colonist undersuit: shirt, belt, trousers and boots, with a real
-        // face (whites, irises, brows, nose, mouth) and hair that wraps the
-        // head instead of a flat cap.
-        let cloth = [0.25, 0.36, 0.43];
-        let cloth_dark = cloth.map(|c| c * 0.72);
-        let trousers = [0.21, 0.22, 0.29];
-        let leather = [0.32, 0.21, 0.12];
-        part([0.0, 0.52, 0.0], [0.50, 0.70, 0.26], cloth);
-        part([0.0, 0.86, 0.0], [0.30, 0.06, 0.28], cloth_dark);
-        part([0.0, 0.58, 0.133], [0.06, 0.52, 0.01], cloth_dark);
-        part([0.0, 0.11, 0.0], [0.52, 0.24, 0.28], trousers);
-        part([0.0, 0.20, 0.0], [0.53, 0.07, 0.29], leather);
-        part([0.0, 0.20, 0.148], [0.08, 0.06, 0.01], [0.86, 0.68, 0.30]);
-        part([0.0, 0.92, 0.0], [0.16, 0.12, 0.16], shade);
-        part([0.0, 1.14, 0.02], [0.40, 0.44, 0.40], skin);
-        part([0.0, 1.33, -0.02], [0.42, 0.12, 0.42], hair);
-        part([0.0, 1.17, -0.17], [0.42, 0.36, 0.08], hair);
-        part([0.0, 1.29, 0.21], [0.42, 0.07, 0.04], hair);
-        part([0.0, 1.12, 0.235], [0.06, 0.07, 0.04], shade);
-        part([0.0, 1.035, 0.222], [0.13, 0.03, 0.01], [0.52, 0.28, 0.26]);
-        for side in [-1.0_f32, 1.0] {
-            part([side * 0.205, 1.21, -0.03], [0.02, 0.24, 0.34], hair);
-            part([side * 0.09, 1.17, 0.215], [0.09, 0.06, 0.02], [0.94, 0.93, 0.90]);
-            part([side * 0.07, 1.17, 0.226], [0.045, 0.06, 0.01], [0.20, 0.33, 0.46]);
-            part([side * 0.09, 1.222, 0.224], [0.10, 0.025, 0.01], hair);
-            part([side * 0.35, 0.66, 0.0], [0.17, 0.42, 0.21], cloth);
-            part([side * 0.35, 0.32, 0.0], [0.16, 0.30, 0.20], skin);
-            part([side * 0.35, 0.13, 0.0], [0.15, 0.10, 0.19], shade);
-            part([side * 0.14, -0.30, 0.0], [0.22, 0.64, 0.25], trousers);
-            part([side * 0.14, -0.66, 0.035], [0.23, 0.18, 0.31], leather);
-            part([side * 0.14, -0.745, 0.045], [0.24, 0.04, 0.33], [0.12, 0.09, 0.07]);
-        }
-        // Each suit piece is drawn only while it is worn.
-        if worn[0] != 0 {
-            part([0.0, 1.14, 0.03], [0.58, 0.54, 0.56], suit);
-            part([0.0, 1.16, 0.32], [0.45, 0.26, 0.04], [0.12, 0.30, 0.32]);
-        }
-        if worn[1] != 0 {
-            part([0.0, 0.50, 0.0], [0.62, 0.84, 0.36], suit);
-            part([0.0, 0.62, 0.19], [0.30, 0.20, 0.03], dark);
-            for side in [-1.0_f32, 1.0] {
-                part([side * 0.42, 0.48, 0.0], [0.23, 0.78, 0.29], suit);
-            }
-        }
-        for side in [-1.0_f32, 1.0] {
-            if worn[2] != 0 {
-                part([side * 0.17, -0.30, 0.0], [0.27, 0.72, 0.31], suit);
-                part([side * 0.17, -0.30, 0.17], [0.12, 0.40, 0.03], orange);
-            }
-            if worn[3] != 0 {
-                part([side * 0.17, -0.71, 0.11], [0.29, 0.20, 0.46], dark);
-            }
-        }
-        if worn[4] != 0 {
-            part([0.0, 0.52, -0.30], [0.48, 0.68, 0.24], orange);
-        }
-        if worn[5] != 0 {
-            part([0.20, 0.40, 0.21], [0.16, 0.20, 0.06], [0.30, 0.72, 0.90]);
-        }
-        if worn[6] != 0 {
-            for side in [-1.0_f32, 1.0] {
-                part([side * 0.44, 0.92, 0.0], [0.26, 0.10, 0.34], dark);
-            }
-        }
-        if worn[7] != 0 {
-            part([-0.56, 0.40, 0.08], [0.08, 0.26, 0.16], [0.25, 0.85, 0.40]);
-        }
-        if worn[8] != 0 {
-            part([0.0, 0.26, -0.20], [0.26, 0.20, 0.10], [1.0, 0.70, 0.24]);
-        }
+        add_astronaut(&mut mesh, &Figure {
+            at: local(game.astronaut, origin, basis),
+            yaw: game.yaw as f32,
+            crouched: game.crouched,
+            speed: velocity.length() as f32,
+            sprint: game.sprint_blend as f32,
+            swim: game.swim_blend as f32,
+            walk: game.walk_phase,
+            arm: game.arm_active as f32 * (game.arm_phase as f32 * std::f32::consts::TAU).sin(),
+            worn: game.inventory.suit,
+            cloth: CLOTH,
+            held: 0,
+            headless: own_body,
+        });
+    }
+    for peer in &game.party.peers {
+        add_peer(&mut mesh, game, peer, origin, basis);
     }
     if game.mode == Mode::Foot && game.first_person {
         first_person_arm(&mut mesh, game, origin, basis);
@@ -2160,6 +2050,204 @@ pub fn characters(game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) -> M
         1.0,
     );
     mesh
+}
+
+const CLOTH: [f32; 3] = [0.25, 0.36, 0.43];
+
+/// One astronaut as drawn: this player's or somebody else's.
+struct Figure {
+    at: Vec3,
+    yaw: f32,
+    crouched: bool,
+    speed: f32,
+    /// Eased 0..1.
+    sprint: f32,
+    swim: f32,
+    walk: f64,
+    /// Swing of the right arm, -1..1.
+    arm: f32,
+    worn: [u16; crate::equipment::SUIT_SLOTS],
+    cloth: [f32; 3],
+    held: u16,
+    /// Seen from inside: no head and no arms.
+    headless: bool,
+}
+
+/// Another player: on foot, or flying their own SSTO.
+fn add_peer(mesh: &mut Mesh, game: &Game, peer: &crate::net::party::Peer, origin: DVec3, basis: (DVec3, DVec3, DVec3)) {
+    use crate::net::proto::flag;
+    const CLOTHS: [[f32; 3]; 6] = [CLOTH, [0.52, 0.20, 0.18], [0.20, 0.42, 0.24], [0.56, 0.42, 0.14], [0.38, 0.24, 0.50], [0.16, 0.44, 0.48]];
+    let Some(pose) = peer.pose.filter(|p| p.planet == game.planet.seed) else { return };
+    // Yaw is measured against the north of where they stand.
+    let turned = |at: DVec3| {
+        let forward = crate::net::party::heading(at, pose.yaw).0;
+        forward.dot(basis.0).atan2(forward.dot(basis.2)) as f32
+    };
+    let aboard = |mode: u8, own: Mode| pose.mode == mode && game.mode == own;
+    if peer.at.distance_squared(origin) < 600.0_f64.powi(2) && (pose.mode == 0 || aboard(2, Mode::Mothership)) {
+        let up = peer.at.normalize_or_zero();
+        let velocity = pose.velocity - up * pose.velocity.dot(up);
+        add_astronaut(mesh, &Figure {
+            at: local(peer.at, origin, basis),
+            yaw: if pose.mode == 2 { pose.yaw as f32 } else { turned(peer.at) },
+            crouched: pose.flags & flag::CROUCHED != 0,
+            speed: velocity.length() as f32,
+            sprint: peer.sprint as f32,
+            swim: peer.swim as f32,
+            walk: peer.walk_phase,
+            arm: pose.arm,
+            worn: pose.suit,
+            cloth: CLOTHS[usize::from(peer.id) % CLOTHS.len()],
+            held: pose.held,
+            headless: false,
+        });
+    }
+    if pose.flags & flag::SHIP_OUT != 0 && peer.ship.distance_squared(origin) < 3000.0_f64.powi(2) {
+        add_ship(mesh, local(peer.ship, origin, basis), Mat3::from_rotation_y(turned(peer.ship)), 1.0);
+    }
+}
+
+fn add_astronaut(mesh: &mut Mesh, who: &Figure) {
+    let rotation = Mat3::from_rotation_y(who.yaw);
+    let crouch = if who.crouched {
+        crate::core::player::CROUCH_SQUASH
+    } else {
+        1.0
+    };
+    // Native model proportions are ~2.16 m tall; rescale to the 1.85 m spec.
+    let s = (crate::core::player::PLAYER_HEIGHT_M / 2.16) as f32;
+    let transform = |p: Vec3| {
+        let p = Vec3::new(p.x, p.y * crouch, p.z);
+        let lean = who.swim * 1.3
+            + who.sprint * (1.0 - who.swim) * 0.10;
+        let back = Vec3::new(0.0, 0.0, if who.headless { -0.24 } else { 0.0 });
+        who.at + rotation * (Mat3::from_rotation_x(lean) * p + back)
+    };
+    let block = |mesh: &mut Mesh, center: Vec3, size: Vec3, color: [f32; 3]| {
+        mesh.block(center * s, size * s, color, transform);
+    };
+    let worn = who.worn;
+    let skin = [0.78, 0.58, 0.46];
+    let shade = skin.map(|c| c * 0.86);
+    let hair = [0.17, 0.12, 0.09];
+    let suit = [0.72, 0.73, 0.68];
+    let dark = [0.18, 0.22, 0.24];
+    let orange = [0.82, 0.38, 0.12];
+    let stride = (who.speed / 3.0).clamp(0.0, 1.0);
+    let mut part = |center: [f32; 3], size: [f32; 3], color: [f32; 3]| {
+        // Bare arm and sleeve share the same shoulder pivot, so clothing
+        // follows the limb rather than remaining rigid on the torso.
+        let arm = center[0].abs() > 0.3 && (0.05..0.9).contains(&center[1]);
+        let leg = center[1] < -0.1 && center[0].abs() > 0.08 && center[0].abs() < 0.3;
+        if who.headless && (center[1] > 0.8 || center[0].abs() > 0.3) {
+            return;
+        }
+        if arm || leg {
+            let side = center[0].signum();
+            let pivot = Vec3::new(center[0], if arm { 0.86 } else { 0.1 }, 0.0);
+            let walk = who.walk.sin() as f32
+                * stride
+                * side
+                * if arm { 0.55 } else { -0.70 }
+                * (1.0 + who.sprint * 0.35);
+            let swim = if arm {
+                (who.walk as f32 + side * 1.5).sin() * 1.6 - 0.8
+            } else {
+                (who.walk * 1.7).sin() as f32 * side * 0.35
+            };
+            let mut angle = walk + (swim - walk) * who.swim;
+            if arm && side > 0.0 {
+                angle += who.arm * 0.9;
+            }
+            let swing = Mat3::from_rotation_x(angle);
+            mesh.block(
+                Vec3::from_array(center) * s,
+                Vec3::from_array(size) * s,
+                color,
+                |p| transform(pivot * s + swing * (p - pivot * s)),
+            );
+            return;
+        }
+        block(
+            mesh,
+            Vec3::from_array(center),
+            Vec3::from_array(size),
+            color,
+        );
+    };
+    // Colonist undersuit: shirt, belt, trousers and boots, with a real
+    // face (whites, irises, brows, nose, mouth) and hair that wraps the
+    // head instead of a flat cap.
+    let cloth = who.cloth;
+    let cloth_dark = cloth.map(|c| c * 0.72);
+    let trousers = [0.21, 0.22, 0.29];
+    let leather = [0.32, 0.21, 0.12];
+    part([0.0, 0.52, 0.0], [0.50, 0.70, 0.26], cloth);
+    part([0.0, 0.86, 0.0], [0.30, 0.06, 0.28], cloth_dark);
+    part([0.0, 0.58, 0.133], [0.06, 0.52, 0.01], cloth_dark);
+    part([0.0, 0.11, 0.0], [0.52, 0.24, 0.28], trousers);
+    part([0.0, 0.20, 0.0], [0.53, 0.07, 0.29], leather);
+    part([0.0, 0.20, 0.148], [0.08, 0.06, 0.01], [0.86, 0.68, 0.30]);
+    part([0.0, 0.92, 0.0], [0.16, 0.12, 0.16], shade);
+    part([0.0, 1.14, 0.02], [0.40, 0.44, 0.40], skin);
+    part([0.0, 1.33, -0.02], [0.42, 0.12, 0.42], hair);
+    part([0.0, 1.17, -0.17], [0.42, 0.36, 0.08], hair);
+    part([0.0, 1.29, 0.21], [0.42, 0.07, 0.04], hair);
+    part([0.0, 1.12, 0.235], [0.06, 0.07, 0.04], shade);
+    part([0.0, 1.035, 0.222], [0.13, 0.03, 0.01], [0.52, 0.28, 0.26]);
+    for side in [-1.0_f32, 1.0] {
+        part([side * 0.205, 1.21, -0.03], [0.02, 0.24, 0.34], hair);
+        part([side * 0.09, 1.17, 0.215], [0.09, 0.06, 0.02], [0.94, 0.93, 0.90]);
+        part([side * 0.07, 1.17, 0.226], [0.045, 0.06, 0.01], [0.20, 0.33, 0.46]);
+        part([side * 0.09, 1.222, 0.224], [0.10, 0.025, 0.01], hair);
+        part([side * 0.35, 0.66, 0.0], [0.17, 0.42, 0.21], cloth);
+        part([side * 0.35, 0.32, 0.0], [0.16, 0.30, 0.20], skin);
+        part([side * 0.35, 0.13, 0.0], [0.15, 0.10, 0.19], shade);
+        part([side * 0.14, -0.30, 0.0], [0.22, 0.64, 0.25], trousers);
+        part([side * 0.14, -0.66, 0.035], [0.23, 0.18, 0.31], leather);
+        part([side * 0.14, -0.745, 0.045], [0.24, 0.04, 0.33], [0.12, 0.09, 0.07]);
+    }
+    // Each suit piece is drawn only while it is worn.
+    if worn[0] != 0 {
+        part([0.0, 1.14, 0.03], [0.58, 0.54, 0.56], suit);
+        part([0.0, 1.16, 0.32], [0.45, 0.26, 0.04], [0.12, 0.30, 0.32]);
+    }
+    if worn[1] != 0 {
+        part([0.0, 0.50, 0.0], [0.62, 0.84, 0.36], suit);
+        part([0.0, 0.62, 0.19], [0.30, 0.20, 0.03], dark);
+        for side in [-1.0_f32, 1.0] {
+            part([side * 0.42, 0.48, 0.0], [0.23, 0.78, 0.29], suit);
+        }
+    }
+    for side in [-1.0_f32, 1.0] {
+        if worn[2] != 0 {
+            part([side * 0.17, -0.30, 0.0], [0.27, 0.72, 0.31], suit);
+            part([side * 0.17, -0.30, 0.17], [0.12, 0.40, 0.03], orange);
+        }
+        if worn[3] != 0 {
+            part([side * 0.17, -0.71, 0.11], [0.29, 0.20, 0.46], dark);
+        }
+    }
+    if worn[4] != 0 {
+        part([0.0, 0.52, -0.30], [0.48, 0.68, 0.24], orange);
+    }
+    if worn[5] != 0 {
+        part([0.20, 0.40, 0.21], [0.16, 0.20, 0.06], [0.30, 0.72, 0.90]);
+    }
+    if worn[6] != 0 {
+        for side in [-1.0_f32, 1.0] {
+            part([side * 0.44, 0.92, 0.0], [0.26, 0.10, 0.34], dark);
+        }
+    }
+    if worn[7] != 0 {
+        part([-0.56, 0.40, 0.08], [0.08, 0.26, 0.16], [0.25, 0.85, 0.40]);
+    }
+    if worn[8] != 0 {
+        part([0.0, 0.26, -0.20], [0.26, 0.20, 0.10], [1.0, 0.70, 0.24]);
+    }
+        if who.held != 0 {
+        part([0.38, 0.12, 0.22], [0.16, 0.16, 0.30], voxel_color(who.held));
+    }
 }
 
 /// The light on the horizon (see `game::horizon`). Emissive 2 tells the
@@ -3139,7 +3227,9 @@ fn add_fauna(
     let s = &animal.spawn.species;
     let effective_size = s.size_m * growth.clamp(0.5, 1.15);
     let genome = crate::universe::animal_genome::compose(&s.taxon, s.id);
-    let up = animal.position.normalize();
+    let (behind, turn, stride) = animal.motion.lag;
+    let (position, heading) = (animal.position + behind, animal.heading + turn);
+    let up = position.normalize();
     let reference = if up.z.abs() > 0.95 {
         DVec3::X
     } else {
@@ -3147,13 +3237,13 @@ fn add_fauna(
     };
     let east = reference.cross(up).normalize();
     let north = up.cross(east);
-    let forward = east * animal.heading.sin() + north * animal.heading.cos();
-    let right = east * animal.heading.cos() - north * animal.heading.sin();
+    let forward = east * heading.sin() + north * heading.cos();
+    let right = east * heading.cos() - north * heading.sin();
     let m = &animal.motion;
     let phase = if s.body == BodyPlan::Glider && m.airborne > 0.3 {
         time * 9.5 + animal.spawn.phase
     } else {
-        m.phase + animal.spawn.phase
+        m.phase + stride + animal.spawn.phase
     };
     let movement = if s.body == BodyPlan::Glider && m.airborne > 0.3 {
         m.airborne
@@ -3169,7 +3259,9 @@ fn add_fauna(
     };
     let breath = (time * (2.1 - f64::from(m.resting) * 0.9) + animal.spawn.phase).sin() * 0.004;
     let fall = (m.dying / 0.35).min(1.0) as f32;
-    let roll = Mat3::from_rotation_z(fall * fall * std::f32::consts::FRAC_PI_2 + m.bank);
+    // Nose up in a hop, down in a fall.
+    let pitch = Mat3::from_rotation_x((m.fall as f32 * -0.05).clamp(-0.35, 0.35));
+    let roll = pitch * Mat3::from_rotation_z(fall * fall * std::f32::consts::FRAC_PI_2 + m.bank);
     let lunge = if m.strike > 1.1 {
         ((1.4 - m.strike) / 0.3 * std::f64::consts::PI).sin() * 0.35
     } else {
@@ -3189,7 +3281,7 @@ fn add_fauna(
     let transform = |p: Vec3| {
         let p = roll * p;
         local(
-            animal.position
+            position
                 + (right * f64::from(p.x)
                     + up * (f64::from(p.y) + bounce + breath + hop
                         - rest_drop

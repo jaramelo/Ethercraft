@@ -5,6 +5,7 @@
 /dist/
 # Logs e capturas de diagnóstico
 *.log
+/1
 /aether_crash.log
 # Configuração local de agentes/IDE
 /.claude/

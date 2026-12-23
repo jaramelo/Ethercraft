@@ -894,6 +894,7 @@ fn flesh_worlds_codices_relics_and_posthuman_villagers_work_end_to_end() {
         heading: 0.0,
         speed: 0.0,
         phase: 0.0,
+        fall: 0.0,
     });
     g.inventory.slots[0] = Stack {
         id: crate::tools::GOLD_INGOT,
@@ -1331,4 +1332,53 @@ fn killing_a_being_pays_its_elements() {
     assert!(g.strike_life(6.0, 1e6));
     assert!(g.exo.creatures.iter().all(|c| c.health <= 0.0));
     assert!(g.progress.xp > xp && !g.drops.items.is_empty());
+}
+
+/// The same walk as the wild fauna, on generated ground instead of a mock-up.
+#[test]
+fn animals_walk_real_terrain_without_sinking_jumping_or_getting_stuck() {
+    use crate::simulation::biosphere::{walk, Animal, Motion, Spawn};
+    use crate::universe::species;
+    let g = game();
+    let radius = g.planet.radius_m;
+    let biome = crate::universe::biome::Biome::from_surface_id(161).unwrap();
+    let stream = ChunkStreamer::new(72, g.planet.seed, radius, None);
+    let (a, b) = crate::universe::v10::frame(g.astronaut.normalize());
+    let memo = std::cell::RefCell::new(std::collections::HashMap::new());
+    let block = |p: DVec3| {
+        *memo.borrow_mut().entry(stream.grid.cell(p)).or_insert_with(|| {
+            let v = stream.voxel_at(p, &g.generator, radius);
+            (v.is_solid(), v.is_liquid())
+        })
+    };
+    let (mut walked, mut stuck) = (0, 0);
+    for id in 0..24_u64 {
+        let species = species::fauna(id, biome, (id % 3) as u8);
+        if species.body == species::BodyPlan::Glider {
+            continue;
+        }
+        let d = (g.astronaut + a * (id as f64 * 23.0) + b * ((id * 7 % 24) as f64 * 23.0)).normalize();
+        let start = d * (stream.ground_below(d, radius + 4000.0, &g.generator, radius) + 0.05);
+        if block(start + d * 0.5).1 || block(start - d * 0.5).1 {
+            continue;
+        }
+        let mut pet = Animal { position: start, heading: id as f64, active: true, motion: Motion::default(), spawn: Spawn { id, home: start, species, phase: 0.0, water: None } };
+        let goal = a * (id as f64).cos() + b * (id as f64).sin();
+        for i in 0..400 {
+            let (before, falling) = (pet.position, pet.motion.fall.abs());
+            walk(&mut pet, goal, 1.5, DVec3::ZERO, 32.0, 0.05, stream.grid, &|p| block(p).0, &|p| block(p).1);
+            let up = pet.position.normalize();
+            assert!(!block(pet.position + up * 0.05).0, "{id} sank at step {i}");
+            let rise = pet.position.length() - before.length();
+            let slide = (pet.position - before - up * rise).length();
+            // Off a cliff it may drop fast, but only as fast as it was falling.
+            assert!(slide < 0.4 && rise < 1.3 && -rise < (falling + 1.6) * 0.05 + 0.1, "{id} step {i}: slid {slide:.2} rose {rise:.2} falling {falling:.1}");
+        }
+        let floor = (0..12).any(|k| block(pet.position - pet.position.normalize() * (f64::from(k) * 0.12)).0);
+        assert!(floor || pet.motion.fall != 0.0, "{id} floats");
+        walked += 1;
+        stuck += u32::from(pet.position.distance(start) < 6.0);
+    }
+    eprintln!("{walked} walked, {stuck} stayed near");
+    assert!(walked >= 8 && stuck * 5 <= walked, "{stuck} of {walked} stuck");
 }

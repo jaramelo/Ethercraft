@@ -7,6 +7,23 @@ A primeira execução pode levar alguns segundos compilando shaders.
 Requer GPU e driver com suporte a Vulkan ou DirectX 12; não há modo CPU.
 
 NOVIDADES 0.02.3 (19/12)
+- Animais, criaturas, inimigos e moradores: andar refeito. Sobem degraus de um
+  bloco, contornam paredes, caem com gravidade e não giram mais no lugar.
+- Vesper não fica mais dentro das paredes.
+- Pesca: vara (1 tábua + 3 fibras). Clique direito na água, espere FISGOU e
+  clique de novo. Lago aberto e fundo pode dar tesouro.
+- Composteira (5 tábuas): sementes, folhas, frutas e pão viram adubo, que
+  adianta um estágio da plantação. Fileiras alternadas e colmeia por perto
+  também aceleram.
+- Noite mais justa: lâmpada, vidro, folhas e laje baixa impedem inimigos de
+  nascer. Agachado você é notado à metade da distância; barulho chama atenção.
+- Vilas mostram a oferta antes da troca, com estoque que volta em 10 min.
+  Agachado, sem nada na mão, F chama invasores: vencer melhora as trocas
+  por 20 min, e só depois a vila pode ser defendida de novo.
+- Provação: agachado, clique num baú de ruína. Seis inimigos e mais prêmio;
+  com um cristal na mão são dez e sai relíquia. Volta em 30 min.
+- Um baú de ruína em três traz um mapa para outra ruína. Animais de pasto
+  domesticados desenterram sementes. Frio sem proteção deixa você lento.
 - Exobiologia: 216 filos de seres, de plantas-mandíbula a colossos de 1 km. Mire
   neles para catalogar. Todo ataque avisa antes; metal por perto atrai o choque.
 - Gigantes: siga a marca roxa na bússola e no mapa, escale e ande nas costas.
@@ -53,8 +70,7 @@ NOVIDADES 0.02.3 (19/12)
   Colosso com quatro fases. Todo golpe forte é avisado antes.
 - Coleta em órbita: gás de gigantes, anéis e cinturões de asteroides (painel N).
 - Teclas trocáveis, dificuldade e sensibilidade do mouse em Configurações.
-  Controle de Xbox para jogar; nos menus ainda é preciso o mouse. Com teclas
-  trocadas, os avisos na tela continuam mostrando as teclas padrão.
+  Controle de Xbox para jogar e mover o cursor nos painéis.
 - Viajar, carregar save e entrar no criativo não perdem mais itens.
 - Chuva não cai mais dentro de casas; menos travadas ao andar.
 - Scanner planetário: botão RELEVO, rios no zoom máximo e maravilhas do
@@ -327,6 +343,24 @@ O HUD mostra barras e avisos quando algo muda; J traz o objetivo de volta.
 Pausa > Configurações tem cores alternativas (azul e laranja). Com controle, o
 analógico esquerdo move o cursor nos painéis, A clica e B volta.
 
+JOGAR COM AMIGOS (até 16 pessoas)
+Não precisa abrir portas no roteador. É preciso internet e a mesma versão.
+Quem recebe: entre no seu mundo, Esc > Amigos > Abrir este mundo para amigos,
+espere "Mundo aberto" e mande o convite.
+Quem entra: menu inicial > JOGAR COM AMIGOS, cole o convite e clique em Entrar.
+O mundo é salvo no computador de quem abriu, com a mochila, o progresso e a
+nave de cada um em players/. O convite continua valendo da próxima vez;
+"Trocar o convite" invalida o antigo.
+Compartilhado: blocos, baús, fornalhas, plantações, rebanho, itens no chão,
+hora, inimigos, animais e criaturas. Pessoal: mochila, SSTO, nave-mãe, XP.
+O mundo não pausa: com o menu ou a mochila aberta você continua vulnerável.
+T conversa, Tab mostra a lista, /ir <nome> leva até um amigo,
+/expulsar <nome> remove e bloqueia (só quem abriu o mundo).
+Quem entra pode construir, quebrar e abrir baús: convide só quem você confia.
+A conexão é cifrada e direta sempre que possível; quando os roteadores não
+deixam, passa por um retransmissor público do projeto iroh. Os amigos ficam
+sabendo o endereço de internet um do outro.
+
 ESTADO DA BETA
 Equilíbrio: parado, andando e correndo gastam comida em ritmos diferentes.
 Cura natural exige ao menos 80% de alimento, gasta comida e pausa no flash
@@ -345,7 +379,7 @@ que se alternam, com a câmera girando; independente da cena de terreno.
 Os recursos exclusivos dos novos universos ainda entram nas receitas só como
 material genérico (sedimento, metal ou radioativo); receitas próprias virão.
 Protótipo jogável em evolução; não é uma versão final. Modelos, equilíbrio,
-transições e desempenho ainda podem mudar. Não há multijogador ou FTL.
+transições e desempenho ainda podem mudar. Não há viagem mais rápida que a luz.
 O mobiliário decorativo da nave não implica máquinas funcionais.
 Caso falhe: verifique drivers e guarde aether_crash.log, se criado.
 Consulte CREDITOS.txt, licenses/ e os créditos dentro de assets/.

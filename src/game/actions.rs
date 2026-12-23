@@ -52,6 +52,10 @@ impl Game {
         match target {
             None => false,
             Some(Aim::Drop(index)) => {
+                if self.drops.shared {
+                    self.drops.grab(index);
+                    return true;
+                }
                 let drop = self.drops.items.remove(index);
                 self.inventory.add_worn(drop.id, drop.wear);
                 self.progress.xp += 2;
@@ -111,52 +115,71 @@ impl Game {
                 }
                 let astronaut = self.astronaut;
                 let animal = &mut self.biosphere.animals[index];
-                let id = animal.spawn.id;
                 let up = animal.position.normalize();
                 let push = animal.position - astronaut;
-                let push = (push - up * push.dot(up)).normalize_or_zero();
-                animal.motion.alert = 8.0;
-                animal.motion.hurt = 0.4;
-                animal.motion.knock = push * if critical { 7.0 } else { 5.0 };
-                let max = crate::simulation::biosphere::max_health(&animal.spawn.species);
-                let size = animal.spawn.species.size_m;
-                let clips = fauna_calls(&animal.spawn.species);
+                let knock = (push - up * push.dot(up)).normalize_or_zero() * if critical { 7.0 } else { 5.0 };
                 self.sounds.push(Sfx::Swing);
-                let at = self.biosphere.animals[index].position;
-                if let Some(sound) = self.sound_at(clips, 0.8, at, 30.0) {
-                    self.sounds.push(sound);
-                }
-                let taken = self.animal_hits.entry(id).or_insert(0);
-                *taken += (damage * 10.0) as u32;
-                if f64::from(*taken) / 10.0 >= max {
-                    self.animal_hits.remove(&id);
-                    let animal = &mut self.biosphere.animals[index];
-                    // Topple over; the biosphere removes it after the fall.
-                    animal.motion.dying = 1e-3;
-                    animal.motion.knock = DVec3::ZERO;
-                    let at = animal.position + up * 0.4;
-                    // Bigger animals yield more meat (1..=4) plus lineage drops.
-                    let meat = (size * 2.0).ceil().clamp(1.0, 4.0) as u32;
-                    self.drops
-                        .spawn(crate::tools::MEAT, meat, at, up * 2.0 + push);
-                    if size >= 0.75 {
-                        let extra = match (
-                            animal.spawn.species.taxon.phylum,
-                            animal.spawn.species.taxon.class,
-                        ) {
-                            ("Arthropoda", _) => Some(401),
-                            (_, "Reptilia") => Some(403),
-                            (_, "Mammalia") => Some(400),
-                            _ => None,
-                        };
-                        if let Some(mat) = extra {
-                            self.drops.spawn(mat, 1, at, up * 2.2 - push * 0.5);
-                        }
-                    }
-                    self.progress.xp += 3 + meat;
+                if let Some(track) = animal.motion.remote {
+                    animal.motion.hurt = 0.4;
+                    let mob = crate::net::proto::MobId::Animal(animal.spawn.id);
+                    self.party.deeds.push((track.owner, crate::net::proto::Deed::Hit { mob, damage, push: knock, stun: 0.0 }));
+                } else {
+                    self.progress.xp += self.wound_animal(index, damage, knock);
                 }
                 true
             }
+        }
+    }
+
+    /// One blow on an animal kept here; returns the experience if it died.
+    pub(crate) fn wound_animal(&mut self, index: usize, damage: f64, knock: DVec3) -> u32 {
+        let animal = &mut self.biosphere.animals[index];
+        let id = animal.spawn.id;
+        let up = animal.position.normalize();
+        let push = knock.normalize_or_zero();
+        animal.motion.alert = 8.0;
+        animal.motion.hurt = 0.4;
+        animal.motion.knock = knock;
+        if animal.motion.fall == 0.0 {
+            animal.motion.fall = 4.0;
+        }
+        let max = crate::simulation::biosphere::max_health(&animal.spawn.species);
+        let size = animal.spawn.species.size_m;
+        let clips = fauna_calls(&animal.spawn.species);
+        let at = self.biosphere.animals[index].position;
+        if let Some(sound) = self.sound_at(clips, 0.8, at, 30.0) {
+            self.sounds.push(sound);
+        }
+        let taken = self.animal_hits.entry(id).or_insert(0);
+        *taken += (damage * 10.0) as u32;
+        if f64::from(*taken) / 10.0 >= max {
+            self.animal_hits.remove(&id);
+            let animal = &mut self.biosphere.animals[index];
+            // Topple over; the biosphere removes it after the fall.
+            animal.motion.dying = 1e-3;
+            animal.motion.knock = DVec3::ZERO;
+            let at = animal.position + up * 0.4;
+            // Bigger animals yield more meat (1..=4) plus lineage drops.
+            let meat = (size * 2.0).ceil().clamp(1.0, 4.0) as u32;
+            self.drops
+                .spawn(crate::tools::MEAT, meat, at, up * 2.0 + push);
+            if size >= 0.75 {
+                let extra = match (
+                    animal.spawn.species.taxon.phylum,
+                    animal.spawn.species.taxon.class,
+                ) {
+                    ("Arthropoda", _) => Some(401),
+                    (_, "Reptilia") => Some(403),
+                    (_, "Mammalia") => Some(400),
+                    _ => None,
+                };
+                if let Some(mat) = extra {
+                    self.drops.spawn(mat, 1, at, up * 2.2 - push * 0.5);
+                }
+            }
+            3 + meat
+        } else {
+            0
         }
     }
 

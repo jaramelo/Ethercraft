@@ -3,7 +3,7 @@ name = "aether_engine"
 version = "0.0.2-beta.3"
 autobins = false
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.91"
 
 [[bin]]
 name = "Jaramelocraft"
@@ -14,13 +14,16 @@ bytemuck = { version = "1.16", features = ["derive"] }
 egui = "0.28"
 egui-winit = "0.28"
 egui-wgpu = "0.28"
-glam = "0.27"
+glam = { version = "0.27", features = ["serde"] }
+iroh = { version = "1.7", default-features = false, features = ["tls-ring", "portmapper"] }
 pollster = "0.3"
 png = "0.17"
+postcard = { version = "1", features = ["use-std"] }
 rayon = "1.10"
 rodio = { version = "0.19", default-features = false, features = ["vorbis", "wav"] }
 ron = "0.8"
 serde = { version = "1.0", features = ["derive"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 wgpu = "0.20.1"
 winit = { version = "0.29.15", default-features = false, features = ["rwh_06"] }
 

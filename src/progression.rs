@@ -148,6 +148,9 @@ pub struct Progress {
     pub landed: Vec<u64>,
     #[serde(default)]
     pub villages: Vec<crate::simulation::villagers::Village>,
+    /// Chest challenges won and the world clock then (see `game::trials`).
+    #[serde(default)]
+    pub trials: Vec<(u64, f64)>,
     /// Planet globes already pointed out in the ship's corridor.
     #[serde(default)]
     pub globes_seen: usize,

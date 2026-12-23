@@ -45,7 +45,9 @@ impl Game {
         };
         let (_, left) = self.progress.left.swap_remove(i);
         let away = self.world_clock() - left;
-        if away < MIN_AWAY_S {
+        // Somebody who stayed kept everything running.
+        let kept = self.party.peers.iter().any(|p| p.pose.is_some_and(|q| q.planet == seed));
+        if away < MIN_AWAY_S || kept {
             return Vec::new();
         }
         // shortcut: spent as each chunk loads and not saved; save it if players quit before reaching the farm.

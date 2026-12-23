@@ -60,6 +60,7 @@ pub struct Preferences {
     /// Blue and orange instead of green and red.
     pub alt_colors: bool,
     pub keymap: crate::rendering::keymap::KeyMap,
+    pub player_name: String,
 }
 
 impl Default for Preferences {
@@ -87,6 +88,7 @@ impl Default for Preferences {
             difficulty: Difficulty::default(),
             alt_colors: false,
             keymap: Default::default(),
+            player_name: "Astronauta".into(),
         }
     }
 }
@@ -116,6 +118,7 @@ impl Preferences {
         game.difficulty = self.difficulty;
         crate::rendering::set_alt_colors(self.alt_colors);
         game.keymap = self.keymap.clone();
+        game.player_name.clone_from(&self.player_name);
     }
     pub fn capture(game: &crate::game::Game, fullscreen: bool) -> Self {
         Self {
@@ -142,6 +145,7 @@ impl Preferences {
             difficulty: game.difficulty,
             alt_colors: crate::rendering::alt_colors(),
             keymap: game.keymap.clone(),
+            player_name: game.player_name.clone(),
         }
     }
     fn path() -> std::path::PathBuf {

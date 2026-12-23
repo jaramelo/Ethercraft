@@ -117,6 +117,54 @@ pub struct SavedTame {
     pub growth: f32,
 }
 
+impl SavedTame {
+    pub fn of(t: &crate::simulation::livestock::Tame) -> Option<Self> {
+        let s = &t.animal.spawn;
+        Some(Self {
+            planet: t.planet,
+            id: s.id,
+            biome: s.species.biome_id,
+            niche: niche_of(t.planet, &s.species)?,
+            home: s.home.to_array(),
+            position: t.animal.position.to_array(),
+            phase: s.phase,
+            fed: t.fed,
+            cooldown: t.cooldown,
+            product_in: t.product_in,
+            growth: t.growth,
+        })
+    }
+
+    pub fn back(&self) -> Option<crate::simulation::livestock::Tame> {
+        use crate::simulation::{
+            biosphere::{Animal, Spawn},
+            livestock::Tame,
+        };
+        let biome = crate::universe::biome::Biome::from_surface_id(self.biome)?;
+        let spawn = Spawn {
+            id: self.id,
+            home: glam::DVec3::from_array(self.home),
+            species: crate::universe::species::fauna(self.planet, biome, self.niche),
+            phase: self.phase,
+            // Only land animals can be tamed and stored.
+            water: None,
+        };
+        let position = glam::DVec3::from_array(self.position);
+        let mut tame = Tame::new(self.planet, Animal { position, heading: 0.0, active: true, motion: Default::default(), spawn });
+        tame.fed = self.fed;
+        tame.cooldown = self.cooldown;
+        tame.product_in = self.product_in;
+        tame.growth = if self.growth.is_finite() { self.growth.clamp(0.5, 1.0) } else { 1.0 };
+        Some(tame)
+    }
+}
+
+/// Which of a biome's species this is.
+pub fn niche_of(planet: u64, species: &crate::universe::species::FaunaSpecies) -> Option<u8> {
+    let biome = crate::universe::biome::Biome::from_surface_id(species.biome_id)?;
+    (0..5).find(|n| crate::universe::species::fauna(planet, biome, *n).id == species.id)
+}
+
 fn default_adult_growth() -> f32 {
     1.0
 }
@@ -188,26 +236,7 @@ pub fn snapshot(game: &Game) -> Option<MothershipSave> {
         livestock: game
             .livestock
             .iter()
-            .filter_map(|t| {
-                let s = &t.animal.spawn;
-                let biome = crate::universe::biome::Biome::from_surface_id(s.species.biome_id)?;
-                let niche = (0..5).find(|n| {
-                    crate::universe::species::fauna(t.planet, biome, *n).id == s.species.id
-                })?;
-                Some(SavedTame {
-                    planet: t.planet,
-                    id: s.id,
-                    biome: s.species.biome_id,
-                    niche,
-                    home: s.home.to_array(),
-                    position: t.animal.position.to_array(),
-                    phase: s.phase,
-                    fed: t.fed,
-                    cooldown: t.cooldown,
-                    product_in: t.product_in,
-                    growth: t.growth,
-                })
-            })
+            .filter_map(SavedTame::of)
             .collect(),
         creative: game.inventory.creative,
         survival_inventory: game.inventory.survival_slots.clone(),
@@ -302,40 +331,7 @@ pub fn apply_carried(game: &mut Game, save: &MothershipSave) {
     game.livestock = save
         .livestock
         .iter()
-        .filter_map(|t| {
-            use crate::simulation::{
-                biosphere::{Animal, Spawn},
-                livestock::Tame,
-            };
-            let biome = crate::universe::biome::Biome::from_surface_id(t.biome)?;
-            let spawn = Spawn {
-                id: t.id,
-                home: glam::DVec3::from_array(t.home),
-                species: crate::universe::species::fauna(t.planet, biome, t.niche),
-                phase: t.phase,
-                // Only land animals can be tamed and stored.
-                water: None,
-            };
-            let mut tame = Tame::new(
-                t.planet,
-                Animal {
-                    position: glam::DVec3::from_array(t.position),
-                    heading: 0.0,
-                    active: true,
-                    motion: Default::default(),
-                    spawn,
-                },
-            );
-            tame.fed = t.fed;
-            tame.cooldown = t.cooldown;
-            tame.product_in = t.product_in;
-            tame.growth = if t.growth.is_finite() {
-                t.growth.clamp(0.5, 1.0)
-            } else {
-                1.0
-            };
-            Some(tame)
-        })
+        .filter_map(SavedTame::back)
         .collect();
     game.hunger = if save.hunger.is_finite() {
         save.hunger.clamp(0.0, 100.0)

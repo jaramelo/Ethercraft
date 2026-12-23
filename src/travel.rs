@@ -180,6 +180,7 @@ impl Game {
         // Settings read Vesper's mute, so they go before she is moved.
         crate::preferences::Preferences::capture(self, false).apply(&mut fresh);
         fresh.chat = std::mem::take(&mut self.chat);
+        fresh.party = std::mem::take(&mut self.party);
         fresh.vesper = std::mem::take(&mut self.vesper);
         fresh.bot = self.bot.take();
         fresh.mothership = self.mothership.take();

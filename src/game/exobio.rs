@@ -86,7 +86,7 @@ impl Game {
         }
     }
 
-    fn senses(&self) -> Senses {
+    pub(crate) fn senses(&self) -> Senses {
         use crate::simulation::environment::Weather as W;
         let up = self.astronaut.normalize_or_zero();
         let pace = (self.foot_velocity - up * self.foot_velocity.dot(up)).length();
@@ -112,6 +112,7 @@ impl Game {
             night: self.environment.daylight < 0.15,
             storm: matches!(self.environment.weather, W::ElectricStorm | W::IonStorm | W::DustStorm | W::CryoBlizzard),
             rod: None,
+            gravity: self.player_gravity(),
         }
     }
 
@@ -162,7 +163,15 @@ impl Game {
             time,
             &s,
             |p| loaded(p).then(|| stream.ground_below(p.normalize(), p.length(), &self.generator, radius)),
-            |p| sea.filter(|level| p.length() < *level),
+            |p| {
+                if let Some(level) = sea.filter(|level| p.length() < *level) {
+                    return Some(level);
+                }
+                // Rivers and lakes above sea level.
+                let d = p.normalize();
+                let wet = |h: f64| stream.voxel_at(p + d * h, &self.generator, radius).is_liquid();
+                wet(0.3).then(|| p.length() + (1..12).map(f64::from).find(|h| !wet(h + 0.3)).unwrap_or(12.0))
+            },
         );
         self.exo = exo;
         self.exo.slick = out.slick;
@@ -200,7 +209,7 @@ impl Game {
     }
 
     /// One wound: blows meet the guard and armor, elements the suit's filters.
-    fn suffer(&mut self, raw: f64, hazard: Option<usize>) {
+    pub(super) fn suffer(&mut self, raw: f64, hazard: Option<usize>) {
         if self.inventory.creative || self.mode != Mode::Foot {
             return;
         }
@@ -390,18 +399,13 @@ impl Game {
             self.hitstop = 0.045;
             self.camera_kick = (self.camera_kick + 0.5).min(1.0);
             self.burst(at, [0.86, 0.52, 0.34]);
-            if let Some(dead) = self.exo.hurt(i, damage, push) {
-                let p = dead.phylum();
-                self.progress.xp += (4.0 + dead.size * 1.5).min(60.0) as u32;
-                self.pay(p.yields, 1 + (dead.size.sqrt() * 0.6) as u32, at, dead.key);
-                if p.has(life::look::SHELL | life::look::METAL) {
-                    self.drops.spawn(biomatter::CHITIN, 1 + (dead.size / 6.0) as u32, at, up * 2.0);
-                } else if p.rooted() || matches!(p.plan, Plan::Blob | Plan::Jelly) {
-                    self.drops.spawn(biomatter::RESIN, 1, at, up * 2.0);
-                }
-                if p.tier() == life::LifeScaleTier::ApexCreature || p.home == Home::Anomaly || life::profile(dead.id, 0).can_phase_teleport {
-                    self.drops.spawn(biomatter::CORE, 1, at, up * 2.4);
-                }
+            let c = &mut self.exo.creatures[i];
+            if let Some(track) = c.remote {
+                c.flash = 0.18;
+                let mob = crate::net::proto::MobId::Creature(c.key);
+                self.party.deeds.push((track.owner, crate::net::proto::Deed::Hit { mob, damage, push, stun: 0.0 }));
+            } else if let Some(dead) = self.exo.hurt(i, damage, push) {
+                self.progress.xp += self.fell_creature(&dead);
             }
             return true;
         }
@@ -425,6 +429,23 @@ impl Game {
             self.sounds.push(crate::audio::Sfx::Hit);
         }
         true
+    }
+
+    /// Loot of a slain creature; returns the experience.
+    pub(crate) fn fell_creature(&mut self, dead: &crate::simulation::exobio::Creature) -> u32 {
+        let p = dead.phylum();
+        let at = dead.center();
+        let up = at.normalize();
+        self.pay(p.yields, 1 + (dead.size.sqrt() * 0.6) as u32, at, dead.key);
+        if p.has(life::look::SHELL | life::look::METAL) {
+            self.drops.spawn(biomatter::CHITIN, 1 + (dead.size / 6.0) as u32, at, up * 2.0);
+        } else if p.rooted() || matches!(p.plan, Plan::Blob | Plan::Jelly) {
+            self.drops.spawn(biomatter::RESIN, 1, at, up * 2.0);
+        }
+        if p.tier() == life::LifeScaleTier::ApexCreature || p.home == Home::Anomaly || life::profile(dead.id, 0).can_phase_teleport {
+            self.drops.spawn(biomatter::CORE, 1, at, up * 2.4);
+        }
+        (4.0 + dead.size * 1.5).min(60.0) as u32
     }
 
     /// One blow on a giant: every third pays; organs (lit veins) pay a core.
@@ -525,6 +546,15 @@ impl Game {
     pub fn exo_warnings(&self) -> Vec<(&'static str, bool)> {
         let mut out = Vec::new();
         let here = self.astronaut;
+        if self.trial_left().is_some() {
+            out.push(("PROVAÇÃO", true));
+        }
+        if self.chill > 2.0 {
+            out.push(("FRIO: MAIS LENTO", true));
+        }
+        if let Some(line) = &self.line {
+            out.push(if line.bite > 0.0 { ("FISGOU: PUXE!", true) } else { ("LINHA NA ÁGUA", false) });
+        }
         if self.exo.worms.iter().any(|w| w.state != WormState::Quiet) {
             out.push(("SISMO: VERME", true));
         } else if self.exo.worms.iter().any(|w| w.noise > 2.0) {

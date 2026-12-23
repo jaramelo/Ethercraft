@@ -44,6 +44,8 @@ pub struct BlockTicks {
     rng: u64,
     /// Off on worlds with almost no gravity.
     pub loose_falls: bool,
+    /// Another player's machine runs grass and leaves around here.
+    pub follows: bool,
 }
 
 impl Default for BlockTicks {
@@ -54,6 +56,7 @@ impl Default for BlockTicks {
             timer: 0.0,
             rng: 0x9e37_79b9_7f4a_7c15,
             loose_falls: true,
+            follows: false,
         }
     }
 }
@@ -93,7 +96,9 @@ impl BlockTicks {
         self.timer += dt;
         if self.timer >= RANDOM_TICK_S {
             self.timer = 0.0;
-            changed += self.random_ticks(chunks, player);
+            if !self.follows {
+                changed += self.random_ticks(chunks, player);
+            }
         }
         changed
     }

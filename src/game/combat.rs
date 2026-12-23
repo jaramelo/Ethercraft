@@ -72,7 +72,14 @@ impl Game {
         // Heavier shove than before: the target visibly flies back.
         enemy.knock = shove * push_speed * 1.4 * resist * planet_rules::shove_factor(g);
         let kind = enemy.kind;
-        let (dead, at) = (enemy.health <= 0.0, enemy.position);
+        let at = enemy.position;
+        if let Some(track) = &enemy.remote {
+            // Its keeper takes the wound, pays the loot and the experience.
+            let mob = crate::net::proto::MobId::Enemy(enemy.uid);
+            let stun = std::mem::take(&mut enemy.cooldown);
+            self.party.deeds.push((track.owner, crate::net::proto::Deed::Hit { mob, damage, push: enemy.knock, stun }));
+        }
+        let dead = enemy.health <= 0.0 && enemy.remote.is_none();
         let sp = spec(kind);
         if self.feedback_bursts.len() < 32 {
             self.feedback_bursts.push((
@@ -92,24 +99,27 @@ impl Game {
             self.sounds.push(sound);
         }
         if dead {
-            self.enemies.items.remove(index);
-            self.drops.spawn(
-                sp.drop,
-                1 + u32::from(kind == EnemyKind::Guardian) * 2,
-                at + up * 0.4,
-                up * 2.0,
-            );
-            if matches!(kind, EnemyKind::EnforcerMech | EnemyKind::Guardian) {
-                self.drops.spawn(404, 1, at + up * 0.4, up * 2.2);
-            }
-            self.progress.xp += sp.xp;
-            if crate::simulation::enemies::is_robot(kind) {
-                self.progress.flags |= crate::progression::FLAG_ROBOT;
-            }
-            if kind == EnemyKind::Guardian {
-                self.progress.flags |= crate::progression::FLAG_BOSS;
-            }
+            let (xp, flags) = self.fell_enemy(index);
+            self.progress.xp += xp;
+            self.progress.flags |= flags;
         }
+    }
+
+    /// Removes a slain enemy and drops its loot; the experience and progress
+    /// flags belong to whoever killed it.
+    pub(crate) fn fell_enemy(&mut self, index: usize) -> (u32, u32) {
+        use crate::simulation::enemies::{is_robot, spec, EnemyKind};
+        let enemy = self.enemies.items.remove(index);
+        let (kind, sp) = (enemy.kind, spec(enemy.kind));
+        let up = enemy.position.normalize();
+        let at = enemy.position + up * 0.4;
+        self.drops.spawn(sp.drop, 1 + u32::from(kind == EnemyKind::Guardian) * 2, at, up * 2.0);
+        if matches!(kind, EnemyKind::EnforcerMech | EnemyKind::Guardian) {
+            self.drops.spawn(404, 1, at, up * 2.2);
+        }
+        let robot = if is_robot(kind) { crate::progression::FLAG_ROBOT } else { 0 };
+        let boss = if kind == EnemyKind::Guardian { crate::progression::FLAG_BOSS } else { 0 };
+        (sp.xp, robot | boss)
     }
 
     /// Left click: `wall_m` is how far the first block is along the view.

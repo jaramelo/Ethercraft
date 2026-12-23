@@ -79,6 +79,10 @@ impl WorkQueue {
         }
     }
 
+    fn busy(&self, pos: ChunkPos) -> bool {
+        self.state.lock().is_ok_and(|s| s.in_flight.contains(&pos))
+    }
+
     fn finish(&self, pos: ChunkPos) {
         if let Ok(mut state) = self.state.lock() {
             state.in_flight.remove(&pos);
@@ -134,6 +138,10 @@ pub struct ChunkStreamer {
     mesh_versions: HashMap<ChunkPos, u64>,
     content_versions: HashMap<ChunkPos, u64>,
     pub store: Option<std::sync::Arc<DeltaStore>>,
+    /// This player's edits, waiting to be told to the others.
+    pub outbox: Option<Vec<(ChunkPos, [u8; 3], Voxel)>>,
+    /// Edited by someone else while being generated.
+    late: HashSet<ChunkPos>,
     planet_seed: u64,
     center: Option<ChunkPos>,
     /// Eye of the last request and the smoothed direction it moves in.
@@ -156,8 +164,18 @@ impl ChunkStreamer {
         radius_m: f64,
         save_dir: Option<PathBuf>,
     ) -> Self {
+        Self::with_store(planet_seed, radius_m, save_dir.map(|p| std::sync::Arc::new(DeltaStore::new(p, world_seed))))
+    }
+
+    /// Another planet of the same world.
+    pub fn elsewhere(&self, planet_seed: u64, radius_m: f64) -> Self {
+        let mut next = Self::with_store(planet_seed, radius_m, self.store.clone());
+        next.outbox = self.outbox.as_ref().map(|_| Vec::new());
+        next
+    }
+
+    pub fn with_store(planet_seed: u64, radius_m: f64, store: Option<std::sync::Arc<DeltaStore>>) -> Self {
         let (output, ready) = mpsc::channel();
-        let store = save_dir.map(|p| std::sync::Arc::new(DeltaStore::new(p, world_seed)));
         let work = std::sync::Arc::new(WorkQueue::default());
         let workers = crate::core::threads::generator_workers();
         for index in 0..workers {
@@ -219,6 +237,8 @@ impl ChunkStreamer {
             mesh_versions: HashMap::new(),
             content_versions: HashMap::new(),
             store,
+            outbox: None,
+            late: HashSet::new(),
             planet_seed,
             center: None,
             course: (DVec3::ZERO, DVec3::ZERO),
@@ -555,7 +575,12 @@ impl ChunkStreamer {
             };
             self.work.finish(pos);
             if self.center.map_or(true, |_| self.wanted_set.contains(&pos)) {
-                let chunk = chunk?;
+                let mut chunk = chunk?;
+                if self.late.remove(&pos) {
+                    if let Some(store) = &self.store {
+                        store.apply(self.planet_seed, pos, &mut chunk)?;
+                    }
+                }
                 self.chunks.insert(pos, std::sync::Arc::new(chunk));
                 self.invalidate(pos);
                 changed = true;
@@ -754,6 +779,9 @@ impl ChunkStreamer {
                 chunk.set(xyz[0] as usize, xyz[1] as usize, xyz[2] as usize, *voxel);
             }
             self.invalidate(pos);
+            if let Some(outbox) = &mut self.outbox {
+                outbox.extend(cells.iter().map(|(xyz, v)| (pos, *xyz, *v)));
+            }
             // Block ticks and signals look at a bounded sample of changes.
             self.updates.extend(cells.iter().take(96).map(|(xyz, _)| (pos, *xyz)));
             written += cells.len();
@@ -776,13 +804,71 @@ impl ChunkStreamer {
         );
         self.invalidate(pos);
         self.updates.push((pos, xyz));
+        if let Some(outbox) = &mut self.outbox {
+            outbox.push((pos, xyz, voxel));
+        }
         Ok(true)
+    }
+
+    /// Edits made by another player, on any planet. True when what is loaded
+    /// here changed. Their consequences (water, falling sand) are run by the
+    /// author, so `updates` stays out of it.
+    pub fn accept(&mut self, planet: u64, edits: &[(ChunkPos, [u8; 3], Voxel)]) -> std::io::Result<bool> {
+        let mut by_chunk: HashMap<ChunkPos, Vec<([u8; 3], Voxel)>> = HashMap::new();
+        for (pos, xyz, voxel) in edits {
+            by_chunk.entry(*pos).or_default().push((*xyz, *voxel));
+        }
+        let mut changed = false;
+        for (pos, cells) in by_chunk {
+            if let Some(store) = &self.store {
+                store.edit_many(planet, pos, &cells)?;
+            }
+            if planet != self.planet_seed {
+                continue;
+            }
+            let Some(chunk) = self.chunks.get_mut(&pos) else {
+                if self.work.busy(pos) {
+                    self.late.insert(pos);
+                }
+                continue;
+            };
+            let chunk = std::sync::Arc::make_mut(chunk);
+            for (xyz, v) in &cells {
+                chunk.set(xyz[0] as usize, xyz[1] as usize, xyz[2] as usize, *v);
+            }
+            self.invalidate(pos);
+            changed = true;
+        }
+        Ok(changed)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn edits_of_others_reach_loaded_chunks_and_those_still_being_made() {
+        let pos = ChunkPos::new(0, 0, 0);
+        let mut guest = ChunkStreamer::with_store(5, 1000.0, Some(std::sync::Arc::new(DeltaStore::in_memory())));
+        guest.outbox = Some(Vec::new());
+        guest.seed([(pos, ChunkData::empty())]);
+        assert!(guest.accept(5, &[(pos, [1, 1, 1], Voxel::BASALT)]).unwrap());
+        assert_eq!(guest.chunks[&pos].get(1, 1, 1), Voxel::BASALT);
+        assert!(guest.outbox.as_ref().unwrap().is_empty() && guest.updates.is_empty(), "no echo");
+        assert!(!guest.accept(6, &[(pos, [2, 1, 1], Voxel::BASALT)]).unwrap(), "another planet");
+        assert_eq!(guest.chunks[&pos].get(2, 1, 1), Voxel::AIR);
+        // Generated before the edit arrived, delivered after it.
+        let far = ChunkPos::new(9, 9, 9);
+        guest.work.state.lock().unwrap().in_flight.insert(far);
+        let (output, ready) = mpsc::channel();
+        guest.ready = ready;
+        output.send((far, Ok(ChunkData::empty()))).unwrap();
+        assert!(!guest.accept(5, &[(far, [3, 3, 3], Voxel::BASALT)]).unwrap());
+        guest.receive().unwrap();
+        assert_eq!(guest.chunks[&far].get(3, 3, 3), Voxel::BASALT);
+        guest.edit(pos, [4, 4, 4], Voxel::BASALT).unwrap();
+        assert_eq!(guest.outbox.take().unwrap(), [(pos, [4, 4, 4], Voxel::BASALT)]);
+    }
     #[test]
     fn editing_uses_copy_on_write_for_inflight_mesh_snapshots() {
         let mut stream = ChunkStreamer::new(1, 2, 1000.0, None);

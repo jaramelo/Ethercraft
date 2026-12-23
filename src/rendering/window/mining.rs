@@ -273,8 +273,11 @@ impl Viewport {
             return false;
         }
         if let Some(hit) = target {
-            if game.harvest_producer(hit.cell, hit.block, chunks) {
+            if game.harvest_producer(hit.cell, hit.block, chunks) || game.fertilize(hit.cell, hit.block, chunks) {
                 return true;
+            }
+            if let Some(changed) = game.use_composter(hit.cell, hit.block, chunks) {
+                return changed;
             }
         }
         if let Some(hit) = target.filter(|h| h.block.id == crate::voxel::block::SWITCH) {
@@ -298,6 +301,18 @@ impl Viewport {
             return false;
         }
         if let Some(hit) = target.filter(|h| crate::tools::is_station(h.block.id)) {
+            if let Some(friend) = game.party.using(&game.station_key(hit.cell)) {
+                let line = format!("{} está usando.", game.party.name(friend));
+                game.chat.print(line);
+                return false;
+            }
+            if game.crouched
+                && hit.block.id == crate::voxel::block::CHEST
+                && matches!(hit.block.state_data, crate::universe::ruins::LOOT_CHEST | crate::universe::ruins::RELIC_CHEST)
+                && game.start_trial(hit.cell, hit.cell.center(chunks.grid))
+            {
+                return false;
+            }
             if hit.block.state_data == crate::universe::ruins::LOOT_CHEST {
                 game.open_loot_chest(hit.cell);
             } else if hit.block.state_data == crate::universe::ruins::RELIC_CHEST {
@@ -343,7 +358,7 @@ impl Viewport {
             game.rest_in_bed(hit.cell, chunks);
             return false;
         }
-        if game.try_guard() {
+        if game.use_rod(chunks) || game.try_guard() {
             return false;
         }
         if game.try_eat() {

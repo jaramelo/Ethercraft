@@ -23,6 +23,7 @@ mod inventory;
 mod items;
 mod mothership_store;
 mod navigation;
+mod net;
 mod preferences;
 mod progression;
 mod rendering;

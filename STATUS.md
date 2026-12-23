@@ -1,4 +1,15 @@
-# STATUS (21/12/2026)
+# STATUS (23/12/2026)
+- **Multijogador sem abrir portas:**
+  - `net/link.rs` (iroh/QUIC, convite, retransmissor de reserva), `net/proto.rs` (mensagens e validação), `net/mod.rs` (sessão do anfitrião e do visitante);
+  - `net/tables.rs`: baús, plantações, colmeias, colheita e rebanho por diferença; `net/mobs.rs` e `party.rs`: cada criatura roda na máquina do líder do grupo mais próximo;
+  - `rendering/window/online.rs`: entrar, sair, voltar ao próprio universo; `players/<chave>.ron` guarda cada visitante; `multiplayer.ron` guarda o convite;
+  - ensaio com duas cópias: `AETHER_NET=host|join` e `AETHER_NET_INVITE=<arquivo>`;
+  - **limites:** vermes, moradores e fluido de teste são locais; itens no chão de planeta sem o anfitrião somem ao fechar; sem descoberta em rede local sem internet.
+- **Física dos seres e pedidos atrasados (618 testes passando, 29 ignorados):**
+  - `simulation/body.rs`: caminhante único (degrau, parede, gravidade, desvio) para fauna, rebanho, moradores e filos; inimigos usam queda e desvio próprios;
+  - `game/angling.rs`: pesca, composteira, adubo e luz que impede nascimento de inimigo; `game/trials.rs`: provação em baú, invasão de vila, mapa no baú, animal que acha semente;
+  - `simulation/villagers.rs`: oferta fixa por período de 10 min, estoque de 12 trocas, gratidão por defesa.
+  - **Falta do plano `docs/ADAPTACAO_MINECRAFT.md`:** barco; lote 3 inteiro (minério por camada, veios, caverna de gelo: exige worldgen v13); caçador cego; profissões e preço por procura; vila que vende mapa; prévia do prêmio; acampamento, mercador, fogueira sinalizadora, cobre que envelhece.
 - **Update 21/12 (535 testes passando, 27 ignorados):** perda de itens em viagem/save/criativo; prioridade da thread de render; ferramentas Mark V-VI, drone, coleta orbital, robôs e criaturas novas, teclas trocáveis, controle, dificuldade; cinturões de asteroides agora existem; chuva não entra em casas. Pendências: assinatura do exe, sessão de 2 h, conferência visual de maravilhas, auroras e itens de conforto.
 - **Worldgen:** v12 (marcador A37C) é o padrão dos universos novos; `AETHER_WORLDGEN=8` a `11` cria uma anterior. v8 a v11 ficam congeladas.
 - **Fechamento da Exobiologia (594 testes passando, 29 ignorados):**

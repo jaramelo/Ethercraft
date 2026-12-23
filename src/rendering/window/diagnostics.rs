@@ -69,7 +69,6 @@ impl Diagnostics {
         app_state: &mut AppState,
         journey: &mut Option<Journey>,
         save_dir: Option<&std::path::Path>,
-        world_seed: u64,
         target: &winit::event_loop::EventLoopWindowTarget<()>,
     ) {
         // Interface screenshots: once on foot after the landing, open the
@@ -382,9 +381,9 @@ impl Diagnostics {
                     Some((cell, index)) => {
                         eprintln!("[WORLDGEN] class {class} found in sector [{}, {}, {}] body {index}", cell.x, cell.y, cell.z);
                         if cell != game.navigation.sector() {
-                            jump_world_to_new_system(game, chunks, viewport, save_dir.as_deref(), cell, world_seed);
+                            jump_world_to_new_system(game, chunks, viewport, save_dir.as_deref(), cell);
                         }
-                        jump_world_to_planet(game, chunks, viewport, save_dir.as_deref(), index, world_seed);
+                        jump_world_to_planet(game, chunks, viewport, save_dir.as_deref(), index);
                         crate::rendering::window::dock_mothership(game);
                         game.park_in_orbit();
                     }

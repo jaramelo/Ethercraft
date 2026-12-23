@@ -335,6 +335,8 @@ pub fn nutrition(id: u16) -> Option<f64> {
         COOKED_EGG => 44.0,
         MEAT => 10.0,
         COOKED_MEAT => 50.0,
+        crate::comfort::FISH => 8.0,
+        crate::comfort::GRILLED_FISH => 42.0,
         _ => return None,
     })
 }

@@ -21,14 +21,47 @@ pub struct DeltaStore {
     root: PathBuf,
     world_seed: u64,
     writes: Mutex<()>,
+    /// A guest keeps the host's world only while connected.
+    memory: Option<Mutex<Memory>>,
 }
 
+type Memory = std::collections::HashMap<(u64, ChunkPos), BTreeMap<u16, Voxel>>;
+
 impl DeltaStore {
+    pub fn in_memory() -> Self {
+        Self { memory: Some(Mutex::default()), ..Self::new(PathBuf::new(), 0) }
+    }
+
+    /// Every edited chunk of a planet.
+    pub fn list(&self, planet_seed: u64) -> io::Result<Vec<ChunkPos>> {
+        if let Some(memory) = &self.memory {
+            let memory = memory.lock().map_err(|_| io::Error::other("delta store lock poisoned"))?;
+            return Ok(memory.keys().filter(|k| k.0 == planet_seed).map(|k| k.1).collect());
+        }
+        let path = self.path(planet_seed, ChunkPos::new(0, 0, 0));
+        let files = match fs::read_dir(path.parent().expect("delta path has parent")) {
+            Ok(files) => files,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error),
+        };
+        let mut out = Vec::new();
+        for file in files {
+            let name = file?.file_name().to_string_lossy().into_owned();
+            let Some(stem) = name.strip_suffix(".delta") else { continue };
+            let at: Vec<i64> = stem.split('_').filter_map(|n| n.parse().ok()).collect();
+            if let [x, y, z] = at[..] {
+                out.push(ChunkPos::new(x, y, z));
+            }
+        }
+        Ok(out)
+    }
+
     pub fn new(root: impl Into<PathBuf>, world_seed: u64) -> Self {
         Self {
             root: root.into(),
             world_seed,
             writes: Mutex::new(()),
+            memory: None,
         }
     }
 
@@ -55,6 +88,10 @@ impl DeltaStore {
     /// are ignored; a damaged log keeps the edits before the first bad record and
     /// a copy of the whole file is set aside as `.corrupt` (never fatal).
     pub fn load(&self, planet_seed: u64, pos: ChunkPos) -> io::Result<BTreeMap<u16, Voxel>> {
+        if let Some(memory) = &self.memory {
+            let memory = memory.lock().map_err(|_| io::Error::other("delta store lock poisoned"))?;
+            return Ok(memory.get(&(planet_seed, pos)).cloned().unwrap_or_default());
+        }
         let path = self.path(planet_seed, pos);
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
@@ -94,6 +131,12 @@ impl DeltaStore {
                 io::ErrorKind::InvalidInput,
                 "voxel coordinate outside chunk",
             ));
+        }
+        if let Some(memory) = &self.memory {
+            let mut memory = memory.lock().map_err(|_| io::Error::other("delta store lock poisoned"))?;
+            let known = memory.entry((planet_seed, pos)).or_default();
+            known.extend(edits.iter().map(|(xyz, v)| (ChunkData::index(xyz[0] as usize, xyz[1] as usize, xyz[2] as usize) as u16, *v)));
+            return Ok(());
         }
         let _guard = self
             .writes
@@ -252,6 +295,11 @@ mod tests {
         assert_eq!(chunk.get(1, 2, 3), Voxel::AIR);
         assert!(reopened.load(124, pos).unwrap().is_empty());
         assert!(reopened.edit(123, pos, [32, 0, 0], Voxel::AIR).is_err());
+        assert_eq!(reopened.list(123).unwrap(), [pos]);
+        assert!(reopened.list(7).unwrap().is_empty());
+        let guest = DeltaStore::in_memory();
+        guest.edit(123, pos, [1, 2, 3], Voxel::BASALT).unwrap();
+        assert_eq!((guest.load(123, pos).unwrap(), guest.list(123).unwrap()), (BTreeMap::from([(ChunkData::index(1, 2, 3) as u16, Voxel::BASALT)]), vec![pos]));
         fs::remove_dir_all(root).unwrap();
     }
 

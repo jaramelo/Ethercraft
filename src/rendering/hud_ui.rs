@@ -31,6 +31,10 @@ pub struct HudUi {
     state: egui_winit::State,
     renderer: egui_wgpu::Renderer,
     commands: Vec<HudCommand>,
+    /// Other players in sight: name, place on the screen (-1..1), health.
+    pub name_tags: Vec<(String, [f32; 2], f32)>,
+    /// Everyone else: name, round trip in ms, through a relay.
+    pub players: Vec<(String, Option<(u32, bool)>)>,
     creative: super::creative_ui::CreativeUi,
     builder_radius: f64,
     builder_height: f64,
@@ -150,6 +154,12 @@ fn compass(ctx: &egui::Context, game: &Game) {
     };
     if game.ship.distance(game.astronaut) > 6.0 && game.ship.length() < game.planet.radius_m + 2_000.0 {
         marker(game.ship, "▲ SSTO", egui::Color32::from_rgb(130, 210, 235));
+    }
+    for peer in &game.party.peers {
+        if peer.pose.is_some_and(|p| p.planet == game.planet.seed && p.mode != 2) {
+            let at = if peer.pose.is_some_and(|p| p.mode == 1) { peer.ship } else { peer.at };
+            marker(at, &format!("☺ {}", peer.name), egui::Color32::from_rgb(255, 214, 120));
+        }
     }
     if let Some(site) = game.landing_site {
         let at = glam::DVec3::from_array(site).normalize_or_zero() * game.astronaut.length();
@@ -659,6 +669,8 @@ impl HudUi {
             state,
             renderer,
             commands: Vec::new(),
+            name_tags: Vec::new(),
+            players: Vec::new(),
             creative: super::creative_ui::CreativeUi::new(),
             builder_radius: 6.0,
             builder_height: 8.0,
@@ -1876,7 +1888,11 @@ impl HudUi {
                     .anchor(egui::Align2::CENTER_TOP, [0.0, 40.0])
                     .show(ctx, |ui| {
                         egui::Frame::none().fill(egui::Color32::from_black_alpha(190)).inner_margin(10.0).show(ui, |ui| {
-                            ui.label("Jogadores: Astronauta (você)");
+                            ui.label(format!("{} (você)", game.player_name));
+                            for (name, route) in &self.players {
+                                let ping = route.map_or(String::new(), |(ms, relay)| format!("  ·  {ms} ms{}", if relay { " via retransmissor" } else { "" }));
+                                ui.label(format!("{name}{ping}"));
+                            }
                         });
                     });
             }
@@ -1959,6 +1975,16 @@ impl HudUi {
                 controls_window(ctx, game);
             }
             if game.mode == Mode::Foot && game.show_compass && game.transfer.is_none() && game.hud_stage() >= 1 {
+                for (name, at, health) in &self.name_tags {
+                    let screen = ctx.screen_rect();
+                    let spot = egui::pos2(screen.center().x + at[0] * screen.width() * 0.5, screen.center().y - at[1] * screen.height() * 0.5);
+                    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("name_tags")));
+                    let color = if *health < 30.0 { egui::Color32::from_rgb(255, 130, 110) } else { egui::Color32::WHITE };
+                    let text = painter.layout_no_wrap(name.clone(), egui::FontId::proportional(13.0), color);
+                    let back = egui::Rect::from_center_size(spot, text.size() + egui::vec2(10.0, 4.0));
+                    painter.rect_filled(back, 3.0, egui::Color32::from_black_alpha(120));
+                    painter.galley(back.min + egui::vec2(5.0, 2.0), text, color);
+                }
                 compass(ctx, game);
             }
             if !game.inventory_open && !game.hud_hidden && game.transfer.is_none() {
@@ -2019,12 +2045,12 @@ impl HudUi {
                             });
                         });
                 }
-                if let Some(text) = game.animal_prompt().filter(|_| !game.journal_open && !game.inventory_open) {
+                if let Some(text) = game.villager_prompt().or_else(|| game.animal_prompt().map(str::to_owned)).filter(|_| !game.journal_open && !game.inventory_open) {
                     egui::Area::new(egui::Id::new("animal_prompt"))
                         .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -172.0])
                         .interactable(false)
                         .show(ctx, |ui| {
-                            ui.label(game.keymap.prompt(text));
+                            ui.label(game.keymap.prompt(&text));
                         });
                 }
                 if let Some(prop) = game.nearest_prop().filter(|_| !game.controls_open && !game.journal_open && !game.inventory_open) {

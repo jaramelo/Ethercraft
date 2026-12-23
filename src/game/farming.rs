@@ -125,6 +125,11 @@ impl Game {
                 self.crops.remove(&key);
                 continue;
             }
+            // Whoever is nearest grows it; the others hear the result.
+            let at = crate::voxel::interaction::Cell { chunk: pos, xyz }.center(grid);
+            if self.party.keeper(at) != self.party.me {
+                continue;
+            }
             if voxel.orientation == crate::voxel::block::SAPLING_ORIENTATION {
                 let salt = crate::core::seed::spatial_seed(
                     planet,
@@ -212,6 +217,16 @@ impl Game {
                     })
                 })
             });
+            // Rows of one crop, with another or none between them, grow faster;
+            // so does a field that bees visit.
+            let near = |a: i32, b: i32, h: i32| {
+                let (p, c) = grid.offset(pos, xyz, [a, b, h]);
+                chunks.chunks.get(&p).map(|chunk| chunk.get(c[0] as usize, c[1] as usize, c[2] as usize))
+            };
+            let same = |a, b| near(a, b, 0).is_some_and(|v| v.id == voxel.id && v.orientation == voxel.orientation);
+            let rows = (same(1, 0) || same(-1, 0)) != (same(0, 1) || same(0, -1));
+            let bees = (-4..=4).any(|a| (-4..=4).any(|b| (-1..=2).any(|h| near(a, b, h).is_some_and(|v| v.id == crate::rendering::building_blocks::HIVE))));
+            let care = if rows { 1.5 } else { 1.0 } * if bees { 1.25 } else { 1.0 };
             let owed = self.owed_growth(&key);
             let age = self.crops.entry(key).or_insert(0.0);
             let climate = if species.cultivar == 0 {
@@ -219,7 +234,7 @@ impl Game {
             } else {
                 (1.0 - (temp - species.ideal_temperature).abs() / 18.0).clamp(0.2, 1.0)
             };
-            *age += (STEP_S + owed) * if watered { 2.0 } else { 1.0 } * climate;
+            *age += (STEP_S + owed) * if watered { 2.0 } else { 1.0 } * climate * care;
             let stage = (*age / species.stage_seconds).min(3.0) as u8;
             if stage != voxel.state_data {
                 if greenhouse {
@@ -268,6 +283,9 @@ impl Game {
                 chunks.chunks.get(&p).map(|ch| ch.get(c[0] as usize, c[1] as usize, c[2] as usize))
             };
             let center = crate::voxel::interaction::Cell { chunk: pos, xyz }.center(grid);
+            if self.party.keeper(center) != self.party.me {
+                continue;
+            }
             let daylight = self.environment.sun_elevation(center.to_array()) > 0.0;
             let rate = if voxel.id == HIVE {
                 // Pollinators need flowering crops nearby and daylight.

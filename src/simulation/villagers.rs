@@ -93,6 +93,7 @@ pub struct Villager {
     pub heading: f64,
     pub speed: f64,
     pub phase: f64,
+    pub fall: f64,
 }
 
 /// What a village owes to the player's trades.
@@ -103,6 +104,52 @@ pub struct Village {
     pub level: u8,
     /// World clock of the last trade or growth.
     pub since: f64,
+    /// Trades already made in the current stock period.
+    #[serde(default)]
+    pub used: (i64, u32),
+    /// World clock until which the village pays back a defence.
+    #[serde(default)]
+    pub thanks: f64,
+}
+
+/// Offers stay put, and the shelves are full again, once per period.
+pub const RESTOCK_S: f64 = 600.0;
+pub const STOCK: u32 = 12;
+const THANKS_S: f64 = 1200.0;
+
+pub fn period(clock: f64) -> i64 {
+    (clock / RESTOCK_S) as i64
+}
+
+/// Trades the village still accepts now.
+pub fn stock(villages: &[Village], site: u64, clock: f64) -> u32 {
+    let used = villages.iter().find(|v| v.site == site).filter(|v| v.used.0 == period(clock)).map_or(0, |v| v.used.1);
+    STOCK.saturating_sub(used)
+}
+
+/// Extra units per trade: the village's level, and gratitude.
+pub fn bonus(villages: &[Village], site: u64, clock: f64) -> u16 {
+    villages.iter().find(|v| v.site == site).map_or(0, |v| u16::from(v.level)) + u16::from(grateful(villages, site, clock))
+}
+
+/// Still thanking for a defence: nobody raids it meanwhile.
+pub fn grateful(villages: &[Village], site: u64, clock: f64) -> bool {
+    villages.iter().any(|v| v.site == site && clock < v.thanks)
+}
+
+fn village(villages: &mut Vec<Village>, site: u64, clock: f64) -> &mut Village {
+    let i = villages.iter().position(|v| v.site == site).unwrap_or_else(|| {
+        villages.push(Village { site, trades: 0, level: 0, since: clock, used: (0, 0), thanks: 0.0 });
+        villages.len() - 1
+    });
+    &mut villages[i]
+}
+
+/// Raiders beaten: worth three trades, and better prices for a while.
+pub fn defend(villages: &mut Vec<Village>, site: u64, clock: f64) {
+    let v = village(villages, site, clock);
+    v.trades += 3;
+    v.thanks = clock + THANKS_S;
 }
 
 /// Trades that unlock each level, and the absence needed to grow.
@@ -111,13 +158,12 @@ const GROWTH_S: f64 = 600.0;
 
 /// Counts a trade; returns the village level.
 pub fn record_trade(villages: &mut Vec<Village>, site: u64, clock: f64) -> u8 {
-    let i = villages.iter().position(|v| v.site == site).unwrap_or_else(|| {
-        villages.push(Village { site, trades: 0, level: 0, since: clock });
-        villages.len() - 1
-    });
-    villages[i].trades += 1;
-    villages[i].since = clock;
-    villages[i].level
+    let v = village(villages, site, clock);
+    v.trades += 1;
+    v.since = clock;
+    let now = period(clock);
+    v.used = if v.used.0 == now { (now, v.used.1 + 1) } else { (now, 1) };
+    v.level
 }
 
 /// The player arrives: a traded-with village grew while they were away.
@@ -137,7 +183,7 @@ pub fn arrive(villages: &mut [Village], site: u64, clock: f64) -> (u8, bool) {
 #[derive(Default)]
 pub struct Villagers {
     pub items: Vec<Villager>,
-    active_site: Option<u64>,
+    pub(crate) active_site: Option<u64>,
     /// Where a village just grew, and its new level; lit by the world tick.
     pub grown: Option<(DVec3, u8)>,
     refresh_timer: f64,
@@ -190,6 +236,7 @@ impl Villagers {
         radius: f64,
         mut arrive: impl FnMut(u64) -> (u8, bool),
         ground: impl Fn(DVec3, f64) -> f64,
+        blocks: &super::livestock::Ground<impl Fn(DVec3) -> bool, impl Fn(DVec3) -> bool>,
     ) {
         self.refresh_timer -= dt;
         if self.refresh_timer <= 0.0 {
@@ -231,6 +278,7 @@ impl Villagers {
                                     heading: unit_float(vid >> 8) * std::f64::consts::TAU,
                                     speed: 0.0,
                                     phase: unit_float(vid >> 16) * std::f64::consts::TAU,
+                                    fall: 0.0,
                                 });
                             }
                         }
@@ -258,7 +306,7 @@ impl Villagers {
                 // Stop and face the astronaut politely when conversing.
                 let flat = to_player - up * to_player.dot(up);
                 if flat.length_squared() > 0.01 {
-                    v.heading = flat.dot(east).atan2(flat.dot(north));
+                    v.heading = super::biosphere::steer_heading(v.heading, flat.dot(east).atan2(flat.dot(north)), dt);
                 }
                 v.speed = 0.0;
                 if v.clade == Clade::Fairy {
@@ -268,31 +316,40 @@ impl Villagers {
                 }
                 continue;
             }
-            let t = time * 0.22 + v.phase;
-            let target = v.home + east * (t.sin() * 3.4) + north * ((t * 0.77).cos() * 3.4);
+            // Goes to a spot near home, stops there, picks another.
+            let trip = mix64(v.id ^ (time / 9.0 + (v.id % 9) as f64 / 9.0) as u64);
+            let angle = unit_float(trip) * std::f64::consts::TAU;
+            let target = v.home + (east * angle.cos() + north * angle.sin()) * (4.0 * unit_float(trip >> 20));
             let delta = target - v.position;
             let flat = delta - up * delta.dot(up);
-            if flat.length() > 0.35 {
-                let dir = flat.normalize();
-                v.heading = dir.dot(east).atan2(dir.dot(north));
-                let pace = if v.clade == Clade::Fairy { 1.35 } else { 1.05 };
-                let next_d = (v.position + dir * pace * dt).normalize();
-                let g = ground(next_d, v.position.length() + 2.0);
-                if (g - v.position.length()).abs() < 1.8 {
-                    let hover = if v.clade == Clade::Fairy {
-                        0.45 + (time * 3.0 + v.phase).sin() * 0.14
-                    } else {
-                        0.0
-                    };
-                    v.position = next_d * (g + hover);
-                    v.speed = pace;
-                    v.phase += dt * 4.2;
-                } else {
-                    v.speed = 0.0;
+            let goal = if flat.length() > 0.5 { flat.normalize() } else { DVec3::ZERO };
+            let ahead = |heading: f64| east * heading.sin() + north * heading.cos();
+            let before = v.position;
+            if v.clade == Clade::Fairy {
+                if goal != DVec3::ZERO {
+                    v.heading = super::biosphere::steer_heading(v.heading, goal.dot(east).atan2(goal.dot(north)), dt);
+                }
+                let forward = ahead(v.heading);
+                let next = (v.position + forward * (1.35 * dt * forward.dot(goal).max(0.0))).normalize();
+                let height = ground(next, v.position.length() + 1.0) + 0.45 + (time * 3.0 + v.phase).sin() * 0.14;
+                if height - v.position.length() < 1.6 {
+                    let r = v.position.length();
+                    v.position = next * (r + (height - r) * (1.0 - (-dt * 5.0).exp()));
                 }
             } else {
-                v.speed = 0.0;
+                let body = super::body::Body { half_width: 0.25, height: f64::from(v.clade.height_m()) };
+                let frame = super::body::Frame::on_grid(blocks.grid, v.position);
+                let side = if v.id & 1 == 0 { 1.0 } else { -1.0 };
+                let way = if goal == DVec3::ZERO { goal } else { body.detour(v.position, frame, goal, side, 1.2, &blocks.solid, &blocks.liquid).unwrap_or(DVec3::ZERO) };
+                if way != DVec3::ZERO {
+                    v.heading = super::biosphere::steer_heading(v.heading, way.dot(east).atan2(way.dot(north)), dt);
+                }
+                let forward = ahead(v.heading);
+                body.walk(&mut v.position, &mut v.fall, frame, forward * (1.05 * forward.dot(way).max(0.0)), blocks.gravity, dt, &blocks.solid);
             }
+            let moved = v.position - before;
+            v.speed = (moved - up * moved.dot(up)).length() / dt.max(1e-6);
+            v.phase += v.speed * dt * 4.0;
         }
     }
 
@@ -329,6 +386,17 @@ mod tests {
         assert_eq!(arrive(&mut villages, 7, 900.0), (1, true));
         assert_eq!(arrive(&mut villages, 7, 9000.0), (1, false), "needs more trades");
         assert_eq!(arrive(&mut villages, 8, 9000.0), (0, false), "another village");
+    }
+
+    #[test]
+    fn a_village_runs_out_restocks_and_remembers_who_defended_it() {
+        let mut v = Vec::new();
+        for _ in 0..STOCK {
+            record_trade(&mut v, 7, 100.0);
+        }
+        assert_eq!((stock(&v, 7, 100.0), stock(&v, 7, 100.0 + RESTOCK_S), stock(&v, 8, 100.0)), (0, STOCK, STOCK));
+        defend(&mut v, 7, 100.0);
+        assert_eq!((bonus(&v, 7, 200.0), bonus(&v, 7, 100.0 + THANKS_S)), (1, 0));
     }
 
     #[test]

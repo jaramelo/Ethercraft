@@ -7,7 +7,7 @@ const CHUNK_MASK: usize = CHUNK_SIZE - 1;
 pub const CHUNK_VOLUME: usize = CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE;
 pub const VOXEL_SIZE_M: f64 = 1.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct ChunkPos {
     pub x: i64,
     pub y: i64,

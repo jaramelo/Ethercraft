@@ -8,6 +8,8 @@ pub enum Destination {
     Current,
     NewUniverse(u64),
     Saved,
+    /// A friend's world.
+    Visit,
     Planet(usize),
     System(GalaxyCell),
 }
@@ -49,6 +51,7 @@ impl Journey {
             ),
             Destination::NewUniverse(_) => "GERANDO NOVO UNIVERSO".into(),
             Destination::Saved => "RESTAURANDO EXPEDIÇÃO".into(),
+            Destination::Visit => "ENTRANDO NO MUNDO DO ANFITRIÃO".into(),
             Destination::Current => "PREPARANDO EXPEDIÇÃO".into(),
         }
     }
@@ -89,6 +92,13 @@ impl Journey {
                     "Universo pronto"
                 } else {
                     "Ano 5700: a Guerra no Céu extinguiu quase toda a humanidade. Restam estações, naves-mãe e mundos abandonados"
+                }
+            }
+            Destination::Visit => {
+                if ready {
+                    "Mundo recebido"
+                } else {
+                    "Recebendo as construções e o terreno"
                 }
             }
             Destination::Saved => {

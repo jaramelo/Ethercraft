@@ -45,6 +45,54 @@ fn tool_icon(id: u16) -> Option<egui::ColorImage> {
     Some(image)
 }
 
+/// Rod, fish and fertiliser, drawn on the same 24x24 grid as the tools.
+fn field_icon(id: u16) -> Option<egui::ColorImage> {
+    use crate::comfort::{FERTILIZER, FISH, GRILLED_FISH, ROD};
+    if !(ROD..=FERTILIZER).contains(&id) {
+        return None;
+    }
+    let mut image = egui::ColorImage::new([ICON_SIZE; 2], egui::Color32::TRANSPARENT);
+    for y in 0..ICON_SIZE {
+        for x in 0..ICON_SIZE {
+            let (u, v) = ((x / 2) as f32 - 12.0, (y / 2) as f32 - 12.0);
+            let c = match id {
+                ROD if (u + v).abs() < 1.5 && u.abs() <= 8.0 => Some([138, 94, 52]),
+                ROD if u == 8.0 && (-8.0..5.0).contains(&v) => Some([222, 226, 230]),
+                ROD if (7.0..=9.0).contains(&u) && (5.0..=7.0).contains(&v) => Some([206, 60, 48]),
+                FISH | GRILLED_FISH => {
+                    let raw = id == FISH;
+                    let hull = (u / 7.5).powi(2) + (v / 4.2).powi(2) <= 1.0;
+                    let tail = u < -5.0 && u >= -10.0 && v.abs() <= -u - 5.0;
+                    if (u, v) == (4.0, -1.0) {
+                        Some([20, 22, 26])
+                    } else if hull && !raw && (u + 12.0) % 4.0 < 1.0 {
+                        Some([74, 42, 24])
+                    } else if hull || tail {
+                        Some(match (raw, v > 1.0) {
+                            (true, false) => [92, 138, 168],
+                            (true, true) => [198, 214, 220],
+                            (false, false) => [182, 112, 56],
+                            (false, true) => [214, 156, 92],
+                        })
+                    } else {
+                        None
+                    }
+                }
+                FERTILIZER => {
+                    let heap = v <= 7.0 && v >= -4.0 + u.abs() * 1.1;
+                    let green = (u as i32 * 5 + v as i32 * 3).rem_euclid(11) == 0;
+                    heap.then_some(if green { [126, 176, 78] } else { [92, 62, 40] })
+                }
+                _ => None,
+            };
+            if let Some([r, g, b]) = c {
+                image.pixels[y * ICON_SIZE + x] = egui::Color32::from_rgb(r, g, b);
+            }
+        }
+    }
+    Some(image)
+}
+
 /// Original pixel pictograms, shared palette and top-left lighting. Cooked
 /// dishes display both ingredients rather than the generic resource diamond.
 fn food_icon(id: u16) -> Option<egui::ColorImage> {
@@ -408,7 +456,7 @@ pub fn build(
             if let Some(art) = tool_icon(item.id) {
                 return (item.id, art);
             }
-            if let Some(art) = food_icon(item.id) {
+            if let Some(art) = field_icon(item.id).or_else(|| food_icon(item.id)) {
                 return (item.id, art);
             }
             if let Some(art) = super::blocks_pixel::icon(item.id, ICON_SIZE) {

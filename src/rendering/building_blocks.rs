@@ -24,6 +24,8 @@ pub const BANNER_FIRST: u16 = 1143;
 /// Archaeology: suspicious earth (ruin floors) and the museum display case.
 pub const SUSPICIOUS: u16 = 1159;
 pub const DISPLAY_CASE: u16 = 1160;
+/// Organic scraps in, fertiliser out; `state_data` is the fill (0..=7).
+pub const COMPOSTER: u16 = 1161;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
@@ -47,6 +49,7 @@ pub enum Style {
     Banner,
     Suspicious,
     DisplayCase,
+    Composter,
 }
 
 /// The sixteen dyes, with the mineral that serves as each pigment.
@@ -167,6 +170,7 @@ pub fn defs() -> &'static [Def] {
         }
         push("Terra suspeita".into(), rgb([150, 124, 92]), Style::Suspicious, "Arqueologia");
         push("Vitrine de museu".into(), rgb([176, 214, 222]), Style::DisplayCase, "Arqueologia");
+        push("Composteira".into(), rgb([124, 86, 50]), Style::Composter, "Agricultura");
         out
     })
 }
@@ -233,7 +237,7 @@ pub fn family(id: u16) -> Option<crate::crafting::Family> {
         Style::Metal | Style::Grate => F::Metal,
         Style::Lamp => F::Carbon,
         Style::Suspicious | Style::DisplayCase => F::Sediment,
-        Style::Hive | Style::MushroomBed | Style::Hydroponic | Style::Artisan | Style::Painting | Style::Banner => F::Organic,
+        Style::Composter | Style::Hive | Style::MushroomBed | Style::Hydroponic | Style::Artisan | Style::Painting | Style::Banner => F::Organic,
     })
 }
 
@@ -249,6 +253,14 @@ pub fn last_layer() -> u32 {
     first_layer() + defs().len() as u32 - 1 + DISPLAY_VARIANTS
 }
 
+/// Layer of the display case holding piece `code` (0 = empty).
+pub fn case_layer(code: u8) -> u32 {
+    match u32::from(code).min(DISPLAY_VARIANTS) {
+        0 => first_layer() + u32::from(DISPLAY_CASE - FIRST_ID),
+        piece => first_layer() + defs().len() as u32 - 1 + piece,
+    }
+}
+
 pub fn material(id: u16) -> Option<MaterialDef> {
     let d = def(id)?;
     let (hardness, roughness, metallic, emission) = match d.style {
@@ -262,7 +274,7 @@ pub fn material(id: u16) -> Option<MaterialDef> {
         Style::Planks => (2.0, 0.75, 0.0, 0.0),
         Style::Metal => (5.0, 0.35, 0.9, 0.0),
         Style::Grate => (5.0, 0.40, 0.9, 0.0),
-        Style::Hive | Style::MushroomBed => (1.5, 0.85, 0.0, 0.0),
+        Style::Composter | Style::Hive | Style::MushroomBed => (1.5, 0.85, 0.0, 0.0),
         Style::Hydroponic => (2.0, 0.40, 0.0, 0.0),
         Style::Artisan => (2.0, 0.75, 0.0, 0.0),
         Style::Painting | Style::Banner => (0.8, 0.90, 0.0, 0.0),
@@ -501,6 +513,12 @@ fn pixel(d: &Def, x: i32, y: i32, h: &dyn Fn(i32, i32, u64) -> f32) -> (f32, u8)
                 (if slat { 0.72 } else { 0.95 + n * 0.08 }, 255)
             }
         }
+        Style::Composter => {
+            // Slatted bin: dark gaps show the scraps inside.
+            let post = x <= 1 || x >= 14;
+            let gap = !post && y.rem_euclid(5) == 4;
+            (if gap { 0.30 + h(x, y, 17) * 0.35 } else if post { 0.78 } else { 1.05 + n * 0.12 }, 255)
+        }
         Style::MushroomBed => {
             // Dark substrate with little red and pale caps.
             let cap = h(x / 3, y / 3, 13);
@@ -627,6 +645,7 @@ pub fn recipes() -> &'static [crate::crafting::Recipe] {
         let hive = id_of("Colmeia").unwrap_or(0);
         add(hive, 1, vec![exact(crate::voxel::block::PLANKS, 6), any_of(Family::Organic, 2)]);
         add(hive + 1, 1, vec![exact(28, 4), exact(crate::tools::MUSHROOM, 1)]);
+        add(COMPOSTER, 1, vec![exact(crate::voxel::block::PLANKS, 5)]);
         add(hive + 2, 1, vec![exact(crate::tools::IRON_INGOT, 1), exact(crate::voxel::block::GLASS, 2), exact(crate::tools::WATER, 1)]);
         out.extend(art);
         out
@@ -660,6 +679,7 @@ mod tests {
         assert_eq!(style(BANNER_FIRST + 15), Some(Style::Banner));
         assert_eq!(style(SUSPICIOUS), Some(Style::Suspicious));
         assert_eq!(style(DISPLAY_CASE), Some(Style::DisplayCase));
+        assert_eq!(style(COMPOSTER), Some(Style::Composter));
         assert!(last_id() < FIRST_ID + 200, "fits the reserved range");
     }
 
@@ -716,16 +736,15 @@ mod tests {
 
     #[test]
     fn display_case_variants_show_distinct_pieces() {
-        let base = material(DISPLAY_CASE).unwrap().texture_index;
-        let empty = art(base).expect("empty case");
+        let empty = art(case_layer(0)).expect("empty case");
         let mut seen = std::collections::HashSet::new();
-        for code in 1..=DISPLAY_VARIANTS {
-            let pixels = art(base + code).unwrap_or_else(|| panic!("variant {code}"));
+        for code in 1..=DISPLAY_VARIANTS as u8 {
+            let pixels = art(case_layer(code)).unwrap_or_else(|| panic!("variant {code}"));
             assert_ne!(pixels, empty, "variant {code} looks empty");
             assert!(seen.insert(pixels), "variant {code} repeats another");
         }
-        assert!(art(base + DISPLAY_VARIANTS + 1).is_none(), "no layer past the variants");
-        assert_eq!(last_layer(), base + DISPLAY_VARIANTS);
+        assert!(art(last_layer() + 1).is_none(), "no layer past the variants");
+        assert_eq!(last_layer(), case_layer(DISPLAY_VARIANTS as u8));
     }
 
     /// Contact sheet of every building block texture: AETHER_BLOCK_SHEET=path.

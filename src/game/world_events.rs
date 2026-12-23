@@ -213,6 +213,10 @@ impl Game {
                 wear: 0,
             };
         }
+        self.find_map(hash >> 23);
+        if self.progress.trials.is_empty() {
+            self.vesper.announce("trial_hint", crate::vesper::Mood::Info, "Agachado, clique no baú para uma provação: 6 inimigos e mais prêmio. Com um cristal na mão ela é mais dura.");
+        }
         self.progress.flags |= crate::progression::FLAG_RUIN;
         if !self.progress.ruin_planets.contains(&self.planet.seed) {
             self.progress.ruin_planets.push(self.planet.seed);

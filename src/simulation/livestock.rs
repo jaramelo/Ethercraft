@@ -49,11 +49,12 @@ pub fn accepts_food(species: &FaunaSpecies, item_id: u16) -> bool {
     if tools::nutrition(item_id).is_none() {
         return false;
     }
-    let meat = matches!(item_id, tools::MEAT | tools::COOKED_MEAT)
+    let fish = matches!(item_id, crate::comfort::FISH | crate::comfort::GRILLED_FISH);
+    let meat = fish || matches!(item_id, tools::MEAT | tools::COOKED_MEAT)
         || crate::cuisine::dish(item_id).is_some_and(|d| d.parts.contains(&tools::COOKED_MEAT));
     match species.diet {
         Diet::Carnivore => meat,
-        Diet::Herbivore => !matches!(item_id, tools::MEAT | tools::COOKED_MEAT),
+        Diet::Herbivore => !fish && !matches!(item_id, tools::MEAT | tools::COOKED_MEAT),
         _ => true,
     }
 }
@@ -77,6 +78,14 @@ pub fn product_of(species: &FaunaSpecies) -> Option<(u16, &'static str)> {
 }
 
 /// Moves and breeds the herd on `planet`; returns how many were born.
+/// The blocks around the herd.
+pub struct Ground<S, L> {
+    pub grid: crate::voxel::cubesphere::Grid,
+    pub gravity: f64,
+    pub solid: S,
+    pub liquid: L,
+}
+
 pub fn tick(
     herd: &mut Vec<Tame>,
     dt: f64,
@@ -84,7 +93,7 @@ pub fn tick(
     time: f64,
     player: DVec3,
     lure: bool,
-    ground: impl Fn(DVec3, f64) -> f64,
+    ground: &Ground<impl Fn(DVec3) -> bool, impl Fn(DVec3) -> bool>,
 ) -> usize {
     for tame in herd.iter_mut() {
         tame.cooldown = (tame.cooldown - dt).max(0.0);
@@ -97,6 +106,18 @@ pub fn tick(
         }
         let a = &mut tame.animal;
         a.motion.strike = (a.motion.strike - dt).max(0.0);
+        if let Some(track) = &mut a.motion.remote {
+            let previous = a.position;
+            (a.position, a.heading) = track.glide(dt);
+            a.active = true;
+            a.record_motion(previous, dt);
+            continue;
+        }
+        // Busy guarding: `tick_companion_guards` moves it.
+        if a.motion.alert > 0.0 {
+            a.motion.alert -= dt;
+            continue;
+        }
         let previous = a.position;
         a.active = true;
         let up = a.position.normalize();
@@ -121,19 +142,12 @@ pub fn tick(
         };
         let delta = target - a.position;
         let flat = delta - up * delta.dot(up);
-        if flat.length() < 1.2 {
-            a.record_motion(previous, dt);
-            continue;
-        }
-        let direction = flat.normalize();
-        a.heading = super::biosphere::steer_heading(
-            a.heading,
-            direction.dot(east).atan2(direction.dot(north)),
-            dt,
-        );
-        let direction = east * a.heading.sin() + north * a.heading.cos();
-        let d = (a.position + direction * a.spawn.species.speed_m_s * dt).normalize();
-        a.position = d * (ground(d, a.position.length()) + 0.04);
+        let near = if a.motion.throttle > 0.05 { 1.2 } else { 2.0 };
+        let goal = if flat.length() < near { DVec3::ZERO } else { flat.normalize() };
+        let knock = a.motion.knock - up * a.motion.knock.dot(up);
+        a.motion.knock *= (-dt * 7.0).exp();
+        let speed = a.spawn.species.speed_m_s * if goal != DVec3::ZERO && flat.length() > 10.0 { 1.6 } else { 1.0 };
+        super::biosphere::walk(a, goal, speed, knock, ground.gravity, dt, ground.grid, &ground.solid, &ground.liquid);
         a.record_motion(previous, dt);
     }
     let mut born = Vec::new();
@@ -142,6 +156,7 @@ pub fn tick(
             let (a, b) = (&herd[i], &herd[j]);
             if a.planet == planet
                 && b.planet == planet
+                && a.animal.motion.remote.is_none()
                 && a.fed
                 && b.fed
                 && a.growth >= 0.95
@@ -210,11 +225,12 @@ pub fn tick_companion_guards(
     enemies: &mut super::enemies::Enemies,
     planet: u64,
     dt: f64,
-    ground: impl Fn(DVec3, f64) -> f64,
+    ground: &Ground<impl Fn(DVec3) -> bool, impl Fn(DVec3) -> bool>,
 ) -> u32 {
     let mut xp_gained = 0;
     for tame in herd.iter_mut() {
         if tame.planet != planet
+            || tame.animal.motion.remote.is_some()
             || tame.animal.spawn.species.diet != Diet::Carnivore
             || tame.growth < 0.85
         {
@@ -225,6 +241,7 @@ pub fn tick_companion_guards(
             .items
             .iter()
             .enumerate()
+            .filter(|(_, e)| e.remote.is_none())
             .map(|(i, e)| (i, e.position.distance(a.position)))
             .filter(|(_, d)| *d < GUARD_RANGE_M)
             .min_by(|x, y| x.1.total_cmp(&y.1))
@@ -236,11 +253,11 @@ pub fn tick_companion_guards(
         let up = a.position.normalize();
         let delta = enemy_pos - a.position;
         let flat = (delta - up * delta.dot(up)).normalize_or_zero();
-        if dist > 1.7 && flat.length_squared() > 0.1 {
-            let d = (a.position + flat * (a.spawn.species.speed_m_s * 1.65 * dt)).normalize();
-            a.position = d * (ground(d, a.position.length() + 1.5) + 0.04);
-            a.record_motion(previous, dt);
-        }
+        a.motion.alert = 0.2;
+        let goal = if dist > 1.7 { flat } else { DVec3::ZERO };
+        let speed = a.spawn.species.speed_m_s * 1.65;
+        super::biosphere::walk(a, goal, speed, DVec3::ZERO, ground.gravity, dt, ground.grid, &ground.solid, &ground.liquid);
+        a.record_motion(previous, dt);
         if dist <= 2.1 && a.motion.strike <= 0.0 {
             a.motion.strike = 1.15;
             let dmg = (3.5 + a.spawn.species.size_m * 4.5).clamp(4.0, 9.5);
@@ -283,8 +300,12 @@ mod tests {
         )
     }
 
+    fn flat() -> Ground<impl Fn(DVec3) -> bool, impl Fn(DVec3) -> bool> {
+        Ground { grid: crate::voxel::cubesphere::Grid::new(1000.0), gravity: 32.0, solid: |p: DVec3| p.length() < 1000.0, liquid: |_: DVec3| false }
+    }
+
     fn step(herd: &mut Vec<Tame>, player: DVec3, lure: bool) -> usize {
-        tick(herd, 0.1, 5, 0.0, player, lure, |_, _| 1000.0)
+        tick(herd, 0.1, 5, 0.0, player, lure, &flat())
     }
 
     #[test]
@@ -340,7 +361,7 @@ mod tests {
         herd[1].fed = true;
         assert_eq!(step(&mut herd, DVec3::ZERO, false), 1);
         assert!(herd[2].growth < 0.70);
-        tick(&mut herd, 120.0, 5, 10.0, DVec3::ZERO, false, |_, _| 1000.0);
+        tick(&mut herd, 120.0, 5, 10.0, DVec3::ZERO, false, &flat());
         assert!((herd[2].growth - 1.0).abs() < 1e-4);
 
         // Adult tamed carnivore companion attacks nearby hostile enemies.
@@ -364,7 +385,7 @@ mod tests {
         let mut enemies = Enemies::default();
         enemies.spawn(EnemyKind::Wolf, DVec3::new(1000.0, 1.2, 0.0));
         let hp0 = enemies.items[0].health;
-        tick_companion_guards(&mut guards, &mut enemies, 5, 0.1, |_, _| 1000.0);
+        tick_companion_guards(&mut guards, &mut enemies, 5, 0.1, &flat());
         assert!(enemies.items[0].health < hp0);
     }
 }

@@ -1,8 +1,8 @@
-//! Chat window and slash commands (T or /). Single player: plain text is only
-//! echoed to the log; commands act on the game.
+//! Chat window and slash commands (T or /). Plain text goes to the log and to
+//! the other players; commands act on the game.
 use crate::{builder::Op, game::Game, voxel::block::Voxel};
 
-pub const COMMANDS: [&str; 38] = [
+pub const COMMANDS: [&str; 40] = [
     "/help",
     "/give",
     "/peso",
@@ -41,17 +41,20 @@ pub const COMMANDS: [&str; 38] = [
     "/girar",
     "/desfazer",
     "/refazer",
+    "/ir",
+    "/expulsar",
 ];
 const MAX_LOG: usize = 100;
 
 /// Grupos só para a apresentação do `/help`; `COMMANDS` continua sendo a
 /// fonte única da tabulação. O teste `help_lists_every_command_once` cobra
 /// que os dois conjuntos sejam iguais.
-const HELP_GROUPS: [(&str, &[&str]); 4] = [
+const HELP_GROUPS: [(&str, &[&str]); 5] = [
     ("Mundo e jornada", &[
         "/help", "/clear", "/seed", "/coords", "/bioma", "/time", "/clima", "/regra",
         "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/filo", "/velocidade", "/hotbar",
     ]),
+    ("Com amigos", &["/ir", "/expulsar"]),
     ("Itens e mochila", &["/give", "/peso"]),
     ("Bot e Vesper", &["/bot", "/vesper"]),
     ("Construção", &[
@@ -176,6 +179,10 @@ pub fn submit(game: &mut Game) {
     game.chat.remember(&line);
     if !line.starts_with('/') {
         game.chat.print(format!("Você: {line}"));
+        if game.party.on {
+            // Longer than this the others refuse the message and hang up.
+            game.party.say.push(line.chars().take(300).collect());
+        }
         return;
     }
     let reply = execute(game, &line);
@@ -194,6 +201,29 @@ fn execute(game: &mut Game, line: &str) -> String {
                 out.push_str(&format!("\n{grupo}: {}", cmds.join(" · ")));
             }
             out
+        }
+        "/ir" => {
+            let names = || game.party.peers.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(", ");
+            let Some(friend) = game.party.peers.iter().find(|p| !rest.is_empty() && crate::items::fold(&p.name) == crate::items::fold(rest)) else {
+                return format!("Use: /ir <nome>. Aqui agora: {}", names());
+            };
+            let Some(pose) = friend.pose.filter(|p| p.planet == game.planet.seed) else {
+                return format!("{} está em outro planeta.", friend.name);
+            };
+            if game.mode != crate::game::Mode::Foot || pose.mode != 0 {
+                return "Os dois precisam estar a pé na superfície.".into();
+            }
+            let (name, at) = (friend.name.clone(), friend.at);
+            game.astronaut = at + at.normalize() * 0.5;
+            (game.foot_velocity, game.vertical_speed) = (glam::DVec3::ZERO, 0.0);
+            format!("Você foi até {name}.")
+        }
+        "/expulsar" => {
+            if rest.is_empty() {
+                return "Use: /expulsar <nome>".into();
+            }
+            game.party.kick = Some(rest.into());
+            String::new()
         }
         "/clear" => {
             game.chat.log.clear();
@@ -596,6 +626,16 @@ mod tests {
     fn run(game: &mut Game, line: &str) {
         game.chat.open_with(line);
         submit(game);
+    }
+
+    #[test]
+    fn a_pasted_wall_of_text_is_cut_before_it_reaches_the_others() {
+        let mut g = Game::new(crate::universe::planet::Planet::generate(12, 0), 42);
+        g.party.on = true;
+        g.chat.input = "ç".repeat(5000);
+        submit(&mut g);
+        let line = format!("{}: {}", "ç".repeat(crate::net::proto::MAX_NAME), g.party.say[0]);
+        assert!(crate::net::proto::Msg::Chat(line).valid());
     }
 
     #[test]

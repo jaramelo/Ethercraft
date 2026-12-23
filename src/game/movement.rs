@@ -123,7 +123,12 @@ impl Game {
             && self.hunger > 6.0;
         // Minecraft pace: a full backpack never slows walking; weight only
         // caps what can be carried.
-        let mut speed = 4.317 * self.progress.speed_factor() * self.exo.pace_factor();
+        // Seven seconds of cold the suit cannot hold back halve the pace.
+        let frozen = self.environment.temperature_k < 273.0
+            && !self.inventory.creative
+            && (self.environment.battery <= 0.0 || self.environment.hazard_gap()[crate::equipment::COLD] > 0);
+        self.chill = (self.chill + if frozen { dt } else { -2.0 * dt }).clamp(0.0, 7.0);
+        let mut speed = 4.317 * self.progress.speed_factor() * self.exo.pace_factor() * (1.0 - self.chill / 14.0);
         if self.swimming {
             speed *= 0.55;
         }

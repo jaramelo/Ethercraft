@@ -130,7 +130,7 @@ fn place(item: &ItemDef) -> (usize, &'static str) {
             FOOD,
             match id {
                 590..=595 | 750..=785 => "Colheitas",
-                550 | 551 | 556 | 557 | 569 | 931 => "Naturais e crus",
+                550 | 551 | 556 | 557 | 569 | 931 | crate::comfort::FISH => "Naturais e crus",
                 952..=956 => "Receitas dos povos",
                 _ if starts(&["Suco", "Chá", "Café", "Hidromel"]) => "Bebidas",
                 _ => "Pratos",

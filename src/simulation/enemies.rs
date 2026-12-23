@@ -1,5 +1,6 @@
 //! Hostile creatures: they appear in darkness, belong to the local biome and
 //! are kept in memory only (nothing hostile is ever saved).
+use crate::net::{party::Prey, proto::{Harm, MobId, PlayerId}};
 use crate::{
     audio::mix::Clip,
     core::seed::mix64,
@@ -22,7 +23,7 @@ const STALL_S: f64 = 1.8;
 /// Torso height over the ground above which the astronaut counts as jumping.
 const AIRBORNE_M: f64 = crate::core::player::PLAYER_TORSO_HEIGHT_M + 0.35;
 /// How far a hostile can notice and chase the astronaut.
-const SENSE_M: f64 = 30.0;
+pub const SENSE_M: f64 = 30.0;
 /// Pursuit wears a creature out: after this long it loses interest and stops
 /// attacking even if the astronaut is still in sight.
 const CHASE_LIMIT_S: f64 = 16.0;
@@ -38,7 +39,7 @@ fn chase_limit(kind: EnemyKind) -> f64 {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum EnemyKind {
     Wendigo,
     SandStalker,
@@ -564,11 +565,21 @@ pub struct Enemy {
     pub phase: u8,
     /// Current flying height.
     lift: f64,
+    fall: f64,
+    /// Belongs to a running challenge: never loses interest or fades.
+    pub trial: bool,
+    /// Name shared with the other players; 0 until the session gives one.
+    pub uid: u64,
+    /// Run by another player's machine.
+    pub remote: Option<crate::net::track::Track>,
 }
 
 /// What a frame of enemy behavior did to the outside world.
 #[derive(Default)]
 pub struct Outcome {
+    /// The last of `items` has just risen from the dark; the caller, who sees
+    /// the blocks, may refuse the place.
+    pub risen: bool,
     pub damage: f64,
     pub thermal_damage: f64,
     pub battery_drain: f64,
@@ -589,8 +600,27 @@ fn stride(ground: &impl Fn(DVec3, f64) -> f64, from: DVec3, to: DVec3, lift: f64
     (hover > 0.0 || height - feet <= 1.1).then_some(d * (height + hover))
 }
 
+/// Feet height after `dt`: gravity pulls down to `floor`, legs climb to it.
+fn settle(feet: f64, floor: f64, fall: &mut f64, gravity: f64, dt: f64) -> f64 {
+    if floor >= feet {
+        *fall = 0.0;
+        return floor.min(feet + 7.0 * dt);
+    }
+    *fall = (*fall - gravity * dt).max(-50.0);
+    let next = feet + *fall * dt;
+    if next <= floor {
+        *fall = 0.0;
+    }
+    next.max(floor)
+}
+
 pub struct Enemies {
     pub items: Vec<Enemy>,
+    /// Other players on foot here, and what these creatures did to them.
+    pub prey: Vec<Prey>,
+    pub harm: Vec<(PlayerId, Harm)>,
+    /// Another player brings the creatures of this area in.
+    pub follows: bool,
     timer: f64,
     rng: u64,
 }
@@ -599,6 +629,9 @@ impl Default for Enemies {
     fn default() -> Self {
         Self {
             items: Vec::new(),
+            prey: Vec::new(),
+            harm: Vec::new(),
+            follows: false,
             timer: SPAWN_EVERY_S,
             rng: 0x5ca1_ab1e,
         }
@@ -615,6 +648,9 @@ pub struct Surroundings {
     /// cell. Lifeless planets have no ambient wildlife at all.
     pub seed: u64,
     pub living: bool,
+    pub gravity: f64,
+    /// How far the astronaut is noticed: half when sneaking, more when loud.
+    pub sense_m: f64,
 }
 
 impl Enemies {
@@ -640,6 +676,10 @@ impl Enemies {
             dash_left: 0.0,
             phase: 1,
             lift: hover_m(kind),
+            fall: 0.0,
+            trial: false,
+            uid: 0,
+            remote: None,
         });
     }
 
@@ -675,39 +715,56 @@ impl Enemies {
         let dark = s.night || s.underground;
         // Ambient hostiles belong to a small, deterministic set of world cells.
         // Fauna cells stay peaceful and dead planets get no wild hostiles at all.
-        let hostile_cell =
-            s.living && spawn_role(s.seed, spawn_cell(s.player)) == SpawnRole::Hostile;
         self.timer -= dt;
-        if self.timer <= 0.0 {
+        if self.timer <= 0.0 && !self.follows {
+            // With company, each arrival picks one of the group.
+            let group: Vec<_> = self.prey.iter().filter(|p| p.mine).collect();
+            let turn = (self.rng >> 40) as usize % (group.len() + 1);
+            let (around, peaceful) = group.get(turn).map_or((s.player, s.peaceful), |p| (p.at, p.peaceful));
+            let hostile_cell = s.living && spawn_role(s.seed, spawn_cell(around)) == SpawnRole::Hostile;
             // v10 old growth and bone yards are more dangerous; elsewhere
             // `danger` is exactly 1.0.
-            let danger = crate::universe::ecology_v10::danger(s.seed, s.player, s.player.length());
+            let danger = crate::universe::ecology_v10::danger(s.seed, around, around.length());
             self.timer = SPAWN_EVERY_S / danger.clamp(0.5, 3.0);
-            if dark && !s.peaceful && hostile_cell && self.items.len() < MAX_ENEMIES {
+            if dark && !peaceful && hostile_cell && self.items.len() < MAX_ENEMIES {
                 let roll = self.roll();
-                let up = s.player.normalize();
+                let up = around.normalize();
                 let side = up.cross(DVec3::Z).try_normalize().unwrap_or(DVec3::X);
                 let other = up.cross(side);
                 let angle = (roll % 360) as f64 * std::f64::consts::PI / 180.0;
                 let distance = 22.0 + ((roll >> 16) % 18) as f64;
-                let at = s.player + (side * angle.cos() + other * angle.sin()) * distance;
+                let at = around + (side * angle.cos() + other * angle.sin()) * distance;
                 let d = at.normalize();
-                let height = ground(d, s.player.length() + 6.0);
-                if (height - s.player.length()).abs() < 12.0 {
+                let height = ground(d, around.length() + 6.0);
+                if (height - around.length()).abs() < 12.0 {
                     let kind = kind_for(s.class, s.underground, roll >> 32);
                     self.spawn(kind, d * height);
+                    out.risen = true;
                 }
             }
         }
-        let player = s.player;
         let roll = self.roll();
         let spots: Vec<(DVec3, f64)> = self.items.iter().map(|e| (e.position, f64::from(spec(e.kind).size))).collect();
         let squad = self.items.iter().filter(|e| is_robot(e.kind)).count() > 1;
         for (idx, e) in self.items.iter_mut().enumerate() {
             let sp = spec(e.kind);
-            e.cooldown = (e.cooldown - dt).max(0.0);
             e.flash = (e.flash - dt).max(0.0);
             e.growl -= dt;
+            if let Some(track) = &mut e.remote {
+                let to = track.glide(dt).0;
+                let moving = to.distance_squared(e.position) > (0.3 * dt).powi(2);
+                e.position = to;
+                e.windup = (e.windup - dt).max(0.0);
+                if moving && e.growl <= 0.0 && to.distance(s.player) < SENSE_M {
+                    e.growl = 5.0 + (roll % 7) as f64;
+                    out.growls.push((sp.angry, 0.8, e.position));
+                }
+                continue;
+            }
+            e.cooldown = (e.cooldown - dt).max(0.0);
+            // It minds whoever is nearest.
+            let other = self.prey.iter().filter(|p| !p.peaceful && (s.peaceful || p.at.distance_squared(e.position) < s.player.distance_squared(e.position))).min_by(|a, b| a.at.distance_squared(e.position).total_cmp(&b.at.distance_squared(e.position)));
+            let (player, peaceful, sense_m) = other.map_or((s.player, s.peaceful, s.sense_m), |p| (p.at, false, SENSE_M * if p.crouched { 0.5 } else { 1.0 }));
             let delta = player - e.position;
             let up = e.position.normalize();
             let flat = delta - up * delta.dot(up);
@@ -715,10 +772,15 @@ impl Enemies {
             // Pursuit is exhausting: tracking the player builds `chase`, and
             // once the kind's limit is reached the creature loses the trail
             // and idles for a while instead of biting forever.
+            // Who is already hunting does not lose a crouching prey so easily.
+            let sense = if e.chase > 0.0 { sense_m.max(SENSE_M) } else { sense_m };
+            if e.trial {
+                (e.chase, e.disengage) = (0.0, 0.0);
+            }
             if e.disengage > 0.0 {
                 e.disengage = (e.disengage - dt).max(0.0);
                 e.chase = 0.0;
-            } else if !s.peaceful && distance < SENSE_M {
+            } else if !peaceful && distance < sense {
                 e.chase += dt;
                 if e.chase >= chase_limit(e.kind) {
                     e.chase = 0.0;
@@ -729,8 +791,8 @@ impl Enemies {
             }
             // Beyond sensing range the trail goes cold: stop following instead
             // of chasing the astronaut across the whole planet.
-            let chasing = e.disengage <= 0.0 && distance < SENSE_M;
-            if s.peaceful || !chasing {
+            let chasing = e.disengage <= 0.0 && distance < sense;
+            if peaceful || !chasing {
                 e.windup = 0.0;
                 e.dash_left = 0.0;
             }
@@ -820,7 +882,7 @@ impl Enemies {
                     step = (dir * pace + apart * 2.5) * dt;
                 }
                 if let Some(plan) = plan.filter(|p| {
-                    chasing && !s.peaceful && e.cooldown <= 0.0 && (p.range.0..p.range.1).contains(&distance)
+                    chasing && !peaceful && e.cooldown <= 0.0 && (p.range.0..p.range.1).contains(&distance)
                 }) {
                     let sight = e.position + up * (f64::from(sp.size) * 0.7);
                     if plan.attack != Move::Shot || clear(&ground, sight, player) {
@@ -836,22 +898,27 @@ impl Enemies {
             }
             let aloft = hover_m(e.kind).min(if e.dash_left > 0.0 { 0.5 } else { f64::MAX });
             let lift = e.lift + (aloft - e.lift).clamp(-6.0 * dt, 6.0 * dt);
-            if step != DVec3::ZERO || lift != e.lift {
-                match stride(&ground, e.position, e.position + step, e.lift, lift) {
-                    Some(to) => {
-                        e.position = to;
-                        e.lift = lift;
-                    }
-                    None if e.dash_left > 0.0 => {
-                        e.dash_left = 0.0;
-                        e.cooldown = STALL_S;
-                    }
-                    None => e.knock = DVec3::ZERO,
+            let feet = e.position.length() - e.lift;
+            let mut to = stride(&ground, e.position, e.position + step, e.lift, lift);
+            if to.is_none() {
+                if e.dash_left > 0.0 {
+                    e.dash_left = 0.0;
+                    e.cooldown = STALL_S;
+                } else if knocked {
+                    e.knock = DVec3::ZERO;
+                } else {
+                    // Round the wall, always by the same flank.
+                    let side = if idx % 2 == 0 { 1.0 } else { -1.0 };
+                    to = [0.8, 1.57].into_iter().find_map(|a| stride(&ground, e.position, e.position + glam::DQuat::from_axis_angle(up, a * side) * step, e.lift, lift));
                 }
             }
+            let to = to.unwrap_or(e.position);
+            let floor = if to == e.position { ground(up, feet) } else { to.length() - lift };
+            e.position = to.normalize() * (settle(feet, floor, &mut e.fall, s.gravity, dt) + lift);
+            e.lift = lift;
             // Every blow of the Colossus is one of the telegraphed ones.
             if chasing
-                && !s.peaceful
+                && !peaceful
                 && blow == 0.0
                 && e.windup <= 0.0
                 && e.kind != EnemyKind::Guardian
@@ -861,7 +928,19 @@ impl Enemies {
                 e.cooldown = ATTACK_COOLDOWN_S;
                 blow = 1.0;
             }
-            if blow > 0.0 {
+            if let (true, Some(p)) = (blow > 0.0, other) {
+                self.harm.push((p.id, Harm {
+                    damage: sp.damage * blow,
+                    thermal: if matches!(e.kind, EnemyKind::LavaBeast | EnemyKind::EmberHound) { 3.0 } else { 0.0 },
+                    battery: match e.kind {
+                        EnemyKind::MeseWraith | EnemyKind::Wisp => -2.5,
+                        _ => -f64::from(u8::from(ranged)),
+                    },
+                    // The session fills in who keeps it.
+                    attacker: Some((MobId::Enemy(e.uid), 0)),
+                    ..Default::default()
+                }));
+            } else if blow > 0.0 {
                 out.damage += sp.damage * blow;
                 match e.kind {
                     EnemyKind::LavaBeast | EnemyKind::EmberHound => out.thermal_damage += 3.0,
@@ -872,7 +951,7 @@ impl Enemies {
                 out.attackers += 1;
                 out.last_attacker = Some(idx);
             }
-            if chasing && e.growl <= 0.0 && distance < SENSE_M {
+            if chasing && e.growl <= 0.0 {
                 e.growl = 5.0 + (roll % 7) as f64;
                 out.growls.push((sp.angry, 0.8, e.position));
             }
@@ -887,9 +966,10 @@ impl Enemies {
         // Daylight clears nocturnal wildlife once nobody is fighting them, but
         // autonomous Égide war robots hold their ruin posts day and night.
         let day = !s.night && !s.underground;
+        let prey = &self.prey;
         self.items.retain(|e| {
-            let far = e.position.distance(player);
-            e.away < DESPAWN_DELAY_S && !(day && !is_robot(e.kind) && far > COMBAT_RANGE_M)
+            let far = prey.iter().map(|p| p.at).fold(e.position.distance(s.player), |d, p| d.min(e.position.distance(p)));
+            e.trial || e.remote.is_some() || e.away < DESPAWN_DELAY_S && !(day && !is_robot(e.kind) && far > COMBAT_RANGE_M)
         });
         out
     }
@@ -943,6 +1023,8 @@ mod tests {
             peaceful,
             seed: 4242,
             living: true,
+                gravity: 32.0,
+                sense_m: SENSE_M,
         }
     }
 
@@ -1013,6 +1095,8 @@ mod tests {
                 peaceful: false,
                 seed,
                 living: true,
+                gravity: 32.0,
+                sense_m: SENSE_M,
             };
             let mut e = Enemies::default();
             for _ in 0..1200 {
@@ -1067,6 +1151,34 @@ mod tests {
             let y = e.items[0].position.normalize().y * R;
             assert_eq!(y < 3.0, crosses, "wall {height} m: wolf at y = {y}");
         }
+    }
+
+    #[test]
+    fn sneaking_halves_the_distance_at_which_a_hunter_notices() {
+        for (sense_m, noticed) in [(SENSE_M * 0.5, false), (SENSE_M, true)] {
+            let s = Surroundings { sense_m, ..around(true, false) };
+            let mut e = alone(EnemyKind::Wolf, 20.0);
+            for _ in 0..40 {
+                e.tick(0.05, &s, flat);
+            }
+            assert_eq!(e.items[0].position.distance(at(20.0)) > 1.0, noticed);
+        }
+    }
+
+    #[test]
+    fn a_wolf_falls_off_a_cliff_instead_of_teleporting() {
+        let s = around(false, false);
+        let cliff = |d: DVec3, _: f64| if d.y * R > 6.0 { R + 8.0 } else { R };
+        let mut e = Enemies::default();
+        e.spawn(EnemyKind::Wolf, DVec3::new(R, 10.0, 0.0).normalize() * (R + 8.0));
+        let mut airborne = 0;
+        for _ in 0..200 {
+            let before = e.items[0].position.length();
+            e.tick(0.02, &s, cliff);
+            assert!(before - e.items[0].position.length() < 0.6);
+            airborne += u32::from(e.items[0].fall < 0.0);
+        }
+        assert!(airborne > 20 && (e.items[0].position.length() - R).abs() < 0.01);
     }
 
     #[test]

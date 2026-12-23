@@ -19,20 +19,39 @@ impl Game {
         stack.count > 0 && crate::tools::nutrition(stack.id).is_some()
     }
 
+    /// What this villager gives for `held` until the next restock: item,
+    /// count and trades left in the village.
+    fn offer(&self, idx: usize, held: u16) -> Option<(u16, u16, u32)> {
+        use crate::simulation::villagers as v;
+        let (clock, who) = (self.world_clock(), &self.villagers.items[idx]);
+        if held == 0 || !v::is_trade_good(held) {
+            return None;
+        }
+        let (gift, count) = v::trade_reward(who.clade, held, who.id ^ crate::core::seed::mix64(v::period(clock) as u64));
+        let villages = &self.progress.villages;
+        let (extra, left) = self.villagers.site().map_or((0, v::STOCK), |s| (v::bonus(villages, s, clock), v::stock(villages, s, clock)));
+        Some((gift, count + crate::crafts::trade_bonus(who.clade, held) + extra, left))
+    }
+
+    /// Text for the hint beside a villager: the offer is known before paying.
+    pub fn villager_prompt(&self) -> Option<String> {
+        let idx = self.villagers.nearest(self.astronaut, 3.6)?;
+        let stack = self.inventory.slots[self.inventory.selected];
+        let held = if stack.count > 0 { stack.id } else { 0 };
+        let name = |id| crate::items::definition(id).map_or_else(String::new, |d| d.name);
+        Some(match self.offer(idx, held) {
+            Some((_, _, 0)) => "Estoque da vila esgotado: volte mais tarde".into(),
+            Some((gift, count, left)) => format!("F: trocar 1× {} por {count}× {} (restam {left})", name(held), name(gift)),
+            None if held == 0 && self.crouched && self.raid_site().is_some() => "F: defender a vila de invasores".into(),
+            None => "F: conversar com habitante do clado".into(),
+        })
+    }
+
     /// Text for the on-screen hint when an animal is within reach.
     pub fn animal_prompt(&self) -> Option<&'static str> {
         use crate::simulation::livestock::{accepts_food, product_of};
         let stack = self.inventory.slots[self.inventory.selected];
         let held = if stack.count > 0 { stack.id } else { 0 };
-        if self.villagers.nearest(self.astronaut, 3.6).is_some() {
-            return Some(
-                if held != 0 && crate::simulation::villagers::is_trade_good(held) {
-                    "F: trocar com habitante do clado"
-                } else {
-                    "F: conversar com habitante do clado"
-                },
-            );
-        }
         match self.near_animals() {
             (Some(i), _) => {
                 let t = &self.livestock[i];
@@ -125,7 +144,8 @@ impl Game {
                     && accepts_food(&self.biosphere.animals[i].spawn.species, held) =>
             {
                 self.inventory.consume_selected();
-                let animal = self.biosphere.animals.remove(i);
+                let mut animal = self.biosphere.animals.remove(i);
+                animal.motion.remote = None;
                 self.livestock.push(Tame::new(self.planet.seed, animal));
                 self.progress.flags |= crate::progression::FLAG_TAME;
                 self.progress.xp += 10;
@@ -143,17 +163,19 @@ impl Game {
         let vid = self.villagers.items[idx].id;
         let stack = self.inventory.slots[self.inventory.selected];
         let held = if stack.count > 0 { stack.id } else { 0 };
-        if held != 0
-            && crate::simulation::villagers::is_trade_good(held)
-            && self.inventory.consume_selected()
-        {
-            let roll = vid ^ ((self.environment.time_s * 10.0) as u64);
-            let (gift, count) = crate::simulation::villagers::trade_reward(clade, held, roll);
+        if held == 0 && self.crouched && self.start_raid(self.villagers.items[idx].position) {
+            return true;
+        }
+        let offer = self.offer(idx, held);
+        if offer.is_some_and(|(_, _, left)| left == 0) {
+            self.vesper.announce("village_empty", crate::vesper::Mood::Info, "A vila não tem mais o que trocar agora. O estoque volta em até 10 minutos.");
+            return true;
+        }
+        if let Some((gift, count, _)) = offer.filter(|_| self.inventory.consume_selected()) {
             let clock = self.world_clock();
-            let level = self.villagers.site().map_or(0, |site| {
-                crate::simulation::villagers::record_trade(&mut self.progress.villages, site, clock)
-            });
-            let count = count + crate::crafts::trade_bonus(clade, held) + u16::from(level);
+            if let Some(site) = self.villagers.site() {
+                crate::simulation::villagers::record_trade(&mut self.progress.villages, site, clock);
+            }
             for _ in 0..count {
                 self.collect_block(gift, self.astronaut);
             }

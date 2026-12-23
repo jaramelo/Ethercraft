@@ -33,6 +33,7 @@ use std::{
 use wgpu::util::DeviceExt;
 
 mod mining;
+mod online;
 mod session;
 mod terrain;
 mod autoplay;
@@ -42,7 +43,7 @@ mod keyboard;
 mod viewport_frame;
 mod viewport_setup;
 use session::*;
-pub(crate) use session::{dock_mothership, save_mothership};
+pub(crate) use session::{dock_mothership, restore, save_mothership};
 use winit::{
     dpi::{PhysicalPosition, PhysicalSize},
     event::{DeviceEvent, ElementState, Event, MouseButton, MouseScrollDelta, WindowEvent},
@@ -491,6 +492,7 @@ pub fn run(
     }
     let mut world_seed = game.navigation.galaxy_seed();
     let mut previous_save_dir = save_dir.clone();
+    let mut online = online::Online::default();
     let mut viewport = pollster::block_on(Viewport::new(window.clone(), &game, &chunks))?;
     viewport.ui.set_save_dir(save_dir.clone());
     viewport.menu_ui.set_save_dir(save_dir.clone());
@@ -571,6 +573,7 @@ pub fn run(
                 WindowEvent::CursorMoved { position, .. } => pad.cursor = position,
                 WindowEvent::CloseRequested => {
                     if !automated { crate::preferences::Preferences::capture(&game, window.fullscreen().is_some()).save(); }
+                    online.quit(&mut game, &mut chunks);
                     crate::session_save::save(&game, save_dir.as_deref(), true); target.exit();
                 },
                 WindowEvent::Resized(size) => {
@@ -599,7 +602,7 @@ pub fn run(
                 let now = Instant::now();
                 // Explicit diagnostics only. Exercise the game's own actions,
                 // not operating-system input or the user's desktop.
-                diag.smoke_step(now, &mut game, &mut chunks, &mut viewport, &mut app_state, &mut journey, save_dir.as_deref(), world_seed, target);
+                diag.smoke_step(now, &mut game, &mut chunks, &mut viewport, &mut app_state, &mut journey, save_dir.as_deref(), target);
                 let frame_ms = (now - last).as_secs_f64() * 1000.0;
                 let dt = (frame_ms / 1000.0).min(0.05);
                 viewport.cloud_time += dt as f32;
@@ -675,11 +678,20 @@ pub fn run(
                         if let Some(capture) = &mut viewport.capture { capture.1 = 0.0; }
                     }
                 }
+                online.receive(&mut game, &mut chunks, &mut viewport, &mut save_dir, &mut journey, &mut app_state, dt);
+                let live = online.live(&game);
                 if let Some(load) = journey.as_mut() {
                     if !load.applied && load.started.elapsed().as_secs_f32() > 0.15 {
                         use super::journey::Destination;
+                        if let Some(session) = online.session.as_mut().filter(|_| live) {
+                            session.depart(&game, &mut chunks);
+                        }
                         match load.destination {
                             Destination::Current => {},
+                            Destination::Visit => {
+                                online.enter(&mut game, &mut chunks, &mut viewport);
+                                world_seed = game.navigation.galaxy_seed();
+                            }
                             Destination::NewUniverse(seed) => {
                                 crate::session_save::save(&game, save_dir.as_deref(), true);
                                 if let Some(root)=library_root.as_deref() {
@@ -713,10 +725,10 @@ pub fn run(
                                 }
                                 world_seed = game.navigation.galaxy_seed();
                             },
-                            Destination::Planet(index) => jump_world_to_planet(&mut game, &mut chunks, &mut viewport, save_dir.as_deref(), index, world_seed),
+                            Destination::Planet(index) => jump_world_to_planet(&mut game, &mut chunks, &mut viewport, save_dir.as_deref(), index),
                             Destination::System(sector) => {
                                 let note = game.record_voyage(sector);
-                                jump_world_to_new_system(&mut game, &mut chunks, &mut viewport, save_dir.as_deref(), sector, world_seed);
+                                jump_world_to_new_system(&mut game, &mut chunks, &mut viewport, save_dir.as_deref(), sector);
                                 game.chat.print(note);
                             }
                         }
@@ -743,7 +755,12 @@ pub fn run(
                 if std::env::var_os("AETHER_OPEN_INVENTORY").is_some() && app_state == AppState::Playing {
                     game.inventory_open = true;
                 }
-                let stepping = app_state == AppState::Playing && !game.paused_by_panel();
+                // With company the world does not wait for anybody's menus.
+                let hands_off = app_state == AppState::Paused || game.paused_by_panel();
+                let stepping = matches!(app_state, AppState::Playing | AppState::Paused) && (live || !hands_off);
+                if live && hands_off {
+                    game.input = Default::default();
+                }
                 let game_start = Instant::now();
                 let pre_ms = (game_start - now).as_secs_f64() * 1000.0;
                 if stepping {
@@ -861,6 +878,9 @@ pub fn run(
                 if broken {
                     viewport.remesh(&chunks, &game);
                 }
+                if let Some(session) = online.session.as_mut() {
+                    session.send(&mut game, &mut chunks, dt);
+                }
                 let want_grab = window_focused && !viewport.ui.scanner_open() && probe.seconds.is_none() && app_state == AppState::Playing && matches!(game.mode,Mode::Foot | Mode::Mothership)
                     && !game.paused_by_panel() && !game.controls_open;
                 if want_grab != cursor_grabbed {
@@ -933,7 +953,7 @@ pub fn run(
                     let ready = orbital || (generated == total && uploaded == total);
                     // Safety valve: a full GPU arena must not trap the player.
                     let timed_out = load.applied && elapsed > 30.0;
-                    if load.applied && (ready || timed_out) && elapsed >= minimum {
+                    if load.applied && (ready || timed_out) && elapsed >= minimum && online.arrived(game.planet.seed) {
                         if timed_out && !ready {
                             eprintln!("[ARRIVAL] Timeout: {generated}/{total} chunks, {uploaded}/{total} meshes; streaming continues in play.");
                         }
@@ -1073,8 +1093,28 @@ pub fn run(
                         prev_parts[0], prev_parts[1], prev_parts[2], prev_parts[3], prev_parts[4], prev_parts[5], prev_parts[6], frame_ms - work);
                 }
                 prev_parts = [pre_ms, game_ms, streaming_ms, receive_ms, mesh_ms, title_ms, render_ms];
+                viewport.menu_ui.net = online.view(&game);
+                viewport.hud_ui.players.clone_from(&viewport.menu_ui.net.players);
                 for command in viewport.menu_ui.drain_commands() {
+                    // A call still being placed ends when another world is chosen.
+                    let elsewhere = matches!(command, MenuCommand::Resume | MenuCommand::NewGame { .. } | MenuCommand::LoadSave | MenuCommand::LoadUniverse(_));
+                    if app_state == AppState::MainMenu && elsewhere {
+                        online.leave(&mut game, &mut chunks, &mut viewport, &mut save_dir);
+                    }
                     match command {
+                        MenuCommand::OpenWorld => online.open(&mut game, &mut chunks, save_dir.as_deref()),
+                        MenuCommand::JoinWorld(code) => online.join(&game, &code, library_root.as_deref()),
+                        MenuCommand::NewInvite => {
+                            if let Some(session) = online.session.as_mut() {
+                                session.new_invite();
+                            }
+                        }
+                        MenuCommand::CloseWorld => {
+                            if online.leave(&mut game, &mut chunks, &mut viewport, &mut save_dir) {
+                                world_seed = game.navigation.galaxy_seed();
+                                app_state = AppState::MainMenu;
+                            }
+                        }
                         MenuCommand::Resume => {
                             if app_state == AppState::MainMenu {
                                 journey = Some(super::journey::Journey::new(super::journey::Destination::Current));
@@ -1095,11 +1135,14 @@ pub fn run(
                             eprintln!("[NEW GAME] Novo universo criado com seed {new_seed}");
                         }
                         MenuCommand::QuitToMenu => {
+                            online.leave(&mut game, &mut chunks, &mut viewport, &mut save_dir);
+                            world_seed = game.navigation.galaxy_seed();
                             app_state = AppState::MainMenu;
                             eprintln!("[SISTEMA] Retornando ao terminal de boot inicial.");
                         }
                         MenuCommand::Quit => {
                             if !automated { crate::preferences::Preferences::capture(&game, window.fullscreen().is_some()).save(); }
+                            online.quit(&mut game, &mut chunks);
                             crate::session_save::save(&game, save_dir.as_deref(), true);
                             target.exit();
                         },
