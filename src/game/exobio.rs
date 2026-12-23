@@ -157,6 +157,12 @@ impl Game {
                 (!solid(at + d * 0.6)).then_some((at, context))
             });
         }
+        exo.see_lamps(dt, s.player, |p| {
+            // Beyond loaded ground the generator would be asked cell by cell.
+            let (east, north) = crate::universe::v10::frame(p.normalize());
+            let ready = [east, -east, north, -north].iter().all(|d| loaded(p + *d * 13.0));
+            ready.then(|| super::angling::lamp_over(stream, &self.generator, radius, p)).flatten()
+        });
         let sea = self.generator.sea().map(|(_, level)| radius + level);
         let out = exo.tick(
             dt,
@@ -392,21 +398,7 @@ impl Game {
     pub(super) fn strike_life(&mut self, reach: f64, damage: f64) -> bool {
         let (eye, forward) = (self.eye_position(), self.forward_direction());
         if let Some((i, _)) = self.exo.aimed(eye, forward, reach) {
-            let at = self.exo.creatures[i].center();
-            let up = at.normalize();
-            let push = (at - eye - up * (at - eye).dot(up)).normalize_or_zero() * 6.0;
-            self.sounds.push(crate::audio::Sfx::Hit);
-            self.hitstop = 0.045;
-            self.camera_kick = (self.camera_kick + 0.5).min(1.0);
-            self.burst(at, [0.86, 0.52, 0.34]);
-            let c = &mut self.exo.creatures[i];
-            if let Some(track) = c.remote {
-                c.flash = 0.18;
-                let mob = crate::net::proto::MobId::Creature(c.key);
-                self.party.deeds.push((track.owner, crate::net::proto::Deed::Hit { mob, damage, push, stun: 0.0 }));
-            } else if let Some(dead) = self.exo.hurt(i, damage, push) {
-                self.progress.xp += self.fell_creature(&dead);
-            }
+            self.wound_life(i, damage);
             return true;
         }
         if let Some(i) = self.exo.worms.iter().position(|w| w.touches(eye + forward * reach.min(3.5), 0.6)) {
@@ -429,6 +421,25 @@ impl Game {
             self.sounds.push(crate::audio::Sfx::Hit);
         }
         true
+    }
+
+    pub(super) fn wound_life(&mut self, i: usize, damage: f64) {
+        let eye = self.eye_position();
+        let at = self.exo.creatures[i].center();
+        let up = at.normalize();
+        let push = (at - eye - up * (at - eye).dot(up)).normalize_or_zero() * 6.0;
+        self.sounds.push(crate::audio::Sfx::Hit);
+        self.hitstop = 0.045;
+        self.camera_kick = (self.camera_kick + 0.5).min(1.0);
+        self.burst(at, [0.86, 0.52, 0.34]);
+        let c = &mut self.exo.creatures[i];
+        if let Some(track) = c.remote {
+            c.flash = 0.18;
+            let mob = crate::net::proto::MobId::Creature(c.key);
+            self.party.deeds.push((track.owner, crate::net::proto::Deed::Hit { mob, damage, push, stun: 0.0 }));
+        } else if let Some(dead) = self.exo.hurt(i, damage, push) {
+            self.progress.xp += self.fell_creature(&dead);
+        }
     }
 
     /// Loot of a slain creature; returns the experience.
@@ -823,7 +834,7 @@ fn read(id: Id, context: &ExobiologySpawnContext) -> Reading {
         title: format!("{} · {}", p.name, p.latin),
         domain: format!("{family} · {} · risco {}", profile.kingdom, p.risk()),
         resource: format!("Rende {}", goods.join(", ")),
-        action: p.advice().to_owned(),
+        action: format!("{}{}", p.advice(), if p.shuns_light() { " · foge de lâmpada" } else if p.seeks_light() { " · segue lâmpada" } else { "" }),
         danger: p.hostile() || p.act == Act::Titan,
     }
 }

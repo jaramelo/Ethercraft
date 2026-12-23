@@ -90,7 +90,8 @@ pub fn build(registry: &DynamicBlockRegistry, albedo: &[Vec<u8>]) -> SurfaceMaps
         } else {
             material.emission * 0.12
         };
-        // W is opacity for the translucent pass; opaque layers never read it.
+        // W is opacity for the translucent pass; below zero, an opaque layer is ice.
+        let icy = matches!(id, 10 | 23 | super::spring_blocks::BLUE_ICE);
         match crate::universe::liquid::get(id) {
             Some(liquid) => materials.push([
                 0.0,
@@ -98,7 +99,7 @@ pub fn build(registry: &DynamicBlockRegistry, albedo: &[Vec<u8>]) -> SurfaceMaps
                 0.25,
                 liquid.alpha,
             ]),
-            None => materials.push([material.metallic, emission, 0.6, material.roughness]),
+            None => materials.push([material.metallic, emission, 0.6, if icy { -1.0 } else { material.roughness }]),
         }
         layers.push(normal);
     }

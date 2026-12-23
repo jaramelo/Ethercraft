@@ -210,14 +210,19 @@ impl Game {
 /// shortcut: walls do not stop this light, use the chunk's light field if a
 /// lamp behind a wall should not protect.
 pub(super) fn lit(stream: &ChunkStreamer, generator: &PlanetGenerator, radius: f64, p: DVec3) -> bool {
+    lamp_over(stream, generator, radius, p).is_some()
+}
+
+/// A block whose light reaches `p`.
+pub(super) fn lamp_over(stream: &ChunkStreamer, generator: &PlanetGenerator, radius: f64, p: DVec3) -> Option<DVec3> {
     let up = p.normalize();
     let (a, b) = crate::universe::v10::frame(up);
-    (-13_i32..=13).any(|x| {
-        (-13_i32..=13).any(|y| {
+    (-13_i32..=13).find_map(|x| {
+        (-13_i32..=13).find_map(|y| {
             let flat = x.abs() + y.abs();
-            (-6_i32..=6).filter(|z| flat + z.abs() <= 13).any(|z| {
-                let v = stream.voxel_at(p + a * f64::from(x) + b * f64::from(y) + up * (f64::from(z) + 0.5), generator, radius);
-                i32::from(v.emission()) > flat + z.abs()
+            (-6_i32..=6).filter(|z| flat + z.abs() <= 13).find_map(|z| {
+                let at = p + a * f64::from(x) + b * f64::from(y) + up * (f64::from(z) + 0.5);
+                (i32::from(stream.voxel_at(at, generator, radius).emission()) > flat + z.abs()).then_some(at)
             })
         })
     })

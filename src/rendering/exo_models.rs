@@ -182,7 +182,9 @@ fn limbs(mesh: &mut Mesh, p: &Phylum, shape: &Body, f: &Frame, skin: &Skin, time
                     let chord = if p.plan == Plan::Dragon { 0.24 } else { 0.10 } * (1.0 - i as f32 * 0.15);
                     let (sweep_a, sweep_b) = (-0.03 * i as f32, -0.03 * (i + 1) as f32);
                     let z = Vec3::Z;
-                    let paint = if i == 4 { glow } else if i % 2 == 0 { main } else { light };
+                    // Surface 8: the sun shines through the skin of the wing.
+                    let thin = |(color, code, lit): ([f32; 3], f32, f32)| (color, 8.0 * 16.0 + code.fract(), lit);
+                    let paint = if i == 4 { glow } else { thin(if i % 2 == 0 { main } else { light }) };
                     let quad = [a + z * (0.05 + sweep_a), b + z * (0.05 + sweep_b), b + z * (0.05 + sweep_b - chord), a + z * (0.05 + sweep_a - chord)];
                     membrane(mesh, quad.map(|q| f.at(q)), paint);
                     bone(mesh, f.at(a + z * (0.05 + sweep_a)), f.at(b + z * (0.05 + sweep_b)), 0.022 * s, hard);

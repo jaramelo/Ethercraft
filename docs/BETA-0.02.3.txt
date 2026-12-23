@@ -26,6 +26,9 @@ NOVIDADES 0.02.3 (19/12)
   domesticados desenterram sementes. Frio sem proteção deixa você lento.
 - Exobiologia: 216 filos de seres, de plantas-mandíbula a colossos de 1 km. Mire
   neles para catalogar. Todo ataque avisa antes; metal por perto atrai o choque.
+- Lâmpada espanta caçadores de noite e de caverna, a menos que estejam feridos;
+  mariposas luminosas a seguem. Perto de seres de tempo lento os tiros
+  enfraquecem, os magnéticos atraem o tiro e a gravidade fraca o alonga.
 - Gigantes: siga a marca roxa na bússola e no mapa, escale e ande nas costas.
   Vermes ouvem corrida e escavação: ande agachado no território deles.
 - Árvores-mundo ocas e túneis de verme, só em universos novos.

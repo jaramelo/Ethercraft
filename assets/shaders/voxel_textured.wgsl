@@ -313,6 +313,12 @@ fn shade(in: VertexOutput, grid_uv: vec2<f32>) -> vec4<f32> {
     let to_lamp = camera.exo_lamp.xyz - in.world_pos;
     let reach = camera.exo_lamp.w / (1.0 + dot(to_lamp, to_lamp) * 0.10);
     color += tex_color.rgb*tint*camera.exo_tint.rgb*reach*(0.25+0.75*max(dot(face_normal, normalize(to_lamp + vec3(0.0, 0.001, 0.0))), 0.0))*(1.0 - camera.eye_day.w*sky_reach*0.75)*in.ao_light;
+    // Ice: sunlight scatters inside and leaves blue on the shaded faces,
+    // strongest when looking towards the sun.
+    if material.w < 0.0 {
+        let through = pow(max(dot(-view_dir, light_dir), 0.0), 3.0);
+        color += tex_color.rgb*vec3(0.45,0.80,1.0)*camera.sun_tint.rgb*camera.sun_dir.w*(1.0-nl)*(0.18+0.55*through)*sky_reach*in.ao_light;
+    }
     color *= 1.0 - wet * 0.22;
     // Wet surfaces mirror the sky a little.
     color += camera.haze.rgb * wet * 0.10 * pow(1.0 - max(dot(normal, view_dir), 0.0), 3.0);

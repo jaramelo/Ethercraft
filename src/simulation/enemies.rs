@@ -649,6 +649,8 @@ pub struct Surroundings {
     pub seed: u64,
     pub living: bool,
     pub gravity: f64,
+    /// Strength left in a shot that reaches the astronaut (time fields).
+    pub shot: f64,
     /// How far the astronaut is noticed: half when sneaking, more when loud.
     pub sense_m: f64,
 }
@@ -941,7 +943,7 @@ impl Enemies {
                     ..Default::default()
                 }));
             } else if blow > 0.0 {
-                out.damage += sp.damage * blow;
+                out.damage += sp.damage * blow * if ranged { s.shot } else { 1.0 };
                 match e.kind {
                     EnemyKind::LavaBeast | EnemyKind::EmberHound => out.thermal_damage += 3.0,
                     EnemyKind::MeseWraith | EnemyKind::Wisp => out.battery_drain += 2.5,
@@ -1024,6 +1026,7 @@ mod tests {
             seed: 4242,
             living: true,
                 gravity: 32.0,
+                shot: 1.0,
                 sense_m: SENSE_M,
         }
     }
@@ -1096,6 +1099,7 @@ mod tests {
                 seed,
                 living: true,
                 gravity: 32.0,
+                shot: 1.0,
                 sense_m: SENSE_M,
             };
             let mut e = Enemies::default();

@@ -1,4 +1,9 @@
 # STATUS (23/12/2026)
+- **Pendências da Exobiologia (620 testes passando, 29 ignorados):**
+  - luz: caçadores de noite e caverna fogem de lâmpada e não atacam quem está sob ela, salvo se feridos; voadores brilhantes a seguem (`Life::see_lamps`);
+  - anomalias: tempo lento enfraquece tiros (dos dois lados), ser magnético atrai o tiro, gravidade fraca alonga tiro e arremesso (`Life::shot`);
+  - luz do sol atravessa blocos de gelo e asas (`voxel_textured.wgsl`, superfície 8 em `exo_models.rs`);
+  - **falta:** os 72 filos de árvores (o compêndio não foi enviado); asa contra o sol sem conferência visual.
 - **Multijogador sem abrir portas:**
   - `net/link.rs` (iroh/QUIC, convite, retransmissor de reserva), `net/proto.rs` (mensagens e validação), `net/mod.rs` (sessão do anfitrião e do visitante);
   - `net/tables.rs`: baús, plantações, colmeias, colheita e rebanho por diferença; `net/mobs.rs` e `party.rs`: cada criatura roda na máquina do líder do grupo mais próximo;

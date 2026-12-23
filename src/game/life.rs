@@ -63,6 +63,7 @@ impl Game {
                 seed: self.planet.seed,
                 living: self.environment.living,
                 gravity: self.player_gravity(),
+                shot: self.exo.pace_factor(),
                 sense_m: crate::simulation::enemies::SENSE_M * if self.crouched { 0.5 } else if heard.vibration >= 3.0 { 1.4 } else { 1.0 },
             };
             let generator = &self.generator;

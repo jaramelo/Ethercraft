@@ -275,14 +275,19 @@ impl Game {
         }
         self.attack_cooldown = 0.35;
         self.sounds.push(crate::audio::Sfx::Fire);
-        let reach = BLASTER_RANGE_M.min(wall_m);
-        if let Some(i) = self
-            .enemies
-            .aimed(self.eye_position(), self.forward_direction(), reach)
-        {
-            self.strike(i, BLASTER_DAMAGE, false, 4.5);
+        let (eye, forward) = (self.eye_position(), self.forward_direction());
+        let range = BLASTER_RANGE_M * if self.exo.gravity_factor() < 0.85 { 1.5 } else { 1.0 };
+        let reach = range.min(wall_m);
+        let enemy = self.enemies.aimed(eye, forward, reach);
+        let flown = enemy.map(|i| self.enemies.items[i].position.distance(eye)).or_else(|| self.exo.aimed(eye, forward, reach).map(|(_, m)| m));
+        let (slowed, magnet) = self.exo.shot(eye, forward, flown.unwrap_or(reach));
+        let damage = BLASTER_DAMAGE * slowed;
+        if let Some(i) = magnet {
+            self.wound_life(i, damage);
+        } else if let Some(i) = enemy {
+            self.strike(i, damage, false, 4.5);
         } else {
-            self.strike_life(reach, BLASTER_DAMAGE);
+            self.strike_life(reach, damage);
         }
         if self.inventory.wear_selected() {
             self.sounds.push(crate::audio::Sfx::ToolBreak);

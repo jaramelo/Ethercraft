@@ -227,6 +227,14 @@ impl Phylum {
         matches!(self.plan, Plan::Flyer | Plan::Dragon | Plan::Swarm | Plan::Motes | Plan::Helix | Plan::Rings)
             || matches!((self.plan, self.home), (Plan::Jelly, Home::Sky | Home::Storm | Home::Anomaly) | (Plan::Serpent, Home::Sky))
     }
+    /// Glowing flyers of the dark gather at lamps.
+    pub const fn seeks_light(&self) -> bool {
+        self.flies() && matches!(self.act, Act::Glow)
+    }
+    /// Walkers of night and caves keep out of lamplight.
+    pub const fn shuns_light(&self) -> bool {
+        matches!(self.home, Home::Night | Home::Cave) && !self.rooted() && !matches!(self.act, Act::Glow)
+    }
     pub const fn hostile(&self) -> bool {
         matches!(self.act, Act::Stalk | Act::Ambush | Act::Snap | Act::Pull | Act::Shock | Act::Breath(_) | Act::Blink | Act::Worm)
     }
@@ -245,9 +253,9 @@ impl Phylum {
             Act::Recharge => "Toque: carrega bateria e queima",
             Act::Breath(_) => "Sopro: saia da frente do brilho",
             Act::Blink => "Salta no espaço: siga o som",
-            Act::Levitate => "Gravidade fraca ao redor",
-            Act::Stasis => "Tempo lento ao redor",
-            Act::Magnet => "Puxa o traje metálico",
+            Act::Levitate => "Gravidade fraca: tiro e arremesso vão mais longe",
+            Act::Stasis => "Tempo lento: enfraquece tiros",
+            Act::Magnet => "Puxa o traje e atrai tiros",
             Act::Burst => "Estoura ao pisar",
             Act::Cushion => "Amortece quedas",
             Act::Slick => "Piso escorregadio",

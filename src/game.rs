@@ -1495,7 +1495,7 @@ impl Game {
             self.drops.tick(
                 dt,
                 self.astronaut,
-                self.planet.surface_gravity_m_s2,
+                self.planet.surface_gravity_m_s2 * self.exo.gravity_factor(),
                 &mut self.inventory,
                 |p| {
                     stream

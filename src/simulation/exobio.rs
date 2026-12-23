@@ -65,6 +65,8 @@ pub struct Creature {
     /// runs up from below zero while it rests.
     chase: f64,
     voice: f64,
+    /// Lamp shining on it or, for those that shun light, on whom they hunt.
+    lamp: Option<DVec3>,
     /// Run by another player's machine.
     pub remote: Option<crate::net::track::Track>,
 }
@@ -189,6 +191,8 @@ pub struct Life {
     pub dead: HashSet<u64>,
     refresh: f64,
     turn: usize,
+    lamp_clock: f64,
+    lamp_turn: usize,
     pub slots_clock: f64,
     /// Current effect of beings that bend gravity and time around them; 0
     /// until the first tick.
@@ -373,6 +377,41 @@ impl Life {
         out
     }
 
+    /// Looks for lamps around one light-minded creature at a time.
+    pub fn see_lamps(&mut self, dt: f64, player: DVec3, lamp_over: impl Fn(DVec3) -> Option<DVec3>) {
+        self.lamp_clock -= dt;
+        if self.lamp_clock > 0.0 {
+            return;
+        }
+        self.lamp_clock = 0.2;
+        self.lamp_turn += 1;
+        let mut minds: Vec<_> = self.creatures.iter_mut().filter(|c| c.remote.is_none() && (c.phylum().shuns_light() || c.phylum().seeks_light())).collect();
+        let n = minds.len().max(1);
+        if let Some(c) = minds.get_mut(self.lamp_turn % n) {
+            let at = c.position;
+            let hunted = self.prey.iter().map(|p| p.at).chain([player]).min_by(|a, b| a.distance_squared(at).total_cmp(&b.distance_squared(at)));
+            c.lamp = lamp_over(at).or_else(|| hunted.filter(|_| c.phylum().shuns_light()).and_then(&lamp_over));
+        }
+    }
+
+    /// What living fields do to a shot that flies `reach` metres: the share of
+    /// its strength left, and the magnetic being that swallows it.
+    /// shortcut: a wall between the path and the magnet is ignored, trace it if shots visibly cross rock.
+    pub fn shot(&self, eye: DVec3, forward: DVec3, reach: f64) -> (f64, Option<usize>) {
+        let (mut left, mut magnet) = (1.0_f64, None);
+        for (i, c) in self.creatures.iter().enumerate() {
+            let along = (c.center() - eye).dot(forward).clamp(0.0, reach);
+            if (eye + forward * along).distance(c.center()) < field_m(c) {
+                match c.phylum().act {
+                    Act::Stasis => left = left.min(SLOW),
+                    Act::Magnet if magnet.is_none_or(|(_, m)| along < m) => magnet = Some((i, along)),
+                    _ => {}
+                }
+            }
+        }
+        (left, magnet.map(|(i, _)| i))
+    }
+
     /// Index of the creature in the way of a blow.
     pub fn aimed(&self, eye: DVec3, forward: DVec3, reach: f64) -> Option<(usize, f64)> {
         self.creatures
@@ -454,12 +493,26 @@ fn born(id: Id, key: u64, spot: DVec3, hash: u64) -> Creature {
         used: false,
         chase: 0.0,
         voice: 4.0 + unit(hash, 5) * 20.0,
+        lamp: None,
         remote: None,
     }
 }
 
 fn flat(v: DVec3, up: DVec3) -> DVec3 {
     v - up * v.dot(up)
+}
+
+/// Pace inside a field of slow time.
+const SLOW: f64 = 0.38;
+
+/// Radius of the field a being bends around itself.
+fn field_m(c: &Creature) -> f64 {
+    match c.phylum().act {
+        Act::Levitate => 5.0 + c.size * 2.0,
+        Act::Stasis => 5.0 + c.size * 1.6,
+        Act::Magnet => 4.0 + c.size * 2.0,
+        _ => 0.0,
+    }
 }
 
 /// Fields and touch: what a being does to the astronaut without choosing to.
@@ -476,9 +529,9 @@ fn fields(c: &mut Creature, dt: f64, s: &Senses, out: &mut Outcome) -> bool {
     let here = c.position;
     let say = |out: &mut Outcome, v: Voice, range: f64| out.voices.push((v, here, range));
     match p.act {
-        Act::Levitate if reach < 5.0 + c.size * 2.0 => out.gravity = out.gravity.min(0.32),
-        Act::Stasis if reach < 5.0 + c.size * 1.6 => out.pace = out.pace.min(0.38),
-        Act::Magnet if reach < 4.0 + c.size * 2.0 && reach > body + 0.6 => out.push += toward * -1.0 * 5.5 * dt,
+        Act::Levitate if reach < field_m(c) => out.gravity = out.gravity.min(0.32),
+        Act::Stasis if reach < field_m(c) => out.pace = out.pace.min(SLOW),
+        Act::Magnet if reach < field_m(c) && reach > body + 0.6 => out.push += toward * -1.0 * 5.5 * dt,
         Act::Slick if gap < body => out.slick = true,
         // Overlapping bodies burn like one.
         Act::Corrode if reach < body + 0.7 && !out.hazards.iter().any(|h| h.0 == Element::Acid) => out.hazards.push((Element::Acid, 5.0 * dt)),
@@ -543,6 +596,19 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
     };
     // —— Intent ——
     match c.state {
+        // Pain is stronger than the fear of light.
+        State::Idle if c.lamp.is_some() && c.angry <= 0.0 => {
+            let way = flat(c.lamp.unwrap_or(here) - here, up);
+            if p.shuns_light() {
+                // Out of the light it only waits.
+                if way.length() < 14.0 {
+                    wish = -way.normalize_or(c.heading);
+                    rush = 1.3;
+                }
+            } else if way.length() > 1.5 + c.size {
+                wish = way.normalize();
+            }
+        }
         State::Idle => {
             let smell = match p.act {
                 Act::Shock => 0.6 + s.charge,
@@ -966,6 +1032,45 @@ mod tests {
         for p in (0..exobio::COUNT as Id).map(exobio::get).filter(|p| p.hostile() && p.size < 30.0).step_by(5) {
             eprintln!("{} {:.0} m: vida {:.0}, golpe {:.0}, {:?}", p.name, p.size, max_health(p), blow(p), p.act);
         }
+    }
+
+    #[test]
+    fn lamplight_drives_night_hunters_off_and_draws_moths() {
+        let lamp = DVec3::Y * R;
+        let near = |p: DVec3| (p.distance(lamp) < 13.0).then_some(lamp);
+        let end = |name: &str, lit: bool| {
+            let (mut life, s) = alone(name, 9.0);
+            let (mut hurt, mut least) = (0.0, f64::MAX);
+            for i in 0..60 * 20 {
+                if lit {
+                    life.see_lamps(1.0 / 60.0, s.player, near);
+                }
+                hurt += life.tick(1.0 / 60.0, f64::from(i) / 60.0, &s, |_| Some(R), |_| None).blow;
+                least = least.min(flat(life.creatures[0].position - lamp, DVec3::Y).length());
+            }
+            (hurt, least)
+        };
+        assert!(end("Blink-Stalker", false).0 > 0.0);
+        let (hurt, least) = end("Blink-Stalker", true);
+        assert!(hurt == 0.0 && least > 8.0, "{hurt} {least}");
+        assert!(end("Mothilux", true).1 < 4.0);
+        // Hurt, it comes in anyway.
+        let (mut life, s) = alone("Blink-Stalker", 9.0);
+        life.see_lamps(1.0, s.player, near);
+        life.hurt(0, 1.0, DVec3::ZERO);
+        assert!(run(&mut life, &s, 10.0).iter().any(|o| o.blow > 0.0));
+    }
+
+    #[test]
+    fn living_fields_slow_and_swallow_shots_that_cross_them() {
+        let shot = |name: &str, aim: DVec3, reach: f64| {
+            let (life, s) = alone(name, 20.0);
+            life.shot(s.eye, aim, reach)
+        };
+        assert_eq!(shot("Chrono-Snail", DVec3::X, 28.0), (SLOW, None));
+        assert_eq!(shot("Chrono-Snail", -DVec3::X, 28.0), (1.0, None));
+        assert_eq!(shot("Magneto-Torus", DVec3::X, 28.0), (1.0, Some(0)));
+        assert_eq!(shot("Magneto-Torus", DVec3::X, 3.0), (1.0, None), "the target stood before the field");
     }
 
     #[test]
