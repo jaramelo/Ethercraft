@@ -1,3 +1,4 @@
+// needs sunlight.wgsl
 // Textured voxel pipeline: texture array per material, cold directional light,
 // hemispherical ambient and per-vertex ambient occlusion.
 //
@@ -6,103 +7,11 @@
 // brightness shift and a texture rotation/mirror. Greedy quads stay merged on
 // the CPU while every 1 m block still looks individually placed, which breaks
 // the obvious tiling of a single 1 m texture.
-struct Camera {
-    view_proj: mat4x4<f32>,
-    haze: vec4<f32>,
-    eye_day: vec4<f32>,
-    // Local camera axes expressed in planet axes (east, up, north).
-    axis_e: vec4<f32>,
-    axis_u: vec4<f32>,
-    axis_n: vec4<f32>,
-    // Render origin modulo 4096 m, planet axes.
-    origin_mod: vec4<f32>,
-    sun_dir: vec4<f32>,
-    sky_light: vec4<f32>,
-    sun_tint: vec4<f32>,
-    // Strongest living light nearby: position and strength, then colour.
-    exo_lamp: vec4<f32>,
-    // w = cloud clock (s), the same one clouds.wgsl drifts by.
-    exo_tint: vec4<f32>,
-};
-@group(0) @binding(0) var<uniform> camera: Camera;
-
 @group(1) @binding(0) var terrain_textures: texture_2d_array<f32>;
 @group(1) @binding(1) var tex_sampler: sampler;
 @group(1) @binding(2) var surface_normals: texture_2d_array<f32>;
 struct Materials { values: array<vec4<f32>,2048>, };
 @group(1) @binding(3) var<uniform> materials: Materials;
-@group(2) @binding(0) var opaque_depth: texture_depth_2d;
-@group(2) @binding(1) var<uniform> water_planes: vec4<f32>;
-
-struct ShadowParams { m: mat4x4<f32>, p: vec4<f32> };
-@group(3) @binding(0) var shadow_map: texture_depth_2d;
-@group(3) @binding(1) var shadow_sampler: sampler_comparison;
-@group(3) @binding(2) var<uniform> shadow: ShadowParams;
-
-/// 1 in full sun, 0 in full shadow. 3x3 PCF; fades to lit at the map edge so
-/// the shadowed square never shows a hard border.
-fn sun_visibility(world: vec3<f32>, normal: vec3<f32>) -> f32 {
-    if shadow.p.x < 0.5 { return 1.0; }
-    // Normal offset keeps a face from shadowing itself.
-    let lp = shadow.m * vec4<f32>(world + normal * 0.06, 1.0);
-    let ndc = lp.xyz / lp.w;
-    let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
-    let edge = max(abs(ndc.x), abs(ndc.y));
-    if edge > 1.0 || ndc.z <= 0.0 || ndc.z >= 1.0 { return 1.0; }
-    var lit = 0.0;
-    for (var dy = -1; dy <= 1; dy++) {
-        for (var dx = -1; dx <= 1; dx++) {
-            let o = vec2<f32>(f32(dx), f32(dy)) * shadow.p.y;
-            lit += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + o, ndc.z - 0.0008);
-        }
-    }
-    let fade = smoothstep(0.80, 1.0, edge);
-    return mix(lit / 9.0, 1.0, fade);
-}
-
-fn cloud_hash(p: vec3<f32>) -> f32 {
-    let q = fract(p * 0.1031);
-    let r = q + dot(q, q.yzx + 33.33);
-    return fract((r.x + r.y) * r.z);
-}
-
-fn cloud_noise(p: vec3<f32>) -> f32 {
-    let i = floor(p);
-    let f = fract(p);
-    let u = f * f * (3.0 - 2.0 * f);
-    let o = vec2<f32>(0.0, 1.0);
-    let low = mix(mix(cloud_hash(i), cloud_hash(i + o.yxx), u.x), mix(cloud_hash(i + o.xyx), cloud_hash(i + o.yyx), u.x), u.y);
-    let high = mix(mix(cloud_hash(i + o.xxy), cloud_hash(i + o.yxy), u.x), mix(cloud_hash(i + o.xyy), cloud_hash(i + o.yyy), u.x), u.y);
-    return mix(low, high, u.z);
-}
-
-/// Sunlight left under the cloud that stands between `world` and the sun:
-/// same field, drift and coverage as clouds.wgsl, with 3 octaves of its 5.
-fn cloud_light(world: vec3<f32>) -> f32 {
-    let coverage = shadow.p.z;
-    if coverage <= 0.0 { return 1.0; }
-    let sun = normalize(camera.sun_dir.xyz);
-    let climb = max(shadow.p.w + 130.0 - world.y, 0.0) / max(sun.y, 0.15);
-    let drift = vec3<f32>(6.0, 0.0, 2.5) * camera.exo_tint.w;
-    var q = (world + sun * climb + drift) / vec3<f32>(1300.0, 500.0, 1300.0);
-    var amplitude = 0.5;
-    var n = 0.0;
-    for (var i = 0; i < 3; i++) {
-        n += amplitude * cloud_noise(q);
-        q = q * 2.03 + vec3<f32>(1.7, 9.2, 3.1);
-        amplitude *= 0.5;
-    }
-    let cover = clamp((n / 0.875 - (1.0 - coverage)) * 3.2, 0.0, 1.0);
-    // A closed sky already dims the sun as a whole: no patches on top of it.
-    return 1.0 - cover * 0.6 * (1.0 - smoothstep(0.6, 0.85, coverage));
-}
-
-fn depth_metres(z: f32) -> f32 {
-    let near = water_planes.x;
-    let far = water_planes.y;
-    return near * far / max(far - z * (far - near), 0.0001);
-}
-
 struct VertexInput {
     @location(0) position: vec3<f32>,
     @location(1) normal: vec3<f32>,
@@ -215,14 +124,27 @@ fn fs_liquid(in: VertexOutput) -> @location(0) vec4<f32> {
     // Clear sea water: ~0.12 per metre, so a 3 m reef stays readable and only
     // depths past ~15 m close to the deep tint.
     let absorption = 1.0 - exp(-thickness * 0.12);
-    let fresnel = 0.02 + 0.98 * pow(1.0 - abs(dot(view, normal)), 5.0);
-    let reflected = camera.haze.rgb * (0.6 + camera.eye_day.w * 0.4);
+    // Small waves tilt the mirror: three trains in planet coordinates.
+    let planet = to_planet(in.world_pos) + camera.origin_mod.xyz;
+    let from_eye = in.world_pos - camera.eye_day.xyz;
+    var tilt = vec3<f32>(0.0);
+    if normal.y > 0.5 {
+        let k1 = vec3(1.9, -1.1, 1.4); let k2 = vec3(-2.7, 1.6, 2.2); let k3 = vec3(4.6, 3.9, -4.1);
+        let g = k1 * cos(dot(planet, k1) + t * 1.3) * 0.022 + k2 * cos(dot(planet, k2) - t * 1.7) * 0.014
+            + k3 * cos(dot(planet, k3) + t * 2.9) * 0.006;
+        // Far waves are smaller than a pixel: they would only sparkle.
+        tilt = vec3(dot(g, camera.axis_e.xyz), 0.0, dot(g, camera.axis_n.xyz)) / (1.0 + length(from_eye) * 0.03);
+    }
+    let facet = normalize(normal + tilt);
+    let fresnel = 0.02 + 0.98 * pow(1.0 - abs(dot(view, facet)), 5.0);
+    let mirrored = reflect(-view, facet);
+    // Horizon haze below, open sky above.
+    let reflected = mix(camera.haze.rgb, camera.sky_light.rgb * 0.75, smoothstep(0.05, 0.7, mirrored.y)) * (0.6 + camera.eye_day.w * 0.4);
     var color = mix(base, base * vec3(0.48, 0.77, 0.86), absorption);
     color = mix(color, reflected, fresnel * 0.65);
     var alpha = clamp(0.16 + absorption * 0.75 + fresnel * 0.15, 0.16, 0.96);
     // Shoreline contact foam, only on upward-facing water surfaces. Animated
     // in planet coordinates so origin rebases do not move the pattern.
-    let planet = to_planet(in.world_pos) + camera.origin_mod.xyz;
     let ripple = sin(dot(planet, vec3(1.7, 0.8, 1.1)) + t * 1.8)
         * cos(dot(planet, vec3(-0.9, 1.3, 0.7)) - t * 1.2);
     let foam = (1.0 - smoothstep(0.04, 0.45, thickness))
@@ -230,7 +152,6 @@ fn fs_liquid(in: VertexOutput) -> @location(0) vec4<f32> {
         * step(in.position.z + 0.000001, bed_z);
     // Caustics on the bed, seen through the water: the bed lies on the same
     // eye ray. Divided by alpha because blending multiplies by it.
-    let from_eye = in.world_pos - camera.eye_day.xyz;
     let bed = camera.eye_day.xyz + from_eye * depth_metres(bed_z) / max(depth_metres(in.position.z), 0.01);
     let near = 1.0 - smoothstep(25.0, 60.0, length(from_eye));
     if near > 0.0 && normal.y > 0.5 && thickness < 12.0 {
@@ -242,10 +163,38 @@ fn fs_liquid(in: VertexOutput) -> @location(0) vec4<f32> {
         let sunlit = camera.sun_tint.rgb * camera.sun_dir.w * sun_visibility(bed, normal) * cloud_light(bed);
         color += lines * near * smoothstep(0.1, 0.6, thickness) * exp(-thickness * 0.35) * 0.22 * sunlit / alpha;
     }
+    let gleam = max(dot(mirrored, normalize(camera.sun_dir.xyz)), 0.0);
+    let glint = (pow(gleam, 260.0) * 1.6 + pow(gleam, 36.0) * 0.10) * step(0.5, normal.y);
+    if glint > 0.002 {
+        color += camera.sun_tint.rgb * camera.sun_dir.w * glint * sun_visibility(in.world_pos, normal) * cloud_light(in.world_pos) / alpha;
+    }
     color = mix(color, vec3(0.75, 0.82, 0.80) * (0.25 + camera.eye_day.w * 0.75), foam * 0.8);
     alpha = max(alpha, foam * 0.8);
     color = mix(color, camera.haze.rgb, valley_fog(in.world_pos));
     return vec4(color, alpha);
+}
+
+/// Several taps along the stretched axis: ground seen at a grazing angle keeps
+/// its texels instead of melting into one smooth sheet.
+fn crisp(uv: vec2<f32>, layer: u32, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
+    let wide = dot(dx, dx) > dot(dy, dy);
+    let major = select(dy, dx, wide);
+    let minor = select(dx, dy, wide);
+    let taps = i32(clamp(ceil(length(major) / max(length(minor), 1e-6)), 1.0, 5.0));
+    let part = major / f32(taps);
+    var sum = vec4<f32>(0.0);
+    for (var i = 0; i < taps; i++) {
+        sum += textureSampleGrad(terrain_textures, tex_sampler, uv + part * (f32(i) + 0.5 - f32(taps) * 0.5), layer, part, minor);
+    }
+    return sum / f32(taps);
+}
+
+/// Height of a blade in the turf texture: how bright it is next to the mean.
+/// Petals are far brighter than any blade and stay at mid height, unstretched.
+fn blade(uv: vec2<f32>, layer: u32, mean: f32) -> f32 {
+    let c = textureSampleLevel(terrain_textures, tex_sampler, uv, layer, 0.0).rgb;
+    let h = dot(c, vec3(0.33)) / mean * 0.5;
+    return mix(clamp(h, 0.0, 1.0), 0.5, smoothstep(1.0, 1.3, h));
 }
 
 fn shade(in: VertexOutput, grid_uv: vec2<f32>) -> vec4<f32> {
@@ -280,8 +229,39 @@ fn shade(in: VertexOutput, grid_uv: vec2<f32>) -> vec4<f32> {
         dx.x = -dx.x;
         dy.x = -dy.x;
     }
-    var tex_color = textureSampleGrad(
-        terrain_textures, tex_sampler, block + local_uv, in.texture_index, dx, dy);
+    let material = materials.values[in.texture_index];
+    // Material w: 2 = turf, 3 = soil, sand or snow, -2 = leaves. They drink the
+    // rain; everything else keeps a film of water.
+    let turf = material.w > 1.5 && material.w < 2.5;
+    let soaks = abs(material.w) > 1.5;
+    let eye_distance = distance(in.world_pos, camera.eye_day.xyz);
+    let view_dir = normalize(camera.eye_day.xyz-in.world_pos);
+    // Derivatives recover the tangent frame after tile rotations and mirrors.
+    let dp1 = dpdx(in.world_pos); let dp2 = dpdy(in.world_pos);
+    let p2 = cross(dp2,face_normal); let p1 = cross(face_normal,dp1);
+    let tangent = p2*dx.x+p1*dy.x; let bitangent = p2*dx.y+p1*dy.y;
+    let scale = inverseSqrt(max(max(dot(tangent,tangent),dot(bitangent,bitangent)),1e-10));
+    // Turf has depth: walk the eye ray down between the blades.
+    var roots = 1.0;
+    let relief = 1.0 - smoothstep(9.0, 17.0, eye_distance);
+    if turf && face_normal.y > 0.7 && relief > 0.0 {
+        let mean = max(dot(textureSampleLevel(terrain_textures, tex_sampler, vec2(0.5), in.texture_index, 5.0).rgb, vec3(0.33)), 0.01);
+        let slope = vec2(dot(view_dir, tangent), dot(view_dir, bitangent)) * scale / max(dot(view_dir, face_normal), 0.4);
+        let stride = -slope * 0.05 * relief / 7.0;
+        var height = 0.0;
+        for (var i = 0; i < 7; i++) {
+            height = blade(block + local_uv, in.texture_index, mean);
+            if height >= 1.0 - f32(i) / 7.0 { break; }
+            local_uv += stride;
+        }
+        roots = mix(1.0, 0.58 + 0.62 * height, relief);
+    }
+    var tex_color: vec4<f32>;
+    if material.w > -1.5 && eye_distance < 110.0 {
+        tex_color = crisp(block + local_uv, in.texture_index, dx, dy);
+    } else {
+        tex_color = textureSampleGrad(terrain_textures, tex_sampler, block + local_uv, in.texture_index, dx, dy);
+    }
     // Broad patches in the planet's accent hue break up worlds of one brown.
     // Only dull ground changes: grass, ores and bright blocks keep their own.
     let accent = camera.axis_n.w;
@@ -302,19 +282,12 @@ fn shade(in: VertexOutput, grid_uv: vec2<f32>) -> vec4<f32> {
     let patch_h = hash_cell(vec3<f32>(floor(grid_uv / 8.0), 7.0));
     tint *= 0.95 + f32((patch_h >> 4u) & 255u) / 255.0 * 0.10;
 
-    // Normal mapping without increasing the voxel vertex stride. Derivatives
-    // recover the tangent frame after tile rotations and mirrored faces.
+    // Normal mapping without increasing the voxel vertex stride.
     let surface = textureSampleGrad(surface_normals, tex_sampler, block+local_uv,in.texture_index,dx,dy);
-    let material = materials.values[in.texture_index];
-    let dp1 = dpdx(in.world_pos); let dp2 = dpdy(in.world_pos);
-    let p2 = cross(dp2,face_normal); let p1 = cross(face_normal,dp1);
-    let tangent = p2*dx.x+p1*dy.x; let bitangent = p2*dx.y+p1*dy.y;
-    let scale = inverseSqrt(max(max(dot(tangent,tangent),dot(bitangent,bitangent)),1e-10));
-    let detail_fade = 1.0-smoothstep(35.0,120.0,distance(in.world_pos,camera.eye_day.xyz));
+    let detail_fade = 1.0-smoothstep(35.0,120.0,eye_distance);
     let bump = vec3((surface.xy*2.0-1.0)*material.z*detail_fade,max(surface.z*2.0-1.0,0.1));
     normal = normalize(tangent*scale*bump.x+bitangent*scale*bump.y+face_normal*bump.z);
     let light_dir = normalize(camera.sun_dir.xyz);
-    let view_dir = normalize(camera.eye_day.xyz-in.world_pos);
     let halfway = normalize(light_dir+view_dir);
     var nl = max(dot(normal,light_dir),0.0); let nv = max(dot(normal,view_dir),0.02);
     let nh = max(dot(normal,halfway),0.0); let vh = max(dot(view_dir,halfway),0.0);
@@ -322,7 +295,9 @@ fn shade(in: VertexOutput, grid_uv: vec2<f32>) -> vec4<f32> {
     // upward faces. `origin_mod.w` carries the wetness (0 dry .. 1 soaked).
     let wet = camera.origin_mod.w * smoothstep(0.3, 0.8, pow(1.0-in.light.x,1.3))
         * (0.5 + 0.5 * max(face_normal.y, 0.0));
-    let rough = mix(clamp(surface.a,0.14,1.0), 0.16, wet * 0.8); let a2 = pow(rough,4.0);
+    // Grass and soil only darken: no polished sheet of water on them.
+    let film = select(wet, 0.0, soaks);
+    let rough = mix(clamp(surface.a,0.14,1.0), 0.24, film * 0.8); let a2 = pow(rough,4.0);
     let denom = nh*nh*(a2-1.0)+1.0;
     let distribution = a2/(3.14159265*denom*denom);
     let k = (rough+1.0)*(rough+1.0)/8.0;
@@ -331,7 +306,7 @@ fn shade(in: VertexOutput, grid_uv: vec2<f32>) -> vec4<f32> {
     // the vein; only they are metallic and self-lit, the host rock is not.
     let ore = material.x < 0.0;
     let vein = select(1.0, 1.0 - smoothstep(0.42, 0.55, rough), ore);
-    let metallic = abs(material.x) * vein;
+    let metallic = select(abs(material.x) * vein, 0.0, soaks);
     let f0 = mix(vec3(0.04),tex_color.rgb,metallic);
     let fresnel = f0+(vec3(1.0)-f0)*pow(1.0-vh,5.0);
     let specular = distribution*geometry*fresnel/max(4.0*nv*nl,0.01);
@@ -357,7 +332,7 @@ fn shade(in: VertexOutput, grid_uv: vec2<f32>) -> vec4<f32> {
     // Ambient floor fades out where no sky reaches: caves go truly dark
     // (forest canopy keeps most of it) instead of a flat grey veil.
     let ambient_floor = 0.05 + 0.25 * smoothstep(0.0, 0.25, sky_reach);
-    var color = tex_color.rgb*tint*(ambient*(ambient_floor+sky_reach*0.70)+camera.sun_tint.rgb*nl*camera.sun_dir.w*0.85*sky_reach*sun_seen)*in.ao_light*face_shade;
+    var color = tex_color.rgb*tint*(ambient*(ambient_floor+sky_reach*0.70)+camera.sun_tint.rgb*nl*camera.sun_dir.w*0.85*sky_reach*sun_seen)*in.ao_light*face_shade*roots;
     // Suit lamp: warm point light at the eye, only where the sky is hidden.
     let to_eye = camera.eye_day.xyz - in.world_pos;
     let drone = camera.axis_u.w;
@@ -374,15 +349,15 @@ fn shade(in: VertexOutput, grid_uv: vec2<f32>) -> vec4<f32> {
         let through = pow(max(dot(-view_dir, light_dir), 0.0), 3.0);
         color += clear_sky*tex_color.rgb*select(vec3(0.45,0.80,1.0), vec3(1.10,1.15,0.55), leaf)*camera.sun_tint.rgb*camera.sun_dir.w*(1.0-nl)*(select(0.18, 0.0, leaf)+0.55*through)*sky_reach*in.ao_light;
     }
-    color *= 1.0 - wet * 0.22;
+    color *= 1.0 - wet * select(0.22, 0.30, soaks);
     // Wet surfaces mirror the sky a little.
-    color += camera.haze.rgb * wet * 0.10 * pow(1.0 - max(dot(normal, view_dir), 0.0), 3.0);
+    color += camera.haze.rgb * film * 0.10 * pow(1.0 - max(dot(normal, view_dir), 0.0), 3.0);
     color += tex_color.rgb*tint*glow*vec3(1.35,1.08,0.80)*in.ao_light;
     // Bounce: sunlit ground throws warm light onto walls and overhangs.
     let bounce = camera.sun_tint.rgb*camera.sun_dir.w*0.16*(1.0-abs(face_normal.y))*sky_reach;
     color += tex_color.rgb*tint*bounce*in.ao_light;
     // Specular only where it belongs: metal/ore veins or wet surfaces.
-    color += specular*clamp(metallic + wet, 0.0, 1.0)*camera.sun_tint.rgb*nl*camera.sun_dir.w*0.6*sky_reach*sun_seen;
+    color += specular*clamp(metallic + film * 0.7, 0.0, 1.0)*camera.sun_tint.rgb*nl*camera.sun_dir.w*0.6*sky_reach*sun_seen;
     let peak = max(tex_color.r, max(tex_color.g, tex_color.b));
     let night_boost = 1.0 - camera.eye_day.w * 0.68;
     let bio = smoothstep(0.45, 0.82, peak) * step(1.15, material.y) * night_boost;

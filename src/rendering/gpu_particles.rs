@@ -610,9 +610,7 @@ mod tests {
         .expect("test device must be creatable");
         let _cover_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("ground cover WGSL validation"),
-            source: wgpu::ShaderSource::Wgsl(
-                include_str!("../../assets/shaders/ground_cover.wgsl").into(),
-            ),
+            source: crate::sunlit_wgsl!("ground_cover.wgsl"),
         });
         let _sky = crate::rendering::sky::Sky::new(&device, wgpu::TextureFormat::Rgba8UnormSrgb);
         let _orbital_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {

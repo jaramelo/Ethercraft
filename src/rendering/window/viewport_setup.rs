@@ -386,11 +386,10 @@ impl Viewport {
             ],
         });
         let shadow = crate::rendering::shadow::Shadow::new(&device, &texture_layout);
+        let rays = crate::rendering::rays::Rays::new(&device, format, &camera_layout, &water_depth.layout, &shadow.layout);
         let terrain_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("terrain textured shader"),
-            source: wgpu::ShaderSource::Wgsl(
-                include_str!("../../../assets/shaders/voxel_textured.wgsl").into(),
-            ),
+            source: crate::sunlit_wgsl!("voxel_textured.wgsl"),
         });
         let terrain_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("terrain pipeline layout"),
@@ -515,9 +514,7 @@ impl Viewport {
         });
         let cover_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("ground cover shader"),
-            source: wgpu::ShaderSource::Wgsl(
-                include_str!("../../../assets/shaders/ground_cover.wgsl").into(),
-            ),
+            source: crate::sunlit_wgsl!("ground_cover.wgsl"),
         });
         let cover_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("alpha cutout vegetation"),
@@ -630,6 +627,7 @@ impl Viewport {
             config,
             water_depth,
             bloom,
+            rays,
             shadow,
             window: window.clone(),
             menu_ui,

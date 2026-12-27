@@ -983,6 +983,13 @@ impl Viewport {
                 }
             }
         }
+        if self.shadow.matrix.is_some() {
+            // Dense air and a low sun show the beams; a closed sky hides them.
+            let low = 1.0 - (elevation * 1.6).clamp(0.0, 1.0);
+            let strength = profile.pressure.clamp(0.0, 1.0).sqrt() * (0.9 + 0.8 * low) * (1.0 - weather_opacity * 0.8);
+            let groups = [&self.camera_bind_group, &self.water_depth.bind_group, &self.shadow.bind_group];
+            self.rays.draw(&self.device, &self.queue, &mut encoder, &view, (self.config.width, self.config.height), inv, strength, groups);
+        }
         // Halos follow the shadows switch, so the low preset pays nothing.
         if game.graphics.shadows {
             let dark = 1.0 - (game.environment.daylight as f32 * 2.5).min(1.0);

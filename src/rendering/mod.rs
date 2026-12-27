@@ -84,5 +84,6 @@ pub mod sky_profile;
 pub mod sky_v10;
 pub mod terrain_jobs;
 mod bloom;
+mod rays;
 mod water_depth;
 pub mod window;

@@ -298,6 +298,22 @@ impl Diagnostics {
                 if let Some(yaw) = angle("AETHER_SHOT_YAW") {
                     game.yaw = yaw;
                 }
+                // AETHER_SHOT_SUN=<elevation>: a low sun, seen head on.
+                if let Some(height) = angle("AETHER_SHOT_SUN") {
+                    let at = game.astronaut.to_array();
+                    let mut best = (f64::MAX, 0.0);
+                    for i in 0..720 {
+                        let f = i as f64 / 720.0;
+                        game.environment.set_day_fraction(f, at);
+                        let miss = (game.environment.sun_elevation(at) - height).abs();
+                        if miss < best.0 {
+                            best = (miss, f);
+                        }
+                    }
+                    game.environment.set_day_fraction(best.1, at);
+                    let (sun, (east, _, north)) = (game.environment.sun_direction(), game.render_basis());
+                    game.yaw = sun.dot(east).atan2(sun.dot(north)) + angle("AETHER_SHOT_YAW").unwrap_or(0.0);
+                }
                 return;
             }
         }

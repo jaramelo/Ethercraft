@@ -199,6 +199,7 @@ struct Viewport {
     /// Main depth target plus the snapshot the water pass reads.
     water_depth: super::water_depth::WaterDepth,
     bloom: super::bloom::Bloom,
+    rays: super::rays::Rays,
     /// Sun shadow map sampled by the terrain shader (bind group 3).
     shadow: super::shadow::Shadow,
     window: Arc<Window>,
