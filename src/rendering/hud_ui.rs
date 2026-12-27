@@ -1636,6 +1636,7 @@ impl HudUi {
                             game.environment.set_day_fraction(phase,game.astronaut.to_array());
                         }
                     }
+                    super::dome_ui::show(ui, game);
                     if let Some((c, numbers, year)) = game.cave_reading() {
                         use crate::universe::{foodweb::plenty, underworld};
                         egui::CollapsingHeader::new(format!("Vida desta caverna · {}", c.cave.label())).default_open(true).show(ui, |ui| {
@@ -1649,6 +1650,12 @@ impl HudUi {
                             ui.small(format!("Não depende do sol. Fonte: {}.", underworld::source(c.cave)));
                             for (i, n) in numbers.iter().enumerate() {
                                 ui.label(format!("{} · {} · {}", c.kind(i, year).name, c.cast[i].1.label(), plenty(*n)));
+                            }
+                            if let Some((i, _)) = game.homecoming() {
+                                let name = crate::universe::exobio::get(game.ship_systems.dome.samples[i].id).name;
+                                if ui.button(format!("Soltar a matriz de {name}")).on_hover_text("Esta espécie sumiu daqui. A amostra saudável que você carrega pode recomeçar a população.").clicked() {
+                                    game.send_home();
+                                }
                             }
                         });
                     }
@@ -2115,7 +2122,7 @@ impl HudUi {
                             });
                         });
                 }
-                if let Some(text) = game.core_prompt().or_else(|| game.villager_prompt()).or_else(|| game.animal_prompt().map(str::to_owned)).filter(|_| !game.journal_open && !game.inventory_open && !game.core_open) {
+                if let Some(text) = game.core_prompt().or_else(|| game.villager_prompt()).or_else(|| game.animal_prompt().map(str::to_owned)).or_else(|| game.sample_prompt()).filter(|_| !game.journal_open && !game.inventory_open && !game.core_open) {
                     egui::Area::new(egui::Id::new("animal_prompt"))
                         .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -172.0])
                         .interactable(false)

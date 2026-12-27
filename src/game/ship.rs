@@ -15,6 +15,8 @@ pub struct ShipSystems {
     pub greenhouse: bool,
     /// Infirmary module installed: heals while aboard.
     pub infirmary: bool,
+    /// The biosphere of collected life.
+    pub dome: crate::vivarium::Dome,
     /// Seconds towards the next ration (runtime only).
     #[serde(skip)]
     pub grow_s: f64,
@@ -28,6 +30,7 @@ impl Default for ShipSystems {
             alignment: 1.0,
             greenhouse: false,
             infirmary: false,
+            dome: Default::default(),
             grow_s: 0.0,
         }
     }
@@ -67,8 +70,8 @@ impl ShipSystems {
         }
         if self.water > 0.0 && self.alignment > 0.02 {
             self.energy = (self.energy + 1.4 * self.alignment * dt).min(100.0);
-            self.water =
-                (self.water - Self::WATER_PER_S * (1.0 - Self::RECYCLED) * dt).max(0.0);
+            let spent = 1.0 - Self::RECYCLED - self.dome.recycling();
+            self.water = (self.water - Self::WATER_PER_S * spent * dt).max(0.0);
             self.alignment = (self.alignment - Self::ALIGN_PER_S * dt).max(0.0);
         } else {
             // No coolant or a dead core: the ship slowly loses power.

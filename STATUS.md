@@ -1,4 +1,11 @@
 # STATUS (23/12/2026)
+- **Biosfera na Lázaro-09 (27/12/2026; 695 testes passando no Linux com arte provisória, sem os arquivos LFS):**
+  - `src/vivarium.rs`: três setores com clima próprio (temperado, árido, frio, caverna, aquário) e teia de produtores, quem os come e caçadores; passos fixos, ciclo de 30 min de jogo ou 1 ano de bordo; sem comida, sem clima ou sem energia a colônia morre;
+  - `game/dome.rs`: F numa criatura de até 3 m colhe uma amostra viva (6 cápsulas); quarentena a bordo revela se está contaminada, tratamento custa 2 resinas; o que a biosfera produz vai para o depósito e cada setor em equilíbrio recicla mais 10% da água do núcleo;
+  - uma matriz saudável repovoa a caverna de onde a espécie sumiu (liga as etapas de memória e subsolo);
+  - `rendering/dome_ui.rs` (aba Expedição), vitrines em `ship_art.rs` e colônias desenhadas com os corpos reais em `exo_models.rs`; criativo: `/biosfera`;
+  - saves antigos abrem sem biosfera (campo com padrão em `ShipSystems`);
+  - **falta:** só recebe filos exóticos, não a fauna comum nem plantas de bioma; as vitrines não têm colisão, como os outros móveis da nave; repovoar vale só para cavernas.
 - **Ecossistemas subterrâneos (27/12/2026; 684 testes passando no Linux com arte provisória, sem os arquivos LFS; só universos v14):**
   - `universe/underworld.rs`: províncias de 1 km, cada tipo de caverna com teia própria (2 produtores, 3 que pastam, 1 caçador) sorteada dos filos já existentes; a energia vem da rocha, sobe e desce em ciclos de 30 a 150 anos e, abaixo de 45%, a província adormece; nada é guardado, vale para qualquer data;
   - `game/underworld.rs`: a caça numa caverna conta na memória do universo e só ali; noite, tempestade e superfície morta não esvaziam mais as cavernas; Vesper apresenta cada caverna nova (+15 XP); o retorno avisa o que mudou; painel "Vida desta caverna" em Expedição; criativo: `/tp caverna`;

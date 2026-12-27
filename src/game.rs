@@ -20,6 +20,7 @@ pub mod trials;
 mod away;
 mod combat;
 mod digging;
+mod dome;
 mod automata;
 pub mod ecology;
 mod underworld;
@@ -1371,7 +1372,7 @@ impl Game {
                 true
             }
             Mode::Foot => {
-                self.interact_core() || self.interact_villager() || self.interact_animal() || self.harvest_nearest()
+                self.interact_core() || self.interact_villager() || self.interact_animal() || self.take_sample() || self.harvest_nearest()
             }
             Mode::Ship if self.ship_velocity.length() < 3.0 && self.altitude() < 5.0 => {
                 let (east, _, _) = self.basis();
@@ -1399,6 +1400,7 @@ impl Game {
     }
 
     pub fn step_grounded(&mut self, dt: f64, chunks: Option<&ChunkStreamer>) {
+        self.tick_dome(dt);
         if self.mode != Mode::Mothership {
             self.aboard_station = None;
         } else {

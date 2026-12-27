@@ -71,6 +71,7 @@ impl Game {
     pub fn pass_years(&mut self, years: f64) {
         self.leave_planet();
         self.progress.years += years;
+        self.age_dome(crate::travel::aboard(years));
         self.arrive_on_surface();
         self.eco_timer = 0.0;
     }

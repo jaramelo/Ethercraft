@@ -1,5 +1,6 @@
 //! Arte da nave-mãe que não é bloco: mobiliário interno e estrutura externa.
 //! Não tem colisão e ocupa só o que a planta da nave deixa livre.
+use crate::vivarium::{Climate, SECTORS};
 use super::scene::Mesh;
 use crate::voxel::ship_grid::ShipGrid;
 use glam::Vec3;
@@ -471,7 +472,16 @@ pub struct Trophies {
     pub archives: usize,
     pub greenhouse: bool,
     pub infirmary: bool,
+    /// Climates behind the glass, and whether the lamps are lit.
+    pub dome: Option<([Climate; SECTORS], bool)>,
 }
+
+/// Centre of a biosphere sector on the deck, ship metres.
+pub fn sector_at(i: usize) -> [f32; 2] {
+    [5.2, [3.6, 6.9, 13.6][i]]
+}
+/// Height of the ground laid inside a sector.
+pub const SECTOR_GROUND: f32 = 0.72;
 
 impl Trophies {
     pub fn of(game: &crate::game::Game) -> Self {
@@ -480,6 +490,10 @@ impl Trophies {
             archives: game.progress.archives.len(),
             greenhouse: game.ship_systems.greenhouse,
             infirmary: game.ship_systems.infirmary,
+            dome: {
+                let dome = &game.ship_systems.dome;
+                dome.installed.then(|| (std::array::from_fn(|i| dome.sectors[i].climate), game.ship_systems.powered()))
+            },
         }
     }
 }
@@ -510,6 +524,20 @@ fn trophies(art: &mut Art, floor: f32, t: &Trophies) {
             art.boxy([x, floor + 0.88 + tall, z], [0.46, 0.22, 0.46], [0.28, 0.68, 0.24]);
         }
         art.boxy([15.4, floor + 3.0, 5.6], [1.6, 0.10, 3.0], [1.0, 0.72, 0.86]);
+    }
+    if let Some((climates, lit)) = t.dome {
+        for (i, climate) in climates.into_iter().enumerate() {
+            let [x, z] = sector_at(i);
+            art.boxy([x, floor + 0.32, z], [2.0, 0.64, 2.8], STEEL);
+            art.boxy([x, floor + 0.68, z], [1.86, 0.08, 2.66], climate.soil());
+            // Only the frame: the glass itself is what one does not see.
+            for (dx, dz) in [(-0.96, -1.36), (0.96, -1.36), (-0.96, 1.36), (0.96, 1.36)] {
+                art.boxy([x + dx, floor + 1.7, z + dz], [0.07, 2.0, 0.07], GRAPHITE);
+            }
+            art.boxy([x, floor + 2.74, z], [2.0, 0.12, 2.8], STEEL);
+            art.boxy([x, floor + 2.66, z], [0.5, 0.05, 2.2], if lit { climate.rgb() } else { GRAPHITE });
+            art.boxy([x + 1.01, floor + 0.42, z], [0.03, 0.2, 0.7], if lit { SCREEN } else { GRAPHITE });
+        }
     }
     if t.infirmary {
         art.boxy([15.4, floor + 0.45, 15.0], [1.5, 0.5, 2.6], STEEL);

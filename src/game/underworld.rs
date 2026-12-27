@@ -234,4 +234,22 @@ mod tests {
         let back: crate::progression::Progress = ron::from_str(&text).unwrap();
         assert_eq!(back.memory.caves, g.progress.memory.caves);
     }
+
+    #[test]
+    fn a_kind_kept_aboard_returns_to_the_cave_that_lost_it() {
+        let mut g = in_a_cave(true);
+        let (c, ..) = g.cave_reading().unwrap();
+        let (planet, clock) = (g.planet.seed, g.world_clock());
+        let mut sample = crate::vivarium::Sample { id: c.cast[0].0, key: 0, planet, wait: 0.0, sick: true };
+        g.ship_systems.dome.samples.push(sample);
+        assert!(g.homecoming().is_none(), "nothing was lost here");
+        g.progress.memory.thin(planet, c.place, 0, 1.0, clock);
+        assert!(g.homecoming().is_none() && !g.send_home(), "a sick founder stays in its capsule");
+        sample.sick = false;
+        g.ship_systems.dome.samples[0] = sample;
+        assert!(g.send_home());
+        assert!(g.ship_systems.dome.samples.is_empty() && !g.send_home());
+        let left = &g.progress.memory.thinned(planet, g.world_clock())[&c.place];
+        assert!(left[0] > 0.0, "{left:?}");
+    }
 }

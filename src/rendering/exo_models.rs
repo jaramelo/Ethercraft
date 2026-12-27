@@ -1,10 +1,13 @@
 //! Draws exobiology: the sculpted body grid (`universe::exobio_body`) plus
 //! the parts that move. Small animals and kilometre titans share the code.
-use super::scene::{local, Mesh, Vertex};
+use super::{
+    scene::{local, Mesh, Vertex},
+    ship_art::{sector_at, SECTOR_GROUND},
+};
 use crate::{
-    game::Game,
+    game::{Game, Mode},
     simulation::{
-        exobio::{Creature, State},
+        exobio::{figure, Creature, State},
         flocks::Bird,
         flutter::Insect,
         titans::{Titan, Worm},
@@ -630,6 +633,39 @@ fn sighted(to: DVec3, forward: DVec3, fov_deg: f64, margin: f64) -> bool {
     aside <= ahead.max(0.0) * corner + margin * 1.0_f64.hypot(corner) && ahead >= -margin
 }
 
+/// The colonies of the ship's biosphere, small behind their glass.
+fn vivarium(mesh: &mut Mesh, game: &Game, time: f32, eye: Option<Vec3>, origin: DVec3, basis: Basis) {
+    let dome = &game.ship_systems.dome;
+    let Some(grid) = game.mothership.as_ref().filter(|_| game.mode == Mode::Mothership && dome.installed) else { return };
+    let ground = f64::from((-grid.half_sizes[1] + 1) as f32 + SECTOR_GROUND);
+    for (i, sector) in dome.sectors.iter().enumerate() {
+        let [x, z] = sector_at(i).map(f64::from);
+        if !in_view(game, grid.to_world(DVec3::new(x, ground + 1.0, z)), 2.0) {
+            continue;
+        }
+        for (j, c) in sector.colonies.iter().enumerate() {
+            let p = exobio::get(c.id);
+            for k in 0..1 + usize::from(c.n > 0.5) {
+                let spot = j * 2 + k;
+                let phase = f64::from(time) * 0.25 + spot as f64 * 1.7;
+                let roam = if p.rooted() { 0.0 } else { 0.18 };
+                let height = if p.flies() || p.swims() { 0.95 + 0.12 * (phase * 1.3).sin() } else { 0.0 };
+                let at = DVec3::new(
+                    x - 0.6 + (spot % 3) as f64 * 0.6 + roam * phase.cos(),
+                    ground + height,
+                    z - 1.0 + (spot / 3) as f64 * 0.66 + roam * phase.sin(),
+                );
+                let heading = grid.frame.2 * phase.cos() - grid.frame.0 * phase.sin();
+                // Small kinds are shown larger than life.
+                let size = (0.30 + 0.12 * f64::from(p.size)) * (0.55 + 0.45 * c.n);
+                let mut body = figure(c.id, (spot as u64 + 1) << 4, grid.to_world(at), heading, size);
+                body.gait = f64::from(time) * roam * 0.25;
+                creature(mesh, &body, time, eye, origin, basis);
+            }
+        }
+    }
+}
+
 pub fn add(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: Basis) {
     let time = (game.environment.time_s % 3600.0) as f32;
     // Rebuilt every frame: only what the camera sees.
@@ -637,6 +673,7 @@ pub fn add(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: Basis) {
     for c in game.exo.creatures.iter().filter(|c| in_view(game, c.position, c.size)) {
         creature(mesh, c, time, eye, origin, basis);
     }
+    vivarium(mesh, game, time, eye, origin, basis);
     for flock in &game.flocks.flocks {
         for b in &flock.birds {
             bird(mesh, b, flock.span, flock.rgb, origin, basis);

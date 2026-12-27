@@ -108,6 +108,12 @@ pub const LIGHT_YEARS_PER_CELL: f64 = 12.0;
 pub const CRUISE_SPEED_C: f64 = 0.92;
 pub const START_YEAR: f64 = 6700.0;
 
+/// Anos vividos a bordo numa viagem de `years` anos lá fora.
+/// Fator de Lorentz a 0,92 c: a tripulação envelhece bem menos.
+pub fn aboard(years: f64) -> f64 {
+    years * (1.0 - CRUISE_SPEED_C * CRUISE_SPEED_C).sqrt()
+}
+
 impl Game {
     /// Compatibility migration: old snapshots sometimes parked the hull on
     /// the surface. Move only the hull (and crew if inside), never the rover
@@ -197,10 +203,10 @@ impl Game {
             + (sector.z - from[2]).pow(2)) as f64)
             .sqrt();
         let years = cells * LIGHT_YEARS_PER_CELL / CRUISE_SPEED_C;
-        // Fator de Lorentz a 0,92 c: a tripulação envelhece bem menos.
-        let aboard = years * (1.0 - CRUISE_SPEED_C * CRUISE_SPEED_C).sqrt();
+        let aboard = aboard(years);
         self.progress.years += years;
         self.progress.memory.ship_years += aboard;
+        self.age_dome(aboard);
         self.chronicle(format!(
             "Partida para o setor [{}, {}, {}]: {years:.0} anos lá fora, {aboard:.0} a bordo.",
             sector.x, sector.y, sector.z

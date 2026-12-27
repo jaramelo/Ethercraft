@@ -51,6 +51,7 @@ pub mod blocks_textures;
 pub mod clouds;
 mod crack_overlay;
 mod creative_ui;
+mod dome_ui;
 mod frame_capture;
 pub mod frame_probe;
 pub mod frontend_ship;

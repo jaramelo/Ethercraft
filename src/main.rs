@@ -40,6 +40,7 @@ mod travel;
 mod universe;
 mod universe_library;
 mod vesper;
+mod vivarium;
 mod voxel;
 
 fn main() -> std::io::Result<()> {

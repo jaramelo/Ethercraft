@@ -573,6 +573,11 @@ impl Life {
     }
 }
 
+/// A body to show, not to simulate.
+pub fn figure(id: Id, key: u64, at: DVec3, heading: DVec3, size: f64) -> Creature {
+    Creature { heading, size, ..born(id, key, at, key) }
+}
+
 fn born(id: Id, key: u64, spot: DVec3, hash: u64) -> Creature {
     let p = exobio::get(id);
     let (east, north) = frame(spot.normalize());
