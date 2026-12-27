@@ -69,6 +69,8 @@ pub struct Creature {
     lamp: Option<DVec3>,
     /// Radius of the roof a hanging one holds to; 0 unknown, below 0 none.
     roof: f64,
+    /// Seconds left shut in its pupa; below 0 it has already used it.
+    pub pupa: f64,
     /// Colour borrowed from the ground (mimics).
     pub tint: Option<[f32; 3]>,
     /// Run by another player's machine.
@@ -143,7 +145,7 @@ pub fn max_health(p: &Phylum) -> f64 {
 }
 fn speed(p: &Phylum) -> f64 {
     let base = 1.0 + f64::from(p.size).sqrt() * 0.95;
-    if p.rooted() { 0.0 } else if p.flies() { base * 1.6 } else { base }.min(9.5)
+    if p.rooted() { 0.0 } else if p.flies() { base * 1.6 } else if p.has(exobio::look::SWIFT) { base * 1.5 } else { base }.min(9.5)
 }
 pub fn blow(p: &Phylum) -> f64 {
     (5.0 + 3.6 * f64::from(p.size).sqrt()).min(28.0)
@@ -342,6 +344,7 @@ impl Life {
         let p = exobio::get(id);
         let group = match (p.act, p.tier()) {
             (_, LifeScaleTier::ApexCreature | LifeScaleTier::TitanMegastructure) => 1,
+            _ if p.has(exobio::look::CASTES) => 3 + hash % 3,
             (Act::Graze, _) => 4 + hash % 4,
             _ if p.rooted() => 2 + hash % 5,
             (Act::Flee | Act::Drift, _) => 1 + hash % 4,
@@ -492,7 +495,17 @@ impl Life {
     /// Damage from the astronaut; returns the body when it dies.
     pub fn hurt(&mut self, index: usize, damage: f64, push: DVec3) -> Option<Creature> {
         let c = &mut self.creatures[index];
-        c.health -= damage;
+        let full = max_health(c.phylum());
+        let quirk = c.phylum().quirk();
+        c.health -= damage
+            * match quirk {
+                Some(Quirk::Plated) if push.dot(c.heading) < 0.0 => 0.4,
+                Some(Quirk::Pupate) if c.pupa > 0.0 => 0.3,
+                _ => 1.0,
+            };
+        if quirk == Some(Quirk::Pupate) && c.pupa == 0.0 && (0.0..full * 0.4).contains(&c.health) && c.health > 0.0 {
+            c.pupa = 8.0;
+        }
         c.flash = 0.18;
         c.angry = 14.0;
         c.knock = push / (1.0 + c.size * 0.6);
@@ -557,6 +570,7 @@ fn born(id: Id, key: u64, spot: DVec3, hash: u64) -> Creature {
         voice: 4.0 + unit(hash, 5) * 20.0,
         lamp: None,
         roof: 0.0,
+        pupa: 0.0,
         tint: None,
         remote: None,
     }
@@ -652,6 +666,17 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
         if *left <= 0.0 {
             c.ghost = None;
         }
+    }
+    if c.pupa > 0.0 {
+        c.pupa = if c.pupa > dt { c.pupa - dt } else { -1.0 };
+        c.health = (c.health + max_health(p) * 0.06 * dt).min(max_health(p));
+        (c.state, c.clock, c.velocity) = (State::Idle, 0.0, DVec3::ZERO);
+        // One caught in the air comes down first.
+        let r = c.position.length();
+        if let Some(floor) = ground(c.position).filter(|f| *f < r) {
+            c.position *= (r - 6.0 * dt).max(floor) / r;
+        }
+        return;
     }
     let noticed = s.vibration > 0.5 && !s.crouched;
     if c.chase < 0.0 {
@@ -1087,7 +1112,7 @@ mod tests {
         Senses { player, eye: player + DVec3::Y * 1.6, look: DVec3::X, vibration: 1.0, crouched: false, charge: 1.0, peaceful: false, night: false, storm: false, rod: None, gravity: 32.0 }
     }
     fn context() -> ExobiologySpawnContext {
-        ExobiologySpawnContext { gravity_g: 1.0, temp_k: 290.0, pressure_atm: 1.0, radiation_msv_h: 0.0, war_ruin_density: 0.4, seismic_activity: 0.4, living: true, place: Place { lush: true, ..Default::default() } }
+        ExobiologySpawnContext { gravity_g: 1.0, temp_k: 290.0, pressure_atm: 1.0, radiation_msv_h: 0.0, war_ruin_density: 0.4, seismic_activity: 0.4, living: true, v13: true, place: Place { lush: true, ..Default::default() } }
     }
     fn alone(name: &str, at: f64) -> (Life, Senses) {
         let s = senses(DVec3::Y * R);
@@ -1366,6 +1391,28 @@ mod tests {
             let (alert, hit) = (alert.unwrap_or_else(|| panic!("{} never acts", p.latin)), hit.unwrap_or_else(|| panic!("{} never lands", p.latin)));
             assert!(hit - alert > 0.4, "{} ({id}) gives {:.2} s", p.latin, hit - alert);
         }
+    }
+
+    #[test]
+    fn plates_turn_frontal_blows_and_a_pupa_mends_once() {
+        let left = |push: f64| {
+            let (mut life, _) = alone("ChitArachnraptorcutiota", 5.0);
+            let c = &mut life.creatures[0];
+            let (full, h) = (c.health, c.heading);
+            life.hurt(0, 10.0, h * push);
+            full - life.creatures[0].health
+        };
+        assert!((left(1.0) - 10.0).abs() < 1e-9 && (left(-1.0) - 4.0).abs() < 1e-9);
+        let (mut life, s) = alone("ChitArachnraptordiapauseota", 5.0);
+        let full = life.creatures[0].health;
+        assert!(life.hurt(0, full * 0.7, DVec3::ZERO).is_none());
+        assert!(life.creatures[0].pupa > 0.0);
+        assert!(run(&mut life, &s, 7.0).iter().all(|o| o.blow == 0.0));
+        run(&mut life, &s, 1.5);
+        assert!(life.creatures[0].pupa < 0.0 && life.creatures[0].health > full * 0.7);
+        life.hurt(0, full * 0.6, DVec3::ZERO);
+        assert!(life.creatures[0].pupa < 0.0, "only once");
+        assert!(life.hurt(0, full, DVec3::ZERO).is_some());
     }
 
     #[test]

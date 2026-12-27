@@ -1,4 +1,4 @@
-//! Exobiology in play: what the 216 phyla do to the astronaut, the scanner,
+//! Exobiology in play: what the phyla do to the astronaut, the scanner,
 //! climbing and riding titans, their marks on the ground and their yields.
 use super::*;
 use crate::{
@@ -75,6 +75,7 @@ impl Game {
             war_ruin_density: match ruin { d if d < 140.0 => 1.0, d if d < 450.0 => 0.35, _ => 0.0 },
             seismic_activity: if tectonics::eruption(seed, at, radius, day).is_some() { 1.0 } else if air.surface_temperature_k > 420.0 { 0.7 } else { 0.35 },
             living: self.environment.living,
+            v13: crate::universe::formation::v13(seed),
             place: Place {
                 underground,
                 depth: sea.map_or(0.0, |s| (s - floor).max(0.0)) as f32,
@@ -648,7 +649,7 @@ impl Game {
             let xp = match life::profile(id, 0).scale_tier { life::LifeScaleTier::TitanMegastructure => 80, life::LifeScaleTier::ApexCreature => 30, _ => 15 };
             self.progress.xp += xp;
             self.sounds.push(crate::audio::Sfx::Confirm);
-            self.chat.print(format!("Filo catalogado: {} ({}) · {} de {} · +{xp} XP", p.name, p.latin, self.progress.phyla.len(), life::COUNT));
+            self.chat.print(format!("Filo catalogado: {} ({}) · {} de {} · +{xp} XP", p.name, p.latin, self.progress.phyla.len(), life::known(self.planet.seed)));
         }
     }
 
@@ -871,7 +872,7 @@ impl Game {
         match rest {
             "" => {
                 let near: Vec<String> = self.exo.creatures.iter().map(|c| c.phylum().name.to_owned()).collect::<std::collections::BTreeSet<_>>().into_iter().take(8).collect();
-                format!("Catálogo: {} de {} filos. Por perto: {}.", self.progress.phyla.len(), life::COUNT, if near.is_empty() { "nada".into() } else { near.join(", ") })
+                format!("Catálogo: {} de {} filos. Por perto: {}.", self.progress.phyla.len(), life::known(self.planet.seed), if near.is_empty() { "nada".into() } else { near.join(", ") })
             }
             "gigante" => {
                 let slots = megaslots::near(&self.generator, self.planet.radius_m, self.astronaut, 14_000.0);

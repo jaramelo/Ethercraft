@@ -171,6 +171,8 @@ fn carve(ph: &Phylum, seed: u64, far: bool) -> Body {
     };
     let long = ph.has(LONG);
     let stance = match ph.plan {
+        Plan::Walker(_) if ph.has(JOINTED) && long => 0.30,
+        Plan::Walker(k) if k >= 12 && ph.has(RINGS) || ph.has(PLUMP) && !ph.has(RINGS) => 0.05,
         Plan::Walker(_) if long => 0.52,
         Plan::Walker(k) if k >= 6 => 0.16,
         Plan::Walker(_) => 0.26,
@@ -181,6 +183,13 @@ fn carve(ph: &Phylum, seed: u64, far: bool) -> Body {
     let bulk = if long { 0.72 } else { 1.0 };
     let mid = Vec3::new(0.0, stance + 0.15 * bulk, -0.03);
     let trunk = Vec3::new(0.15, 0.15, 0.31) * Vec3::new(bulk, bulk, if long { 0.85 } else { 1.0 });
+    let trunk = match ph.plan {
+        Plan::Walker(k) if k >= 12 && ph.has(RINGS) => Vec3::new(0.085, 0.08, 0.36),
+        Plan::Walker(10..) => Vec3::new(0.19, 0.11, 0.28),
+        _ if ph.has(RINGS) => Vec3::new(0.10, 0.10, 0.14),
+        _ if ph.has(PLUMP) => Vec3::new(0.19, 0.19, 0.33),
+        _ => trunk,
+    };
     if let Plan::Walker(k) = ph.plan {
         let pairs = (k / 2).max(1);
         for i in 0..k {
@@ -221,6 +230,87 @@ fn carve(ph: &Phylum, seed: u64, far: bool) -> Body {
     b
 }
 
+/// What jointed beings add to a walker, or `None` where there is nothing.
+fn arthropod(ph: &Phylum, p: Vec3, mirror: Vec3, mid: Vec3, trunk: Vec3, head: Vec3) -> Option<u8> {
+    let Plan::Walker(legs) = ph.plan else { return None };
+    let at = |x: f32, y: f32, z: f32| Vec3::new(x, y, z);
+    if ph.has(ANTENNAE) && rod(mirror, head + at(0.03, 0.05, 0.03), head + at(0.14, 0.20, 0.09)) < 0.024 {
+        return Some(DARK);
+    }
+    if ph.has(JAWS) {
+        let tip = head + at(0.085, -0.035, 0.09);
+        let jaw = rod(mirror, head + at(0.03, -0.03, 0.05), tip).min(rod(mirror, tip, head + at(0.03, -0.035, 0.14)));
+        // The shovels it digs with.
+        if jaw < 0.026 || brick(mirror, at(trunk.x + 0.07, mid.y - 0.08, head.z - 0.04), at(0.03, 0.06, 0.05)) {
+            return Some(HARD);
+        }
+    }
+    if ph.has(CLAWS) {
+        let root = at(trunk.x * 0.7, mid.y, mid.z + trunk.z * 0.8);
+        if (8..12).contains(&legs) {
+            let hand = at(0.25, mid.y + 0.02, head.z + 0.05);
+            if brick(mirror, hand, at(0.055, 0.045, 0.075)) {
+                // Open towards the front.
+                return if mirror.z > hand.z && (mirror.x - hand.x).abs() < 0.02 { None } else { Some(HARD) };
+            }
+            if rod(mirror, root, hand) < 0.032 {
+                return Some(MAIN);
+            }
+        } else {
+            let elbow = root + at(0.07, 0.14, 0.10);
+            if rod(mirror, root, elbow) < 0.03 {
+                return Some(MAIN);
+            }
+            if rod(mirror, elbow, root + at(0.05, -0.04, 0.17)) < 0.026 {
+                return Some(HARD);
+            }
+        }
+    }
+    if ph.has(STING) {
+        let (a, b, c) = (at(0.0, mid.y + 0.05, -0.42), at(0.0, mid.y + 0.33, -0.40), at(0.0, mid.y + 0.40, -0.14));
+        if rod(p, c, c + at(0.0, -0.09, 0.07)) < 0.028 {
+            return Some(HARD);
+        }
+        if rod(p, a, b).min(rod(p, b, c)) < 0.038 {
+            return Some(MAIN);
+        }
+    }
+    let banded = |z: f32| (z * 14.0).rem_euclid(2.0) < 0.6;
+    if ph.has(RINGS) && legs < 12 {
+        let swell = if ph.has(PLUMP) { 1.3 } else { 1.0 };
+        let belly = if legs == 8 { at(0.15, 0.14, 0.18) } else { at(0.11, 0.105, 0.19) } * at(swell, swell, 1.0);
+        if ball(p, mid - Vec3::Z * 0.27, belly) {
+            return Some(if banded(p.z) { DARK } else { MAIN });
+        }
+    } else if (ph.has(RINGS) || ph.has(PLUMP)) && banded(p.z) && ball(p, mid, trunk) {
+        return Some(DARK);
+    }
+    None
+}
+
+fn insect_aloft(ph: &Phylum, p: Vec3, mirror: Vec3, h: f32) -> u8 {
+    let at = |x: f32, y: f32, z: f32| Vec3::new(x, h + y, z);
+    let round = Vec3::new;
+    if ball(mirror, at(0.05, 0.03, 0.26), Vec3::splat(0.036)) {
+        return EYE;
+    }
+    let legs = (0..3).map(|i| i as f32 * 0.07).map(|z| rod(mirror, at(0.05, -0.06, z), at(0.12, -0.17, z - 0.05)));
+    if legs.fold(rod(mirror, at(0.03, 0.05, 0.27), at(0.12, 0.17, 0.36)), f32::min) < 0.022 {
+        return DARK;
+    }
+    // Hard wing cases, held open.
+    if ph.has(SHELL) && rod(mirror, at(0.05, 0.08, 0.08), at(0.22, 0.18, -0.08)) < 0.05 {
+        return HARD;
+    }
+    if ball(p, at(0.0, -0.02, -0.22), round(0.075, 0.07, 0.22)) {
+        return if (p.z * 14.0).rem_euclid(2.0) < 0.6 { DARK } else { MAIN };
+    }
+    if ball(p, at(0.0, 0.0, 0.07), round(0.09, 0.085, 0.12)) || ball(p, at(0.0, 0.0, 0.23), round(0.07, 0.065, 0.07)) {
+        return MAIN;
+    }
+    0
+}
+
 /// The palette slot at `p`, 0 for air.
 #[allow(clippy::too_many_arguments)]
 fn voxel(ph: &Phylum, p: Vec3, mid: Vec3, trunk: Vec3, head: Vec3, stance: f32, spots: &[Vec3], u: &impl Fn(u64) -> f32) -> u8 {
@@ -244,6 +334,9 @@ fn voxel(ph: &Phylum, p: Vec3, mid: Vec3, trunk: Vec3, head: Vec3, stance: f32, 
                 if ph.has(GARDEN) && ball(p, at + Vec3::Y * 0.03, Vec3::new(0.07, 0.03 + tall * 0.5, 0.07)) {
                     return GREEN;
                 }
+            }
+            if let Some(slot) = arthropod(ph, p, mirror, mid, trunk, head) {
+                return slot;
             }
             if ph.has(HORN) {
                 let root = head + Vec3::new(0.03, 0.05, -0.02);
@@ -317,6 +410,9 @@ fn voxel(ph: &Phylum, p: Vec3, mid: Vec3, trunk: Vec3, head: Vec3, stance: f32, 
         Plan::Flyer => {
             // A ray: body, tail, broad still wings (the tips beat separately).
             let h = 0.5;
+            if ph.has(RINGS) {
+                return insect_aloft(ph, p, mirror, h);
+            }
             if brick(mirror, Vec3::new(0.035, h + 0.035, 0.235), Vec3::splat(0.022)) {
                 return EYE;
             }
@@ -681,6 +777,18 @@ mod tests {
         }
         let twins: Vec<_> = shapes.values().filter(|v| v.len() > 1).collect();
         assert!(twins.is_empty(), "{twins:?}");
+    }
+
+    #[test]
+    fn arthropods_differ_in_shape_and_not_only_in_colour() {
+        let grids: Vec<_> = (exobio::COMPENDIA as Id..exobio::COUNT as Id).map(|id| (exobio::get(id), body(id, 0, false))).collect();
+        for (i, (p, a)) in grids.iter().enumerate() {
+            for (q, b) in &grids[..i] {
+                // The number of legs, drawn apart, counts as shape.
+                let apart = a.voxels.len() != b.voxels.len() || a.hips.len() != b.hips.len() || a.voxels.iter().zip(&b.voxels).filter(|(x, y)| (**x == 0) != (**y == 0)).count() > 12;
+                assert!(apart, "{} looks like {}", p.latin, q.latin);
+            }
+        }
     }
 
     #[test]

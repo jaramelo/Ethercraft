@@ -1048,17 +1048,21 @@ impl HudUi {
                         if crate::universe::formation::v10(game.planet.seed) {
                             use crate::universe::exobio as life;
                             ui.separator();
-                            egui::CollapsingHeader::new(format!("Filos catalogados · {}/{}", game.progress.phyla.len(), life::COUNT)).default_open(!game.progress.phyla.is_empty()).show(ui, |ui| {
+                            egui::CollapsingHeader::new(format!("Filos catalogados · {}/{}", game.progress.phyla.len(), life::known(game.planet.seed))).default_open(!game.progress.phyla.is_empty()).show(ui, |ui| {
                                 ui.small("Mire num ser até o scanner fechar a leitura.");
                                 if ui.button("Rastrear gigante próximo").clicked() {
                                     let answer = game.phylum_command("gigante");
                                     game.chat.print(answer);
                                 }
                                 egui::ScrollArea::vertical().id_source("phyla_scroll").max_height(220.0).show(ui, |ui| {
-                                    for (book, title) in [(life::Book::Fauna, "Fauna"), (life::Book::Exotic, "Exóticos"), (life::Book::Apex, "Ápices e colossos")] {
+                                    for (book, title) in [(life::Book::Fauna, "Fauna"), (life::Book::Exotic, "Exóticos"), (life::Book::Apex, "Ápices e colossos"), (life::Book::Arthropod, "Artrópodes")] {
+                                        let of = (0..life::known(game.planet.seed) as life::Id).filter(|id| life::book(*id) == book).count();
+                                        if of == 0 {
+                                            continue;
+                                        }
                                         let mut seen: Vec<_> = game.progress.phyla.iter().copied().filter(|id| life::book(*id) == book).collect();
                                         seen.sort_unstable();
-                                        ui.colored_label(AMBER, format!("{title} · {}/72", seen.len()));
+                                        ui.colored_label(AMBER, format!("{title} · {}/{of}", seen.len()));
                                         for id in seen {
                                             let p = life::get(id);
                                             ui.small(format!(

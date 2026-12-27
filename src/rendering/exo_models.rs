@@ -162,6 +162,16 @@ fn limbs(mesh: &mut Mesh, p: &Phylum, shape: &Body, f: &Frame, skin: &Skin, time
                 // The planted foot goes back as fast as the body goes on.
                 let (swing, lift) = (phase.sin() * 0.13 * stride, phase.cos().max(0.0) * 0.07 * stride);
                 let splay = if shape.hips.len() >= 6 { 1.9 } else { 1.05 };
+                if p.has(exobio::look::JOINTED) {
+                    let stubby = p.has(exobio::look::PLUMP) && !p.has(exobio::look::RINGS);
+                    let (reach, fan, thick) = if stubby { (0.07, 0.1, 0.07) } else if shape.hips.len() >= 12 { (0.12, 0.0, 0.022) } else { (0.20, 1.1, 0.032) };
+                    let out = Vec3::new(hip.x.signum() * reach, 0.0, (hip.z + 0.03) * fan);
+                    let foot = Vec3::new(hip.x, lift, hip.z + swing) + out;
+                    let knee = *hip + out * 0.55 + Vec3::Y * if stubby { -0.04 } else { reach * 0.45 + lift };
+                    bone(mesh, f.at(*hip), f.at(knee), thick * s * 1.2, main);
+                    bone(mesh, f.at(knee), f.at(foot), thick * s, skin.paint(DARK));
+                    continue;
+                }
                 let foot = Vec3::new(hip.x * splay, lift, hip.z + swing);
                 let knee = if shape.hips.len() >= 6 {
                     Vec3::new(hip.x * 1.55, hip.y * 1.35, (hip.z + foot.z) * 0.5)
@@ -173,13 +183,14 @@ fn limbs(mesh: &mut Mesh, p: &Phylum, shape: &Body, f: &Frame, skin: &Skin, time
             }
         }
         Plan::Flyer | Plan::Dragon => {
-            let (root, h, span) = if p.plan == Plan::Dragon { (0.07, 0.49, 0.44) } else { (0.27, 0.5, 0.20) };
+            let insect = p.has(exobio::look::RINGS);
+            let (root, h, span) = if p.plan == Plan::Dragon { (0.07, 0.49, 0.44) } else if insect { (0.07, 0.55, 0.40) } else { (0.27, 0.5, 0.20) };
             let beat = (time * (5.0 / s.sqrt().max(0.6))).sin();
             for side in [-1.0, 1.0] {
                 let tip = |u: f32| Vec3::new(side * (root + span * u), h + beat * 0.24 * u * u + 0.04 * u, 0.0);
                 for i in 0..5 {
                     let (a, b) = (tip(i as f32 / 5.0), tip((i + 1) as f32 / 5.0));
-                    let chord = if p.plan == Plan::Dragon { 0.24 } else { 0.10 } * (1.0 - i as f32 * 0.15);
+                    let chord = if p.plan == Plan::Dragon || insect { 0.24 } else { 0.10 } * (1.0 - i as f32 * 0.15);
                     let (sweep_a, sweep_b) = (-0.03 * i as f32, -0.03 * (i + 1) as f32);
                     let z = Vec3::Z;
                     // Surface 8: the sun shines through the skin of the wing.
@@ -332,6 +343,11 @@ fn creature(mesh: &mut Mesh, c: &Creature, time: f32, origin: DVec3, basis: Basi
     }
     let shape = exobio_body::body(c.id, c.key >> 4, distance > 26.0 + c.size * 3.5);
     body(mesh, &shape, &f, &skin);
+    if c.pupa > 0.0 {
+        // Shut in: the limbs are tucked in and the case glows faintly.
+        cube(mesh, f.at(Vec3::Y * shape.stance.max(0.2)), f.size * 0.4, skin.paint(LIGHT));
+        return;
+    }
     limbs(mesh, p, &shape, &f, &skin, time, gait, (c.velocity.length() as f32 * 1.5).min(1.0), c.open() as f32);
     let trail = |mesh: &mut Mesh, at: DVec3, k: f32| {
         for i in 0..9 {

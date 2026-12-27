@@ -1,5 +1,5 @@
 //! Exobiology: the 216 phyla of the three compendia (fauna, general exotics,
-//! apex) and the rule that decides which of them can live at a place.
+//! apex), the arthropods of worldgen v13 (docs/FILOS_V13.md) and the rule that decides which of them can live at a place.
 //! Lore: engineered by the Chimera Protocol, not aliens (see `anomalies`).
 use super::exobio_table::PHYLA;
 use crate::core::seed::mix64;
@@ -174,6 +174,10 @@ pub enum Quirk {
     Fog,
     /// Blows on it charge the suit.
     Charged,
+    /// Badly hurt, it seals itself in a pupa once and mends inside.
+    Pupate,
+    /// Armoured in front: strike from behind.
+    Plated,
 }
 
 /// Body features the sculptor adds (bits of [`Phylum::look`]).
@@ -194,6 +198,20 @@ pub mod look {
     pub const METAL: u32 = 8192;
     pub const ROCK: u32 = 16384;
     pub const FUR: u32 = 32768;
+    pub const ANTENNAE: u32 = 1 << 16;
+    /// Mandibles and digging forelegs.
+    pub const JAWS: u32 = 1 << 17;
+    /// Folded raptorial arms, or pincers from eight legs up.
+    pub const CLAWS: u32 = 1 << 18;
+    pub const STING: u32 = 1 << 19;
+    /// Body in rings: thorax and abdomen, or a long chain.
+    pub const RINGS: u32 = 1 << 20;
+    pub const PLUMP: u32 = 1 << 21;
+    /// Workers and soldiers of one species.
+    pub const CASTES: u32 = 1 << 22;
+    pub const SWIFT: u32 = 1 << 23;
+    /// Any of these marks an arthropod: thin legs, spread like a fan.
+    pub const JOINTED: u32 = ANTENNAE | JAWS | CLAWS | STING | RINGS | PLUMP | CASTES | SWIFT;
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -216,11 +234,20 @@ pub enum Book {
     Fauna,
     Exotic,
     Apex,
+    Arthropod,
 }
 
-/// Index into the catalogue: 0..72 fauna, 72..144 exotics, 144..216 apex.
+/// Index into the catalogue: 0..72 fauna, 72..144 exotics, 144..216 apex,
+/// 216.. arthropods. Saves store it: append, never reorder.
 pub type Id = u16;
-pub const COUNT: usize = 216;
+pub const COUNT: usize = 254;
+/// Phyla of the three compendia, the only ones before worldgen v13.
+pub const COMPENDIA: usize = 216;
+
+/// How many phyla exist in the universe of `seed`.
+pub fn known(seed: u64) -> usize {
+    if super::formation::v13(seed) { COUNT } else { COMPENDIA }
+}
 
 pub fn get(id: Id) -> &'static Phylum {
     &PHYLA[usize::from(id) % COUNT]
@@ -232,7 +259,8 @@ pub const fn book(id: Id) -> Book {
     match id / 72 {
         0 => Book::Fauna,
         1 => Book::Exotic,
-        _ => Book::Apex,
+        2 => Book::Apex,
+        _ => Book::Arthropod,
     }
 }
 /// Number printed in its compendium, 1..=72.
@@ -285,6 +313,8 @@ impl Phylum {
             "Cushionmoss" => Quirk::Warm,
             "Sporecloud" => Quirk::Fog,
             "Fulminar" => Quirk::Charged,
+            l if l.ends_with("diapauseota") => Quirk::Pupate,
+            l if l.ends_with("cutiota") => Quirk::Plated,
             _ => return None,
         })
     }
@@ -315,6 +345,10 @@ impl Phylum {
             Some(Quirk::Warm) => return "Abrigo contra o frio",
             Some(Quirk::Fog) => return "Névoa viva: esconde o caminho",
             Some(Quirk::Charged) => return "Golpes nele carregam a bateria",
+            Some(Quirk::Pupate) if self.hostile() => return "Caça: ferido, fecha-se em pupa e se cura",
+            Some(Quirk::Pupate) => return "Ferido, fecha-se em pupa e se cura",
+            Some(Quirk::Plated) if self.hostile() => return "Caça: couraça na frente, acerte por trás",
+            Some(Quirk::Plated) => return "Couraça na frente: acerte por trás",
             _ => {}
         }
         match self.act {
@@ -369,6 +403,8 @@ pub struct ExobiologySpawnContext {
     pub seismic_activity: f32,
     /// The planet has a biosphere: water-and-carbon life can exist.
     pub living: bool,
+    /// The universe has the phyla of worldgen v13.
+    pub v13: bool,
     pub place: Place,
 }
 
@@ -484,6 +520,9 @@ fn fits(home: Home, c: &ExobiologySpawnContext) -> f32 {
 
 /// Spawn weight of a phylum here; 0 = it cannot be born.
 pub fn viability(id: Id, c: &ExobiologySpawnContext) -> f32 {
+    if usize::from(id) >= COMPENDIA && !c.v13 {
+        return 0.0;
+    }
     let p = get(id);
     if p.plan == Plan::Tree || p.tier() == LifeScaleTier::TitanMegastructure || p.act == Act::Worm {
         return 0.0; // owned by `megaslots`
@@ -547,9 +586,11 @@ pub fn profile(id: Id, domain_id: u8) -> ExobiologyEntityProfile {
     }
 }
 
-/// Individual size around the adult of its phylum: 70 % to 125 %.
+/// Individual size around the adult of its phylum: 70 % to 125 %. Three in
+/// four of a caste-forming phylum are workers, half that size.
 pub fn grown(id: Id, hash: u64) -> f64 {
-    f64::from(get(id).size) * (0.70 + super::v10::unit(mix64(hash), 0x5349_5a45) * 0.55)
+    let caste = if get(id).has(look::CASTES) && mix64(hash ^ 0x4341_5354) % 4 != 0 { 0.5 } else { 1.0 };
+    caste * f64::from(get(id).size) * (0.70 + super::v10::unit(mix64(hash), 0x5349_5a45) * 0.55)
 }
 
 #[cfg(test)]
@@ -565,6 +606,7 @@ mod tests {
             war_ruin_density: 0.3,
             seismic_activity: 0.2,
             living,
+            v13: true,
             place: Place { lush: living, ..Default::default() },
         }
     }
@@ -587,11 +629,23 @@ mod tests {
     #[test]
     fn every_quirk_names_a_phylum_that_can_show_it() {
         use Quirk::*;
-        let with: Vec<_> = PHYLA.iter().filter_map(|p| p.quirk().map(|q| (p, q))).collect();
+        let with: Vec<_> = PHYLA[..COMPENDIA].iter().filter_map(|p| p.quirk().map(|q| (p, q))).collect();
         assert_eq!(with.len(), 24, "a name in `quirk` is misspelt");
         for (p, q) in with {
             let walks = matches!(q, Hop(..) | Phase | Dash(..) | Vanish | Hang | Hears(_) | Still | Shy | North | Sow);
             assert!(!walks || !p.rooted(), "{} cannot do that rooted", p.latin);
+        }
+    }
+
+    #[test]
+    fn older_universes_never_meet_the_arthropods() {
+        let (new, old) = (at(290.0, true), ExobiologySpawnContext { v13: false, ..at(290.0, true) });
+        let met = |c: &ExobiologySpawnContext| (0..600u64).filter(|h| usize::from(draw(mix64(*h), c, |_| true).unwrap()) >= COMPENDIA).count();
+        assert_eq!(met(&old), 0);
+        assert!(met(&new) > 20, "{}", met(&new));
+        assert_eq!((known(0xA37C << 48), known(0xA37D << 48)), (216, COUNT));
+        for p in &PHYLA[COMPENDIA..] {
+            assert!(matches!(p.quirk(), Some(Quirk::Pupate | Quirk::Plated)), "{}", p.latin);
         }
     }
 
