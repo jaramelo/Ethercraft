@@ -464,6 +464,22 @@ impl Diagnostics {
                                 let tufts = crate::universe::ground_cover::discover(game.planet.seed, game.planet.radius_m, home).iter().filter(|p| p.species.is_some()).count() as f64;
                                 if best.map_or(true, |(_, most)| tufts > most) { best = Some((home, tufts)); }
                                 if tufts > 2500.0 { break; }
+                            } else if kind == "shore" {
+                                // Open liquid water two to six metres deep.
+                                let side = d.cross(DVec3::Z).normalize();
+                                let other = d.cross(side);
+                                let water = (0..320).map(|k| {
+                                    let (a, r) = (f64::from(k % 8) * std::f64::consts::FRAC_PI_4, f64::from(k / 8 + 1) * 12.0);
+                                    (home + (side * a.cos() + other * a.sin()) * r).normalize()
+                                }).find(|p| {
+                                    let column = game.generator.column(crate::core::math::Vec3d::new(p.x, p.y, p.z), game.planet.radius_m);
+                                    column.liquid().is_some_and(|(id, level)| id == 270 && (2.0..6.0).contains(&(level - column.ground())))
+                                });
+                                if let Some(p) = water {
+                                    mineral_offset = 32.0;
+                                    best = Some((p * surface, 1.0));
+                                    break;
+                                }
                             } else if kind == "stream" {
                                 if let Some(site) = crate::universe::hydrology::survey(&game.generator, game.planet.radius_m, home).into_iter().last() {
                                     mineral_offset = 32.0;
@@ -621,7 +637,7 @@ impl Diagnostics {
                             }
                         }
                     }
-                    if let Some(center) = self.smoke_hull_anchor.filter(|_| matches!(std::env::var("AETHER_WORLDGEN_SCENE").as_deref(), Ok("city" | "ruin" | "stream" | "meadow"))) {
+                    if let Some(center) = self.smoke_hull_anchor.filter(|_| matches!(std::env::var("AETHER_WORLDGEN_SCENE").as_deref(), Ok("city" | "ruin" | "stream" | "shore" | "meadow"))) {
                         // Clear of the hull, still facing the subject.
                         let d = (game.astronaut + (center - game.astronaut).normalize() * 12.0).normalize();
                         let ground = game.generator.exterior_radius(crate::core::math::Vec3d::new(d.x, d.y, d.z), game.planet.radius_m);

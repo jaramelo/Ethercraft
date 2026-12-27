@@ -150,7 +150,8 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         let facing = select(-n, n, dot(n, camera.eye_day.xyz - input.world_pos) > 0.0);
         day = ambient * (vec3<f32>(0.78) + camera.sun_tint.rgb * camera.sun_dir.w * max(dot(facing, camera.sun_dir.xyz), 0.0) * 0.42);
     }
-    let lit = albedo * (max(day, vec3<f32>(emissive)) + lamp);
+    // Living light and plasma go past white, for the halo to catch.
+    let lit = albedo * (max(day, vec3<f32>(emissive * (1.0 + smoothstep(0.7, 1.2, emissive) * 0.9))) + lamp);
     if giant {
         // Scale fog: distance washes a giant out but keeps its outline. Its
         // feet sink in the same mist as the ground they stand on.

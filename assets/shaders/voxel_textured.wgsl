@@ -29,6 +29,7 @@ struct VertexOutput {
     @location(4) world_pos: vec3<f32>,
     // x = sky darkness, y = block light, both 0..1 and constant per face.
     @location(5) @interpolate(flat) light: vec2<f32>,
+    @location(6) @interpolate(flat) hue: vec3<f32>,
 };
 
 @vertex
@@ -42,6 +43,8 @@ fn vs_main(input: VertexInput) -> VertexOutput {
         f32((input.texture_index >> 16u) & 15u),
         f32((input.texture_index >> 20u) & 15u),
     ) / 15.0;
+    let hue = input.texture_index >> 24u;
+    out.hue = vec3<f32>(f32(hue >> 5u) / 7.0, f32((hue >> 2u) & 7u) / 7.0, f32(hue & 3u) / 3.0);
     out.ao_light = input.ao_light;
     out.world_pos = input.position;
     return out;
@@ -139,19 +142,34 @@ fn fs_liquid(in: VertexOutput) -> @location(0) vec4<f32> {
     let fresnel = 0.02 + 0.98 * pow(1.0 - abs(dot(view, facet)), 5.0);
     let mirrored = reflect(-view, facet);
     // Horizon haze below, open sky above.
-    let reflected = mix(camera.haze.rgb, camera.sky_light.rgb * 0.75, smoothstep(0.05, 0.7, mirrored.y)) * (0.6 + camera.eye_day.w * 0.4);
-    var color = mix(base, base * vec3(0.48, 0.77, 0.86), absorption);
-    color = mix(color, reflected, fresnel * 0.65);
-    var alpha = clamp(0.16 + absorption * 0.75 + fresnel * 0.15, 0.16, 0.96);
+    var reflected = mix(camera.haze.rgb, camera.sky_light.rgb * 0.75, smoothstep(0.05, 0.7, mirrored.y)) * (0.6 + camera.eye_day.w * 0.4);
+    let cloud = cloud_cover(in.world_pos, mirrored) * smoothstep(0.03, 0.25, mirrored.y);
+    reflected = mix(reflected, vec3(0.86, 0.88, 0.92) * camera.eye_day.w, cloud * 0.7);
+    // The bed, bent by the waves; less where the bent ray would leave the
+    // water, so the bank does not smear into it.
+    let size = vec2<f32>(dims);
+    let bend = tilt.xz * min(thickness, 3.0) * 0.6 / (1.0 + length(from_eye) * 0.12);
+    let straight = in.position.xy / size;
+    var seen = straight + bend;
+    let bent_z = textureLoad(opaque_depth, clamp(vec2<i32>(seen * size), vec2<i32>(0), dims - vec2<i32>(1)), 0);
+    let under = depth_metres(bent_z) - depth_metres(in.position.z);
+    seen = straight + bend * smoothstep(0.1, 1.6, under);
+    // Beer-Lambert: each colour fades at its own rate, the liquid's own last.
+    let own = base / max(max(base.r, max(base.g, base.b)), 0.001);
+    let bed_light = textureSampleLevel(behind, behind_sampler, seen, 0.0).rgb * exp(-thickness * (vec3(0.05) + (1.0 - own) * 0.32));
+    var color = bed_light * (1.0 - absorption * 0.35) + base * vec3(0.62, 0.86, 0.92) * absorption;
     // Shoreline contact foam, only on upward-facing water surfaces. Animated
     // in planet coordinates so origin rebases do not move the pattern.
     let ripple = sin(dot(planet, vec3(1.7, 0.8, 1.1)) + t * 1.8)
         * cos(dot(planet, vec3(-0.9, 1.3, 0.7)) - t * 1.2);
-    let foam = (1.0 - smoothstep(0.04, 0.45, thickness))
-        * smoothstep(-0.3, 0.55, ripple) * step(0.5, normal.y)
+    // Broken into the 1/16 m grain of the blocks: a smooth band looked like
+    // paint against a vertical bank.
+    let grain = fract(sin(dot(floor(in.uv * 16.0), vec2(12.9898, 78.233))) * 43758.547);
+    let foam = step(grain, (1.0 - smoothstep(0.02, 0.28, thickness)) * smoothstep(-0.3, 0.55, ripple) * 0.8)
+        * step(0.5, normal.y)
         * step(in.position.z + 0.000001, bed_z);
     // Caustics on the bed, seen through the water: the bed lies on the same
-    // eye ray. Divided by alpha because blending multiplies by it.
+    // eye ray.
     let bed = camera.eye_day.xyz + from_eye * depth_metres(bed_z) / max(depth_metres(in.position.z), 0.01);
     let near = 1.0 - smoothstep(25.0, 60.0, length(from_eye));
     if near > 0.0 && normal.y > 0.5 && thickness < 12.0 {
@@ -161,17 +179,17 @@ fn fs_liquid(in: VertexOutput) -> @location(0) vec4<f32> {
             + sin(dot(c, vec3(-1.8, 2.4, 2.1)) - warp * 1.4 - t * 1.1);
         let lines = pow(1.0 - min(abs(web), 1.0), 4.0);
         let sunlit = camera.sun_tint.rgb * camera.sun_dir.w * sun_visibility(bed, normal) * cloud_light(bed);
-        color += lines * near * smoothstep(0.1, 0.6, thickness) * exp(-thickness * 0.35) * 0.22 * sunlit / alpha;
+        color += lines * near * smoothstep(0.1, 0.6, thickness) * exp(-thickness * 0.35) * 0.22 * sunlit;
     }
+    color = mix(color, reflected, fresnel * 0.85);
     let gleam = max(dot(mirrored, normalize(camera.sun_dir.xyz)), 0.0);
-    let glint = (pow(gleam, 260.0) * 1.6 + pow(gleam, 36.0) * 0.10) * step(0.5, normal.y);
+    let glint = (pow(gleam, 260.0) * 4.0 + pow(gleam, 36.0) * 0.10) * step(0.5, normal.y);
     if glint > 0.002 {
-        color += camera.sun_tint.rgb * camera.sun_dir.w * glint * sun_visibility(in.world_pos, normal) * cloud_light(in.world_pos) / alpha;
+        color += camera.sun_tint.rgb * camera.sun_dir.w * glint * sun_visibility(in.world_pos, normal) * cloud_light(in.world_pos);
     }
-    color = mix(color, vec3(0.75, 0.82, 0.80) * (0.25 + camera.eye_day.w * 0.75), foam * 0.8);
-    alpha = max(alpha, foam * 0.8);
+    color = mix(color, vec3(0.75, 0.82, 0.80) * (0.25 + camera.eye_day.w * 0.75), foam * 0.6);
     color = mix(color, camera.haze.rgb, valley_fog(in.world_pos));
-    return vec4(color, alpha);
+    return vec4(color, 1.0);
 }
 
 /// Several taps along the stretched axis: ground seen at a grazing angle keeps
@@ -352,7 +370,7 @@ fn shade(in: VertexOutput, grid_uv: vec2<f32>) -> vec4<f32> {
     color *= 1.0 - wet * select(0.22, 0.30, soaks);
     // Wet surfaces mirror the sky a little.
     color += camera.haze.rgb * film * 0.10 * pow(1.0 - max(dot(normal, view_dir), 0.0), 3.0);
-    color += tex_color.rgb*tint*glow*vec3(1.35,1.08,0.80)*in.ao_light;
+    color += tex_color.rgb*tint*glow*in.hue*1.55*in.ao_light;
     // Bounce: sunlit ground throws warm light onto walls and overhangs.
     let bounce = camera.sun_tint.rgb*camera.sun_dir.w*0.16*(1.0-abs(face_normal.y))*sky_reach;
     color += tex_color.rgb*tint*bounce*in.ao_light;
@@ -362,8 +380,7 @@ fn shade(in: VertexOutput, grid_uv: vec2<f32>) -> vec4<f32> {
     let night_boost = 1.0 - camera.eye_day.w * 0.68;
     let bio = smoothstep(0.45, 0.82, peak) * step(1.15, material.y) * night_boost;
     let hot = max(bio, smoothstep(0.4,0.88,tex_color.r)*smoothstep(0.12,0.4,tex_color.r-tex_color.b));
-    color += tex_color.rgb*min(material.y,0.85)*select(hot, vein, ore)*1.45;
-    color = color/(vec3(1.0)+color*0.22);
+    color += tex_color.rgb*min(material.y,0.85)*select(hot, vein, ore)*2.6;
     // Gentle vibrance: lift saturation where colour is muted, so grass, sand
     // and flowers read vivid without clipping already saturated texels.
     let luma = dot(color, vec3(0.2126, 0.7152, 0.0722));

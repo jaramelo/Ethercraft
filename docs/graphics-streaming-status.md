@@ -76,3 +76,12 @@ podem ficar deslocados em relação ao relevo novo. Para comparar geração limp
 cargo build --release
 .\target\release\aether_engine.exe 12345 --play --save-dir .\saves-graphics-comparison
 ```
+
+## Medição de GPU (27/12/2026)
+
+- `AETHER_FRAME_LOG` agora imprime o tempo de GPU por etapa (`src/rendering/gpu_timer.rs`).
+- Meça sempre com `AETHER_UNCAPPED=1`: a 60 FPS a RX 580 baixa o clock e esconde diferenças.
+- Céu e nuvens depois do terreno: quadro 11,3 → 7,6 ms, duas rodadas de cada, planeta classe 1, 1280×720.
+- HDR + ACES + halo: cerca de 0,45 ms por quadro.
+- Corte por oclusão (conectividade de cavernas): testado e retirado. Na superfície, 7,62/7,65 ms com e 7,61/7,69 sem.
+- Oclusão dentro de cavernas não foi medida.

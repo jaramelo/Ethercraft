@@ -23,6 +23,9 @@ struct Camera {
 @group(2) @binding(0) var opaque_depth: texture_depth_2d;
 @group(2) @binding(1) var<uniform> water_planes: vec4<f32>;
 
+// The picture before liquids, for what is seen through them.
+@group(2) @binding(2) var behind: texture_2d<f32>;
+@group(2) @binding(3) var behind_sampler: sampler;
 struct ShadowParams { m: mat4x4<f32>, p: vec4<f32> };
 @group(3) @binding(0) var shadow_map: texture_depth_2d;
 @group(3) @binding(1) var shadow_sampler: sampler_comparison;
@@ -65,15 +68,14 @@ fn cloud_noise(p: vec3<f32>) -> f32 {
     return mix(low, high, u.z);
 }
 
-/// Sunlight left under the cloud that stands between `world` and the sun:
-/// same field, drift and coverage as clouds.wgsl, with 3 octaves of its 5.
-fn cloud_light(world: vec3<f32>) -> f32 {
+/// Cloud met on the way from `world` along `dir`, 0 to 1: same field, drift
+/// and coverage as clouds.wgsl, with 3 octaves of its 5.
+fn cloud_cover(world: vec3<f32>, dir: vec3<f32>) -> f32 {
     let coverage = shadow.p.z;
-    if coverage <= 0.0 { return 1.0; }
-    let sun = normalize(camera.sun_dir.xyz);
-    let climb = max(shadow.p.w + 130.0 - world.y, 0.0) / max(sun.y, 0.15);
+    if coverage <= 0.0 { return 0.0; }
+    let climb = max(shadow.p.w + 130.0 - world.y, 0.0) / max(dir.y, 0.15);
     let drift = vec3<f32>(6.0, 0.0, 2.5) * camera.exo_tint.w;
-    var q = (world + sun * climb + drift) / vec3<f32>(1300.0, 500.0, 1300.0);
+    var q = (world + dir * climb + drift) / vec3<f32>(1300.0, 500.0, 1300.0);
     var amplitude = 0.5;
     var n = 0.0;
     for (var i = 0; i < 3; i++) {
@@ -81,9 +83,13 @@ fn cloud_light(world: vec3<f32>) -> f32 {
         q = q * 2.03 + vec3<f32>(1.7, 9.2, 3.1);
         amplitude *= 0.5;
     }
-    let cover = clamp((n / 0.875 - (1.0 - coverage)) * 3.2, 0.0, 1.0);
+    return clamp((n / 0.875 - (1.0 - coverage)) * 3.2, 0.0, 1.0);
+}
+
+/// Sunlight left under the cloud that stands between `world` and the sun.
+fn cloud_light(world: vec3<f32>) -> f32 {
     // A closed sky already dims the sun as a whole: no patches on top of it.
-    return 1.0 - cover * 0.6 * (1.0 - smoothstep(0.6, 0.85, coverage));
+    return 1.0 - cloud_cover(world, normalize(camera.sun_dir.xyz)) * 0.6 * (1.0 - smoothstep(0.6, 0.85, shadow.p.z));
 }
 
 fn depth_metres(z: f32) -> f32 {

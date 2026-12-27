@@ -32,6 +32,12 @@ use std::{
 };
 use wgpu::util::DeviceExt;
 
+/// AETHER_UNCAPPED: measure at full speed. Held at 60 FPS the video card lowers
+/// its clock and every change seems to cost the same.
+fn uncapped() -> bool {
+    std::env::var_os("AETHER_UNCAPPED").is_some()
+}
+
 mod mining;
 mod online;
 mod session;
@@ -198,7 +204,8 @@ struct Viewport {
     config: wgpu::SurfaceConfiguration,
     /// Main depth target plus the snapshot the water pass reads.
     water_depth: super::water_depth::WaterDepth,
-    bloom: super::bloom::Bloom,
+    film: super::film::Film,
+    gpu_timer: Option<super::gpu_timer::GpuTimer>,
     rays: super::rays::Rays,
     /// Sun shadow map sampled by the terrain shader (bind group 3).
     shadow: super::shadow::Shadow,
@@ -1303,6 +1310,8 @@ pub fn run(
             // redrawing every loop turn. Menus and unfocused windows run at 30.
             let limit = if app_state != AppState::Playing || !(automated || window.has_focus()) {
                 30
+            } else if uncapped() {
+                0
             } else {
                 game.graphics.fps_limit
             };

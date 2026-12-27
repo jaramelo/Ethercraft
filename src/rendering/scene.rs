@@ -801,6 +801,13 @@ fn push_coarse_chunk(
     }
 }
 
+/// Sky darkness, block light and its colour, in the upper bits of the flat
+/// texture index.
+fn light_bits(light: u16) -> u32 {
+    let light = u32::from(light);
+    (15 - (light >> 12)) << 16 | (light >> 8 & 15) << 20 | (light & 255) << 24
+}
+
 /// Shared quad emission for greedy meshes (full-resolution chunks).
 #[allow(clippy::too_many_arguments)]
 fn emit_quads(
@@ -838,13 +845,10 @@ fn emit_quads(
                 basis,
             );
         }
-        // Sky darkness and block light share the upper bits of the flat index.
-        let light = u32::from(quad.light);
         let up = if axis == 2 { normal_dir } else { 0 };
         let top = super::blocks_pixel::face_layer(quad.material, up > 0);
         let texture_index = top.unwrap_or_else(|| registry.voxel_face_texture(quad.material, up))
-            | (15 - (light >> 4)) << 16
-            | (light & 15) << 20;
+            | light_bits(quad.light);
         // AO per corner: sample the three cells diagonally in front of the
         // exposed face, at the extreme cell of the greedy quad.
         // Static occlusion only: solar lighting follows the moving sun.
@@ -963,7 +967,7 @@ fn emit_slabs(
     origin: DVec3,
     basis: (DVec3, DVec3, DVec3),
     registry: &crate::rendering::blocks_registry::DynamicBlockRegistry,
-    light: &dyn Fn(i32, i32, i32) -> u8,
+    light: &dyn Fn(i32, i32, i32) -> u16,
 ) {
     let size = CHUNK_SIZE as i32;
     for (x, y, z) in
@@ -1025,7 +1029,7 @@ fn emit_slabs(
                     // neighbour, which is zero, painting a black lattice between
                     // raised slabs. The visible part of a side face sees the air
                     // cell just above the lower slab, so sample that.
-                    let shine = u32::from(
+                    let shine = light_bits(
                         if axis == 2 {
                             light(n[0], n[1], n[2])
                         } else {
@@ -1051,7 +1055,7 @@ fn emit_slabs(
                         ],
                         eu,
                         ev,
-                        layer | (15 - (shine >> 4)) << 16 | (shine & 15) << 20,
+                        layer | shine,
                         [1.0; 4],
                     );
                     if axis != 2 {

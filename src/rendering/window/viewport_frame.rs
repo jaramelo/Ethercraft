@@ -561,6 +561,7 @@ impl Viewport {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("frame"),
             });
+        if let Some(timer) = &mut self.gpu_timer { timer.stamp(&mut encoder, 0); }
         // Sun shadows: fit the light around what the player looks at (the
         // avatar in third person), then render the nearby terrain from the sun.
         if !orbit && game.mode != Mode::Mothership && game.graphics.shadows {
@@ -585,6 +586,7 @@ impl Viewport {
             self.shadow
                 .render(&mut encoder, &self.texture_bind_group, std::iter::empty());
         }
+        if let Some(timer) = &mut self.gpu_timer { timer.stamp(&mut encoder, 1); }
         let forward = (target - eye).normalize_or_zero();
         let right = forward.cross(Vec3::Y);
         let right = if right.length_squared() < 1e-6 {
@@ -803,7 +805,7 @@ impl Viewport {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("planet pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
+                    view: self.film.view(),
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color {
@@ -826,10 +828,9 @@ impl Viewport {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
-            self.sky.draw(&mut pass);
-            if !orbit && game.mode != Mode::Mothership && game.graphics.clouds {
-                self.clouds.draw(&mut pass);
-            }
+            // On the ground the sky comes after the terrain, below.
+            let on_ground = !orbit && game.mode != Mode::Mothership;
+            if !on_ground { self.sky.draw(&mut pass); }
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.camera_bind_group, &[]);
             if orbit {
@@ -892,7 +893,10 @@ impl Viewport {
                     let r3 = view_proj.row(3);
                     let planes = [r3 + r0, r3 - r0, r3 + r1, r3 - r1, r2, r3 - r2];
                     let terrain_grid = crate::voxel::cubesphere::Grid::new(game.planet.radius_m);
+                    // Nearest first: hidden pixels fail the depth test unshaded.
+                    let mut seen: Vec<(f32, &TerrainGpuMesh)> = Vec::with_capacity(self.terrain.len());
                     for (pos, (_, _, mesh, _)) in &self.terrain {
+                        if mesh.is_empty() { continue }
                         let world_center = terrain_grid.chunk_center(*pos) - self.origin;
                         let center = Vec3::new(
                             world_center.dot(self.basis.0) as f32,
@@ -905,9 +909,19 @@ impl Viewport {
                             .iter()
                             .all(|p| p.dot(center) >= -radius * p.truncate().length())
                         {
-                            mesh.draw(&mut pass);
+                            seen.push((center.truncate().distance_squared(eye), mesh));
                         }
                     }
+                    seen.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+                    for (_, mesh) in seen {
+                        mesh.draw(&mut pass);
+                    }
+                }
+                // Marching the clouds behind the ground cost more than the ground.
+                if on_ground {
+                    self.sky.draw(&mut pass);
+                    if game.graphics.clouds { self.clouds.draw(&mut pass); }
+                    pass.set_bind_group(0, &self.camera_bind_group, &[]);
                 }
                 pass.set_pipeline(&self.pipeline);
                 if show("actors") {
@@ -926,15 +940,17 @@ impl Viewport {
                 }
             }
         }
+        if let Some(timer) = &mut self.gpu_timer { timer.stamp(&mut encoder, 2); }
         // Liquids read the opaque depth (water thickness, shore foam), and a
         // texture cannot be sampled while it is the bound attachment: snapshot
         // it, then continue the scene in a second pass that loads both targets.
         if !orbit {
-            self.water_depth.snapshot(&mut encoder);
+            let watery = self.terrain.values().any(|(_, _, _, liquid)| !liquid.is_empty());
+            self.water_depth.snapshot(&mut encoder, watery.then(|| self.film.scene()));
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("translucent pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
+                    view: self.film.view(),
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Load,
@@ -983,18 +999,18 @@ impl Viewport {
                 }
             }
         }
+        if let Some(timer) = &mut self.gpu_timer { timer.stamp(&mut encoder, 3); }
         if self.shadow.matrix.is_some() {
             // Dense air and a low sun show the beams; a closed sky hides them.
             let low = 1.0 - (elevation * 1.6).clamp(0.0, 1.0);
             let strength = profile.pressure.clamp(0.0, 1.0).sqrt() * (0.9 + 0.8 * low) * (1.0 - weather_opacity * 0.8);
             let groups = [&self.camera_bind_group, &self.water_depth.bind_group, &self.shadow.bind_group];
-            self.rays.draw(&self.device, &self.queue, &mut encoder, &view, (self.config.width, self.config.height), inv, strength, groups);
+            self.rays.draw(&self.device, &self.queue, &mut encoder, self.film.view(), (self.config.width, self.config.height), inv, strength, groups);
         }
         // Halos follow the shadows switch, so the low preset pays nothing.
-        if game.graphics.shadows {
-            let dark = 1.0 - (game.environment.daylight as f32 * 2.5).min(1.0);
-            self.bloom.draw(&self.device, &self.queue, &mut encoder, &output.texture, &view, 0.25 + 0.65 * dark);
-        }
+        let dark = 1.0 - (game.environment.daylight as f32 * 2.5).min(1.0);
+        self.film.draw(&self.queue, &mut encoder, &view, if game.graphics.shadows { 0.25 + 0.55 * dark } else { 0.0 });
+        if let Some(timer) = &mut self.gpu_timer { timer.stamp(&mut encoder, 4); }
         // Nav overlay goes on top of the 3D pass, same encoder, LoadOp::Load.
         let trace_scene = trace_start.elapsed().as_secs_f64() * 1000.0;
         self.ui.render(
@@ -1063,7 +1079,9 @@ impl Viewport {
             None
         };
         let trace_ui = trace_start.elapsed().as_secs_f64() * 1000.0;
+        if let Some(timer) = &mut self.gpu_timer { timer.stamp(&mut encoder, 5); }
         self.queue.submit(Some(encoder.finish()));
+        if let Some(timer) = &mut self.gpu_timer { timer.submitted(); }
         let trace_submit = trace_start.elapsed().as_secs_f64() * 1000.0;
         output.present();
         if let Some((path, capture)) = capture {

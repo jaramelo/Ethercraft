@@ -49,10 +49,9 @@ impl Rays {
                 multiview: None,
             })
         };
-        // Screen blend: beams never burn what is already bright.
-        let screen = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrc, operation: wgpu::BlendOperation::Add };
+        let add = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add };
         let march = pipeline("march", &[camera, &params_layout, depth, shadow], None);
-        let lay = pipeline("lay", &[&beams_layout], Some(wgpu::BlendState { color: screen, alpha: screen }));
+        let lay = pipeline("lay", &[&beams_layout], Some(wgpu::BlendState { color: add, alpha: add }));
         let params = device.create_buffer(&wgpu::BufferDescriptor { label: Some("Sunbeams"), size: 80, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let params_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Sunbeams"),

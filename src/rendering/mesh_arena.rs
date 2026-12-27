@@ -69,6 +69,10 @@ impl TerrainGpuMesh {
             count: 0,
         }
     }
+    pub fn is_empty(&self) -> bool {
+        self.lease.is_none()
+    }
+
     pub fn draw<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>) {
         let Some(lease) = &self.lease else { return };
         pass.set_vertex_buffer(0, lease.arena.vertices.slice(lease.vertices.clone()));
