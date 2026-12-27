@@ -1,0 +1,44 @@
+//! Saves store only what the player changed: the rest of the land is made
+//! again on every visit, so the voxels of each published version must stay
+//! bit for bit the same.
+use super::{planet::PlanetGenerator, star_system::StarSystem};
+use crate::{core::{math::Vec3d, seed::mix64}, voxel::{chunk::{ChunkData, ChunkPos}, cubesphere::Grid}};
+
+/// Three planets, two places each, the surface chunk and the one below it.
+fn terrain(version: u8) -> u64 {
+    let mut h = 0x7E44_u64;
+    let worlds = (0..).flat_map(|s| StarSystem::generate_version(mix64(s ^ 0x7E44A), version, s % 2 == 0).planets.into_iter().take(2)).take(3);
+    for world in worlds {
+        let generator = PlanetGenerator::new(world.seed);
+        for d in [glam::DVec3::new(0.3, 0.8, 0.52), glam::DVec3::new(-0.7, 0.1, 0.4)] {
+            let d = d.normalize();
+            let surface = generator.surface_radius(Vec3d::new(d.x, d.y, d.z), world.radius_m);
+            let top = Grid::new(world.radius_m).chunk(d * surface);
+            for pos in [top, ChunkPos::new(top.x, top.y, top.z - 1)] {
+                for v in ChunkData::generate(pos, &generator, world.radius_m).voxels() {
+                    h = mix64(h ^ (u64::from(v.id) << 16) ^ (u64::from(v.orientation) << 8) ^ u64::from(v.state_data));
+                }
+            }
+        }
+    }
+    h
+}
+
+/// Index = version. 0 to 12 were checked against the release of 2026-12-22.
+/// Never update a value to make this pass: a mismatch means old saves would
+/// open on different land.
+const FROZEN: [u64; 14] = [
+    0xe55c1d97752b62b0, 0xe55c1d97752b62b0, 0x15a91acdea9f1856, 0x4a422073e41d677,
+    0xd81600ccaa64ea85, 0x2786903e31999682, 0x2786903e31999682, 0x8134845a70fd0891,
+    0x7c63662f0bb734eb, 0x34bc7e05212e7a7f, 0xa6ea2067ce0ce54f, 0xc9de80c89872b15b,
+    0x32b234def1738b8a, 0x5a18c5080679a500,
+];
+
+#[test]
+fn every_published_version_keeps_its_land() {
+    use rayon::prelude::*;
+    let now: Vec<u64> = (0..FROZEN.len() as u8).into_par_iter().map(terrain).collect();
+    println!("LAND {now:#x?}");
+    let changed: Vec<usize> = (0..FROZEN.len()).filter(|v| now[*v] != FROZEN[*v]).collect();
+    assert!(changed.is_empty(), "land changed in versions {changed:?}");
+}

@@ -15,6 +15,8 @@ pub mod food_plants;
 pub mod formation;
 pub mod formation_v8;
 pub mod formations;
+#[cfg(test)]
+mod frozen_terrain;
 pub mod galaxy;
 pub mod geochemistry;
 pub mod geology;
