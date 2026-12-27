@@ -1,4 +1,11 @@
 # STATUS (23/12/2026)
+- **Memória do universo (27/12/2026; 666 testes passando no Linux com arte provisória, sem os arquivos LFS):**
+  - `src/ecomemory.rs` e `game/ecology.rs`: caça do jogador reduz a população por espécie, bioma e célula de 2 km; some abaixo de 3%, recoloniza após 40 anos ou com um casal domesticado no local;
+  - `foodweb::numbers_with`: a perda atravessa a teia (caçador sem presa míngua, presa sem caçador aumenta); a fauna agora conta os anos de viagem;
+  - árvore natural derrubada deixa toco: pioneira após 4 anos, linhagem original após 25, nunca a 5 blocos de algo construído;
+  - dossiê (K): crônica e tempo lá fora/a bordo; Expedição: estabilidade, biomassa e diversidade; criativo: `/anos N`;
+  - multijogador: protocolo `/3`; bicho domesticado de nicho 5 a 14 (v14) fazia a mensagem inteira ser recusada, corrigido;
+  - **falta:** pesca não reduz cardume; a caça entre animais não entra na conta; `frozen_terrain` acusa a v8 no Linux já antes desta etapa (conferir no Windows).
 - **Pendências da Exobiologia (620 testes passando, 29 ignorados):**
   - luz: caçadores de noite e caverna fogem de lâmpada e não atacam quem está sob ela, salvo se feridos; voadores brilhantes a seguem (`Life::see_lamps`);
   - anomalias: tempo lento enfraquece tiros (dos dois lados), ser magnético atrai o tiro, gravidade fraca alonga tiro e arremesso (`Life::shot`);

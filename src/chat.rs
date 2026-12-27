@@ -2,7 +2,7 @@
 //! the other players; commands act on the game.
 use crate::{builder::Op, game::Game, voxel::block::Voxel};
 
-pub const COMMANDS: [&str; 40] = [
+pub const COMMANDS: [&str; 41] = [
     "/help",
     "/give",
     "/peso",
@@ -16,6 +16,7 @@ pub const COMMANDS: [&str; 40] = [
     "/regra",
     "/tp",
     "/filo",
+    "/anos",
     "/velocidade",
     "/hotbar",
     "/limpar_inimigos",
@@ -52,7 +53,7 @@ const MAX_LOG: usize = 100;
 const HELP_GROUPS: [(&str, &[&str]); 5] = [
     ("Mundo e jornada", &[
         "/help", "/clear", "/seed", "/coords", "/bioma", "/time", "/clima", "/regra",
-        "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/filo", "/velocidade", "/hotbar",
+        "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/filo", "/anos", "/velocidade", "/hotbar",
     ]),
     ("Com amigos", &["/ir", "/expulsar"]),
     ("Itens e mochila", &["/give", "/peso"]),
@@ -369,6 +370,19 @@ fn execute(game: &mut Game, line: &str) -> String {
             }
         }
         "/filo" => game.phylum_command(rest),
+        "/anos" => {
+            if let Some(no) = creative_only(game) {
+                return no;
+            }
+            match rest.parse::<f64>() {
+                _ if !game.party.peers.is_empty() => "Com amigos no mundo o calendário não pula.".into(),
+                Ok(years) if (1.0..=500.0).contains(&years) => {
+                    game.pass_years(years);
+                    format!("Passaram {years:.0} anos neste mundo.")
+                }
+                _ => "Use: /anos 1..500 (o mundo envelhece como se você tivesse viajado)".into(),
+            }
+        }
         "/tp" => {
             if let Some(no) = creative_only(game) {
                 return no;
@@ -736,6 +750,10 @@ mod tests {
         assert_eq!(g.environment.weather_lock, Some(crate::simulation::environment::Weather::Rain));
         run(&mut g, "/regra ciclo_dia off");
         assert!(g.environment.time_frozen);
+        run(&mut g, "/anos 0");
+        assert_eq!(g.progress.years, 0.0);
+        run(&mut g, "/anos 20");
+        assert!(g.progress.years == 20.0 && !g.progress.memory.chronicle.is_empty());
         run(&mut g, "/velocidade 4");
         assert_eq!(g.fly_speed, 4.0);
         run(&mut g, "/give Picareta de pedra");

@@ -24,6 +24,7 @@ impl Game {
     pub fn tick_world(&mut self, dt: f64, chunks: &mut ChunkStreamer) -> bool {
         let mut changed = self.tick_crops(dt, chunks);
         changed += self.tick_producers(dt, chunks);
+        changed += self.tick_ecology(dt, chunks);
         if self.party.leads() {
             changed += self.tick_eruption(dt, chunks);
             changed += self.tick_exo_ground(dt, chunks);

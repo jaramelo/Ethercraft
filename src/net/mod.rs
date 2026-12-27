@@ -786,6 +786,10 @@ impl Session {
             }
         }
         save.progress.villages = game.progress.villages.clone();
+        // So do its wildlife, its forests and its calendar.
+        save.progress.memory.patches = game.progress.memory.patches.clone();
+        save.progress.memory.stumps = game.progress.memory.stumps.clone();
+        save.progress.years = game.progress.years;
         save.environment_time_s = world.environment_time_s;
         save.master_seed = world.master_seed;
         save.generation_version = world.generation_version;

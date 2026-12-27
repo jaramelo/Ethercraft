@@ -154,6 +154,9 @@ pub struct Progress {
     /// Planet globes already pointed out in the ship's corridor.
     #[serde(default)]
     pub globes_seen: usize,
+    /// Hunted regions, felled trees and the chronicle (see `ecomemory`).
+    #[serde(default)]
+    pub memory: crate::ecomemory::Memory,
     /// Set by `tick` the moment a crash begins (for Vesper).
     #[serde(skip)]
     pub crash_started: bool,

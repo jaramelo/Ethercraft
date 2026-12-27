@@ -17,7 +17,7 @@ pub const HOST: PlayerId = 0;
 /// Everybody but the sender.
 pub const ALL: PlayerId = 255;
 /// Players of different builds would decode each other's messages wrongly.
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/2");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/3");
 pub const MAX_PLAYERS: usize = 16;
 /// A profile carries a whole hull; nothing else comes close.
 pub const MAX_MESSAGE: usize = 16 << 20;
@@ -62,6 +62,9 @@ pub enum Key {
     Harvest(u64),
     Tame(u64, u64),
     Village(u64),
+    /// Planet, biome and region.
+    Fauna(u64, crate::ecomemory::PlaceId),
+    Stump(StationKey),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -72,6 +75,8 @@ pub enum Row {
     Harvest,
     Tame(SavedTame),
     Village(crate::simulation::villagers::Village),
+    Fauna(crate::ecomemory::Patch),
+    Stump(crate::ecomemory::Stump),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -266,13 +271,14 @@ impl Msg {
 }
 
 fn row((k, row): &(Key, Option<Row>)) -> bool {
-    let (Key::Station(at) | Key::Crop(at) | Key::Producer(at)) = k else {
+    let (Key::Station(at) | Key::Crop(at) | Key::Producer(at) | Key::Stump(at)) = k else {
         return match (k, row) {
             (_, None) | (Key::Harvest(_), Some(Row::Harvest)) => true,
             (Key::Tame(planet, id), Some(Row::Tame(t))) => {
-                t.planet == *planet && t.id == *id && t.home.iter().chain(&t.position).all(|v| v.is_finite()) && t.phase.is_finite() && t.cooldown.is_finite() && t.product_in.is_finite() && t.niche < 5
+                t.planet == *planet && t.id == *id && t.home.iter().chain(&t.position).all(|v| v.is_finite()) && t.phase.is_finite() && t.cooldown.is_finite() && t.product_in.is_finite() && t.niche < crate::universe::wildlife::land_niches(t.planet)
             }
             (Key::Village(site), Some(Row::Village(v))) => v.site == *site && v.level <= 3 && v.since.is_finite() && v.thanks.is_finite(),
+            (Key::Fauna(planet, place), Some(Row::Fauna(p))) => p.planet == *planet && p.place == *place && p.valid(),
             _ => false,
         };
     };
@@ -281,6 +287,7 @@ fn row((k, row): &(Key, Option<Row>)) -> bool {
             (_, None) => true,
             (Key::Station(_), Some(Row::Station(s))) => s.valid(),
             (Key::Crop(_) | Key::Producer(_), Some(Row::Clock(t))) => t.is_finite(),
+            (Key::Stump(at), Some(Row::Stump(s))) => s.key == *at && s.clock.is_finite() && s.lineage.is_none_or(|l| usize::from(l) < crate::universe::arbor::ARBORS.len()),
             _ => false,
         }
 }

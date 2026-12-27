@@ -20,6 +20,7 @@ pub mod trials;
 mod away;
 mod combat;
 mod digging;
+pub mod ecology;
 mod eruptions;
 pub mod exobio;
 mod farming;
@@ -298,6 +299,11 @@ pub struct Game {
     /// Planted crops and their growth age in seconds.
     pub crops: std::collections::HashMap<crate::stations::StationKey, f64>,
     crop_timer: f64,
+    eco_timer: f64,
+    stump_timer: f64,
+    stump_turn: usize,
+    /// Reading of the ground under the player for the backpack's field guide.
+    pub eco_reading: Option<ecology::Reading>,
     /// Growth owed to crops and hives after a trip (runtime only).
     growth_debt: std::collections::HashMap<crate::stations::StationKey, f64>,
     pub horizon: horizon::Horizon,
@@ -502,6 +508,10 @@ impl Game {
             fps: 0.0,
             crops: Default::default(),
             crop_timer: 0.0,
+            eco_timer: 0.0,
+            stump_timer: 0.0,
+            stump_turn: 0,
+            eco_reading: None,
             growth_debt: Default::default(),
             horizon: Default::default(),
             producers: Default::default(),
@@ -1616,7 +1626,7 @@ impl Game {
             if let Some(stream) = chunks {
                 let gravity = self.player_gravity();
                 self.biosphere.noise = self.senses().noise;
-                self.biosphere.day = (self.environment.time_s / self.environment.day_period_s().max(1.0)) as i64;
+                self.biosphere.day = self.ecology_day();
                 self.biosphere.tick(
                     dt,
                     self.astronaut,

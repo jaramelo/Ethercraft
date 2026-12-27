@@ -95,6 +95,11 @@ pub fn life_biome(biome: Biome) -> bool {
         BiomeClass::ExoticBiosphere | BiomeClass::DenseAtmosphereWorld
     ) || matches!(biome.surface_id(), 5 | 140 | 141 | 142 | 149 | 154 | 158)
 }
+/// Can land animals and plants of planet `seed` live in this biome? The rule
+/// that places them: worlds with sub-biomes are inhabited everywhere.
+pub fn inhabited(seed: u64, biome: Biome) -> bool {
+    super::ecology::biosphere(seed) && (life_biome(biome) || super::formation::subbiomes(seed))
+}
 fn gene(seed: u64, index: u64) -> f64 {
     unit_float(mix64(seed ^ index.wrapping_mul(0x9e37_79b9_7f4a_7c15)))
 }

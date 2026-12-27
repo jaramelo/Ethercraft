@@ -154,6 +154,7 @@ impl Game {
         *taken += (damage * 10.0) as u32;
         if f64::from(*taken) / 10.0 >= max {
             self.animal_hits.remove(&id);
+            self.record_kill(index);
             let animal = &mut self.biosphere.animals[index];
             // Topple over; the biosphere removes it after the fall.
             animal.motion.dying = 1e-3;

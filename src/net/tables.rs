@@ -25,6 +25,8 @@ fn same(a: &Row, b: &Row, slow: bool) -> bool {
         (Row::Clock(a), Row::Clock(b)) => (a - b).abs() < CLOCK_JUMP_S && *a >= b - 1.0,
         (Row::Harvest, Row::Harvest) => true,
         (Row::Village(a), Row::Village(b)) => a == b,
+        (Row::Fauna(a), Row::Fauna(b)) => a == b,
+        (Row::Stump(a), Row::Stump(b)) => a == b,
         (Row::Tame(a), Row::Tame(b)) => {
             a.fed == b.fed && (a.growth - b.growth).abs() < 0.1 && a.product_in < b.product_in + 1.0 && a.cooldown < b.cooldown + 1.0
         }
@@ -72,6 +74,12 @@ impl Tables {
         }
         for v in &game.progress.villages {
             check(&mut seen, &mut self.known, Key::Village(v.site), &news(Row::Village(v.clone())));
+        }
+        for p in &game.progress.memory.patches {
+            check(&mut seen, &mut self.known, Key::Fauna(p.planet, p.place), &news(Row::Fauna(p.clone())));
+        }
+        for s in &game.progress.memory.stumps {
+            check(&mut seen, &mut self.known, Key::Stump(s.key), &news(Row::Stump(*s)));
         }
         for tame in &game.livestock {
             let key = Key::Tame(tame.planet, tame.animal.spawn.id);
@@ -132,7 +140,7 @@ impl Tables {
 
     fn apply(&mut self, game: &mut Game, key: &Key, row: Option<&Row>) {
         // A place this planet does not have would crash whoever looks it up.
-        if let Key::Station(at) | Key::Crop(at) | Key::Producer(at) = key {
+        if let Key::Station(at) | Key::Crop(at) | Key::Producer(at) | Key::Stump(at) = key {
             let patches = crate::voxel::cubesphere::Grid::new(game.planet.radius_m).patch_count();
             if at.0 == game.planet.seed && crate::voxel::cubesphere::split(at.1.x).0 >= patches as usize {
                 return;
@@ -178,6 +186,20 @@ impl Tables {
                     None => mine.push(v.clone()),
                 }
             }
+            (Key::Fauna(planet, place), row) => {
+                let patches = &mut game.progress.memory.patches;
+                patches.retain(|p| p.planet != *planet || p.place != *place);
+                if let Some(Row::Fauna(p)) = row {
+                    patches.push(p.clone());
+                }
+            }
+            (Key::Stump(at), row) => {
+                let stumps = &mut game.progress.memory.stumps;
+                stumps.retain(|s| s.key != *at);
+                if let Some(Row::Stump(s)) = row {
+                    stumps.push(*s);
+                }
+            }
             (Key::Village(site), None) => game.progress.villages.retain(|v| v.site != *site),
             (Key::Tame(planet, id), None) => game.livestock.retain(|a| a.planet != *planet || a.animal.spawn.id != *id),
             _ => return,
@@ -196,6 +218,32 @@ mod tests {
 
     fn game() -> Game {
         Game::new(Planet::generate(12, 0), 42)
+    }
+
+    #[test]
+    fn hunts_and_felled_trees_reach_the_other_side_over_the_wire() {
+        use crate::{ecomemory::{Stump, Toll}, net::proto::Msg, simulation::{biosphere::{Animal, Spawn}, livestock::Tame}, universe::{biome::Biome, species}};
+        let (mut host, mut guest) = (game(), game());
+        let (mut h, mut g) = (Tables::agreed(&host), Tables::agreed(&guest));
+        let seed = 0xA37E << 48 | 7919;
+        // One of the kinds only v14 has: this row used to be refused.
+        let kind = species::fauna(seed, Biome::from_surface_id(161).unwrap(), 12);
+        while host.progress.memory.kill(seed, &kind, 12, glam::DVec3::X * 5.0e6, 9.0) != Toll::Extinct {}
+        let key = (host.planet.seed, ChunkPos::new(1, 2, 3), [4, 5, 6]);
+        host.progress.memory.fell(Stump { key, clock: 9.0, lineage: Some(3), grown: false });
+        let at = glam::DVec3::X * 5.0e6;
+        let animal = Animal { spawn: Spawn { id: 8, home: at, species: kind, phase: 0.0, water: None }, position: at, heading: 0.0, active: true, motion: Default::default() };
+        host.livestock.push(Tame::new(seed, animal));
+        let sent = Msg::Rows { by: 0, rows: h.changes(&host, true) };
+        let Some(Msg::Rows { rows, .. }) = Msg::decode(&sent.encode()) else { panic!("the message was refused") };
+        assert_eq!(rows.len(), 3);
+        g.accept(&mut guest, false, &rows);
+        assert_eq!(guest.progress.memory, host.progress.memory);
+        assert_eq!(guest.livestock.len(), 1);
+        assert!(g.changes(&guest, true).is_empty(), "no echo");
+        host.progress.memory.stumps.clear();
+        g.accept(&mut guest, false, &h.changes(&host, true));
+        assert!(guest.progress.memory.stumps.is_empty());
     }
 
     #[test]

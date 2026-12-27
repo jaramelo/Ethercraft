@@ -200,6 +200,11 @@ impl Game {
         // Fator de Lorentz a 0,92 c: a tripulação envelhece bem menos.
         let aboard = years * (1.0 - CRUISE_SPEED_C * CRUISE_SPEED_C).sqrt();
         self.progress.years += years;
+        self.progress.memory.ship_years += aboard;
+        self.chronicle(format!(
+            "Partida para o setor [{}, {}, {}]: {years:.0} anos lá fora, {aboard:.0} a bordo.",
+            sector.x, sector.y, sector.z
+        ));
         self.progress.last_sector = [sector.x, sector.y, sector.z];
         format!(
             "Despertar concluído: {years:.0} anos no calendário, {aboard:.0} a bordo. Ano {:.0}.",

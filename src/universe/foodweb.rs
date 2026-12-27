@@ -1,8 +1,7 @@
 //! Life beyond the animals in sight (worldgen v14): who lives off whom in each
 //! biome, and how many of each kind every 2 km cell holds on a given day.
-//! Nothing is stored: the same planet, cell and day always give the same
-//! answer, on every machine and after any absence.
-//! shortcut: hunting does not thin the numbers, add a saved per-cell debt when it should.
+//! Nothing is stored: the same planet, cell, day and losses always give the
+//! same answer, on every machine. What hunting took is kept by `ecomemory`.
 use super::{biome::Biome, climate_v10, species::{self, BodyPlan, Diet, FaunaSpecies}};
 use crate::core::seed::{mix64, spatial_seed, unit_float};
 use glam::DVec3;
@@ -81,11 +80,20 @@ impl Web {
 
     /// Plenty of each animal in the cell at `at` on `day`: 1 is the usual
     /// number, always within `LEAST..=MOST`.
+    #[cfg(test)]
     pub fn numbers(&self, planet: u64, at: DVec3, day: i64) -> Vec<f64> {
+        self.numbers_with(planet, at, day, &[])
+    }
+
+    /// The same, where only a share `left` of each kind survived the hunt
+    /// (missing = all). Those who ate a lost kind starve, those it ate thrive.
+    pub fn numbers_with(&self, planet: u64, at: DVec3, day: i64, left: &[f64]) -> Vec<f64> {
+        let share = |i: usize| left.get(i).copied().unwrap_or(1.0);
+        let least = |i: usize| if share(i) <= 0.0 { 0.0 } else { LEAST };
         let cell = (at / CELL_M).floor();
         let seed = spatial_seed(planet, 0x5745_4243, cell.x as i64, cell.y as i64, cell.z as i64);
         // Some ground simply suits a kind better.
-        let suits: Vec<f64> = self.animals.iter().map(|a| 0.6 + 0.8 * unit_float(mix64(seed ^ a.id))).collect();
+        let suits: Vec<f64> = self.animals.iter().enumerate().map(|(i, a)| (0.6 + 0.8 * unit_float(mix64(seed ^ a.id))) * share(i)).collect();
         let year = climate_v10::year_days(planet);
         let latitude = climate_v10::latitude(planet, at).sin();
         let seasonal = if climate_v10::seasons(planet) == 0 { 0.0 } else { latitude };
@@ -105,13 +113,13 @@ impl Web {
                 // Small bodies answer to a good season sooner.
                 let pace = (0.30 / a.size_m.max(0.2)).clamp(0.10, 0.45);
                 let room = suits[i] * food / f64::max(meals, 1.0);
-                n[i] = (before[i] * (1.0 + pace * (room - before[i]) - 0.04 * eaten)).clamp(LEAST, MOST);
+                n[i] = (before[i] * (1.0 + pace * (room - before[i]) - 0.04 * eaten)).clamp(least(i), MOST);
             }
         }
-        for (count, a) in n.iter_mut().zip(&self.animals) {
+        for (i, (count, a)) in n.iter_mut().zip(&self.animals).enumerate() {
             if migrates(a) {
                 // They leave the winter behind.
-                *count = (*count * (1.0 + 0.8 * summer(day))).clamp(LEAST, MOST);
+                *count = (*count * (1.0 + 0.8 * summer(day))).clamp(least(i), MOST);
             }
         }
         n
@@ -126,7 +134,7 @@ pub fn settler(numbers: &[f64], site: u64) -> Option<u8> {
         return None;
     }
     let bid = |i: usize| -unit_float(mix64(site ^ (i as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15))).max(1e-12).ln() / numbers[i];
-    (0..numbers.len()).min_by(|a, b| bid(*a).total_cmp(&bid(*b))).map(|i| i as u8)
+    (0..numbers.len()).filter(|i| numbers[*i] > 0.0).min_by(|a, b| bid(*a).total_cmp(&bid(*b))).map(|i| i as u8)
 }
 
 pub fn migrates(a: &FaunaSpecies) -> bool {
@@ -154,6 +162,7 @@ impl Tie {
 }
 pub fn plenty(n: f64) -> &'static str {
     match n {
+        n if n <= 0.0 => "extinto",
         n if n < 0.35 => "raro",
         n if n < 0.8 => "pouco comum",
         n if n < 1.25 => "comum",
@@ -229,6 +238,36 @@ mod tests {
         };
         assert!(of(pole, 0.25) > of(pole, 0.75) * 1.5);
         assert!(of(-pole, 0.75) > of(-pole, 0.25) * 1.5);
+    }
+
+    #[test]
+    fn losses_run_through_the_web() {
+        let (mut starved, mut relieved) = (0, 0);
+        for (planet, biome) in worlds().step_by(5) {
+            let web = Web::new(planet, biome);
+            let at = DVec3::new(3.0e6, 5.0e6, 3.6e6);
+            let whole = web.numbers(planet, at, 500);
+            assert_eq!(whole, web.numbers_with(planet, at, 500, &vec![1.0; 15]));
+            let hunting: Vec<_> = web.links.iter().filter(|l| l.tie == Tie::Hunts).collect();
+            let Some(hunter) = hunting.first().map(|l| l.from) else { continue };
+            // Every prey of one hunter is wiped out: it goes hungry.
+            let mut left = vec![1.0; 15];
+            for l in hunting.iter().filter(|l| l.from == hunter) {
+                if let Who::Animal(j) = l.to { left[usize::from(j)] = 0.0; }
+            }
+            let after = web.numbers_with(planet, at, 500, &left);
+            for (i, share) in left.iter().enumerate() {
+                assert_eq!(*share == 0.0, after[i] == 0.0);
+            }
+            starved += usize::from(after[usize::from(hunter)] < whole[usize::from(hunter)] * 0.6);
+            // The hunters are wiped out: what they ate multiplies.
+            let mut left = vec![1.0; 15];
+            for l in &hunting { left[usize::from(l.from)] = 0.0; }
+            let after = web.numbers_with(planet, at, 500, &left);
+            relieved += usize::from(hunting.iter().any(|l| matches!(l.to, Who::Animal(j) if after[usize::from(j)] > whole[usize::from(j)])));
+        }
+        assert!(starved > 10 && relieved > 10, "{starved} {relieved}");
+        assert_eq!(settler(&[0.0, 0.0], 3), None, "an empty land stays empty");
     }
 
     #[test]

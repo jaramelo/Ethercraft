@@ -45,6 +45,7 @@ impl Game {
         if !chunks.edit_many(&edits).is_ok_and(|written| written > 0) {
             return false;
         }
+        self.record_felling(chunks, &cells, &natural);
         // A felled tree is all above ground: no sea can reach its cells.
         for (cell, _) in cells.iter().filter(|(_, v)| !matches!(v.id, BARK | FOLIAGE) || cells.len() == 1) {
             chunks.flood_from(cell.center(chunks.grid), &self.generator, self.planet.radius_m);

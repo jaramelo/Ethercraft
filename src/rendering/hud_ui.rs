@@ -919,6 +919,20 @@ impl HudUi {
                             game.progress.archives.len(),
                             crate::travel::START_YEAR + game.progress.years
                         ));
+                        ui.separator();
+                        let memory = &game.progress.memory;
+                        egui::CollapsingHeader::new(format!("Memória do universo · {} registro(s)", memory.chronicle.len())).default_open(false).show(ui, |ui| {
+                            ui.label(format!("Lá fora passaram {:.0} anos · a bordo, {:.1}.", game.progress.years, memory.ship_years));
+                            egui::ScrollArea::vertical().id_source("chronicle_scroll").max_height(200.0).show(ui, |ui| {
+                                if memory.chronicle.is_empty() {
+                                    ui.small("Nada escrito ainda. Pousos, partidas, extinções e retornos ficam registrados aqui.");
+                                }
+                                for e in memory.chronicle.iter().rev() {
+                                    let here = if e.planet == game.planet.seed { " · este mundo" } else { "" };
+                                    ui.small(format!("Ano {:.0}{here} · {}", e.year, e.text));
+                                }
+                            });
+                        });
                         let seed = game.planet.seed;
                         if crate::universe::formation::v9(seed) && crate::universe::ecology::biosphere(seed) {
                             ui.separator();
@@ -1622,7 +1636,7 @@ impl HudUi {
                     egui::CollapsingHeader::new("Guia de especies locais (base procedural)").show(ui,|ui| {
                         let p=game.astronaut; let biome=game.generator.biome_at(crate::core::math::Vec3d::new(p.x,p.y,p.z));
                         ui.label(biome.name());
-                        if !crate::universe::species::life_biome(biome) { ui.label("Bioma sem habitat para estas linhagens terrestres."); }
+                        if !crate::universe::species::inhabited(game.planet.seed, biome) { ui.label("Bioma sem habitat para estas linhagens terrestres."); }
                         else {
                             let fauna_niches = crate::universe::wildlife::land_niches(game.planet.seed);
                             for niche in 0..3 {
@@ -1645,10 +1659,14 @@ impl HudUi {
                                 ui.small(format!("{now} · {:.2}-{:.1} atm · até {:.1} mSv/h · madeira de {} · seiva: {sap}", life.atm.0, life.atm.1, life.dose, crate::orchard::WOODS[a.build as usize].name));
                             }
                             ui.separator();
-                            use crate::universe::foodweb::{plenty, Web, Who};
+                            use crate::universe::foodweb::{plenty, Who};
+                            let _ = game.read_region();
+                            let reading = game.eco_reading.as_ref();
+                            if let Some(r) = reading {
+                                let color = if r.verdict() == "íntegro" { egui::Color32::from_rgb(130, 220, 150) } else { AMBER };
+                                ui.colored_label(color, format!("Ecossistema {} · estabilidade {:.0}% · biomassa {:.0}% · diversidade {:.0}%", r.verdict(), r.stability * 100.0, r.biomass * 100.0, r.diversity * 100.0));
+                            }
                             let plants: [_; 3] = std::array::from_fn(|n| crate::universe::species::flora(game.planet.seed, biome, n as u8).name);
-                            let web = crate::universe::formation::v14(game.planet.seed).then(|| Web::new(game.planet.seed, biome));
-                            let numbers = web.as_ref().map(|w| w.numbers(game.planet.seed, p, game.biosphere.day));
                             for niche in 0..fauna_niches {
                                 let animal=crate::universe::species::fauna(game.planet.seed,biome,niche);
                                 let g = crate::universe::animal_genome::compose(&animal.taxon, animal.id);
@@ -1666,7 +1684,7 @@ impl HudUi {
                                     if animal.nocturnal {"noturna"} else {"diurna"},
                                     if animal.bioluminescent {" · bioluminescente"} else {""}
                                 ));
-                                if let (Some(web), Some(numbers)) = (&web, &numbers) {
+                                if let Some((web, numbers)) = reading.map(|r| (&r.web, &r.numbers)) {
                                     let ties: Vec<String> = web.links.iter().filter(|l| l.from == niche).map(|l| {
                                         let other = match l.to { Who::Plant(k) => &plants[usize::from(k)], Who::Animal(k) => &web.animals[usize::from(k)].name };
                                         format!("{} {other}", l.tie.verb())

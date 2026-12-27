@@ -16,6 +16,7 @@ mod comfort;
 mod orchard;
 mod cuisine;
 mod depot;
+mod ecomemory;
 mod equipment;
 mod fabrication;
 mod graphics;

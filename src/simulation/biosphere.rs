@@ -17,7 +17,8 @@ use crate::{
 };
 use super::hunt::{self, Act, Seen};
 use glam::DVec3;
-use std::sync::mpsc;
+use crate::ecomemory::{self, Thinned};
+use std::sync::{mpsc, Arc};
 const SITE: f64 = 48.0;
 const MAX_ANIMALS: usize = 24;
 const STEP_S: f64 = 0.05;
@@ -256,7 +257,7 @@ pub fn walk(animal: &mut Animal, goal: DVec3, top_speed: f64, push: DVec3, gravi
 }
 pub struct Biosphere {
     pub animals: Vec<Animal>,
-    request: mpsc::SyncSender<((i64, i64, i64), i64)>,
+    request: mpsc::SyncSender<((i64, i64, i64), i64, Arc<Thinned>)>,
     ready: mpsc::Receiver<((i64, i64, i64), Vec<Spawn>)>,
     center: Option<(i64, i64, i64)>,
     requested: Option<(i64, i64, i64)>,
@@ -272,23 +273,25 @@ pub struct Biosphere {
     pub harm: Vec<(PlayerId, Harm)>,
     /// Whole days gone by here: sets who is around (`foodweb`).
     pub day: i64,
+    /// What hunting left of each kind, by region.
+    pub thinned: Arc<Thinned>,
     /// How far the player is heard, metres.
     pub noise: f64,
 }
 impl Biosphere {
     pub fn new(planet: &Planet) -> Self {
-        let (request, input) = mpsc::sync_channel::<((i64, i64, i64), i64)>(1);
+        let (request, input) = mpsc::sync_channel::<((i64, i64, i64), i64, Arc<Thinned>)>(1);
         let (output, ready) = mpsc::sync_channel(1);
         let planet = planet.clone();
         std::thread::Builder::new()
             .name("fauna-sites".into())
             .spawn(move || {
                 crate::core::threads::lower_current_priority();
-                while let Ok((mut center, mut day)) = input.recv() {
+                while let Ok((mut center, mut day, mut thinned)) = input.recv() {
                     while let Ok(latest) = input.try_recv() {
-                        (center, day) = latest;
+                        (center, day, thinned) = latest;
                     }
-                    if output.send((center, discover(&planet, center, day))).is_err() {
+                    if output.send((center, discover(&planet, center, day, &thinned))).is_err() {
                         break;
                     }
                 }
@@ -308,6 +311,7 @@ impl Biosphere {
             prey: Vec::new(),
             harm: Vec::new(),
             day: 0,
+            thinned: Arc::default(),
             noise: 0.0,
         }
     }
@@ -347,7 +351,7 @@ impl Biosphere {
     ) {
         let p = (player / SITE).floor();
         let center = (p.x as i64, p.y as i64, p.z as i64);
-        if self.requested != Some(center) && self.request.try_send((center, self.day)).is_ok() {
+        if self.requested != Some(center) && self.request.try_send((center, self.day, self.thinned.clone())).is_ok() {
             self.requested = Some(center);
         }
         while let Ok((cell, spawns)) = self.ready.try_recv() {
@@ -851,7 +855,7 @@ fn course(a: &Animal) -> DVec3 {
     let east = reference.cross(up).normalize();
     (east * a.heading.sin() + up.cross(east) * a.heading.cos()) * a.motion.speed
 }
-pub fn discover(planet: &Planet, center: (i64, i64, i64), day: i64) -> Vec<Spawn> {
+pub fn discover(planet: &Planet, center: (i64, i64, i64), day: i64, thinned: &Thinned) -> Vec<Spawn> {
     if !crate::universe::ecology::biosphere(planet.seed) {
         return Vec::new();
     }
@@ -957,12 +961,17 @@ pub fn discover(planet: &Planet, center: (i64, i64, i64), day: i64) -> Vec<Spawn
                     if open || species::life_biome(pick) { pick } else { biome }
                 };
                 let niche = if living {
-                    let cell = (home / foodweb::CELL_M).floor().as_i64vec3();
-                    let here = numbers.entry((biome.surface_id(), cell)).or_insert_with(|| foodweb::Web::new(planet.seed, biome).numbers(planet.seed, home, day));
+                    let place = ecomemory::place(biome.surface_id(), home);
+                    let left = thinned.get(&place).map_or(&[][..], Vec::as_slice);
+                    let here = numbers.entry(place).or_insert_with(|| foodweb::Web::new(planet.seed, biome).numbers_with(planet.seed, home, day, left));
                     let Some(niche) = foodweb::settler(here, hash) else { continue };
                     niche
                 } else {
-                    ((hash >> 8) % niches) as u8
+                    let niche = ((hash >> 8) % niches) as u8;
+                    if ecomemory::deserted(thinned.get(&ecomemory::place(biome.surface_id(), home)), niche, hash) {
+                        continue;
+                    }
+                    niche
                 };
                 let species = species::fauna(planet.seed, biome, niche);
                 let local_temperature = air.surface_temperature_k
@@ -1229,11 +1238,34 @@ mod tests {
         for seed in 0..100 {
             let planet = Planet::generate(seed, 0);
             if !crate::universe::ecology::biosphere(planet.seed) {
-                assert!(discover(&planet, (0, 0, 0), 0).is_empty());
+                assert!(discover(&planet, (0, 0, 0), 0, &Thinned::new()).is_empty());
                 checked += 1;
             }
         }
         assert!(checked > 0);
+    }
+
+    #[test]
+    fn a_kind_hunted_out_is_missing_and_its_neighbours_stay() {
+        let (planet, c, all) = (0..400)
+            .find_map(|seed| {
+                let planet = Planet::generate(seed, 0);
+                let r = PlanetGenerator::new(planet.seed).surface_radius(Vec3d::new(1.0, 0.0, 0.0), planet.radius_m);
+                let c = ((r / SITE).floor() as i64, 0, 0);
+                let all = discover(&planet, c, 0, &Thinned::new());
+                let kinds: std::collections::HashSet<_> = all.iter().filter(|s| s.water.is_none()).map(|s| s.species.id).collect();
+                (kinds.len() > 1).then_some((planet, c, all))
+            })
+            .expect("a place with two kinds");
+        let gone = all.iter().find(|s| s.water.is_none()).unwrap().species.clone();
+        let niche = usize::from(crate::mothership_store::niche_of(planet.seed, &gone).unwrap());
+        let mut left = vec![1.0; niche + 1];
+        left[niche] = 0.0;
+        // Every region the animals of this place stand in.
+        let thinned: Thinned = all.iter().map(|s| (ecomemory::place(gone.biome_id, s.home), left.clone())).collect();
+        let after = discover(&planet, c, 0, &thinned);
+        assert!(after.iter().all(|s| s.species.id != gone.id));
+        assert!(after.iter().any(|s| s.water.is_none()), "the others are still there");
     }
 
     #[test]
@@ -1264,8 +1296,8 @@ mod tests {
             let generator = PlanetGenerator::new(planet.seed);
             let r = generator.surface_radius(Vec3d::new(1.0, 0.0, 0.0), planet.radius_m);
             let c = ((r / SITE).floor() as i64, 0, 0);
-            let a = discover(&planet, c, 0);
-            assert_eq!(a, discover(&planet, c, 0));
+            let a = discover(&planet, c, 0, &Thinned::new());
+            assert_eq!(a, discover(&planet, c, 0, &Thinned::new()));
             assert!(a.len() <= MAX_ANIMALS);
             let ids: std::collections::HashSet<_> = a.iter().map(|s| s.id).collect();
             assert_eq!(ids.len(), a.len());
