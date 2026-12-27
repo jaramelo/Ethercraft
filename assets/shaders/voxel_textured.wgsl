@@ -164,8 +164,10 @@ fn fs_liquid(in: VertexOutput) -> @location(0) vec4<f32> {
         * cos(dot(planet, vec3(-0.9, 1.3, 0.7)) - t * 1.2);
     // Broken into the 1/16 m grain of the blocks: a smooth band looked like
     // paint against a vertical bank.
-    let grain = fract(sin(dot(floor(in.uv * 16.0) + 0.5, vec2(12.9898, 78.233))) * 43758.547);
-    let foam = step(grain, (1.0 - smoothstep(0.02, 0.28, thickness)) * smoothstep(-0.3, 0.55, ripple) * 0.8)
+    let grain = fract(sin(dot(floor(in.uv * 16.0), vec2(12.9898, 78.233))) * 43758.547);
+    // f32 leaves the grain in steps of 1/256, so one in 256 is exactly zero:
+    // without the margin deep water had a speck on every block.
+    let foam = step(grain + 0.005, (1.0 - smoothstep(0.02, 0.28, thickness)) * smoothstep(-0.3, 0.55, ripple) * 0.8)
         * step(0.5, normal.y)
         * step(in.position.z + 0.000001, bed_z);
     // Caustics on the bed, seen through the water: the bed lies on the same
