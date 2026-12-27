@@ -115,6 +115,9 @@ pub struct Memory {
     /// Installations the player runs (see `automata`).
     #[serde(default)]
     pub works: Vec<crate::automata::Works>,
+    /// Cave provinces this player has walked, by planet (see `underworld`).
+    #[serde(default)]
+    pub caves: Vec<(u64, PlaceId)>,
     /// Years lived aboard, against `Progress::years` outside.
     #[serde(default)]
     pub ship_years: f64,
@@ -127,7 +130,11 @@ fn share(species: &FaunaSpecies) -> f64 {
 
 impl Memory {
     pub fn kill(&mut self, planet: u64, species: &FaunaSpecies, niche: u8, at: DVec3, clock: f64) -> Toll {
-        let place = place(species.biome_id, at);
+        self.thin(planet, place(species.biome_id, at), niche, share(species), clock)
+    }
+
+    /// Takes the share `cost` out of a population.
+    pub fn thin(&mut self, planet: u64, place: PlaceId, niche: u8, cost: f64, clock: f64) -> Toll {
         let i = match self.patches.iter().position(|p| p.planet == planet && p.place == place) {
             Some(i) => i,
             None => {
@@ -138,7 +145,7 @@ impl Memory {
         };
         let losses = &mut self.patches[i].losses;
         let before = losses.iter().find(|l| l.niche == niche).map_or(1.0, |l| l.at(clock));
-        let left = before - share(species);
+        let left = before - cost;
         let left = if left < LOST { 0.0 } else { left };
         losses.retain(|l| l.niche != niche);
         losses.push(Loss { niche, left, clock });

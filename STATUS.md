@@ -1,4 +1,9 @@
 # STATUS (23/12/2026)
+- **Ecossistemas subterrâneos (27/12/2026; 684 testes passando no Linux com arte provisória, sem os arquivos LFS; só universos v14):**
+  - `universe/underworld.rs`: províncias de 1 km, cada tipo de caverna com teia própria (2 produtores, 3 que pastam, 1 caçador) sorteada dos filos já existentes; a energia vem da rocha, sobe e desce em ciclos de 30 a 150 anos e, abaixo de 45%, a província adormece; nada é guardado, vale para qualquer data;
+  - `game/underworld.rs`: a caça numa caverna conta na memória do universo e só ali; noite, tempestade e superfície morta não esvaziam mais as cavernas; Vesper apresenta cada caverna nova (+15 XP); o retorno avisa o que mudou; painel "Vida desta caverna" em Expedição; criativo: `/tp caverna`;
+  - `simulation/exobio.rs`: `HOLLOW` põe os grupos das cavernas mais perto e procura chão acima e abaixo; com a malha da superfície quase nada aparecia;
+  - **falta:** o caçador ainda usa a IA comum; produtores não somem do mapa um a um; FPS com mais criaturas não medido em GPU real.
 - **Instalações autônomas (27/12/2026; 677 testes passando no Linux com arte provisória, sem os arquivos LFS):**
   - `src/automata.rs`: estado por nota com data (energia em anos, depósito, restauro, ordem), calculado para qualquer data; 2 em 5 já nascem apagadas e as demais apagam com os séculos;
   - `universe/installations.rs`: núcleo, ronda dos drones e blocos caídos dos Complexos e Cidadelas (v9+), Cidades antigas e Grande Estrutura (v10+), lidos do gerador; nenhum terreno muda sem a ordem Restaurar;

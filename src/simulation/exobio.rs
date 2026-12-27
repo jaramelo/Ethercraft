@@ -16,6 +16,22 @@ use std::collections::HashSet;
 const CELL: f64 = 96.0;
 const DOMAIN: u64 = 0x4558_4f4c_4946;
 const FORGET_M: f64 = 190.0;
+
+/// How groups are spread over the ground.
+pub struct Range {
+    cell: f64,
+    /// A group keeps this far from the walls of its cell.
+    margin: f64,
+    /// Cells looked at on each side of the astronaut's.
+    rings: i32,
+    reach: f64,
+    /// Nobody appears closer than this to the visor.
+    shy: f64,
+    forget: f64,
+}
+pub const OPEN: Range = Range { cell: CELL, margin: 6.0, rings: 1, reach: 150.0, shy: 22.0, forget: FORGET_M };
+/// Rock hides most of a cave's surroundings: smaller groups, closer by.
+pub const HOLLOW: Range = Range { cell: 32.0, margin: 1.0, rings: 2, reach: 78.0, shy: 14.0, forget: 95.0 };
 pub const MAX_MOBILE: usize = 16;
 /// Hunters that may be mid-attack at once: a pack takes turns.
 const ATTACKERS: usize = 2;
@@ -301,8 +317,9 @@ impl Life {
 
     /// Brings in the groups of the cells around the astronaut. `place` gives
     /// the ground point and context for a direction, or `None` when nothing
-    /// can stand there now.
-    pub fn populate(&mut self, dt: f64, seed: u64, radius_m: f64, s: &Senses, underground: bool, place: impl Fn(DVec3) -> Option<(DVec3, ExobiologySpawnContext)>) {
+    /// can stand there now; `resident` may settle who lives at a site instead
+    /// of the draw.
+    pub fn populate(&mut self, dt: f64, seed: u64, radius_m: f64, s: &Senses, underground: bool, range: &Range, place: impl Fn(DVec3) -> Option<(DVec3, ExobiologySpawnContext)>, resident: impl Fn(u64, bool, DVec3, &ExobiologySpawnContext) -> Option<Option<Id>>) {
         self.refresh -= dt;
         if self.refresh > 0.0 {
             return;
@@ -319,14 +336,15 @@ impl Life {
         let shift = u64::from(s.night) | u64::from(s.storm) << 1 | u64::from(underground) << 2;
         let others: Vec<DVec3> = self.prey.iter().filter(|p| p.mine).map(|p| p.at).collect();
         let far = |c: &Creature, m: f64| !others.iter().chain([&s.player]).any(|p| c.position.distance(*p) <= m + c.size);
-        self.creatures.retain(|c| c.remote.is_some() || !far(c, FORGET_M) && (c.key >> 61 == shift || !far(c, 45.0)));
+        self.creatures.retain(|c| c.remote.is_some() || !far(c, range.forget) && (c.key >> 61 == shift || !far(c, 45.0)));
         let q = s.player.normalize() * radius_m;
         let (east, north) = frame(q.normalize());
-        for ring in 0..9 {
-            let (x, y) = ((ring % 3 - 1) as f64, (ring / 3 - 1) as f64);
-            let probe = q + (east * x + north * y) * CELL;
-            let Some(cell) = own_cell(seed, DOMAIN, probe, radius_m, CELL, 6.0) else { continue };
-            if cell.center.distance(q) > 150.0 {
+        let side = 2 * range.rings + 1;
+        for i in 0..side * side {
+            let (x, y) = (f64::from(i % side - range.rings), f64::from(i / side - range.rings));
+            let probe = q + (east * x + north * y) * range.cell;
+            let Some(cell) = own_cell(seed, DOMAIN, probe, radius_m, range.cell, range.margin) else { continue };
+            if cell.center.distance(q) > range.reach {
                 continue;
             }
             for rooted in [false, true] {
@@ -337,12 +355,13 @@ impl Life {
                 }
                 let Some((at, context)) = place(cell.center.normalize()) else { continue };
                 // Nobody appears right in front of the visor.
-                if at.distance(s.player) < 22.0 {
+                if at.distance(s.player) < range.shy {
                     continue;
                 }
                 // By day on the surface most hunters keep to their dens.
                 let calm = !underground && !s.night && !s.storm && unit(hash, 7) < 0.45;
-                let Some(id) = exobio::draw(hash, &context, |p| p.rooted() == rooted && !(calm && p.hostile())) else { continue };
+                let drawn = resident(hash, rooted, at, &context).unwrap_or_else(|| exobio::draw(hash, &context, |p| p.rooted() == rooted && !(calm && p.hostile())));
+                let Some(id) = drawn else { continue };
                 self.settle(id, key, hash, at, &place);
             }
         }
@@ -1311,7 +1330,7 @@ mod tests {
                         let mut s = senses(d * R);
                         s.night = night;
                         let ctx = ExobiologySpawnContext { temp_k: temp, place: Place { night, ..context().place }, ..context() };
-                        life.populate(1.0 / 60.0, mix64(seed), R, &s, false, |d| Some((d * R, ctx)));
+                        life.populate(1.0 / 60.0, mix64(seed), R, &s, false, &OPEN, |d| Some((d * R, ctx)), |_, _, _, _| None);
                         let out = life.tick(1.0 / 60.0, t, &s, |_| Some(R), |_| None);
                         let sting: f64 = out.hazards.iter().map(|h| h.1).sum();
                         hazard += sting;
@@ -1385,7 +1404,7 @@ mod tests {
         let s = senses(DVec3::Y * R);
         let fill = |life: &mut Life| {
             life.refresh = 0.0;
-            life.populate(0.0, 0xA37C_0000_0000_0007, R, &s, false, |d| Some((d * R, context())));
+            life.populate(0.0, 0xA37C_0000_0000_0007, R, &s, false, &OPEN, |d| Some((d * R, context())), |_, _, _, _| None);
         };
         let (mut a, mut b) = (Life::default(), Life::default());
         fill(&mut a);

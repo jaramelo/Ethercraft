@@ -4,7 +4,7 @@ use super::*;
 use crate::{
     biomatter,
     simulation::{
-        exobio::{Edit, Senses, State, Voice},
+        exobio::{Edit, Senses, State, Voice, HOLLOW, OPEN},
         titans::{Contact, Titan, Worm, WormEvent, WormState, TERRITORY_M},
     },
     universe::{
@@ -154,15 +154,26 @@ impl Game {
         }
         // QA scenery captures must not be walked over.
         if std::env::var_os("AETHER_VISUAL_CLEAR").is_none() {
-            exo.populate(dt, self.planet.seed, radius, &s, underground, |d| {
-                let from = if underground { s.player.length() + 2.0 } else { self.generator.surface_radius(to_core(d), radius) + 2.0 };
+            // Deep down it is always the same hour, whatever the sky does.
+            let sheltered = underground && crate::universe::formation::v14(self.planet.seed);
+            let hour = Senses { night: s.night && !sheltered, storm: s.storm && !sheltered, ..s };
+            exo.populate(dt, self.planet.seed, radius, &hour, underground, if sheltered { &HOLLOW } else { &OPEN }, |d| {
+                let level = s.player.length() + 2.0;
+                let from = if sheltered {
+                    // The gallery rarely runs level: look a little up and down.
+                    [0.0, -5.0, 5.0, -10.0, 10.0].into_iter().map(|h| level + h).find(|r| loaded(d * *r) && !solid(d * *r) && !solid(d * (*r - 1.0)))?
+                } else if underground {
+                    level
+                } else {
+                    self.generator.surface_radius(to_core(d), radius) + 2.0
+                };
                 if !loaded(d * (from - 2.5)) || underground && solid(d * from) {
                     return None;
                 }
                 let at = d * stream.ground_below(d, from, &self.generator, radius);
                 let context = self.exo_context(at, underground);
                 (!solid(at + d * 0.6)).then_some((at, context))
-            });
+            }, |hash, rooted, at, context| self.cave_resident(hash, rooted, at, context));
         }
         exo.see_lamps(dt, s.player, |p| {
             // Beyond loaded ground the generator would be asked cell by cell.
@@ -609,6 +620,7 @@ impl Game {
 
     /// Loot of a slain creature; returns the experience.
     pub(crate) fn fell_creature(&mut self, dead: &crate::simulation::exobio::Creature) -> u32 {
+        self.record_cave_kill(dead);
         let p = dead.phylum();
         let at = dead.center();
         let up = at.normalize();

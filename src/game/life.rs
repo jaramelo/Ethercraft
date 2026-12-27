@@ -52,6 +52,7 @@ impl Game {
                 }
                 self.check_landmarks();
                 self.find_installation();
+                self.enter_cave();
             }
             let ctx = self.audio_context();
             let heard = self.senses();

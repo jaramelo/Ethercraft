@@ -22,6 +22,7 @@ mod combat;
 mod digging;
 mod automata;
 pub mod ecology;
+mod underworld;
 mod eruptions;
 pub mod exobio;
 mod farming;

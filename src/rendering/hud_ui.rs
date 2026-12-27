@@ -1636,6 +1636,22 @@ impl HudUi {
                             game.environment.set_day_fraction(phase,game.astronaut.to_array());
                         }
                     }
+                    if let Some((c, numbers, year)) = game.cave_reading() {
+                        use crate::universe::{foodweb::plenty, underworld};
+                        egui::CollapsingHeader::new(format!("Vida desta caverna · {}", c.cave.label())).default_open(true).show(ui, |ui| {
+                            let energy = c.energy(year);
+                            let (state, next, color) = if c.dormant(year) {
+                                ("adormecida", "deve despertar", AMBER)
+                            } else {
+                                ("desperta", "deve adormecer", egui::Color32::from_rgb(130, 220, 150))
+                            };
+                            ui.colored_label(color, format!("Província {state} · energia {:.0}% · {next} em {} ano(s)", energy * 100.0, c.turns_in(year)));
+                            ui.small(format!("Não depende do sol. Fonte: {}.", underworld::source(c.cave)));
+                            for (i, n) in numbers.iter().enumerate() {
+                                ui.label(format!("{} · {} · {}", c.kind(i, year).name, c.cast[i].1.label(), plenty(*n)));
+                            }
+                        });
+                    }
                     egui::CollapsingHeader::new("Guia de especies locais (base procedural)").show(ui,|ui| {
                         let p=game.astronaut; let biome=game.generator.biome_at(crate::core::math::Vec3d::new(p.x,p.y,p.z));
                         ui.label(biome.name());
