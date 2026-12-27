@@ -5,7 +5,7 @@ use super::*;
 impl Game {
     /// A panel is open: the single-player world waits.
     pub fn paused_by_panel(&self) -> bool {
-        self.inventory_open || self.journal_open || self.open_book.is_some() || self.navigation.panel_open()
+        self.inventory_open || self.journal_open || self.open_book.is_some() || self.core_open || self.navigation.panel_open()
     }
 
     /// Runs `steps` fixed steps. Returns the astronaut and ship before the
@@ -25,6 +25,7 @@ impl Game {
         let mut changed = self.tick_crops(dt, chunks);
         changed += self.tick_producers(dt, chunks);
         changed += self.tick_ecology(dt, chunks);
+        changed += self.tick_rebuilding(dt, chunks);
         if self.party.leads() {
             changed += self.tick_eruption(dt, chunks);
             changed += self.tick_exo_ground(dt, chunks);

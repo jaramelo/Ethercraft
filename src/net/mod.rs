@@ -789,6 +789,7 @@ impl Session {
         // So do its wildlife, its forests and its calendar.
         save.progress.memory.patches = game.progress.memory.patches.clone();
         save.progress.memory.stumps = game.progress.memory.stumps.clone();
+        save.progress.memory.works = game.progress.memory.works.clone();
         save.progress.years = game.progress.years;
         save.environment_time_s = world.environment_time_s;
         save.master_seed = world.master_seed;

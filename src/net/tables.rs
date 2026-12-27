@@ -27,6 +27,7 @@ fn same(a: &Row, b: &Row, slow: bool) -> bool {
         (Row::Village(a), Row::Village(b)) => a == b,
         (Row::Fauna(a), Row::Fauna(b)) => a == b,
         (Row::Stump(a), Row::Stump(b)) => a == b,
+        (Row::Works(a), Row::Works(b)) => a == b,
         (Row::Tame(a), Row::Tame(b)) => {
             a.fed == b.fed && (a.growth - b.growth).abs() < 0.1 && a.product_in < b.product_in + 1.0 && a.cooldown < b.cooldown + 1.0
         }
@@ -80,6 +81,9 @@ impl Tables {
         }
         for s in &game.progress.memory.stumps {
             check(&mut seen, &mut self.known, Key::Stump(s.key), &news(Row::Stump(*s)));
+        }
+        for w in &game.progress.memory.works {
+            check(&mut seen, &mut self.known, Key::Works(w.planet, w.site), &news(Row::Works(*w)));
         }
         for tame in &game.livestock {
             let key = Key::Tame(tame.planet, tame.animal.spawn.id);
@@ -200,6 +204,13 @@ impl Tables {
                     stumps.push(*s);
                 }
             }
+            (Key::Works(planet, site), row) => {
+                let works = &mut game.progress.memory.works;
+                works.retain(|w| w.planet != *planet || w.site != *site);
+                if let Some(Row::Works(w)) = row.filter(|_| works.len() < crate::automata::MAX_WORKS) {
+                    works.push(*w);
+                }
+            }
             (Key::Village(site), None) => game.progress.villages.retain(|v| v.site != *site),
             (Key::Tame(planet, id), None) => game.livestock.retain(|a| a.planet != *planet || a.animal.spawn.id != *id),
             _ => return,
@@ -231,12 +242,13 @@ mod tests {
         while host.progress.memory.kill(seed, &kind, 12, glam::DVec3::X * 5.0e6, 9.0) != Toll::Extinct {}
         let key = (host.planet.seed, ChunkPos::new(1, 2, 3), [4, 5, 6]);
         host.progress.memory.fell(Stump { key, clock: 9.0, lineage: Some(3), grown: false });
+        host.progress.memory.works.push(crate::automata::Works::wild(seed, 77));
         let at = glam::DVec3::X * 5.0e6;
         let animal = Animal { spawn: Spawn { id: 8, home: at, species: kind, phase: 0.0, water: None }, position: at, heading: 0.0, active: true, motion: Default::default() };
         host.livestock.push(Tame::new(seed, animal));
         let sent = Msg::Rows { by: 0, rows: h.changes(&host, true) };
         let Some(Msg::Rows { rows, .. }) = Msg::decode(&sent.encode()) else { panic!("the message was refused") };
-        assert_eq!(rows.len(), 3);
+        assert_eq!(rows.len(), 4);
         g.accept(&mut guest, false, &rows);
         assert_eq!(guest.progress.memory, host.progress.memory);
         assert_eq!(guest.livestock.len(), 1);

@@ -1211,6 +1211,9 @@ impl HudUi {
                     });
                 game.journal_open &= open;
             }
+            if game.core_open {
+                core_window(ctx, game);
+            }
             if let Some((book_id, mut page)) = game.open_book {
                 let mut keep_open = true;
                 if let Some(codex) = crate::codices::codex(book_id) {
@@ -2096,7 +2099,7 @@ impl HudUi {
                             });
                         });
                 }
-                if let Some(text) = game.villager_prompt().or_else(|| game.animal_prompt().map(str::to_owned)).filter(|_| !game.journal_open && !game.inventory_open) {
+                if let Some(text) = game.core_prompt().or_else(|| game.villager_prompt()).or_else(|| game.animal_prompt().map(str::to_owned)).filter(|_| !game.journal_open && !game.inventory_open && !game.core_open) {
                     egui::Area::new(egui::Id::new("animal_prompt"))
                         .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -172.0])
                         .interactable(false)
@@ -2642,4 +2645,61 @@ fn vesper_portrait(ui: &mut egui::Ui, bat: &crate::vesper::Bat, accent: egui::Co
         p.line_segment([m, m + vec2(2.5, -0.5)], Stroke::new(1.2_f32, Color32::from_rgb(60, 20, 35)));
         p.add(Shape::convex_polygon(vec![m + vec2(1.0, -0.3), m + vec2(2.6, -0.3), m + vec2(1.8, 2.2)], Color32::WHITE, Stroke::NONE));
     }
+}
+
+/// Panel of an ancient installation's core.
+fn core_window(ctx: &egui::Context, game: &mut Game) {
+    use crate::automata::{Order, CELL_YEARS, STORE};
+    let (Some(state), Some(near)) = (game.works_state(), &game.works) else {
+        game.core_open = false;
+        return;
+    };
+    let (name, product, claimed) = (near.site.name.clone(), near.site.product, near.claimed(game));
+    let fallen = near.fallen();
+    let item = crate::items::definition(product).map_or_else(String::new, |d| d.name);
+    let cells: u32 = game.inventory.slots.iter().filter(|s| s.id == crate::tools::RTG_CELL).map(|s| u32::from(s.count)).sum();
+    let mut open = true;
+    egui::Window::new(format!("Núcleo · {name}"))
+        .id(egui::Id::new("core_window"))
+        .open(&mut open)
+        .default_width(420.0)
+        .collapsible(false)
+        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+        .show(ctx, |ui| {
+            if state.powered() {
+                ui.colored_label(AMBER, format!("Ligado · {} · energia para {:.0} ano(s) neste ritmo", state.order.label(), state.years_left()));
+            } else {
+                ui.colored_label(egui::Color32::from_rgb(200, 90, 80), "Apagado · os drones pararam");
+            }
+            ui.label(format!("Depósito: {:.0} de {STORE:.0} · {item}", state.goods.floor()));
+            if fallen != Some(0) {
+                ui.label(format!("Prédio restaurado: {:.0}%{}", state.mended * 100.0, fallen.map_or(String::new(), |n| format!(" · {n} blocos caídos"))));
+            }
+            ui.separator();
+            if !claimed {
+                ui.label("Esta instalação ainda segue ordens de quem a construiu. Assuma o controle para dar as suas.");
+                if ui.button("Assumir o controle").clicked() {
+                    game.claim_core();
+                }
+                return;
+            }
+            for order in Order::ALL {
+                if ui.add_enabled(state.powered(), egui::RadioButton::new(state.order == order, order.label())).clicked() {
+                    game.order_core(order);
+                }
+                ui.small(order.about());
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                let feed = ui.add_enabled((cells > 0 || game.inventory.creative) && !state.full(), egui::Button::new(format!("Instalar célula RTG (+{CELL_YEARS:.0} anos)")));
+                if feed.on_disabled_hover_text(if state.full() { "O núcleo está cheio." } else { "Você não tem uma célula RTG na mochila." }).clicked() {
+                    game.feed_core();
+                }
+                if ui.add_enabled(state.goods >= 1.0, egui::Button::new("Recolher o depósito")).clicked() {
+                    game.collect_core();
+                }
+            });
+            ui.small("O trabalho continua enquanto você viaja, até a energia acabar.");
+        });
+    game.core_open &= open;
 }

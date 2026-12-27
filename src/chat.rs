@@ -395,6 +395,7 @@ fn execute(game: &mut Game, line: &str) -> String {
                     "Teleportado para a nave.".into()
                 }
                 "costas" => game.visit_back(),
+                "nucleo" | "núcleo" => game.visit_core(),
                 "tunel" | "túnel" => game.visit_tunnel(),
                 "cima" => {
                     game.astronaut += up * 40.0;
@@ -420,7 +421,7 @@ fn execute(game: &mut Game, line: &str) -> String {
                 _ => {
                     let n: Vec<f64> = rest.split_whitespace().filter_map(|v| v.parse().ok()).collect();
                     if n.len() != 3 {
-                        return "Use: /tp nave | maravilha | gigante [nome] | costas | tunel | cima | <frente> <direita> <cima> (metros)".into();
+                        return "Use: /tp nave | nucleo | maravilha | gigante [nome] | costas | tunel | cima | <frente> <direita> <cima> (metros)".into();
                     }
                     let flat = |v: glam::DVec3| (v - up * v.dot(up)).normalize_or_zero();
                     game.astronaut +=

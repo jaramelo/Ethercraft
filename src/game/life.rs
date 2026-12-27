@@ -51,6 +51,7 @@ impl Game {
                     self.check_ruin_garrison(stream);
                 }
                 self.check_landmarks();
+                self.find_installation();
             }
             let ctx = self.audio_context();
             let heard = self.senses();
@@ -95,6 +96,7 @@ impl Game {
                 self.suffer(dose, Some(hazard));
             }
             self.tick_trial(dt, stream);
+            self.tick_watch(dt);
             self.tick_sniffer(dt);
             for (clips, volume, at) in outcome.growls {
                 if let Some(sound) = self.sound_at(clips, volume, at, 30.0) {

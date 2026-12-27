@@ -255,6 +255,7 @@ impl Game {
                 [one, rest @ ..] => news.push(format!("{one} (e mais {}) {what}.", rest.len())),
             }
         }
+        news.extend(self.works_news(left));
         self.chronicle(format!("Retorno. {}", news.join(" ")));
         news
     }

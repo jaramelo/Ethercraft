@@ -1,4 +1,12 @@
 # STATUS (23/12/2026)
+- **Instalações autônomas (27/12/2026; 677 testes passando no Linux com arte provisória, sem os arquivos LFS):**
+  - `src/automata.rs`: estado por nota com data (energia em anos, depósito, restauro, ordem), calculado para qualquer data; 2 em 5 já nascem apagadas e as demais apagam com os séculos;
+  - `universe/installations.rs`: núcleo, ronda dos drones e blocos caídos dos Complexos e Cidadelas (v9+), Cidades antigas e Grande Estrutura (v10+), lidos do gerador; nenhum terreno muda sem a ordem Restaurar;
+  - `game/automata.rs`: F no núcleo abre o painel (assumir, Fabricar/Restaurar/Vigiar, célula RTG = 40 anos, recolher); robôs hostis a menos de 40 m travam o núcleo; restauro nunca refaz o que o jogador abriu; criativo: `/tp nucleo`;
+  - o restauro não acorda a física: paredes de pedra solta (mundos áridos) caíam de volta;
+  - `ruins_v9::sites_within` ignorava o dono do retalho da esfera e devolvia ruínas que não existem junto às bordas (guarnição e scanner), corrigido;
+  - multijogador: protocolo `/4`, tabela `Works`;
+  - **falta:** instalações não trocam carga entre si; blocos restaurados não caem de novo quando a energia acaba; vidros quebrados não voltam.
 - **Memória do universo (27/12/2026; 666 testes passando no Linux com arte provisória, sem os arquivos LFS):**
   - `src/ecomemory.rs` e `game/ecology.rs`: caça do jogador reduz a população por espécie, bioma e célula de 2 km; some abaixo de 3%, recoloniza após 40 anos ou com um casal domesticado no local;
   - `foodweb::numbers_with`: a perda atravessa a teia (caçador sem presa míngua, presa sem caçador aumenta); a fauna agora conta os anos de viagem;

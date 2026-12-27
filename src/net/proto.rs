@@ -17,7 +17,7 @@ pub const HOST: PlayerId = 0;
 /// Everybody but the sender.
 pub const ALL: PlayerId = 255;
 /// Players of different builds would decode each other's messages wrongly.
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/3");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/4");
 pub const MAX_PLAYERS: usize = 16;
 /// A profile carries a whole hull; nothing else comes close.
 pub const MAX_MESSAGE: usize = 16 << 20;
@@ -65,6 +65,8 @@ pub enum Key {
     /// Planet, biome and region.
     Fauna(u64, crate::ecomemory::PlaceId),
     Stump(StationKey),
+    /// Planet and site of an installation.
+    Works(u64, u64),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -77,6 +79,7 @@ pub enum Row {
     Village(crate::simulation::villagers::Village),
     Fauna(crate::ecomemory::Patch),
     Stump(crate::ecomemory::Stump),
+    Works(crate::automata::Works),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -279,6 +282,7 @@ fn row((k, row): &(Key, Option<Row>)) -> bool {
             }
             (Key::Village(site), Some(Row::Village(v))) => v.site == *site && v.level <= 3 && v.since.is_finite() && v.thanks.is_finite(),
             (Key::Fauna(planet, place), Some(Row::Fauna(p))) => p.planet == *planet && p.place == *place && p.valid(),
+            (Key::Works(planet, site), Some(Row::Works(w))) => w.planet == *planet && w.site == *site && w.valid(),
             _ => false,
         };
     };

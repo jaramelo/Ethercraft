@@ -571,6 +571,7 @@ pub fn run(
                 || game.inventory_open
                 || game.journal_open
                 || game.open_book.is_some()
+                || game.core_open
                 || game.chat.open
                 || game.controls_open
                 || game.navigation.panel_open()

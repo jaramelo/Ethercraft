@@ -95,7 +95,7 @@ pub(super) fn handle_code(
         }
         if game.inventory_open && viewport.hud_ui.wants_keyboard()
             && !matches!(code, KeyCode::Escape) { return; }
-          let modal = game.inventory_open || game.journal_open || game.open_book.is_some() || game.navigation.panel_open() || game.controls_open;
+          let modal = game.inventory_open || game.journal_open || game.open_book.is_some() || game.core_open || game.navigation.panel_open() || game.controls_open;
          if modal && !matches!(code, KeyCode::Escape | KeyCode::KeyN | KeyCode::KeyK)
              && !(code == KeyCode::KeyE && !viewport.hud_ui.wants_keyboard()) { return; }
          if (*app_state) != AppState::Playing && code != KeyCode::Escape { return; }
@@ -185,6 +185,7 @@ pub(super) fn handle_code(
                  game.inventory_open = false;
                  game.journal_open = false;
                  game.open_book = None;
+                 game.core_open = false;
                  game.controls_open = false;
                 if game.navigation.panel_open() { game.navigation.toggle_panel(); }
             }

@@ -20,6 +20,7 @@ pub mod trials;
 mod away;
 mod combat;
 mod digging;
+mod automata;
 pub mod ecology;
 mod eruptions;
 pub mod exobio;
@@ -302,6 +303,9 @@ pub struct Game {
     eco_timer: f64,
     stump_timer: f64,
     stump_turn: usize,
+    /// The ancient installation around the player, and its open panel.
+    pub works: Option<automata::Nearby>,
+    pub core_open: bool,
     /// Reading of the ground under the player for the backpack's field guide.
     pub eco_reading: Option<ecology::Reading>,
     /// Growth owed to crops and hives after a trip (runtime only).
@@ -511,6 +515,8 @@ impl Game {
             eco_timer: 0.0,
             stump_timer: 0.0,
             stump_turn: 0,
+            works: None,
+            core_open: false,
             eco_reading: None,
             growth_debt: Default::default(),
             horizon: Default::default(),
@@ -1364,7 +1370,7 @@ impl Game {
                 true
             }
             Mode::Foot => {
-                self.interact_villager() || self.interact_animal() || self.harvest_nearest()
+                self.interact_core() || self.interact_villager() || self.interact_animal() || self.harvest_nearest()
             }
             Mode::Ship if self.ship_velocity.length() < 3.0 && self.altitude() < 5.0 => {
                 let (east, _, _) = self.basis();

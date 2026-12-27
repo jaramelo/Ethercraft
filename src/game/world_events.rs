@@ -69,6 +69,10 @@ impl Game {
         ) else {
             return;
         };
+        // Its machines answer to the player now.
+        if self.progress.memory.works.iter().any(|w| w.planet == self.planet.seed && w.site == site_key) {
+            return;
+        }
         if site.distance(self.astronaut) > 44.0 || !self.awakened_ruins.insert(site_key) {
             return;
         }

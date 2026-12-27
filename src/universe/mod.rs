@@ -13,6 +13,7 @@ pub mod cover_species;
 pub mod decor;
 pub mod ecology;
 pub mod food_plants;
+pub mod installations;
 pub mod formation;
 pub mod formation_v8;
 pub mod formations;

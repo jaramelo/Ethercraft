@@ -1687,6 +1687,7 @@ pub fn characters(game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) -> M
         add_vesper_bat(&mut mesh, &game.bat, origin, basis);
         add_drone(&mut mesh, game, origin, basis);
     }
+    add_installation(&mut mesh, game, origin, basis);
     if let Some(line) = &game.line {
         let up = line.at.normalize();
         let dip = if line.bite > 0.0 { -0.12 + (game.environment.time_s * 30.0).sin() * 0.05 } else { (game.environment.time_s * 2.0).sin() * 0.03 };
@@ -2649,6 +2650,65 @@ fn add_drone(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: (DVec3, DVec3, 
     }
     if drone.mark >= 4 {
         part([0.0, 0.14, -0.04], [0.03, 0.14, 0.03], [0.85, 0.32, 1.0], 0.6);
+    }
+}
+
+/// The core and the working drones of an ancient installation.
+fn add_installation(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) {
+    /// Centre, size, color and glow.
+    type Part = ([f32; 3], [f32; 3], [f32; 3], f32);
+    let Some(near) = &game.works else { return };
+    let site = &near.site;
+    if site.core.distance_squared(origin) > crate::universe::installations::NEAR_M.powi(2) {
+        return;
+    }
+    let (clock, state) = (game.world_clock(), game.works_state().expect("near an installation"));
+    let lit = state.powered();
+    let tint = match state.order {
+        crate::automata::Order::Fabricate => [1.0, 0.72, 0.28],
+        crate::automata::Order::Restore => [0.35, 0.95, 0.62],
+        crate::automata::Order::Guard => [0.40, 0.72, 1.0],
+    };
+    let mut model = |at: DVec3, front: DVec3, parts: &[Part]| {
+        let up = at.normalize();
+        let front = (front - up * front.dot(up)).try_normalize().unwrap_or_else(|| up.any_orthonormal_vector());
+        let right = up.cross(front);
+        for (center, size, color, glow) in parts {
+            mesh.creature_block(Vec3::from_array(*center), Vec3::from_array(*size), *color, 0.0, *glow, |p| {
+                local(at + right * f64::from(p.x) + up * f64::from(p.y) + front * f64::from(p.z), origin, basis)
+            });
+        }
+    };
+    let (shell, dark) = ([0.62, 0.60, 0.56], [0.22, 0.24, 0.27]);
+    let glow = if lit { 0.80 + 0.18 * (clock * 2.0).sin() as f32 } else { 0.0 };
+    let heart = if lit { tint } else { [0.12, 0.12, 0.14] };
+    let turn = if lit { clock * 0.5 } else { 0.0 };
+    let (a, b) = { let up = site.core.normalize(); let e = up.any_orthonormal_vector(); (e, up.cross(e)) };
+    let bar = |x: f32, z: f32| ([x, 0.0, z], [0.07, 0.86, 0.07], dark, 0.0);
+    model(site.core, a * turn.cos() + b * turn.sin(), &[
+        ([0.0; 3], [0.42, 0.42, 0.42], heart, glow),
+        ([0.0, 0.40, 0.0], [0.62, 0.10, 0.62], shell, 0.0),
+        ([0.0, -0.40, 0.0], [0.62, 0.10, 0.62], shell, 0.0),
+        bar(0.26, 0.26), bar(-0.26, 0.26), bar(0.26, -0.26), bar(-0.26, -0.26),
+    ]);
+    if !lit {
+        return;
+    }
+    for i in 0..site.drones {
+        let (at, ahead, still) = site.drone(i, clock);
+        if at.distance_squared(origin) > 140.0_f64.powi(2) {
+            continue;
+        }
+        let bob = at.normalize() * ((clock * 2.4 + i as f64).sin() * 0.04);
+        // A load hangs below while the goods are being carried.
+        let load = state.order == crate::automata::Order::Fabricate && !still && i % 2 == 0;
+        model(at + bob, ahead, &[
+            ([0.0; 3], [0.30, 0.16, 0.34], shell, 0.0),
+            ([0.0, 0.01, 0.175], [0.16, 0.07, 0.02], tint, 0.95),
+            ([-0.24, 0.06, 0.0], [0.16, 0.03, 0.20], dark, 0.0),
+            ([0.24, 0.06, 0.0], [0.16, 0.03, 0.20], dark, 0.0),
+            ([0.0, -0.14, 0.0], if load { [0.20, 0.14, 0.20] } else { [0.05, 0.10, 0.05] }, if load { [0.72, 0.42, 0.20] } else { dark }, 0.0),
+        ]);
     }
 }
 

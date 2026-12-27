@@ -112,6 +112,9 @@ pub struct Memory {
     pub stumps: Vec<Stump>,
     #[serde(default)]
     pub chronicle: Vec<Entry>,
+    /// Installations the player runs (see `automata`).
+    #[serde(default)]
+    pub works: Vec<crate::automata::Works>,
     /// Years lived aboard, against `Progress::years` outside.
     #[serde(default)]
     pub ship_years: f64,

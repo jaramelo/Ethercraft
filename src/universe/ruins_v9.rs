@@ -185,6 +185,8 @@ pub struct Site {
     hash: u64,
     palette: Palette,
     layout: Arc<Layout>,
+    /// The building as it stood, before anything fell.
+    sound: bool,
 }
 
 impl Site {
@@ -197,6 +199,64 @@ impl Site {
     pub fn room_names(&self) -> Vec<&'static str> {
         let l = &self.layout;
         l.ground.iter().chain(l.basement.iter()).flatten().map(|r| rooms()[r.def].name.as_str()).collect()
+    }
+
+    /// Walls and roofs that fell, as (cell, height over the floor, block).
+    pub fn scars(&self) -> Vec<((i64, i64), i64, Voxel)> {
+        let whole = Site { sound: true, ..self.clone() };
+        let half = self.half_extent();
+        let mut out = Vec::new();
+        for h in -4..=self.top() + 1 {
+            for dx in -half..=half {
+                for dy in -half..=half {
+                    if self.voxel(dx, dy, h) == Some(Voxel::AIR) {
+                        if let Some(v) = whole.voxel(dx, dy, h).filter(|v| *v != Voxel::AIR) {
+                            out.push(((dx, dy), h, v));
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// A round through every ground room and back, one door at a time, from
+    /// the heart of the building. Points are (east, north) of the centre.
+    pub fn round(&self) -> Vec<(f64, f64)> {
+        let l = &self.layout;
+        let start = l.keep.unwrap_or_else(|| {
+            let last = (0..l.cols * l.rows).rev().find(|i| l.ground[*i as usize].is_some()).unwrap_or(0);
+            (last % l.cols, last / l.cols)
+        });
+        let (ox, oy) = l.origin();
+        let middle = |(x, y): (i64, i64)| ((ox + x * CELL + CELL / 2) as f64, (oy + y * CELL + CELL / 2) as f64);
+        let mut seen = vec![start];
+        let mut trail = vec![start];
+        let mut out = vec![middle(start)];
+        while let Some(&(x, y)) = trail.last() {
+            let next = [(1, 0), (0, 1), (-1, 0), (0, -1)].map(|(a, b)| (x + a, y + b)).into_iter().find(|n| l.at(0, n.0, n.1).is_some() && !seen.contains(n));
+            match next {
+                Some(n) => {
+                    seen.push(n);
+                    trail.push(n);
+                }
+                None => {
+                    trail.pop();
+                }
+            }
+            if let Some(&at) = trail.last() {
+                out.push(middle(at));
+            }
+        }
+        out
+    }
+
+    /// Name of the room where the round starts.
+    pub fn heart(&self) -> &'static str {
+        let l = &self.layout;
+        let (ox, oy) = l.origin();
+        let (x, y) = self.round()[0];
+        l.at(0, (x as i64 - ox) / CELL, (y as i64 - oy) / CELL).map_or("", |r| rooms()[r.def].name.as_str())
     }
 
     /// Horizontal half-size including walls and towers.
@@ -359,7 +419,7 @@ impl Site {
         let l = &self.layout;
         let n = self.noise(dx, dy, h, 0x4445);
         let height = (h.max(0) as f64 / top.max(1) as f64).clamp(0.0, 1.0);
-        if n < l.decay * (0.35 + 0.65 * height) {
+        if !self.sound && n < l.decay * (0.35 + 0.65 * height) {
             return Some(Voxel::AIR);
         }
         if let Some(g) = self.palette.growth {
@@ -493,7 +553,7 @@ impl Site {
                 return self.block(p.floor);
             }
             if h == ceil {
-                if level == 0 && self.noise(dx / 3, dy / 3, 0, 0x524f) < l.decay * 1.6 {
+                if level == 0 && !self.sound && self.noise(dx / 3, dy / 3, 0, 0x524f) < l.decay * 1.6 {
                     return Some(Voxel::AIR); // collapsed roof patch
                 }
                 return if level == 0 { self.weathered(p.roof, dx, dy, h, top) } else { self.block(p.floor) };
@@ -599,6 +659,7 @@ fn resolve(generator: &PlanetGenerator, radius: f64, grid: Grid, face: usize, sx
         hash,
         palette: palette(generator, dir),
         layout: Arc::new(layout),
+        sound: false,
     })
 }
 
@@ -630,7 +691,11 @@ pub fn sites_within(generator: &PlanetGenerator, radius: f64, near: DVec3, reach
     let cells = (reach_m / STEP as f64).ceil() as i64 + 1;
     sites_around(generator, radius, g.face, g.a as i64, g.b as i64, cells)
         .into_iter()
-        .filter(|s| position(s, radius).distance(near) <= reach_m + s.half_extent() as f64)
+        // Patches overlap at their edges: only the owner builds the site.
+        .filter(|s| {
+            let at = position(s, radius);
+            at.distance(near) <= reach_m + s.half_extent() as f64 && Grid::new(radius).owner(at) == s.face
+        })
         .collect()
 }
 
@@ -708,6 +773,7 @@ mod tests {
             hash,
             palette: Palette { wall: 2, trim: 3, floor: 284, roof: 2, growth: Some(133) },
             layout: Arc::new(build_layout(hash, kind, scale)),
+            sound: false,
         }
     }
 
