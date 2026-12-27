@@ -162,7 +162,7 @@ impl SavedTame {
 /// Which of a biome's species this is.
 pub fn niche_of(planet: u64, species: &crate::universe::species::FaunaSpecies) -> Option<u8> {
     let biome = crate::universe::biome::Biome::from_surface_id(species.biome_id)?;
-    (0..5).find(|n| crate::universe::species::fauna(planet, biome, *n).id == species.id)
+    (0..crate::universe::wildlife::land_niches(planet)).find(|n| crate::universe::species::fauna(planet, biome, *n).id == species.id)
 }
 
 fn default_adult_growth() -> f32 {

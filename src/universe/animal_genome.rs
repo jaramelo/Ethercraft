@@ -117,7 +117,7 @@ pub fn compose(t: &Taxon, species: u64) -> Genome {
         _ if t.order == "Cetacea" => SurfaceTex::SmoothSkin,
         _ => SurfaceTex::Fur,
     };
-    let legs = match anatomy {
+    let legs = if let Some(beast) = super::wildlife::find(t.genus) { beast.shape.legs } else { match anatomy {
         Anatomy::Snail | Anatomy::Worm | Anatomy::Tentacled | Anatomy::Fish | Anatomy::Jelly => 0,
         Anatomy::Arthropod => match (t.class, t.order) {
             ("Arachnida", _) => 8,
@@ -128,7 +128,7 @@ pub fn compose(t: &Taxon, species: u64) -> Genome {
         Anatomy::Winged if matches!(t.class, "Aves" | "Aerostridia") => 2,
         _ if t.class == "Tripoda" => 3,
         _ => 4,
-    };
+    } };
     let h = mix64(path ^ species);
     let unit = |shift: u32| ((h >> shift) & 255_u64) as f32 / 255.0;
     let pattern = if t.order == "Lophiiformes"

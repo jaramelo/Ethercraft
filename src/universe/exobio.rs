@@ -53,6 +53,18 @@ pub enum Plan {
     /// Spiders that ride the wind on silk.
     Weaver,
     Rotifer,
+    /// Leaves in a wheel, close to the ground.
+    Rosette,
+    /// Forked arms from one foot.
+    Coral,
+    /// Dishes one over the other.
+    Plates,
+    /// Two valves ajar.
+    Clam,
+    /// Threads over the ground, with knots.
+    Web,
+    /// A nest of earth with spires.
+    Mound,
     /// Built from real voxels by worldgen v12 (`megaslots`), never a mesh.
     Tree,
 }
@@ -258,21 +270,18 @@ pub struct Phylum {
     pub yields: [u8; 3],
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Book {
-    Fauna,
-    Exotic,
-    Apex,
-    Arthropod,
-    Aerial,
-    Abyssal,
-    Glacial,
-}
+/// Books of the catalogue: first phylum and title.
+pub const BOOKS: [(Id, &str); 23] = [
+    (0, "Fauna"), (72, "Exóticos"), (144, "Ápices e colossos"), (216, "Artrópodes"), (254, "Vida planadora"), (292, "Abismos"), (328, "Criobiosferas"),
+    (364, "Copa-mundos"), (408, "Recifes"), (454, "Redes miceliais"), (494, "Mundo subterrâneo"), (534, "Desertos vítreos"), (576, "Salmouras"),
+    (602, "Eletrobiomas"), (634, "Noctibiomas"), (672, "Parasitas"), (704, "Holobiontes"), (742, "Superorganismos"), (782, "Metamorfoses"),
+    (820, "Mimetismo"), (862, "Migrantes"), (892, "Jardins móveis"), (922, "Legado Quimera"),
+];
+const APEX: usize = 2;
 
-/// Index into the catalogue: 0..72 fauna, 72..144 exotics, 144..216 apex,
-/// 216.. arthropods, 254.. air, 292.. abyss, 328.. ice. Saves store it: append, never reorder.
+/// Index into the catalogue. Saves store it: append, never reorder.
 pub type Id = u16;
-pub const COUNT: usize = 364;
+pub const COUNT: usize = 972;
 /// Phyla of the three compendia, the only ones before worldgen v13.
 pub const COMPENDIA: usize = 216;
 /// Phyla known up to worldgen v13.
@@ -289,16 +298,12 @@ pub fn get(id: Id) -> &'static Phylum {
 pub fn find(latin: &str) -> Id {
     PHYLA.iter().position(|p| p.latin == latin).expect("phylum in the catalogue") as Id
 }
-pub const fn book(id: Id) -> Book {
-    match id {
-        0..=71 => Book::Fauna,
-        72..=143 => Book::Exotic,
-        144..=215 => Book::Apex,
-        216..=253 => Book::Arthropod,
-        254..=291 => Book::Aerial,
-        292..=327 => Book::Abyssal,
-        _ => Book::Glacial,
-    }
+/// Index into [`BOOKS`].
+pub fn book(id: Id) -> usize {
+    BOOKS.partition_point(|b| b.0 <= id) - 1
+}
+pub fn is_apex(id: Id) -> bool {
+    book(id) == APEX
 }
 /// Number printed in its compendium, 1..=72.
 pub const fn number(id: Id) -> u16 {
@@ -323,16 +328,22 @@ impl Phylum {
             self.plan,
             Plan::Jaw | Plan::Vine | Plan::Pitcher | Plan::Flower | Plan::Cactus | Plan::Mushroom | Plan::Shelf
                 | Plan::Patch | Plan::Tubes | Plan::Crystals | Plan::Fan | Plan::Veil | Plan::Tree
-        ) || matches!(self.act, Act::Snap | Act::Cushion | Act::Slick)
+                | Plan::Rosette | Plan::Coral | Plan::Plates | Plan::Web | Plan::Mound
+        ) || matches!(self.plan, Plan::Clam) && !matches!(self.act, Act::Flee) || matches!(self.act, Act::Snap | Act::Cushion | Act::Slick)
     }
     /// Holds its own depth between the bottom and the surface.
     pub const fn swims(&self) -> bool {
         matches!(self.home, Home::Sea | Home::Deep | Home::Polar)
-            && (matches!(self.plan, Plan::Fish | Plan::Squid | Plan::Shrimp | Plan::Rotifer) || matches!(self.plan, Plan::Jelly) && self.has(look::FITTED))
+            && (matches!(self.plan, Plan::Fish | Plan::Squid | Plan::Shrimp | Plan::Rotifer | Plan::Slug) || matches!(self.plan, Plan::Jelly) && self.has(look::FITTED))
     }
     pub const fn flies(&self) -> bool {
-        matches!(self.plan, Plan::Flyer | Plan::Dragon | Plan::Swarm | Plan::Motes | Plan::Helix | Plan::Rings | Plan::Bird | Plan::Slug | Plan::Weaver)
+        matches!(self.plan, Plan::Flyer | Plan::Dragon | Plan::Swarm | Plan::Motes | Plan::Helix | Plan::Rings | Plan::Bird | Plan::Weaver)
             || matches!((self.plan, self.home), (Plan::Jelly, Home::Sky | Home::Storm | Home::Anomaly) | (Plan::Serpent, Home::Sky))
+            || matches!(self.plan, Plan::Slug) && !self.swims()
+    }
+    /// Thin legs spread like a fan.
+    pub const fn jointed(&self) -> bool {
+        if self.has(look::FITTED) { self.has(look::RINGS | look::ANTENNAE) || matches!(self.plan, Plan::Walker(8..)) } else { self.has(look::JOINTED) }
     }
     pub fn quirk(&self) -> Option<Quirk> {
         Some(match self.latin {
@@ -482,7 +493,7 @@ const fn metal(z: u8) -> bool {
 /// that temperature. Apex phyla get theirs from the superphylum.
 pub fn domain(id: Id, ctx: &ExobiologySpawnContext) -> Option<u8> {
     let p = get(id);
-    if book(id) == Book::Apex {
+    if is_apex(id) {
         return Some(match (number(id) - 1) / 8 {
             0 | 2 | 6 | 7 => 0,
             1 | 3 => 1,
@@ -670,7 +681,8 @@ mod tests {
             assert!(number(i as Id) <= 72);
         }
         assert_eq!(get(find("Hexapodia")).yields[0], 20);
-        assert_eq!(book(find("Genesis-Chimera")), Book::Apex);
+        assert!(is_apex(find("Genesis-Chimera")) && !is_apex(find("Hexapodia")));
+        assert!(BOOKS.windows(2).all(|w| w[0].0 < w[1].0) && usize::from(BOOKS[22].0) < COUNT);
     }
 
     #[test]

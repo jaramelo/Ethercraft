@@ -113,7 +113,7 @@ impl Diagnostics {
                     eprintln!("[SURFACE] context={:?}", crate::universe::planet_context::get(seed));
                     eprintln!("[SURFACE] founder={:?}", crate::universe::seed_world::founder(seed));
                     let biome = game.generator.biome_at(crate::core::math::Vec3d::new(game.astronaut.x, game.astronaut.y, game.astronaut.z));
-                    for niche in 0..5 {
+                    for niche in 0..crate::universe::wildlife::land_niches(seed) {
                         let a = crate::universe::species::fauna(seed, biome, niche);
                         eprintln!("[SURFACE] fauna {niche}: {} {:?} · {}", a.name, a.body, a.taxon.summary());
                     }

@@ -9,6 +9,7 @@ use crate::{
     },
     universe::{
         ecology::{spawn_role, SpawnRole},
+        foodweb,
         planet::{Planet, PlanetGenerator},
         species::{self, FaunaSpecies},
     },
@@ -255,7 +256,7 @@ pub fn walk(animal: &mut Animal, goal: DVec3, top_speed: f64, push: DVec3, gravi
 }
 pub struct Biosphere {
     pub animals: Vec<Animal>,
-    request: mpsc::SyncSender<(i64, i64, i64)>,
+    request: mpsc::SyncSender<((i64, i64, i64), i64)>,
     ready: mpsc::Receiver<((i64, i64, i64), Vec<Spawn>)>,
     center: Option<(i64, i64, i64)>,
     requested: Option<(i64, i64, i64)>,
@@ -269,23 +270,25 @@ pub struct Biosphere {
     /// Other players on foot here, and what these animals did to them.
     pub prey: Vec<Prey>,
     pub harm: Vec<(PlayerId, Harm)>,
+    /// Whole days gone by here: sets who is around (`foodweb`).
+    pub day: i64,
     /// How far the player is heard, metres.
     pub noise: f64,
 }
 impl Biosphere {
     pub fn new(planet: &Planet) -> Self {
-        let (request, input) = mpsc::sync_channel::<(i64, i64, i64)>(1);
+        let (request, input) = mpsc::sync_channel::<((i64, i64, i64), i64)>(1);
         let (output, ready) = mpsc::sync_channel(1);
         let planet = planet.clone();
         std::thread::Builder::new()
             .name("fauna-sites".into())
             .spawn(move || {
                 crate::core::threads::lower_current_priority();
-                while let Ok(mut center) = input.recv() {
+                while let Ok((mut center, mut day)) = input.recv() {
                     while let Ok(latest) = input.try_recv() {
-                        center = latest;
+                        (center, day) = latest;
                     }
-                    if output.send((center, discover(&planet, center))).is_err() {
+                    if output.send((center, discover(&planet, center, day))).is_err() {
                         break;
                     }
                 }
@@ -304,6 +307,7 @@ impl Biosphere {
             bites: 0.0,
             prey: Vec::new(),
             harm: Vec::new(),
+            day: 0,
             noise: 0.0,
         }
     }
@@ -343,7 +347,7 @@ impl Biosphere {
     ) {
         let p = (player / SITE).floor();
         let center = (p.x as i64, p.y as i64, p.z as i64);
-        if self.requested != Some(center) && self.request.try_send(center).is_ok() {
+        if self.requested != Some(center) && self.request.try_send((center, self.day)).is_ok() {
             self.requested = Some(center);
         }
         while let Ok((cell, spawns)) = self.ready.try_recv() {
@@ -847,7 +851,7 @@ fn course(a: &Animal) -> DVec3 {
     let east = reference.cross(up).normalize();
     (east * a.heading.sin() + up.cross(east) * a.heading.cos()) * a.motion.speed
 }
-pub fn discover(planet: &Planet, center: (i64, i64, i64)) -> Vec<Spawn> {
+pub fn discover(planet: &Planet, center: (i64, i64, i64), day: i64) -> Vec<Spawn> {
     if !crate::universe::ecology::biosphere(planet.seed) {
         return Vec::new();
     }
@@ -856,6 +860,8 @@ pub fn discover(planet: &Planet, center: (i64, i64, i64)) -> Vec<Spawn> {
     let anchor =
         (DVec3::new(center.0 as f64, center.1 as f64, center.2 as f64) + DVec3::splat(0.5)) * SITE;
     let mut spawns = Vec::new();
+    let living = crate::universe::formation::v14(planet.seed);
+    let mut numbers = std::collections::HashMap::new();
     for dx in -2..=2 {
         for dy in -2..=2 {
             for dz in -2..=2 {
@@ -912,7 +918,7 @@ pub fn discover(planet: &Planet, center: (i64, i64, i64)) -> Vec<Spawn> {
                         let species = if is_lev {
                             species::leviathan(planet.seed, biome, ((hash >> 8) % 4) as u8)
                         } else {
-                            species::aquatic(planet.seed, biome, ((hash >> 8) % 4) as u8)
+                            species::aquatic(planet.seed, biome, ((hash >> 8) % u64::from(crate::universe::wildlife::sea_niches(planet.seed))) as u8)
                         };
                         if !species
                             .habitat
@@ -941,11 +947,7 @@ pub fn discover(planet: &Planet, center: (i64, i64, i64)) -> Vec<Spawn> {
                 if !open && !species::life_biome(biome) {
                     continue;
                 }
-                let niches = if crate::universe::formation::scenic(planet.seed) {
-                    5
-                } else {
-                    3
-                };
+                let niches = u64::from(crate::universe::wildlife::land_niches(planet.seed));
                 // v10 ecotone: near a border some animals come from the other side.
                 let biome = {
                     let side = direction.any_orthonormal_vector() * 48.0;
@@ -954,7 +956,15 @@ pub fn discover(planet: &Planet, center: (i64, i64, i64)) -> Vec<Spawn> {
                     let pick = crate::universe::ecology_v10::ecotone_pick(planet.seed, home, biome, neighbour, hash);
                     if open || species::life_biome(pick) { pick } else { biome }
                 };
-                let species = species::fauna(planet.seed, biome, ((hash >> 8) % niches) as u8);
+                let niche = if living {
+                    let cell = (home / foodweb::CELL_M).floor().as_i64vec3();
+                    let here = numbers.entry((biome.surface_id(), cell)).or_insert_with(|| foodweb::Web::new(planet.seed, biome).numbers(planet.seed, home, day));
+                    let Some(niche) = foodweb::settler(here, hash) else { continue };
+                    niche
+                } else {
+                    ((hash >> 8) % niches) as u8
+                };
+                let species = species::fauna(planet.seed, biome, niche);
                 let local_temperature = air.surface_temperature_k
                     - (surface - planet.radius_m).max(0.0) * 0.0045
                     - direction.y.abs().powf(1.6) * 18.0;
@@ -1219,7 +1229,7 @@ mod tests {
         for seed in 0..100 {
             let planet = Planet::generate(seed, 0);
             if !crate::universe::ecology::biosphere(planet.seed) {
-                assert!(discover(&planet, (0, 0, 0)).is_empty());
+                assert!(discover(&planet, (0, 0, 0), 0).is_empty());
                 checked += 1;
             }
         }
@@ -1254,8 +1264,8 @@ mod tests {
             let generator = PlanetGenerator::new(planet.seed);
             let r = generator.surface_radius(Vec3d::new(1.0, 0.0, 0.0), planet.radius_m);
             let c = ((r / SITE).floor() as i64, 0, 0);
-            let a = discover(&planet, c);
-            assert_eq!(a, discover(&planet, c));
+            let a = discover(&planet, c, 0);
+            assert_eq!(a, discover(&planet, c, 0));
             assert!(a.len() <= MAX_ANIMALS);
             let ids: std::collections::HashSet<_> = a.iter().map(|s| s.id).collect();
             assert_eq!(ids.len(), a.len());

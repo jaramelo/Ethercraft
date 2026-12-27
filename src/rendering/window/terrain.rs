@@ -374,6 +374,13 @@ impl Viewport {
         }
         self.rain_shelter = (center, covered);
         self.leaf_canopy = canopy;
+        use crate::universe::arbor_life::{stage, standing, Stage, LIVES};
+        let day = game.environment.time_s / game.environment.day_period_s().max(1.0);
+        self.petals = canopy.iter().any(|(h, _)| *h > 0.0)
+            .then(|| standing(&game.generator, game.planet.radius_m, game.astronaut))
+            .flatten()
+            .filter(|id| stage(*id, game.planet.seed, game.astronaut.normalize_or_zero(), day) == Stage::Flower)
+            .map(|id| LIVES[id].petal.color());
     }
 
     pub(super) fn update_camera_clearance(&mut self, chunks: &ChunkStreamer, game: &Game, dt: f64) {

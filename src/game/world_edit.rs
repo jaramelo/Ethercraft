@@ -63,6 +63,10 @@ impl Game {
         }
         if !self.inventory.creative {
             let mut loot = std::collections::BTreeMap::<u16, u32>::new();
+            use crate::{orchard, universe::arbor_life};
+            let lineage = matches!(id, BARK | FOLIAGE).then(|| arbor_life::owner(&self.generator, self.planet.radius_m, center, block)).flatten();
+            let day = self.environment.time_s / self.environment.day_period_s().max(1.0);
+            let fruiting = lineage.is_some_and(|k| arbor_life::stage(k, self.planet.seed, center.normalize_or_zero(), day) == arbor_life::Stage::Fruit);
             for ((cell, block), natural) in cells.iter().zip(natural) {
                 let id = block.id;
                 let center = cell.center(chunks.grid);
@@ -87,7 +91,20 @@ impl Game {
                 );
                 // Like Minecraft leaves: now and then a sapling falls.
                 if id == FOLIAGE && roll % 8 == 0 {
-                    *loot.entry(crate::tools::SAPLING).or_insert(0) += 1;
+                    *loot.entry(orchard::sapling(lineage.map_or(0, |k| k as u8 + 1))).or_insert(0) += 1;
+                }
+                if let Some(k) = lineage {
+                    if id == FOLIAGE && fruiting && roll % 12 == 1 {
+                        *loot.entry(orchard::FRUIT_FIRST + k as u16).or_insert(0) += 1;
+                    }
+                    if id == BARK && held.is_some_and(|t| t.kind == crate::tools::ToolKind::Axe) {
+                        if roll % 3 == 0 {
+                            *loot.entry(orchard::HEARTWOOD_FIRST + crate::universe::arbor::ARBORS[k].build as u16).or_insert(0) += 1;
+                        }
+                        if roll % 5 == 1 {
+                            *loot.entry(orchard::sap(arbor_life::LIVES[k].sap)).or_insert(0) += 1;
+                        }
+                    }
                 }
                 // Natural blocks also release element units
                 // from their real geochemistry (Fab-Core feedstock).

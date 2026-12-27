@@ -551,7 +551,7 @@ pub fn icon(id: u16, size: usize) -> Option<egui::ColorImage> {
         t::GOLD_INGOT => art!("gold_ingot"),
         t::BRONZE_INGOT => art!("bronze_ingot"),
         t::FRUIT | t::ROAST => art!("apple"),
-        t::SAPLING => art!("sapling"),
+        _ if crate::orchard::sapling_slot(id).is_some() => art!("sapling"),
         _ => return None,
     };
     Some(egui::ColorImage::from_rgba_unmultiplied(

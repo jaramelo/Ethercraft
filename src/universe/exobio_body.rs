@@ -171,8 +171,8 @@ fn carve(ph: &Phylum, seed: u64, far: bool) -> Body {
     };
     let long = ph.has(LONG);
     let stance = match ph.plan {
-        Plan::Walker(_) if ph.has(JOINTED) && long => 0.30,
-        Plan::Walker(k) if k >= 12 && ph.has(RINGS) || ph.has(PLUMP) && !ph.has(RINGS) => 0.05,
+        Plan::Walker(_) if ph.jointed() && long => 0.30,
+        Plan::Walker(k) if k >= 12 && ph.has(RINGS) || ph.has(PLUMP) && !ph.has(RINGS) && !(ph.has(FITTED) && k < 8) => 0.05,
         Plan::Walker(_) if long => 0.52,
         Plan::Walker(k) if k >= 6 => 0.16,
         Plan::Walker(_) => 0.26,
@@ -302,6 +302,9 @@ fn insect_aloft(ph: &Phylum, p: Vec3, mirror: Vec3, h: f32) -> u8 {
     if ph.has(SHELL) && rod(mirror, at(0.05, 0.08, 0.08), at(0.22, 0.18, -0.08)) < 0.05 {
         return HARD;
     }
+    if ph.has(STING) && rod(p, at(0.0, -0.02, -0.38), at(0.0, -0.08, -0.49)) < 0.03 {
+        return HARD;
+    }
     if ball(p, at(0.0, -0.02, -0.22), round(0.075, 0.07, 0.22)) {
         return if (p.z * 14.0).rem_euclid(2.0) < 0.6 { DARK } else { MAIN };
     }
@@ -327,9 +330,8 @@ fn torso(ph: &Phylum) -> (Vec3, Vec3) {
     (Vec3::new(0.0, 0.5, z), Vec3::new(wide * fat, tall * fat, long * stretch))
 }
 
-/// Features that fit any v14 body.
-fn fitted(ph: &Phylum, p: Vec3, mirror: Vec3, glow: u8) -> Option<u8> {
-    let (mid, half) = torso(ph);
+/// What a v14 body carries: rod, bladder, sails and comb, on any torso.
+fn gear(ph: &Phylum, p: Vec3, mirror: Vec3, (mid, half): (Vec3, Vec3), glow: u8) -> Option<u8> {
     let at = |x: f32, y: f32, z: f32| mid + Vec3::new(x, y, z);
     let nose = half.z.min(0.40 - mid.z);
     let every = |z: f32, step: f32| (z / step).rem_euclid(1.0);
@@ -362,6 +364,29 @@ fn fitted(ph: &Phylum, p: Vec3, mirror: Vec3, glow: u8) -> Option<u8> {
             let hollow = ball(p, c + Vec3::Z * 0.05, wide * Vec3::new(0.72, 0.72, 1.4));
             return if !hollow { Some(HARD) } else if every(p.x, 0.09) < 0.45 && p.z < c.z + 0.03 { Some(LIGHT) } else { Some(0) };
         }
+    }
+    None
+}
+
+/// Features that fit any v14 body.
+fn fitted(ph: &Phylum, p: Vec3, mirror: Vec3, glow: u8) -> Option<u8> {
+    let (mid, half) = torso(ph);
+    if let Some(slot) = gear(ph, p, mirror, (mid, half), glow) {
+        return Some(slot);
+    }
+    let at = |x: f32, y: f32, z: f32| mid + Vec3::new(x, y, z);
+    let nose = half.z.min(0.40 - mid.z);
+    let every = |z: f32, step: f32| (z / step).rem_euclid(1.0);
+    if ph.has(FUNGI) {
+        for (x, z, tall) in [(0.04, 0.08, 0.10), (-0.05, -0.05, 0.13), (0.03, -0.17, 0.09)] {
+            let foot = at(x, half.y * 0.8, z);
+            if ball(p, foot + Vec3::Y * tall, Vec3::new(0.065, 0.035, 0.065)) || rod(p, foot, foot + Vec3::Y * tall) < 0.024 {
+                return Some(glow);
+            }
+        }
+    }
+    if ph.has(TUSK) && rod(mirror, at(half.x * 0.5, -half.y * 0.4, nose - 0.04), at(half.x * 0.9, -half.y * 0.9, nose + 0.08)) < 0.03 {
+        return Some(HARD);
     }
     if ph.has(CRYSTAL) {
         for (x, z, tall) in [(0.0, 0.10, 0.17), (0.05, -0.04, 0.22), (-0.05, -0.16, 0.15)] {
@@ -506,6 +531,12 @@ fn medusa(ph: &Phylum, p: Vec3, mirror: Vec3, angle: f32, glow: u8) -> u8 {
     if ph.has(SAC) && ball(p, c + Vec3::new(0.0, 0.22, 0.0), Vec3::new(0.11, 0.13, 0.28)) {
         return if p.y > 0.93 { HARD } else { glow };
     }
+    if ph.has(HORN) && rod(mirror, c + Vec3::new(0.06, bell.y * 0.8, 0.0), c + Vec3::new(0.14, bell.y + 0.10, 0.0)) < 0.035 {
+        return HARD;
+    }
+    if ph.has(TUSK) && r > 0.14 && r < 0.24 && p.y < c.y && p.y > c.y - 0.26 && (angle * 4.0).cos() > 0.90 {
+        return HARD;
+    }
     if ph.has(LURE) {
         if ball(p, Vec3::new(0.0, 0.16, 0.0), Vec3::splat(0.075)) {
             return GLOWS;
@@ -532,12 +563,75 @@ fn medusa(ph: &Phylum, p: Vec3, mirror: Vec3, angle: f32, glow: u8) -> u8 {
     if ball(p, c, Vec3::new(0.09, 0.09, 0.09)) { glow } else { 0 }
 }
 
+/// Features of a v14 body that stands on the ground, around it or on it.
+fn worn(ph: &Phylum, p: Vec3, glow: u8) -> Option<u8> {
+    let r = p.x.hypot(p.z);
+    let angle = p.z.atan2(p.x);
+    let round = |k: usize, n: f32, far: f32, y: f32| {
+        let a = (k as f32 + 0.3) / n * std::f32::consts::TAU;
+        Vec3::new(a.cos() * far, y, a.sin() * far)
+    };
+    if ph.has(SAC) && (0..3).any(|k| ball(p, round(k, 3.0, 0.30, 0.20 + 0.07 * k as f32), Vec3::new(0.10, 0.12, 0.10))) {
+        return Some(if (p.y * 13.0).rem_euclid(1.0) < 0.3 { MAIN } else { glow });
+    }
+    if ph.has(HORN) && (0..4).any(|k| rod(p, round(k, 4.0, 0.20, 0.0), round(k, 4.0, 0.44, 0.46)) < 0.036) {
+        return Some(HARD);
+    }
+    if ph.has(SPINE) && (0..11).any(|k| rod(p, round(k, 11.0, 0.24, 0.02), round(k, 11.0, 0.47, 0.17)) < 0.026) {
+        return Some(HARD);
+    }
+    if ph.has(SAILS) {
+        // Three upright blades.
+        let turn = std::f32::consts::TAU / 3.0;
+        let a = ((angle.rem_euclid(turn)) - turn * 0.5).abs() * r;
+        if a < 0.028 && r > 0.14 && r < 0.42 && p.y < 0.62 - (r - 0.28).abs() * 1.6 {
+            return Some(if (p.y * 11.0).rem_euclid(1.0) < 0.4 { DARK } else { glow });
+        }
+    }
+    if ph.has(RINGS) && (r - 0.42).hypot(p.y - 0.06) < 0.065 {
+        return Some(if (angle * 7.0).sin() > 0.3 { LIGHT } else { DARK });
+    }
+    if ph.has(CRYSTAL) && (0..5).any(|k| rod(p, round(k, 5.0, 0.30, 0.0), round(k, 5.0, 0.37, 0.16 + 0.07 * (k % 3) as f32)) < 0.036) {
+        return Some(glow);
+    }
+    if ph.has(FUNGI) {
+        for k in 0..4 {
+            let foot = round(k, 4.0, 0.35, 0.0);
+            let top = foot + Vec3::Y * (0.15 + 0.05 * (k % 2) as f32);
+            if ball(p, top, Vec3::new(0.085, 0.04, 0.085)) {
+                return Some(glow);
+            }
+            if rod(p, foot, top) < 0.026 {
+                return Some(LIGHT);
+            }
+        }
+    }
+    if ph.has(GARDEN) && (0..6).any(|k| ball(p, round(k, 6.0, 0.36, 0.0), Vec3::new(0.10, 0.09 + 0.03 * (k % 3) as f32, 0.10))) {
+        return Some(GREEN);
+    }
+    if ph.has(SHELL) && ph.plan != Plan::Blob && r > 0.27 && r < 0.40 && p.y < 0.13 - (r - 0.27) * 0.5 && (angle * 4.0).sin().abs() > 0.30 {
+        return Some(HARD);
+    }
+    if ph.has(TAIL) && rod(p, Vec3::new(0.0, 0.03, -0.1), Vec3::new(0.12, 0.03, -0.49)) < 0.05 {
+        return Some(DARK);
+    }
+    None
+}
+
 /// The palette slot at `p`, 0 for air.
 #[allow(clippy::too_many_arguments)]
 fn voxel(ph: &Phylum, p: Vec3, mid: Vec3, trunk: Vec3, head: Vec3, stance: f32, spots: &[Vec3], u: &impl Fn(u64) -> f32) -> u8 {
+    let glow = if ph.has(GLOW) { GLOWS } else { LIGHT };
+    let mut p = p;
+    if ph.has(FITTED) && (ph.rooted() || matches!(ph.plan, Plan::Ball | Plan::Blob | Plan::Radial(_) | Plan::Clam | Plan::Hill | Plan::Monolith)) && !matches!(ph.plan, Plan::Walker(_) | Plan::Serpent | Plan::Flyer | Plan::Jelly) {
+        if let Some(slot) = worn(ph, p, glow) {
+            return slot;
+        }
+        // Slim and tall, or squat.
+        p *= if ph.has(LONG) { Vec3::new(1.4, 1.0, 1.4) } else if ph.has(PLUMP) { Vec3::new(1.0, 1.55, 1.0) } else { Vec3::ONE };
+    }
     let r = p.x.hypot(p.z);
     let angle = p.z.atan2(p.x);
-    let glow = if ph.has(GLOW) { GLOWS } else { LIGHT };
     let mirror = Vec3::new(p.x.abs(), p.y, p.z);
     match ph.plan {
         Plan::Walker(_) => {
@@ -555,6 +649,9 @@ fn voxel(ph: &Phylum, p: Vec3, mid: Vec3, trunk: Vec3, head: Vec3, stance: f32, 
                 if ph.has(GARDEN) && ball(p, at + Vec3::Y * 0.03, Vec3::new(0.07, 0.03 + tall * 0.5, 0.07)) {
                     return GREEN;
                 }
+            }
+            if let Some(slot) = ph.has(FITTED).then(|| gear(ph, p, mirror, (mid, trunk + Vec3::Z * 0.07), glow)).flatten() {
+                return slot;
             }
             if let Some(slot) = arthropod(ph, p, mirror, mid, trunk, head) {
                 return slot;
@@ -975,6 +1072,88 @@ fn voxel(ph: &Phylum, p: Vec3, mid: Vec3, trunk: Vec3, head: Vec3, stance: f32, 
             }
             if brick(mirror, Vec3::new(0.18, 0.60, 0.0), Vec3::new(0.045, 0.19, 0.06)) || brick(mirror, Vec3::new(0.07, 0.24, 0.0), Vec3::new(0.055, 0.20, 0.07)) {
                 return if (p.y * 24.0) as i32 % 3 == 0 { 0 } else { GLOWS };
+            }
+            0
+        }
+        Plan::Rosette => {
+            for (n, reach, tall, turn) in [(7.0, 0.48, 0.24, 0.0), (5.0, 0.34, 0.52, 0.4), (4.0, 0.20, 0.78, 0.9)] {
+                let step = std::f32::consts::TAU / n;
+                let a = ((angle + turn).rem_euclid(step) - step * 0.5).abs() * r;
+                let u: f32 = r / reach;
+                let lift = tall * (u * 2.0).sin().max(0.0) + 0.03;
+                if u < 1.0 && a < 0.10 * (1.0 - u * u) + 0.012 && (p.y - lift).abs() < 0.045 {
+                    return if u > 0.85 { glow } else if a < 0.02 { DARK } else { MAIN };
+                }
+            }
+            if ball(p, Vec3::ZERO, Vec3::new(0.10, 0.13, 0.10)) { LIGHT } else { 0 }
+        }
+        Plan::Coral => {
+            if rod(p, Vec3::ZERO, Vec3::Y * 0.26) < 0.09 {
+                return DARK;
+            }
+            for (i, s) in spots.iter().take(6).enumerate() {
+                let a = i as f32 * 1.047 + s.x;
+                let out = Vec3::new(a.cos(), 0.0, a.sin());
+                let fork = out * 0.20 + Vec3::Y * (0.40 + s.y * 0.14);
+                let ends = [fork + out * 0.16 + Vec3::Y * 0.26, fork + Vec3::new(-out.z, 1.9, out.x) * 0.15];
+                if ends.iter().any(|e| ball(p, *e, Vec3::splat(0.058))) {
+                    return glow;
+                }
+                if rod(p, Vec3::Y * 0.20, fork).min(rod(p, fork, ends[0])).min(rod(p, fork, ends[1])) < 0.045 {
+                    return MAIN;
+                }
+            }
+            0
+        }
+        Plan::Plates => {
+            for (i, s) in spots.iter().take(4).enumerate() {
+                let k = i as f32;
+                let (c, wide) = (Vec3::new(s.x * 0.16, 0.16 + k * 0.23, s.z * 0.16), 0.40 - k * 0.075);
+                let far = (p.x - c.x).hypot(p.z - c.z);
+                if far < wide && (p.y - c.y - far * far * 0.35).abs() < 0.036 {
+                    return if far > wide - 0.05 { glow } else if (far * 34.0).sin() > 0.4 { DARK } else { MAIN };
+                }
+            }
+            if r < 0.09 && p.y < 0.86 { HARD } else { 0 }
+        }
+        Plan::Clam => {
+            let c = Vec3::new(0.0, 0.29, -0.04);
+            // The gap widens from the hinge at the back.
+            let gap = (p.z + 0.38).max(0.0) * 0.16;
+            let high = p.y - c.y;
+            if ball(p, c, Vec3::new(0.41, 0.28, 0.40)) && high.abs() > gap {
+                let rib = (p.x.atan2(p.z + 0.44) * 15.0).sin();
+                return if rib > 0.35 { DARK } else if high < 0.0 { LIGHT } else { MAIN };
+            }
+            if ball(p, c, Vec3::new(0.34, 0.12, 0.34)) { glow } else { 0 }
+        }
+        Plan::Web => {
+            for (i, s) in spots.iter().take(5).enumerate() {
+                let a = i as f32 * 1.257 + s.x;
+                let foot = Vec3::new(a.cos(), 0.0, a.sin()) * (0.20 + 0.18 * s.y);
+                if ball(p, foot + Vec3::Y * (0.10 + 0.12 * s.y), Vec3::splat(0.066)) {
+                    return glow;
+                }
+                if rod(p, foot, foot + Vec3::Y * 0.12) < 0.036 {
+                    return LIGHT;
+                }
+            }
+            if p.y > 0.085 || r > 0.49 {
+                return 0;
+            }
+            let ray = (angle * 4.5 + (r * 9.0).sin() * 0.5).sin().abs() * r;
+            let ring = ((r + 0.02 * (angle * 5.0).sin()) * 7.0).rem_euclid(1.0);
+            if ray < 0.055 { MAIN } else if ring < 0.24 && p.y < 0.045 { DARK } else { 0 }
+        }
+        Plan::Mound => {
+            for (i, s) in spots.iter().take(5).enumerate() {
+                let (c, tall) = if i == 0 { (Vec3::ZERO, 0.97) } else { (Vec3::new(s.x * 0.52, 0.0, s.z * 0.52), 0.34 + s.y * 0.36) };
+                let far = (p.x - c.x).hypot(p.z - c.z);
+                let wide = (if i == 0 { 0.23 } else { 0.15 }) * (1.0 - p.y / tall).max(0.0).powf(0.7) + 0.02 * (p.y * 30.0).sin();
+                if p.y < tall && far < wide {
+                    let door = p.z > c.z && (p.x - c.x).abs() < 0.035 && (p.y * 5.0).rem_euclid(1.0) < 0.32;
+                    return if door { DARK } else if (p.y * 9.0).rem_euclid(1.0) < 0.25 { LIGHT } else { MAIN };
+                }
             }
             0
         }

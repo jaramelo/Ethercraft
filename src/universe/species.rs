@@ -137,7 +137,7 @@ pub fn flora(planet: u64, biome: Biome, niche: u8) -> FloraSpecies {
         FloraForm::Flower => 0.8 + gene(id, 1) * 2.2,
         _ => 8.0 + gene(id, 1) * 12.0,
     };
-    let taxon = super::taxonomy::flora(form, id);
+    let taxon = super::formation::v14(planet).then(|| super::wildlife::flora(form, id)).flatten().unwrap_or_else(|| super::taxonomy::flora(form, id));
     FloraSpecies {
         name: super::taxonomy::binomial(&taxon, id),
         taxon,
@@ -163,7 +163,9 @@ pub fn fauna(planet: u64, biome: Biome, niche: u8) -> FaunaSpecies {
     let id = identity(planet, biome, niche, 0x4641_554e_4153);
     // Niches 0..3 preserve exact historical species identity for existing saves;
     // niches 3 and 4 introduce native predators and shelled/reptilian lineages.
-    let body = match niche {
+    // v14 has fifteen niches: the same five bodies three times over.
+    let wild = super::formation::v14(planet);
+    let body = match if wild { niche % 5 } else { niche } {
         3 => BodyPlan::Predator,
         4.. => BodyPlan::Herptile,
         _ => match id % 4 {
@@ -175,8 +177,9 @@ pub fn fauna(planet: u64, biome: Biome, niche: u8) -> FaunaSpecies {
     };
     // v9 seed worlds: the founder lineage fills every niche but the
     // invertebrate crawlers that came with it.
-    let founder = super::seed_world::founder(planet).and_then(|f| f.taxon(body));
-    build_fauna_with(id, biome, body, founder)
+    let founder = super::seed_world::founder(planet).filter(|_| niche < 5).and_then(|f| f.taxon(body));
+    let taxon = founder.or_else(|| wild.then(|| super::wildlife::fauna(body, id)).flatten());
+    build_fauna_with(id, biome, body, taxon)
 }
 
 /// Sea animals of this planet and coastal biome: fish, cephalopods, crabs,
@@ -188,7 +191,8 @@ pub fn aquatic(planet: u64, biome: Biome, niche: u8) -> FaunaSpecies {
     // the rest are the fish stocked with it.
     let founder = super::seed_world::founder(planet)
         .filter(|_| niche % 2 == 0)
-        .and_then(|f| f.taxon(BodyPlan::Swimmer));
+        .and_then(|f| f.taxon(BodyPlan::Swimmer))
+        .or_else(|| super::formation::v14(planet).then(|| super::wildlife::fauna(BodyPlan::Swimmer, id)).flatten());
     let mut species = build_fauna_with(id, biome, BodyPlan::Swimmer, founder);
     // Water buffers temperature: marine life tolerates the cold surface air
     // of a world as long as its sea stays liquid.
@@ -202,7 +206,7 @@ pub fn aquatic(planet: u64, biome: Biome, niche: u8) -> FaunaSpecies {
 /// whales, sperm whales, giant squids and whale sharks (`4.8..7.8 m`).
 pub fn leviathan(planet: u64, biome: Biome, slot: u8) -> FaunaSpecies {
     let id = identity(planet, biome, slot, 0x4c45_5649_4154);
-    let taxon = super::taxonomy::leviathan(id);
+    let taxon = super::formation::v14(planet).then(|| super::wildlife::giant(id)).flatten().unwrap_or_else(|| super::taxonomy::leviathan(id));
     let genome = super::animal_genome::compose(&taxon, id);
     let (color, accent, mut bioluminescent) =
         coat_palette(id, biome, BodyPlan::Swimmer, &taxon, genome.pigment);
@@ -215,7 +219,7 @@ pub fn leviathan(planet: u64, biome: Biome, slot: u8) -> FaunaSpecies {
         id,
         biome_id: biome.surface_id(),
         body: BodyPlan::Swimmer,
-        diet: if matches!(taxon.genus, "Balaenoptera" | "Rhincodon") {
+        diet: if matches!(taxon.genus, "Balaenoptera" | "Rhincodon" | "Megaptera" | "Eubalaena" | "Trichechus" | "Cetorhinus" | "Mobula") {
             Diet::Herbivore
         } else {
             Diet::Carnivore
@@ -423,6 +427,7 @@ fn build_fauna_with(id: u64, biome: Biome, body: BodyPlan, taxon: Option<super::
         }
         _ => 0.45 + gene(id, 2) * 1.55,
     };
+    let build = super::wildlife::find(taxon.genus).map_or(1.0, |b| b.size);
     let (color, accent, bioluminescent) = coat_palette(id, biome, body, &taxon, genome.pigment);
     let nocturnal = matches!(
         taxon.genus,
@@ -435,7 +440,7 @@ fn build_fauna_with(id: u64, biome: Biome, body: BodyPlan, taxon: Option<super::
         biome_id: biome.surface_id(),
         body,
         diet,
-        size_m: size * genome.size,
+        size_m: size * genome.size * build,
         speed_m_s: speed,
         legs: genome.legs,
         color,

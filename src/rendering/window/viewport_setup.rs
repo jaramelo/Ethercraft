@@ -682,6 +682,7 @@ impl Viewport {
             steam_clock: 0.0,
             rain_shelter: (DVec3::ZERO, [false; SHELTER_SIDE * SHELTER_SIDE]),
             leaf_canopy: [(0.0, 0); SHELTER_SIDE * SHELTER_SIDE],
+            petals: None,
             wetness: 0.0,
             shelter_clock: 0.0,
             actors,

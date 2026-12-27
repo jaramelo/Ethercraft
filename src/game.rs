@@ -1616,6 +1616,7 @@ impl Game {
             if let Some(stream) = chunks {
                 let gravity = self.player_gravity();
                 self.biosphere.noise = self.senses().noise;
+                self.biosphere.day = (self.environment.time_s / self.environment.day_period_s().max(1.0)) as i64;
                 self.biosphere.tick(
                     dt,
                     self.astronaut,

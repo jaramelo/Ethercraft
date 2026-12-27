@@ -40,6 +40,9 @@ pub fn family_of(id: u16) -> Option<Family> {
     if let Some(family) = crate::biomatter::family(id) {
         return Some(family);
     }
+    if let Some(family) = crate::orchard::family(id) {
+        return Some(family);
+    }
     if crate::crafts::is_craft(id) {
         return crate::crafts::family(id);
     }
@@ -249,6 +252,7 @@ pub fn all_recipes() -> impl Iterator<Item = &'static Recipe> {
         .chain(crate::biomatter::recipes())
         .chain(crate::archaeology::recipes())
         .chain(crate::comfort::recipes())
+        .chain(crate::orchard::recipes())
 }
 
 /// Recipe-book focus: `uses` lists recipes that take `id`, otherwise those that make it.

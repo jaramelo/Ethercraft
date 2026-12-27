@@ -3,3 +3,8 @@ Agradecimentos especiais: sua mãe
 Ícone do executável: imagem fornecida pelo autor do projeto.
 O executável contém software de código aberto. Veja licenses/ e os arquivos
 CREDITS e LICENSE dentro de assets/ para atribuições e termos dos recursos.
+
+Taxonomia (assets/taxa/registry.tsv)
+- Catalogue of Life, Base Release 2026 (COL26 Base, 4/12/2026), doi 10.48580/dgzzv, CC BY 4.0.
+- Genome Taxonomy Database (GTDB), API 2.28.1, consultada em 27/12/2026, CC BY-SA 4.0.
+Os nomes foram extraídos e reduzidos a posto, estado, táxon superior e identificador.

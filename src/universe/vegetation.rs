@@ -811,8 +811,7 @@ fn stamp_arbor(
     let side = if up.y.abs() < 0.9 { DVec3::Y } else { DVec3::X };
     let east = side.cross(up).normalize();
     let north = up.cross(east);
-    let leaf = kind.leaves[usize::from(!kind.glows && hash % 5 == 0)];
-    let leaf = context.map_or(leaf, |c| super::plant_genome::star_leaf(leaf, c.star, crate::core::seed::mix64(seed ^ u64::from(leaf))));
+    let leaf = super::arbor_life::leaves(id, seed)[usize::from(!kind.glows && hash % 5 == 0)];
     let size = CHUNK_SIZE as f64;
     let at = grid.locate(root);
     let face = crate::voxel::cubesphere::split(pos.x);

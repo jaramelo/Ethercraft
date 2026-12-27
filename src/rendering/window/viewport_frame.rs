@@ -695,7 +695,7 @@ impl Viewport {
                         + self.basis.2 * dz
                         + self.basis.1 * f64::from(*h);
                     let colors = &crate::universe::plant_genome::LEAF_COLORS;
-                    (to_local(world), colors[usize::from(*leaf) % colors.len()].1)
+                    (to_local(world), self.petals.filter(|_| i % 3 != 0).unwrap_or(colors[usize::from(*leaf) % colors.len()].1))
                 })
                 .collect();
             let wind = if calm { 1.0 } else { 2.5 };
@@ -703,7 +703,7 @@ impl Viewport {
                 &self.queue,
                 dt,
                 seed,
-                (canopy.len() as f32 * 0.02 * wind).min(4.0),
+                (canopy.len() as f32 * 0.02 * wind).min(4.0) * if self.petals.is_some() { 3.0 } else { 1.0 },
                 &canopy,
             );
             // Embers on volcanic ground and under ash fall.

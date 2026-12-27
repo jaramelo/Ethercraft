@@ -337,7 +337,7 @@ impl Viewport {
             return was_loot;
         }
         if let Some(hit) =
-            target.filter(|h| h.block.id == crate::voxel::block::CROP && h.block.state_data == 3)
+            target.filter(|h| h.block.id == crate::voxel::block::CROP && h.block.state_data == 3 && h.block.orientation != crate::voxel::block::SAPLING_ORIENTATION)
         {
             return game.pick_crop(hit.cell, hit.block, chunks);
         }

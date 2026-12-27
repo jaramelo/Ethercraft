@@ -47,6 +47,7 @@ pub const fn is_placeable(id: u16) -> bool {
         // Natural rocks sit right after the liquids.
         || (id >= crate::universe::geology::GRANITE && id < 300)
         || (id >= 580 && id <= crate::tools::SAPLING)
+        || (id >= crate::orchard::SAPLING_FIRST && id < crate::orchard::FRUIT_FIRST)
         || (id >= 700 && id < 736)
         || (id >= 800 && id <= 808)
         // Hot-spring crusts and wonder minerals, and the building families.
@@ -90,6 +91,9 @@ pub fn definition(id: u16) -> Option<ItemDef> {
             name: c.title.into(),
             category: "Livros",
         });
+    }
+    if let Some((name, category)) = crate::orchard::definition(id) {
+        return Some(ItemDef { id, name, category });
     }
     if let Some((_, name, category)) = crate::comfort::GOODS.iter().find(|g| g.0 == id) {
         return Some(ItemDef { id, name: (*name).into(), category });
@@ -294,6 +298,7 @@ pub fn catalog() -> Vec<ItemDef> {
     ids.extend(crate::archaeology::GOODS.iter().map(|g| g.0));
     ids.extend(crate::comfort::GOODS.iter().map(|g| g.0));
     ids.extend(580..=crate::tools::SAPLING);
+    ids.extend(crate::orchard::all_ids());
     ids.extend(700..736);
     ids.push(139);
     ids.extend(800..=808);

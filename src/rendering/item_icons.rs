@@ -121,7 +121,7 @@ fn food_icon(id: u16) -> Option<egui::ColorImage> {
             563 => [91, 175, 210],
             crate::tools::EGG => [236, 228, 206],
             crate::tools::COOKED_EGG => [245, 240, 232],
-            _ => [211, 160, 77],
+            _ => crate::orchard::fruit_of(id).map_or([211, 160, 77], |k| crate::universe::arbor_life::LIVES[k].petal.color().map(|c| (c * 235.0) as u8)),
         }
     };
     let mut image = egui::ColorImage::new([ICON_SIZE; 2], egui::Color32::TRANSPARENT);
@@ -178,7 +178,7 @@ fn food_icon(id: u16) -> Option<egui::ColorImage> {
                 [(-3.0, -2.0), (3.0, -2.0), (0.0, 3.0)]
                     .iter()
                     .any(|(a, b)| ellipse(*a, *b, 4.0, 4.0))
-            } else if base == 594 || base == 595 || id == crate::tools::FRUIT {
+            } else if base == 594 || base == 595 || id == crate::tools::FRUIT || crate::orchard::fruit_of(id).is_some() {
                 if (-8.0..=-5.0).contains(&v) && (0.0..=4.0).contains(&u) {
                     c = [95, 151, 66];
                     true
@@ -514,7 +514,7 @@ mod tests {
             assert_eq!(icon.pixels.len(), s * s);
             if !crate::items::is_placeable(*id)
                 || crate::universe::food_plants::seed_slot(*id).is_some()
-                || *id == crate::tools::SAPLING
+                || crate::orchard::sapling_slot(*id).is_some()
             {
                 assert!(icon.pixels.iter().any(|p| p.a() == 255), "{id} is visible");
                 continue;

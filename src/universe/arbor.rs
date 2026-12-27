@@ -152,10 +152,13 @@ pub struct Place {
     pub kelvin: f64,
     pub gravity: f64,
     pub damp: bool,
+    /// Surface pressure, atm, and radiation at the ground, mSv/h.
+    pub atm: f64,
+    pub dose: f64,
 }
 
 impl Arbor {
-    pub fn lives(&self, at: Place) -> bool {
+    fn lives(&self, at: Place) -> bool {
         (self.kelvin.0..=self.kelvin.1).contains(&at.kelvin) && at.gravity <= self.gravity && match self.water {
             Water::Any => true,
             Water::Dry => !at.damp,
@@ -164,10 +167,15 @@ impl Arbor {
     }
 }
 
+pub fn lives(id: usize, at: Place) -> bool {
+    let life = &super::arbor_life::LIVES[id];
+    ARBORS[id].lives(at) && (life.atm.0..=life.atm.1).contains(&at.atm) && at.dose <= life.dose
+}
+
 /// The lineage growing at a place. Each planet has its own eight; `grove`
 /// (0..1, smooth over ~150 m) turns them into stands instead of a jumble.
 pub fn lineage(planet: u64, at: Place, grove: f64, tree: u64) -> Option<usize> {
-    let mut here: Vec<usize> = (0..ARBORS.len()).filter(|i| ARBORS[*i].lives(at)).collect();
+    let mut here: Vec<usize> = (0..ARBORS.len()).filter(|i| lives(*i, at)).collect();
     here.sort_unstable_by_key(|i| mix64(planet ^ (*i as u64 + 1).wrapping_mul(0x4152_424F_5231)));
     here.truncate(8);
     let n = here.len();
@@ -186,9 +194,8 @@ pub fn at(seed: u64, kelvin: f64, damp: bool, root: DVec3, tree: u64) -> Option<
     if noise(0x4152_4252, 260.0) < 0.0 {
         return None;
     }
-    let gravity = super::planet_context::get(seed).map_or(1.0, |c| c.gravity_g);
     // Noise crowds its middle: stretched, every lineage gets its ground.
-    lineage(seed, Place { kelvin, gravity, damp }, 0.5 + noise(0x4152_4253, 150.0) * 0.9, tree)
+    lineage(seed, super::arbor_life::place(seed, kelvin, damp), 0.5 + noise(0x4152_4253, 150.0) * 0.9, tree)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -492,15 +499,20 @@ mod tests {
     #[test]
     fn climates_get_their_own_stands_and_planets_their_own_set() {
         for kelvin in [150.0, 210.0, 255.0, 285.0, 310.0, 360.0] { for damp in [false, true] {
-            let at = Place { kelvin, gravity: 1.0, damp };
+            let at = Place { kelvin, gravity: 1.0, damp, atm: 1.0, dose: 0.1 };
             let found: HashSet<_> = (0..200).filter_map(|k| lineage(9, at, f64::from(k) / 200.0, 1)).collect();
             assert!(found.len() >= 5, "{kelvin} K damp {damp}: {found:?}");
-            assert!(found.iter().all(|i| ARBORS[*i].lives(at)));
+            assert!(found.iter().all(|i| lives(*i, at)));
         }}
-        let at = Place { kelvin: 285.0, gravity: 1.0, damp: true };
+        let at = Place { kelvin: 285.0, gravity: 1.0, damp: true, atm: 1.0, dose: 0.1 };
         let set = |planet| (0..200).filter_map(|k| lineage(planet, at, f64::from(k) / 200.0, 1)).collect::<HashSet<_>>();
         assert_ne!(set(1), set(2));
         // Nothing here stands under crushing gravity.
         assert_eq!(lineage(1, Place { gravity: 9.0, ..at }, 0.5, 1), None);
+        assert_eq!(lineage(1, Place { atm: 90.0, ..at }, 0.5, 1), None);
+        assert_eq!(lineage(1, Place { dose: 9.0, ..at }, 0.5, 1), None);
+        // Thin air and hard light thin the choice but leave some.
+        let hard = Place { kelvin: 300.0, damp: false, atm: 0.2, dose: 1.7, ..at };
+        assert!((0..200).any(|k| lineage(5, hard, f64::from(k) / 200.0, 1).is_some()));
     }
 }

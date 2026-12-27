@@ -867,7 +867,8 @@ impl Game {
         }
         *self.exo.coated.entry(key).or_insert(0) += 1;
         let (pos, xyz) = chunks.grid.cell(up * (floor + 0.5));
-        let planted = chunks.edit_many(&[(pos, xyz, Voxel { id: CROP, orientation: SAPLING_ORIENTATION, state_data: 0 })]).unwrap_or(0);
+        let slot = crate::universe::arbor_life::standing(&self.generator, self.planet.radius_m, at).map_or(0, |k| k as u8 + 1);
+        let planted = chunks.edit_many(&[(pos, xyz, Voxel { id: CROP, orientation: SAPLING_ORIENTATION, state_data: slot })]).unwrap_or(0);
         if planted > 0 {
             self.crops.insert((self.planet.seed, pos, xyz), 0.0);
         }
@@ -1048,7 +1049,7 @@ fn ores(id: Id) -> [u16; 3] {
 fn read(id: Id, context: &ExobiologySpawnContext) -> Reading {
     let p = life::get(id);
     let profile = life::profile(id, life::domain(id, context).unwrap_or(0));
-    let family = life::DOMAINS[usize::from(life::book(id) == life::Book::Apex)][usize::from(profile.domain_id)];
+    let family = life::DOMAINS[usize::from(life::is_apex(id))][usize::from(profile.domain_id)];
     let goods: Vec<String> = p.yields.iter().filter_map(|z| crate::fabrication::element_item(*z)).filter_map(crate::items::definition).map(|d| d.name).take(2).collect();
     Reading {
         profile,

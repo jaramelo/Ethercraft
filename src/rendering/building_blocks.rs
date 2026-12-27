@@ -26,6 +26,8 @@ pub const SUSPICIOUS: u16 = 1159;
 pub const DISPLAY_CASE: u16 = 1160;
 /// Organic scraps in, fertiliser out; `state_data` is the fill (0..=7).
 pub const COMPOSTER: u16 = 1161;
+/// Planks of the twelve heartwoods (`orchard::WOODS`).
+pub const OWN_PLANKS_FIRST: u16 = 1162;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
@@ -171,6 +173,9 @@ pub fn defs() -> &'static [Def] {
         push("Terra suspeita".into(), rgb([150, 124, 92]), Style::Suspicious, "Arqueologia");
         push("Vitrine de museu".into(), rgb([176, 214, 222]), Style::DisplayCase, "Arqueologia");
         push("Composteira".into(), rgb([124, 86, 50]), Style::Composter, "Agricultura");
+        for wood in &crate::orchard::WOODS {
+            push(format!("Tábuas de {}", wood.name), rgb(wood.color), Style::Planks, "Construção · Madeira");
+        }
         out
     })
 }
@@ -281,6 +286,7 @@ pub fn material(id: u16) -> Option<MaterialDef> {
         Style::Suspicious => (1.0, 0.95, 0.0, 0.0),
         Style::DisplayCase => (3.0, 0.15, 0.0, 0.0),
     };
+    let hardness = id.checked_sub(OWN_PLANKS_FIRST).and_then(|k| crate::orchard::WOODS.get(usize::from(k))).map_or(hardness, |w| w.hardness);
     Some(MaterialDef {
         id,
         name: d.name.clone(),
@@ -616,6 +622,9 @@ pub fn recipes() -> &'static [crate::crafting::Recipe] {
         for (k, (_, _, dye)) in WOODS.iter().enumerate() {
             add(first(Style::Planks) + k as u16, 4, vec![exact(crate::voxel::block::PLANKS, 4), exact(DYES[*dye].2, 1)]);
         }
+        for k in 0..crate::orchard::WOODS.len() as u16 {
+            add(OWN_PLANKS_FIRST + k, 4, vec![exact(crate::orchard::HEARTWOOD_FIRST + k, 1)]);
+        }
         let metal = first(Style::Metal);
         use crate::tools as t;
         add(metal, 1, vec![exact(t::IRON_INGOT, 4)]);
@@ -680,6 +689,7 @@ mod tests {
         assert_eq!(style(SUSPICIOUS), Some(Style::Suspicious));
         assert_eq!(style(DISPLAY_CASE), Some(Style::DisplayCase));
         assert_eq!(style(COMPOSTER), Some(Style::Composter));
+        assert_eq!((id_of("Tábuas de espiralheira"), id_of("Tábuas de palafita")), (Some(OWN_PLANKS_FIRST), Some(last_id())));
         assert!(last_id() < FIRST_ID + 200, "fits the reserved range");
     }
 

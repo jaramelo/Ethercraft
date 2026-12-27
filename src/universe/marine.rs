@@ -241,6 +241,7 @@ mod tests {
         let spawns = crate::simulation::biosphere::discover(
             &planet,
             (key.x as i64, key.y as i64, key.z as i64),
+            0,
         );
         for s in spawns.iter().filter(|s| s.water.is_some()) {
             eprintln!("  {} ({})", s.species.name, s.species.taxon.class);

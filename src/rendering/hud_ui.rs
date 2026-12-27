@@ -1055,7 +1055,7 @@ impl HudUi {
                                     game.chat.print(answer);
                                 }
                                 egui::ScrollArea::vertical().id_source("phyla_scroll").max_height(220.0).show(ui, |ui| {
-                                    for (book, title) in [(life::Book::Fauna, "Fauna"), (life::Book::Exotic, "Exóticos"), (life::Book::Apex, "Ápices e colossos"), (life::Book::Arthropod, "Artrópodes"), (life::Book::Aerial, "Vida planadora"), (life::Book::Abyssal, "Abismos"), (life::Book::Glacial, "Criobiosferas")] {
+                                    for (book, (_, title)) in life::BOOKS.iter().enumerate() {
                                         let of = (0..life::known(game.planet.seed) as life::Id).filter(|id| life::book(*id) == book).count();
                                         if of == 0 {
                                             continue;
@@ -1624,24 +1624,38 @@ impl HudUi {
                         ui.label(biome.name());
                         if !crate::universe::species::life_biome(biome) { ui.label("Bioma sem habitat para estas linhagens terrestres."); }
                         else {
-                            let fauna_niches = if crate::universe::formation::scenic(game.planet.seed) { 5 } else { 3 };
+                            let fauna_niches = crate::universe::wildlife::land_niches(game.planet.seed);
                             for niche in 0..3 {
                                 let plant=crate::universe::species::flora(game.planet.seed,biome,niche);
                                 ui.label(format!("Flora: {} | {:?} | {:.1} m",plant.name,plant.form,plant.height_m));
                                 if crate::universe::formation::geology(game.planet.seed) { ui.small(crate::universe::plant_genome::tree_in(biome,&plant.taxon,plant.id).describe()); }
                             }
-                            let kelvin = crate::universe::planet::Planet::atmosphere_from_seed(game.planet.seed).surface_temperature_k;
-                            let damp = crate::universe::ecology::community(&game.generator, game.planet.radius_m, p).kind.is_damp();
-                            // 1: a tree that keeps to its stand.
-                            if let Some(id) = crate::universe::arbor::at(game.planet.seed, kelvin, damp, p, 1) {
+                            use crate::universe::arbor_life::{self, Stage};
+                            if let Some(id) = arbor_life::standing(&game.generator, game.planet.radius_m, p) {
                                 let a = &crate::universe::arbor::ARBORS[id];
                                 ui.label(format!("Árvore deste bosque: {} ({}) | {:.0}-{:.0} m", a.name, a.latin, a.height.0, a.height.1));
+                                let life = &arbor_life::LIVES[id];
+                                let day = game.environment.time_s / game.environment.day_period_s().max(1.0);
+                                let now = match arbor_life::stage(id, game.planet.seed, p.normalize_or_zero(), day) {
+                                    Stage::Flower => "em flor",
+                                    Stage::Fruit => "com frutos",
+                                    Stage::Leaf => "só folhas",
+                                };
+                                let sap = crate::items::definition(crate::orchard::sap(life.sap)).map_or_else(String::new, |i| i.name);
+                                ui.small(format!("{now} · {:.2}-{:.1} atm · até {:.1} mSv/h · madeira de {} · seiva: {sap}", life.atm.0, life.atm.1, life.dose, crate::orchard::WOODS[a.build as usize].name));
                             }
                             ui.separator();
+                            use crate::universe::foodweb::{plenty, Web, Who};
+                            let plants: [_; 3] = std::array::from_fn(|n| crate::universe::species::flora(game.planet.seed, biome, n as u8).name);
+                            let web = crate::universe::formation::v14(game.planet.seed).then(|| Web::new(game.planet.seed, biome));
+                            let numbers = web.as_ref().map(|w| w.numbers(game.planet.seed, p, game.biosphere.day));
                             for niche in 0..fauna_niches {
                                 let animal=crate::universe::species::fauna(game.planet.seed,biome,niche);
                                 let g = crate::universe::animal_genome::compose(&animal.taxon, animal.id);
-                                ui.small(animal.taxon.summary());
+                                ui.small(match crate::universe::registry::citation(animal.taxon.genus) {
+                                    Some(source) => format!("{} · {source}", animal.taxon.summary()),
+                                    None => animal.taxon.summary(),
+                                });
                                 ui.label(format!(
                                     "Fauna: {} | {:?} · {:?} ({:?}) | {:.1} m | {}{}",
                                     animal.name,
@@ -1652,6 +1666,14 @@ impl HudUi {
                                     if animal.nocturnal {"noturna"} else {"diurna"},
                                     if animal.bioluminescent {" · bioluminescente"} else {""}
                                 ));
+                                if let (Some(web), Some(numbers)) = (&web, &numbers) {
+                                    let ties: Vec<String> = web.links.iter().filter(|l| l.from == niche).map(|l| {
+                                        let other = match l.to { Who::Plant(k) => &plants[usize::from(k)], Who::Animal(k) => &web.animals[usize::from(k)].name };
+                                        format!("{} {other}", l.tie.verb())
+                                    }).collect();
+                                    let roams = if crate::universe::foodweb::migrates(&animal) { " · migra com as estações" } else { "" };
+                                    ui.small(format!("{} aqui · {}{roams}", plenty(numbers[usize::from(niche)]), ties.join(", ")));
+                                }
                             }
                         }
                     });

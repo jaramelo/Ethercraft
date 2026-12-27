@@ -262,6 +262,8 @@ struct Viewport {
     /// Per shelter cell: height (m above the eye) and leaf colour of the
     /// canopy overhead; height 0 = no foliage. Falling leaves spawn there.
     leaf_canopy: [(f32, u8); SHELTER_SIDE * SHELTER_SIDE],
+    /// Petal colour while the trees overhead flower.
+    petals: Option<[f32; 3]>,
     /// 0 dry .. 1 soaked; rises in rain and dries slowly afterwards.
     wetness: f32,
     shelter_clock: f64,

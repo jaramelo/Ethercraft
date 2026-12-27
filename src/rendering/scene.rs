@@ -594,6 +594,11 @@ pub fn chunk_textured_mesh(
                         // The biome's own shrub, sapling-sized.
                         params.height = 0.7;
                         params.width = 0.55;
+                        if let Some(kind) = voxel.state_data.checked_sub(1).and_then(|k| crate::universe::arbor::ARBORS.get(usize::from(k))) {
+                            let look = kind.build as u8;
+                            params.height = 0.55 + f32::from(look % 4) * 0.12;
+                            params.width = 0.40 + f32::from(look / 4) * 0.14;
+                        }
                     } else {
                         params.height = s.height * (0.3 + f32::from(voxel.state_data.min(3)) * 0.23);
                         params.base_hue = s.hue;
@@ -616,7 +621,7 @@ pub fn chunk_textured_mesh(
                         scale: 1.0,
                         kind: crate::universe::props::PropKind::Shrub,
                         params,
-                        yields: if sapling { crate::tools::SAPLING } else { s.seed_id() },
+                        yields: if sapling { crate::orchard::sapling(voxel.state_data) } else { s.seed_id() },
                         emissive: 0.0,
                     });
                 }
@@ -3301,12 +3306,12 @@ fn add_fauna(
     let parts =
         crate::universe::animal_model::build(&s.taxon, &genome, genome.models[4], phase as f32);
     let rest = crate::universe::animal_model::build(&s.taxon, &genome, genome.models[4], 0.0);
-    let articulated = matches!(
-        genome.anatomy,
-        Anatomy::Hoofed | Anatomy::Quadruped | Anatomy::Carnivore
-    );
+    let beast = crate::universe::wildlife::find(s.taxon.genus);
+    // The new animals move their own legs; only real walkers swing from the hip.
+    let articulated = beast.map_or(matches!(genome.anatomy, Anatomy::Hoofed | Anatomy::Quadruped | Anatomy::Carnivore), |b| b.shape.legs == 4 && b.shape.leg >= 0.20);
     let leg_height =
-        [0.60, 0.48, 0.82, 0.46, 0.65][usize::from(genome.models[4] % 5)] * genome.proportions[1];
+        [0.60, 0.48, 0.82, 0.46, 0.65][usize::from(genome.models[4] % 5)];
+    let leg_height = beast.map_or(leg_height, |b| b.shape.leg) * genome.proportions[1];
     let grazing = if m.alert <= 0.0 && movement < 0.15 && m.resting < 0.2 {
         ((time * 0.45 + animal.spawn.phase).sin() * 2.0).clamp(0.0, 1.0) as f32
     } else {

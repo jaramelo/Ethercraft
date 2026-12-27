@@ -13,6 +13,7 @@ mod crafting;
 mod crafts;
 mod archaeology;
 mod comfort;
+mod orchard;
 mod cuisine;
 mod depot;
 mod equipment;

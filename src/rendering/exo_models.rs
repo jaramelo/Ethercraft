@@ -177,7 +177,7 @@ fn limbs(mesh: &mut Mesh, p: &Phylum, shape: &Body, f: &Frame, skin: &Skin, time
                 // The planted foot goes back as fast as the body goes on.
                 let (swing, lift) = (phase.sin() * 0.13 * stride, phase.cos().max(0.0) * 0.07 * stride);
                 let splay = if shape.hips.len() >= 6 { 1.9 } else { 1.05 };
-                if p.has(exobio::look::JOINTED) {
+                if p.jointed() {
                     let stubby = p.has(exobio::look::PLUMP) && !p.has(exobio::look::RINGS);
                     let (reach, fan, thick) = if stubby { (0.07, 0.1, 0.07) } else if shape.hips.len() >= 12 { (0.12, 0.0, 0.022) } else { (0.20, 1.1, 0.032) };
                     let out = Vec3::new(hip.x.signum() * reach, 0.0, (hip.z + 0.03) * fan);
@@ -321,12 +321,35 @@ fn limbs(mesh: &mut Mesh, p: &Phylum, shape: &Body, f: &Frame, skin: &Skin, time
                             let far = mid + out * (thick * 0.5 + 0.10 * (1.0 - a * 0.6)) + Vec3::Y * row;
                             membrane(mesh, [at(a) + out * thick * 0.4, far + Vec3::Z * 0.012, far - Vec3::Z * 0.02, at(b) + out * thick * 0.4].map(|q| f.at(q)), glow);
                         }
+                        if i == 0 && p.has(HORN | TUSK) {
+                            let rise = if p.has(HORN) { 0.13 } else { -0.05 };
+                            bone(mesh, f.at(at(0.0) + out * 0.03), f.at(at(0.0) + Vec3::new(side * 0.08, rise, 0.07)), 0.022 * s, hard);
+                        }
+                        if p.has(SAILS) && i % 4 == 1 {
+                            let root = mid + Vec3::Y * thick * 0.4;
+                            let tip = root + Vec3::new(side * 0.10, 0.17, -0.03);
+                            membrane(mesh, [root + Vec3::Z * 0.03, tip + Vec3::Z * 0.02, tip - Vec3::Z * 0.03, root - Vec3::Z * 0.04].map(|q| f.at(q)), light);
+                        }
                         if p.has(BALEEN) && i == 0 {
                             for k in 0..3 {
                                 let fan = Vec3::new(side * (0.04 + 0.05 * k as f32), 0.10 - 0.035 * k as f32, 0.10);
                                 bone(mesh, f.at(at(0.0)), f.at(at(0.0) + fan), 0.02 * s, hard);
                             }
                         }
+                    }
+                    let back = mid + Vec3::Y * thick * 0.5;
+                    if p.has(SHELL) && i > 0 && i % 2 == 0 {
+                        cube(mesh, f.at(back), thick * 1.15 * s, hard);
+                    }
+                    if p.has(GARDEN) && i % 3 == 1 {
+                        cube(mesh, f.at(back + Vec3::Y * 0.02), 0.075 * s, skin.paint(GREEN));
+                    }
+                    if p.has(CRYSTAL) && i % 3 == 2 {
+                        bone(mesh, f.at(back), f.at(back + Vec3::new(0.02, 0.11, -0.03)), 0.03 * s, glow);
+                    }
+                    if p.has(FUNGI) && i % 3 == 0 && i > 0 {
+                        bone(mesh, f.at(back), f.at(back + Vec3::Y * 0.07), 0.018 * s, light);
+                        cube(mesh, f.at(back + Vec3::Y * 0.08), 0.055 * s, glow);
                     }
                     if p.has(STREAMERS) && i % 2 == 1 {
                         let sway = (time * 1.5 + i as f32).sin() * 0.03;

@@ -252,19 +252,19 @@ impl Inventory {
     pub fn selected_block(&self) -> Option<Voxel> {
         let stack = self.slots[self.selected];
         let seed = crate::universe::food_plants::seed_slot(stack.id);
-        let sapling = stack.id == crate::tools::SAPLING;
+        let sapling = crate::orchard::sapling_slot(stack.id);
         (stack.count > 0 && crate::items::is_placeable(stack.id)).then_some(Voxel {
-            id: if seed.is_some() || sapling {
+            id: if seed.is_some() || sapling.is_some() {
                 crate::voxel::block::CROP
             } else {
                 stack.id
             },
-            orientation: if sapling {
+            orientation: if sapling.is_some() {
                 crate::voxel::block::SAPLING_ORIENTATION
             } else {
                 seed.map_or(0, |s| s + 1)
             },
-            state_data: 0,
+            state_data: sapling.unwrap_or(0),
         })
     }
 

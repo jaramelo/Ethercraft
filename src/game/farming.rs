@@ -10,7 +10,7 @@ impl Game {
         voxel: crate::voxel::block::Voxel,
         chunks: &mut ChunkStreamer,
     ) -> bool {
-        if voxel.state_data != 3 {
+        if voxel.state_data != 3 || voxel.orientation == crate::voxel::block::SAPLING_ORIENTATION {
             return false;
         }
         let species = crate::universe::food_plants::species(
@@ -60,7 +60,7 @@ impl Game {
         if orientation == crate::voxel::block::SAPLING_ORIENTATION {
             self.crops.remove(&key);
             if !self.inventory.creative {
-                self.drop_block(crate::tools::SAPLING, at);
+                self.drop_block(crate::orchard::sapling(state), at);
             }
             return;
         }
@@ -138,13 +138,21 @@ impl Game {
                     pos.y,
                     pos.z * 32768 + i64::from(xyz[0]) * 1024 + i64::from(xyz[1]) * 32 + i64::from(xyz[2]),
                 );
+                let lineage = voxel.state_data.checked_sub(1).map(usize::from).filter(|k| *k < crate::universe::arbor::ARBORS.len());
+                // Wrong air, cold or radiation: it stays a sapling.
+                if lineage.is_some_and(|k| !crate::universe::arbor_life::thrives(k, planet)) {
+                    continue;
+                }
                 let owed = self.owed_growth(&key);
                 let age = self.crops.entry(key).or_insert(0.0);
                 *age += STEP_S + owed;
                 // One to three minutes, fixed per cell, like a random tick.
                 if *age >= 60.0 + (salt % 120) as f64 {
                     let leaf = [0, 4, 3, 5][(crate::core::seed::mix64(planet) % 4) as usize];
-                    let grown = grow_tree(chunks, pos, xyz, salt, leaf);
+                    let grown = match lineage {
+                        Some(k) => grow_lineage(chunks, pos, xyz, salt, k),
+                        None => grow_tree(chunks, pos, xyz, salt, leaf),
+                    };
                     if grown > 0 {
                         self.crops.remove(&key);
                         self.sounds.push(crate::audio::Sfx::CropGrown);
@@ -402,9 +410,55 @@ pub(crate) fn grow_tree(
     chunks.edit_many(&edits).unwrap_or(0)
 }
 
+/// The full tree of lineage `id` from its sapling. Waits while a cell is
+/// unloaded or more than a fifth of its wood is blocked.
+pub(crate) fn grow_lineage(
+    chunks: &mut ChunkStreamer,
+    pos: crate::voxel::chunk::ChunkPos,
+    xyz: [u8; 3],
+    salt: u64,
+    id: usize,
+) -> usize {
+    use crate::{universe::{arbor::{Part, Tree, ARBORS}, arbor_life, planet_context, vegetation::{BARK, FOLIAGE, VINE}}, voxel::block::Voxel};
+    let seed = chunks.planet_seed;
+    let kind = &ARBORS[id];
+    let tree = Tree::new(kind, planet_context::get(seed).map_or(1.0, |c| planet_context::tree_height_factor(c.gravity_g)), salt);
+    let leaf = arbor_life::leaves(id, seed)[0];
+    let reach = tree.reach.ceil() as i32 + 1;
+    let (mut wood, mut blocked) = (0, 0);
+    // The sapling goes even where the middle of the tree is empty (an arch).
+    let mut edits = vec![(pos, xyz, Voxel::AIR)];
+    for h in 0..=tree.height.ceil() as i32 + 2 {
+        for a in -reach..=reach {
+            for b in -reach..=reach {
+                let (id, state_data) = match tree.part(DVec3::new(f64::from(a), f64::from(h), f64::from(b))) {
+                    Some(Part::Wood) => (BARK, kind.bark),
+                    Some(Part::Leaf) => (FOLIAGE, leaf),
+                    Some(Part::Pod) => (FOLIAGE, kind.leaves[1]),
+                    Some(Part::Vine) => (VINE, leaf),
+                    None => continue,
+                };
+                let (c, x) = chunks.grid.offset(pos, xyz, [a, b, h]);
+                let Some(chunk) = chunks.chunks.get(&c) else { return 0 };
+                let free = [a, b, h] == [0; 3] || chunk.get(x[0] as usize, x[1] as usize, x[2] as usize) == Voxel::AIR;
+                wood += i32::from(id == BARK);
+                if free {
+                    edits.push((c, x, Voxel { id, orientation: 0, state_data }));
+                } else {
+                    blocked += i32::from(id == BARK);
+                }
+            }
+        }
+    }
+    if blocked * 5 > wood {
+        return 0;
+    }
+    chunks.edit_many(&edits).unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tree_tests {
-    use super::grow_tree;
+    use super::{grow_lineage, grow_tree};
     use crate::{
         universe::vegetation::{BARK, FOLIAGE},
         voxel::{block::Voxel, chunk::ChunkData, streamer::ChunkStreamer},
@@ -442,5 +496,31 @@ mod tree_tests {
         stream.seed([(c, blocked)]);
         assert_eq!(grow_tree(&mut stream, pos, xyz, salt, 0), 0);
         assert_eq!(at(&stream, [0, 0, 0]), Voxel::AIR, "nothing written");
+    }
+
+    #[test]
+    fn a_lineage_sapling_grows_its_own_tree() {
+        let mut stream = ChunkStreamer::new(1, 2, 1000.0, None);
+        let (pos, xyz) = stream.grid.cell(DVec3::X * 1016.5);
+        let grid = stream.grid;
+        let mut near = std::collections::HashSet::new();
+        for x in [-14, 0, 14] { for y in [-14, 0, 14] { for z in [0, 14, 28] { near.insert(grid.offset(pos, xyz, [x, y, z]).0); } } }
+        let mut shapes = std::collections::HashSet::new();
+        for id in [0, 6, 12, 30, 48, 66] {
+            stream.seed(near.iter().map(|p| (*p, ChunkData::empty())).collect::<Vec<_>>());
+            assert!(grow_lineage(&mut stream, pos, xyz, 77, id) > 30, "lineage {id}");
+            let count = |want: u16| near.iter().map(|c| {
+                let chunk = &stream.chunks[c];
+                (0..32 * 32 * 32).filter(|i| chunk.get(i % 32, i / 32 % 32, i / 1024).id == want).count()
+            }).sum::<usize>();
+            let (wood, leaves) = (count(BARK), count(FOLIAGE));
+            assert!(wood >= 8 && leaves >= 25, "lineage {id}: {wood} wood {leaves} leaves");
+            shapes.insert((wood, leaves));
+        }
+        assert_eq!(shapes.len(), 6);
+        // Nothing grows into unloaded ground.
+        let mut stream = ChunkStreamer::new(1, 2, 1000.0, None);
+        stream.seed([(pos, ChunkData::empty())]);
+        assert_eq!(grow_lineage(&mut stream, pos, xyz, 77, 1), 0);
     }
 }

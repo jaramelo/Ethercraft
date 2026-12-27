@@ -146,7 +146,7 @@ pub struct ChunkStreamer {
     late: HashSet<ChunkPos>,
     /// Left behind a moment ago: walking back does not generate them again.
     recent: HashMap<ChunkPos, std::sync::Arc<ChunkData>>,
-    planet_seed: u64,
+    pub(crate) planet_seed: u64,
     center: Option<ChunkPos>,
     /// Eye of the last request and the smoothed direction it moves in.
     course: (DVec3, DVec3),

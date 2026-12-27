@@ -321,7 +321,7 @@ pub fn nutrition(id: u16) -> Option<f64> {
     if let Some(food) = crate::cuisine::nutrition(id) {
         return Some(food);
     }
-    if let Some(food) = crate::crafts::nutrition(id) {
+    if let Some(food) = crate::crafts::nutrition(id).or_else(|| crate::orchard::nutrition(id)) {
         return Some(food);
     }
     Some(match id {

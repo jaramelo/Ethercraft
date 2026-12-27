@@ -16,6 +16,11 @@ pub struct Part {
 }
 
 pub fn build(taxon: &Taxon, genome: &Genome, variant: u8, phase: f32) -> Vec<Part> {
+    if let Some(beast) = super::wildlife::find(taxon.genus) {
+        let mut parts = super::wildlife::build(&beast.shape, genome, variant, phase);
+        inherit(&mut parts, genome);
+        return parts;
+    }
     let v = usize::from(variant % 5);
     let mut parts = Vec::new();
     let mut add = |center, size, material, limb| {
@@ -939,9 +944,14 @@ pub fn build(taxon: &Taxon, genome: &Genome, variant: u8, phase: f32) -> Vec<Par
             );
         }
     }
-    // Three inherited ranks refine separate structures; family/genera retain
-    // their own geometry instead of collapsing into a single global resize.
-    for part in &mut parts {
+    inherit(&mut parts, genome);
+    parts
+}
+
+/// Three inherited ranks refine separate structures; family/genera retain
+/// their own geometry instead of collapsing into a single global resize.
+fn inherit(parts: &mut Vec<Part>, genome: &Genome) {
+    for part in parts.iter_mut() {
         let modifier = if part.limb {
             genome.models[2]
         } else if part.material == 1 {
@@ -955,8 +965,7 @@ pub fn build(taxon: &Taxon, genome: &Genome, variant: u8, phase: f32) -> Vec<Par
             part.size[axis] *= genome.proportions[axis] * factor;
         }
     }
-    detail(&mut parts);
-    parts
+    detail(parts);
 }
 
 /// Shared finishing touches for every body plan: eyes get a white with a
