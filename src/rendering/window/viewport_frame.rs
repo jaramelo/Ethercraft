@@ -547,7 +547,7 @@ impl Viewport {
         let at = scene::local(at, self.origin, self.basis);
         let t = (game.environment.time_s % 3600.0) as f32;
         let flicker = 0.86 + 0.09 * (t * 9.1).sin() + 0.05 * (t * 23.7).sin();
-        camera_data.extend([at.x, at.y, at.z, power * flicker, tint[0], tint[1], tint[2], 0.0]);
+        camera_data.extend([at.x, at.y, at.z, power * flicker, tint[0], tint[1], tint[2], self.cloud_time]);
         self.queue
             .write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&camera_data));
         let trace_prepare = trace_start.elapsed().as_secs_f64() * 1000.0;
@@ -564,7 +564,8 @@ impl Viewport {
         // Sun shadows: fit the light around what the player looks at (the
         // avatar in third person), then render the nearby terrain from the sun.
         if !orbit && game.mode != Mode::Mothership && game.graphics.shadows {
-            self.shadow.update(&self.queue, target, sun_dir.as_vec3());
+            let clouds = [if game.graphics.clouds { coverage } else { 0.0 }, cloud_base];
+            self.shadow.update(&self.queue, target, sun_dir.as_vec3(), clouds);
             let grid = crate::voxel::cubesphere::Grid::new(game.planet.radius_m);
             let (origin, basis) = (self.origin, self.basis);
             let reach = crate::rendering::shadow::RADIUS_M + lod::CHUNK_METERS as f32;
@@ -580,7 +581,7 @@ impl Viewport {
             self.shadow
                 .render(&mut encoder, &self.texture_bind_group, near);
         } else {
-            self.shadow.update(&self.queue, target, Vec3::NEG_Y);
+            self.shadow.update(&self.queue, target, Vec3::NEG_Y, [0.0; 2]);
             self.shadow
                 .render(&mut encoder, &self.texture_bind_group, std::iter::empty());
         }

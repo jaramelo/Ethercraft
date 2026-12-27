@@ -72,11 +72,7 @@ fn greedy(
                         p[u] = i as i32;
                         p[v] = j as i32;
                         let block = chunk.get(p[0] as usize, p[1] as usize, p[2] as usize);
-                        // A face is lit by the brighter of its two sides. The
-                        // neighbour may be solid (a lower slab, a step), whose
-                        // cell light is zero; using it alone painted the step
-                        // sides black.
-                        let own_light = light(p[0], p[1], p[2]);
+                        let own = p;
                         p[axis] += side;
                         let neighbor = if p[axis] < 0 || p[axis] >= CHUNK_SIZE as i32 {
                             outside(p[0], p[1], p[2])
@@ -92,7 +88,11 @@ fn greedy(
                             if axis != 2 {
                                 face_light = face_light.max(light(p[0], p[1], p[2] + 1));
                             }
-                            let mut lit = own_light.max(face_light);
+                            // A face is lit by the brighter of its two sides. The
+                            // neighbour may be solid (a lower slab, a step), whose
+                            // cell light is zero; using it alone painted the step
+                            // sides black.
+                            let mut lit = light(own[0], own[1], own[2]).max(face_light);
                             // Leaf cells store no light; through the holes of a
                             // crown they showed as black dots.
                             if matches!(block.id, 131 | 132) {

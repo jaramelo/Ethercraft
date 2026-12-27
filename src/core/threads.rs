@@ -1,7 +1,8 @@
 //! Background-thread policy. Chunk generation, meshing, planning and saving
 //! must never compete with the render thread on small CPUs (4 cores without
 //! SMT starved the main loop and produced 100-900 ms frame gaps). Workers run
-//! below normal priority and their count is sized from the core count.
+//! below normal priority, except the mesh workers (see `terrain_jobs`), and
+//! their count is sized from the core count.
 
 /// Lower the calling thread's scheduling priority (no-op off Windows).
 pub fn lower_current_priority() {

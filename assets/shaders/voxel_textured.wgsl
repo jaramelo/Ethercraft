@@ -21,6 +21,7 @@ struct Camera {
     sun_tint: vec4<f32>,
     // Strongest living light nearby: position and strength, then colour.
     exo_lamp: vec4<f32>,
+    // w = cloud clock (s), the same one clouds.wgsl drifts by.
     exo_tint: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> camera: Camera;
@@ -57,6 +58,43 @@ fn sun_visibility(world: vec3<f32>, normal: vec3<f32>) -> f32 {
     }
     let fade = smoothstep(0.80, 1.0, edge);
     return mix(lit / 9.0, 1.0, fade);
+}
+
+fn cloud_hash(p: vec3<f32>) -> f32 {
+    let q = fract(p * 0.1031);
+    let r = q + dot(q, q.yzx + 33.33);
+    return fract((r.x + r.y) * r.z);
+}
+
+fn cloud_noise(p: vec3<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let o = vec2<f32>(0.0, 1.0);
+    let low = mix(mix(cloud_hash(i), cloud_hash(i + o.yxx), u.x), mix(cloud_hash(i + o.xyx), cloud_hash(i + o.yyx), u.x), u.y);
+    let high = mix(mix(cloud_hash(i + o.xxy), cloud_hash(i + o.yxy), u.x), mix(cloud_hash(i + o.xyy), cloud_hash(i + o.yyy), u.x), u.y);
+    return mix(low, high, u.z);
+}
+
+/// Sunlight left under the cloud that stands between `world` and the sun:
+/// same field, drift and coverage as clouds.wgsl, with 3 octaves of its 5.
+fn cloud_light(world: vec3<f32>) -> f32 {
+    let coverage = shadow.p.z;
+    if coverage <= 0.0 { return 1.0; }
+    let sun = normalize(camera.sun_dir.xyz);
+    let climb = max(shadow.p.w + 130.0 - world.y, 0.0) / max(sun.y, 0.15);
+    let drift = vec3<f32>(6.0, 0.0, 2.5) * camera.exo_tint.w;
+    var q = (world + sun * climb + drift) / vec3<f32>(1300.0, 500.0, 1300.0);
+    var amplitude = 0.5;
+    var n = 0.0;
+    for (var i = 0; i < 3; i++) {
+        n += amplitude * cloud_noise(q);
+        q = q * 2.03 + vec3<f32>(1.7, 9.2, 3.1);
+        amplitude *= 0.5;
+    }
+    let cover = clamp((n / 0.875 - (1.0 - coverage)) * 3.2, 0.0, 1.0);
+    // A closed sky already dims the sun as a whole: no patches on top of it.
+    return 1.0 - cover * 0.6 * (1.0 - smoothstep(0.6, 0.85, coverage));
 }
 
 fn depth_metres(z: f32) -> f32 {
@@ -190,6 +228,20 @@ fn fs_liquid(in: VertexOutput) -> @location(0) vec4<f32> {
     let foam = (1.0 - smoothstep(0.04, 0.45, thickness))
         * smoothstep(-0.3, 0.55, ripple) * step(0.5, normal.y)
         * step(in.position.z + 0.000001, bed_z);
+    // Caustics on the bed, seen through the water: the bed lies on the same
+    // eye ray. Divided by alpha because blending multiplies by it.
+    let from_eye = in.world_pos - camera.eye_day.xyz;
+    let bed = camera.eye_day.xyz + from_eye * depth_metres(bed_z) / max(depth_metres(in.position.z), 0.01);
+    let near = 1.0 - smoothstep(25.0, 60.0, length(from_eye));
+    if near > 0.0 && normal.y > 0.5 && thickness < 12.0 {
+        let c = to_planet(bed) + camera.origin_mod.xyz;
+        let warp = sin(dot(c, vec3(1.3, -0.9, 1.1)) + t * 0.9);
+        let web = sin(dot(c, vec3(2.3, 1.7, -1.9)) + warp * 1.6 + t * 1.3)
+            + sin(dot(c, vec3(-1.8, 2.4, 2.1)) - warp * 1.4 - t * 1.1);
+        let lines = pow(1.0 - min(abs(web), 1.0), 4.0);
+        let sunlit = camera.sun_tint.rgb * camera.sun_dir.w * sun_visibility(bed, normal) * cloud_light(bed);
+        color += lines * near * smoothstep(0.1, 0.6, thickness) * exp(-thickness * 0.35) * 0.22 * sunlit / alpha;
+    }
     color = mix(color, vec3(0.75, 0.82, 0.80) * (0.25 + camera.eye_day.w * 0.75), foam * 0.8);
     alpha = max(alpha, foam * 0.8);
     color = mix(color, camera.haze.rgb, valley_fog(in.world_pos));
@@ -294,7 +346,8 @@ fn shade(in: VertexOutput, grid_uv: vec2<f32>) -> vec4<f32> {
     let glow = pow(in.light.y,1.5);
     // Cast shadows from the sun map; geometric normal for the offset so a
     // bumped texel cannot self-shadow its own face.
-    let sun_seen = sun_visibility(in.world_pos, face_normal);
+    let clear_sky = cloud_light(in.world_pos);
+    let sun_seen = sun_visibility(in.world_pos, face_normal) * clear_sky;
     // Distant open-sky staircases: 1 m risers alternate bright tops and dark
     // walls into horizontal stripes. Fade wall shading toward the slope's
     // average with distance (cave walls keep their contrast).
@@ -315,9 +368,11 @@ fn shade(in: VertexOutput, grid_uv: vec2<f32>) -> vec4<f32> {
     color += tex_color.rgb*tint*camera.exo_tint.rgb*reach*(0.25+0.75*max(dot(face_normal, normalize(to_lamp + vec3(0.0, 0.001, 0.0))), 0.0))*(1.0 - camera.eye_day.w*sky_reach*0.75)*in.ao_light;
     // Ice: sunlight scatters inside and leaves blue on the shaded faces,
     // strongest when looking towards the sun.
+    // Leaves: the same, but only against the sun, in their own colour warmed.
     if material.w < 0.0 {
+        let leaf = material.w < -1.5;
         let through = pow(max(dot(-view_dir, light_dir), 0.0), 3.0);
-        color += tex_color.rgb*vec3(0.45,0.80,1.0)*camera.sun_tint.rgb*camera.sun_dir.w*(1.0-nl)*(0.18+0.55*through)*sky_reach*in.ao_light;
+        color += clear_sky*tex_color.rgb*select(vec3(0.45,0.80,1.0), vec3(1.10,1.15,0.55), leaf)*camera.sun_tint.rgb*camera.sun_dir.w*(1.0-nl)*(select(0.18, 0.0, leaf)+0.55*through)*sky_reach*in.ao_light;
     }
     color *= 1.0 - wet * 0.22;
     // Wet surfaces mirror the sky a little.

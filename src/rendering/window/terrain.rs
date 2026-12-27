@@ -179,11 +179,9 @@ impl Viewport {
             }
             if let Some(pos) = result.pos {
                 self.mesh_pending.remove(&pos);
-                // An edit may invalidate a worker result while it is queued.
-                // Never upload that old geometry merely to replace it again.
-                if result.version != chunks.mesh_version(pos) {
-                    continue;
-                }
+                // Shown even when a neighbour arrived meanwhile: it is newer than
+                // what is on screen, and its old version keeps the chunk queued
+                // for a remesh. Dropping it left busy areas without terrain.
                 if chunks.chunks.contains_key(&pos) {
                     uploaded_bytes += result.mesh.vertices.len()
                         * std::mem::size_of::<VoxelVertex>()

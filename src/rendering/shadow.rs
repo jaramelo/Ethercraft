@@ -48,7 +48,8 @@ impl Shadow {
             compare: Some(wgpu::CompareFunction::LessEqual),
             ..Default::default()
         });
-        // mat4 + params (x = enabled, y = texel size in uv).
+        // mat4 + params (x = enabled, y = texel size in uv, z = cloud coverage,
+        // w = cloud base).
         let params = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("shadow params"),
             size: 80,
@@ -197,7 +198,7 @@ impl Shadow {
     /// Fits the light frustum around `focus` (render-local) for a sun at
     /// `sun` (render-local, pointing toward the sun). Snaps the focus to whole
     /// shadow texels so the map does not shimmer as the camera moves.
-    pub fn update(&mut self, queue: &wgpu::Queue, focus: Vec3, sun: Vec3) {
+    pub fn update(&mut self, queue: &wgpu::Queue, focus: Vec3, sun: Vec3, clouds: [f32; 2]) {
         let sun = sun.normalize_or_zero();
         // Below the horizon (or barely above it) shadows are off: the ambient
         // sky light alone shades the scene.
@@ -221,6 +222,7 @@ impl Shadow {
             data[..16].copy_from_slice(&matrix.to_cols_array());
             data[16] = 1.0;
             data[17] = 1.0 / SIZE as f32;
+            data[18..].copy_from_slice(&clouds);
             self.matrix = Some(matrix);
         }
         queue.write_buffer(&self.params, 0, bytemuck::cast_slice(&data));

@@ -55,9 +55,10 @@ impl TerrainJobs {
             let epoch = epoch.clone();
             thread::Builder::new()
                 .name(format!("terrain-mesh-{i}"))
+                // Normal priority, still below the render thread: Windows boosts
+                // the lowered workers each time they wake from a lock, and this
+                // one, always busy, was left without CPU behind them.
                 .spawn(move || loop {
-                    // Idempotent; keeps meshing below the render thread.
-                    crate::core::threads::lower_current_priority();
                     let Ok(job) = rx.lock().expect("mesh queue").recv() else {
                         break;
                     };

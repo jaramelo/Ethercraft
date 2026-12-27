@@ -822,6 +822,7 @@ pub fn run(
                     viewport.remesh(&chunks, &game);
                 }
                 let request_start = Instant::now();
+                chunks.look = game.forward_direction();
                 if !in_orbit
                     && (stepping || app_state == AppState::Loading)
                     && chunks.request(game.stream_position())
