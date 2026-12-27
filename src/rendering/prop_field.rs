@@ -15,6 +15,8 @@ pub struct PropRequest {
     pub harvested: HashSet<u64>,
     pub sprouts: HashSet<u64>,
     pub cover_version: usize,
+    /// Year of the world: how far the patches have grown back.
+    pub year: f64,
 }
 
 type RequestKey = ((i64, i64, i64), u64, DVec3, usize, u64);
@@ -67,6 +69,8 @@ impl PropField {
                         request.radius,
                         anchor,
                     ));
+                    let scars = crate::universe::succession::near(request.planet, request.radius, anchor, 150.0);
+                    crate::universe::succession::grow_back(&mut props, &scars, request.year);
                     let grid = crate::voxel::cubesphere::Grid::new(request.radius);
                     // Every object, solid rocks included, sits on the real
                     // voxel surface; unsupported ones (floating over a dig or

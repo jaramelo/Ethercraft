@@ -1692,6 +1692,12 @@ impl HudUi {
                                 let color = if r.verdict() == "íntegro" { egui::Color32::from_rgb(130, 220, 150) } else { AMBER };
                                 ui.colored_label(color, format!("Ecossistema {} · estabilidade {:.0}% · biomassa {:.0}% · diversidade {:.0}%", r.verdict(), r.stability * 100.0, r.biomass * 100.0, r.diversity * 100.0));
                             }
+                            if let Some((scar, stage)) = game.scar_at(p) {
+                                ui.small(format!("Sucessão: {}, {} há {:.0} ano(s).", stage.label(), scar.upset.label(), scar.since(game.world_year())));
+                            }
+                            if let Some((toward, days)) = game.passage() {
+                                ui.small(format!("Manadas de passagem rumo a {toward}, por mais {days} dia(s)."));
+                            }
                             let plants: [_; 3] = std::array::from_fn(|n| crate::universe::species::flora(game.planet.seed, biome, n as u8).name);
                             for niche in 0..fauna_niches {
                                 let animal=crate::universe::species::fauna(game.planet.seed,biome,niche);

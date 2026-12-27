@@ -43,7 +43,9 @@ impl Game {
 
     /// Changes whenever any plant was cut or grew.
     pub fn cover_version(&self) -> usize {
-        self.harvested.len().wrapping_add((self.cover_epoch as usize).wrapping_mul(1_000_003))
+        // Each year is a new state of the patches that grow back.
+        let year = self.world_year() as usize;
+        self.harvested.len().wrapping_add((self.cover_epoch as usize).wrapping_mul(1_000_003)).wrapping_add(year.wrapping_mul(7_368_787))
     }
 }
 

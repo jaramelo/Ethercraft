@@ -65,7 +65,7 @@ mod journey;
 pub mod keymap;
 pub mod menu_ui;
 mod mesh_arena;
-mod minimap;
+pub(crate) mod minimap;
 pub mod nav_map;
 pub mod nav_ui;
 pub mod orbital;

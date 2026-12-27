@@ -4,13 +4,17 @@ use super::*;
 use crate::{
     ecomemory::{self, Stump, Toll, OLD_GROWTH_YEARS, PIONEER_YEARS, YEAR_S},
     mothership_store::niche_of,
-    universe::{biome::Biome, climate_v10, foodweb::Web, vegetation::{BARK, FOLIAGE, VINE}},
+    universe::{biome::Biome, climate_v10, foodweb::Web, succession::{self, Stage}, vegetation::{BARK, FOLIAGE, VINE}},
     voxel::{block::Voxel, chunk::ChunkPos, interaction::Cell},
 };
 
+type Key = (u64, ecomemory::PlaceId, i64, Vec<f64>, Stage);
+
 /// State of the animal life of one region, for the field guide.
 pub struct Reading {
-    key: (u64, ecomemory::PlaceId, i64, Vec<f64>),
+    key: Key,
+    /// Set while the land here is growing back.
+    pub stage: Stage,
     pub web: Web,
     pub numbers: Vec<f64>,
     /// 0..=1: how evenly the kinds share the land.
@@ -22,10 +26,11 @@ pub struct Reading {
 }
 
 impl Reading {
-    fn new(key: (u64, ecomemory::PlaceId, i64, Vec<f64>), biome: Biome, at: DVec3) -> Self {
-        let (planet, _, day, left) = &key;
+    fn new(key: Key, biome: Biome, at: DVec3) -> Self {
+        let (planet, _, day, left, stage) = &key;
+        let stage = *stage;
         let web = Web::new(*planet, biome);
-        let numbers = web.numbers_with(*planet, at, *day, left);
+        let numbers = web.numbers_with(*planet, at, *day, &succession::shares(&web, stage, left));
         let natural = web.numbers_with(*planet, at, *day, &[]);
         let mass = |n: &[f64]| n.iter().zip(&web.animals).map(|(n, a)| n * a.size_m.powi(2)).sum::<f64>();
         let total: f64 = numbers.iter().sum();
@@ -35,6 +40,7 @@ impl Reading {
             diversity: spread / (numbers.len().max(2) as f64).ln(),
             biomass: mass(&numbers) / mass(&natural).max(1e-9),
             stability: steady as f64 / numbers.len().max(1) as f64,
+            stage,
             web,
             numbers,
             key,
@@ -45,6 +51,7 @@ impl Reading {
         match self.stability.min(self.biomass) {
             s if s > 0.9 => "íntegro",
             s if s > 0.7 => "sob pressão",
+            _ if self.stage != Stage::Mature && self.key.3.iter().all(|l| *l > 0.5) => "em regeneração",
             s if s > 0.4 => "degradado",
             _ => "em colapso",
         }
@@ -258,6 +265,7 @@ impl Game {
         }
         news.extend(self.works_news(left));
         news.extend(self.cave_news(left));
+        news.extend(self.scar_news(left));
         self.chronicle(format!("Retorno. {}", news.join(" ")));
         news
     }
@@ -273,7 +281,8 @@ impl Game {
         }
         let place = ecomemory::place(biome.surface_id(), at);
         let left = self.biosphere.thinned.get(&place).cloned().unwrap_or_default();
-        let key = (planet, place, self.ecology_day(), left);
+        let stage = self.scar_at(at).map_or(Stage::Mature, |s| s.1);
+        let key = (planet, place, self.ecology_day(), left, stage);
         if self.eco_reading.as_ref().is_none_or(|r| r.key != key) {
             self.eco_reading = Some(Reading::new(key, biome, at));
         }
@@ -418,7 +427,7 @@ mod tests {
     fn a_reading_shows_the_damage() {
         let biome = Biome::from_surface_id(161).unwrap();
         let at = DVec3::new(3.0e6, 5.0e6, 3.6e6);
-        let read = |left: Vec<f64>| Reading::new((V14 | 7919, ecomemory::place(161, at), 500, left), biome, at);
+        let read = |left: Vec<f64>| Reading::new((V14 | 7919, ecomemory::place(161, at), 500, left, Stage::Mature), biome, at);
         let whole = read(Vec::new());
         assert_eq!((whole.biomass, whole.stability, whole.verdict()), (1.0, 1.0, "íntegro"));
         assert!((0.5..=1.0).contains(&whole.diversity));

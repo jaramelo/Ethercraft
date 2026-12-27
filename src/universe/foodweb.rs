@@ -137,6 +137,22 @@ pub fn settler(numbers: &[f64], site: u64) -> Option<u8> {
     (0..numbers.len()).filter(|i| numbers[*i] > 0.0).min_by(|a, b| bid(*a).total_cmp(&bid(*b))).map(|i| i as u8)
 }
 
+/// Which way the migrating kinds walk over this ground on `day`: towards the
+/// coming summer, in the weeks around each equinox.
+pub fn passage(planet: u64, at: DVec3, day: i64) -> Option<DVec3> {
+    let latitude = climate_v10::latitude(planet, at).abs();
+    if !super::formation::v14(planet) || climate_v10::seasons(planet) != 4 || !(0.1..1.1).contains(&latitude) {
+        return None;
+    }
+    let turn = (TAU * day as f64 / climate_v10::year_days(planet)).cos();
+    if turn.abs() < 0.82 {
+        return None;
+    }
+    let up = at.normalize();
+    let toward = climate_v10::pole(planet) * turn.signum();
+    Some((toward - up * toward.dot(up)).normalize())
+}
+
 pub fn migrates(a: &FaunaSpecies) -> bool {
     matches!(a.body, BodyPlan::Grazer | BodyPlan::Glider) && a.id >> 20 & 1 == 0
 }
@@ -144,7 +160,7 @@ pub fn migrates(a: &FaunaSpecies) -> bool {
 fn nectar(a: &FaunaSpecies) -> bool {
     a.body == BodyPlan::Glider && (a.taxon.class == "Insecta" || a.id >> 24 & 3 == 0)
 }
-fn hunts(a: &FaunaSpecies) -> bool {
+pub(super) fn hunts(a: &FaunaSpecies) -> bool {
     !nectar(a) && (a.body == BodyPlan::Predator || matches!(a.diet, Diet::Carnivore | Diet::Insectivore))
 }
 
@@ -238,6 +254,19 @@ mod tests {
         };
         assert!(of(pole, 0.25) > of(pole, 0.75) * 1.5);
         assert!(of(-pole, 0.75) > of(-pole, 0.25) * 1.5);
+    }
+
+    #[test]
+    fn herds_walk_to_the_coming_summer_twice_a_year() {
+        let planet = (0..999).map(|k| 0xA37E << 48 | k).find(|s| climate_v10::seasons(*s) == 4 && climate_v10::year_days(*s) > 16.0).unwrap();
+        let (pole, year) = (climate_v10::pole(planet), climate_v10::year_days(planet));
+        let at = (pole * 0.5 + pole.any_orthonormal_vector()).normalize() * 6.0e6;
+        let on = |d: f64| passage(planet, at, (100.0 * year + d * year).round() as i64);
+        assert!(on(0.0).unwrap().dot(pole) > 0.5, "spring: to the pole");
+        assert!(on(0.5).unwrap().dot(pole) < -0.5, "autumn: away from it");
+        assert!(on(0.25).is_none() && on(0.75).is_none(), "settled in summer and winter");
+        assert!(on(0.0).unwrap().dot(at).abs() < 1.0, "along the ground");
+        assert!(passage(planet, pole * 6.0e6, 0).is_none() && passage(0xA37D << 48, at, 0).is_none());
     }
 
     #[test]

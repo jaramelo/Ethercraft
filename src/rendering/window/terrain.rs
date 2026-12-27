@@ -123,6 +123,7 @@ impl Viewport {
                 harvested: game.harvested.clone(),
                 sprouts: game.sprouts(),
                 cover_version: game.cover_version(),
+                year: game.world_year(),
             });
         }
     }

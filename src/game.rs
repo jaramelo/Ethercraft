@@ -39,6 +39,7 @@ mod waypoints;
 mod world_edit;
 mod cozy;
 mod recall;
+mod succession;
 pub mod bot;
 pub mod drone;
 pub mod marks;
@@ -310,6 +311,8 @@ pub struct Game {
     pub core_open: bool,
     /// Reading of the ground under the player for the backpack's field guide.
     pub eco_reading: Option<ecology::Reading>,
+    /// Patches and passages Vesper already spoke of.
+    pub(crate) seen_changes: std::collections::HashSet<u64>,
     /// Growth owed to crops and hives after a trip (runtime only).
     growth_debt: std::collections::HashMap<crate::stations::StationKey, f64>,
     pub horizon: horizon::Horizon,
@@ -520,6 +523,7 @@ impl Game {
             works: None,
             core_open: false,
             eco_reading: None,
+            seen_changes: Default::default(),
             growth_debt: Default::default(),
             horizon: Default::default(),
             producers: Default::default(),
@@ -1636,6 +1640,7 @@ impl Game {
                 let gravity = self.player_gravity();
                 self.biosphere.noise = self.senses().noise;
                 self.biosphere.day = self.ecology_day();
+                self.biosphere.year = self.world_year();
                 self.biosphere.tick(
                     dt,
                     self.astronaut,

@@ -12,7 +12,7 @@ const PIXELS: usize = 72;
 const METERS_PER_PIXEL: f64 = 6.0;
 const PANEL: f32 = 156.0;
 
-pub(super) fn local_axes(up: DVec3) -> (DVec3, DVec3) {
+pub(crate) fn local_axes(up: DVec3) -> (DVec3, DVec3) {
     let pole = if up.y.abs() > 0.98 {
         DVec3::X
     } else {

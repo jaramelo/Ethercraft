@@ -1,4 +1,10 @@
 # STATUS (23/12/2026)
+- **Migrações e sucessão ecológica (27/12/2026; testes dos módulos afetados passando no Linux com arte provisória; bateria completa não repetida; só universos v14):**
+  - `universe/succession.rs`: clareiras de até 450 m abertas por incêndio rasteiro, praga ou vendaval, a cada 60 a 240 anos; terra nua (2 anos), pioneiras (12), capoeira (40), mata madura; calculado pela data, nada é guardado;
+  - a vegetação rasteira e a fauna seguem o estágio; cinza de incêndio acelera a plantação em 50% até o 12º ano;
+  - `foodweb::passage`: perto dos equinócios as manadas andam rumo ao verão (mundos de quatro estações); em `biosphere.rs` elas contornam paredões e água, andam de dia e de noite, e outras chegam atrás;
+  - `game/succession.rs`: Vesper apresenta clareiras e passagens e conta na volta o que mudou perto do pouso; guia de campo mostra os dois; criativo: `/tp clareira`;
+  - **falta:** árvores antigas e terreno não mudam com o incêndio; lava e erupções não abrem clareira; FPS não medido em GPU real.
 - **Biosfera na Lázaro-09 (27/12/2026; 695 testes passando no Linux com arte provisória, sem os arquivos LFS):**
   - `src/vivarium.rs`: três setores com clima próprio (temperado, árido, frio, caverna, aquário) e teia de produtores, quem os come e caçadores; passos fixos, ciclo de 30 min de jogo ou 1 ano de bordo; sem comida, sem clima ou sem energia a colônia morre;
   - `game/dome.rs`: F numa criatura de até 3 m colhe uma amostra viva (6 cápsulas); quarentena a bordo revela se está contaminada, tratamento custa 2 resinas; o que a biosfera produz vai para o depósito e cada setor em equilíbrio recicla mais 10% da água do núcleo;

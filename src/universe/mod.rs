@@ -41,6 +41,7 @@ pub mod ruins;
 pub mod ruins_v9;
 pub mod seed_world;
 pub mod species;
+pub mod succession;
 pub mod star_system;
 pub mod taxonomy;
 pub mod wildlife;

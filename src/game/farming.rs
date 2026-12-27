@@ -234,7 +234,8 @@ impl Game {
             let same = |a, b| near(a, b, 0).is_some_and(|v| v.id == voxel.id && v.orientation == voxel.orientation);
             let rows = (same(1, 0) || same(-1, 0)) != (same(0, 1) || same(0, -1));
             let bees = (-4..=4).any(|a| (-4..=4).any(|b| (-1..=2).any(|h| near(a, b, h).is_some_and(|v| v.id == crate::rendering::building_blocks::HIVE))));
-            let care = if rows { 1.5 } else { 1.0 } * if bees { 1.25 } else { 1.0 };
+            let ash = if greenhouse || hydroponic { 1.0 } else { self.ash(crate::voxel::interaction::Cell { chunk: pos, xyz }.center(grid)) };
+            let care = if rows { 1.5 } else { 1.0 } * if bees { 1.25 } else { 1.0 } * ash;
             let owed = self.owed_growth(&key);
             let age = self.crops.entry(key).or_insert(0.0);
             let climate = if species.cultivar == 0 {
