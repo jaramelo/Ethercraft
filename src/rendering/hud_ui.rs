@@ -1630,6 +1630,13 @@ impl HudUi {
                                 ui.label(format!("Flora: {} | {:?} | {:.1} m",plant.name,plant.form,plant.height_m));
                                 if crate::universe::formation::geology(game.planet.seed) { ui.small(crate::universe::plant_genome::tree_in(biome,&plant.taxon,plant.id).describe()); }
                             }
+                            let kelvin = crate::universe::planet::Planet::atmosphere_from_seed(game.planet.seed).surface_temperature_k;
+                            let damp = crate::universe::ecology::community(&game.generator, game.planet.radius_m, p).kind.is_damp();
+                            // 1: a tree that keeps to its stand.
+                            if let Some(id) = crate::universe::arbor::at(game.planet.seed, kelvin, damp, p, 1) {
+                                let a = &crate::universe::arbor::ARBORS[id];
+                                ui.label(format!("Árvore deste bosque: {} ({}) | {:.0}-{:.0} m", a.name, a.latin, a.height.0, a.height.1));
+                            }
                             ui.separator();
                             for niche in 0..fauna_niches {
                                 let animal=crate::universe::species::fauna(game.planet.seed,biome,niche);

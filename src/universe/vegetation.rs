@@ -91,6 +91,13 @@ mod memo {
 }
 
 pub fn stamp(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator, radius: f64) {
+    // v14 crowns reach farther than two sites can promise.
+    stamp_from(chunk, pos, generator, radius, if super::formation::v14(generator.seed()) { 3 } else { 2 });
+}
+
+/// `sites`: how many tree sites around the chunk are asked. The 4 of the
+/// border test skips the shortcut that 3 takes.
+fn stamp_from(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator, radius: f64, sites: i64) {
     if radius <= 400.0 || super::formation::is_flesh_world(generator.seed()) {
         return;
     }
@@ -197,9 +204,10 @@ pub fn stamp(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator, 
     }
     // Every chunk checks the same nearby global sites, including neighbors.
     let site = (center / SITE_M).floor();
-    for z in -2..=2 {
-        for y in -2..=2 {
-            for x in -2..=2 {
+    let v14_world = super::formation::v14(generator.seed());
+    for z in -sites..=sites {
+        for y in -sites..=sites {
+            for x in -sites..=sites {
                 let key = [site.x as i64 + x, site.y as i64 + y, site.z as i64 + z];
                 let hash = spatial_seed(generator.seed(), 0x464f_5245_5354, key[0], key[1], key[2]);
                 let modern = super::formation::modern(generator.seed());
@@ -213,6 +221,15 @@ pub fn stamp(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator, 
                     let jitter =
                         |shift: u32| (((hash >> shift) & 1023) as f64 / 1023.0 - 0.5) * 5.0;
                     sample += DVec3::new(jitter(0), jitter(10), jitter(20));
+                }
+                if sites == 3 {
+                    // Too far to matter, told without asking the terrain: half
+                    // a chunk + crown + clump aside, + height above, + root below.
+                    let off = sample - center;
+                    let rise = off.dot(center) / center.length();
+                    if !(-56.0..34.0).contains(&rise) || off.length_squared() - rise * rise > 50.0 * 50.0 {
+                        continue;
+                    }
                 }
                 let core = Vec3d::new(sample.x, sample.y, sample.z);
                 let surface = memo::surface(generator, radius, core);
@@ -329,6 +346,9 @@ pub fn stamp(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator, 
                                 > 2.0
                         })
                     {
+                        continue;
+                    }
+                    if v14_world && scale > 0.5 && stamp_arbor(chunk, pos, generator, &grid, &mut column_dirs, root, hash, scale, biome, community, atmosphere.surface_temperature_k) {
                         continue;
                     }
                     let variation = if modern {
@@ -751,6 +771,84 @@ pub fn stamp(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator, 
             }
         }
     }
+}
+
+/// Plants one of the `arbor` lineages. False leaves the place to the ordinary
+/// flora: blossom and glowing groves, dead and fallen trees, other stands.
+#[allow(clippy::too_many_arguments)]
+fn stamp_arbor(
+    chunk: &mut ChunkData,
+    pos: ChunkPos,
+    generator: &PlanetGenerator,
+    grid: &crate::voxel::cubesphere::Grid,
+    dirs: &mut ColumnDirs,
+    root: DVec3,
+    hash: u64,
+    scale: f64,
+    biome: super::biome::Biome,
+    community: Option<super::ecology::Community>,
+    kelvin: f64,
+) -> bool {
+    use super::{arbor, ecology::SubBiome as S};
+    let seed = generator.seed();
+    let Some(c) = community else { return false };
+    if hash % 37 == 0 || hash % 29 == 0 || matches!(biome.surface_id(), 166 | 229 | 241) || c.kind == S::BioluminescentPrairie
+        || matches!(c.kind, S::Woodland | S::Meadow | S::CoastalGrove) && super::landscape::sample(seed, Vec3d::new(root.x, root.y, root.z)).blossom
+    {
+        return false;
+    }
+    let Some(id) = arbor::at(seed, kelvin, c.kind.is_damp(), root, hash) else { return false };
+    let kind = &arbor::ARBORS[id];
+    let context = super::planet_context::get(seed);
+    let tree = arbor::Tree::new(kind, scale * context.map_or(1.0, |c| super::planet_context::tree_height_factor(c.gravity_g)), hash);
+    let center = grid.chunk_center(pos);
+    // Below the root too: a leg or an arch foot may stand on lower ground.
+    let (deep, high) = (-3.0, tree.height + 3.0);
+    if root.distance(center) > high.hypot(tree.reach) + CHUNK_SIZE as f64 * 0.87 {
+        return true;
+    }
+    let up = root.normalize();
+    let side = if up.y.abs() < 0.9 { DVec3::Y } else { DVec3::X };
+    let east = side.cross(up).normalize();
+    let north = up.cross(east);
+    let leaf = kind.leaves[usize::from(!kind.glows && hash % 5 == 0)];
+    let leaf = context.map_or(leaf, |c| super::plant_genome::star_leaf(leaf, c.star, crate::core::seed::mix64(seed ^ u64::from(leaf))));
+    let size = CHUNK_SIZE as f64;
+    let at = grid.locate(root);
+    let face = crate::voxel::cubesphere::split(pos.x);
+    // Cells narrow towards the cube corners, like the bounds in `stamp`.
+    let reach = (tree.reach + 1.0) / 0.7;
+    let span = |middle: f64, low: f64, high: f64| (middle + low).floor().clamp(0.0, size) as usize..(middle + high).ceil().clamp(0.0, size) as usize;
+    let (xs, ys) = if at.face == face.0 {
+        (span(at.a - face.1 as f64 * size, -reach, reach), span(at.b - pos.y as f64 * size, -reach, reach))
+    } else {
+        (0..CHUNK_SIZE, 0..CHUNK_SIZE)
+    };
+    for z in span(at.r - pos.z as f64 * size, deep - 1.0, high + 1.0) {
+        for y in ys.clone() {
+            for x in xs.clone() {
+                let old = chunk.get(x, y, z);
+                if old.is_solid() && !matches!(old.id, FOLIAGE | VINE) {
+                    continue;
+                }
+                let d = dirs.point(x, y, z) - root;
+                let p = DVec3::new(d.dot(east), d.dot(up), d.dot(north));
+                if p.y < deep {
+                    continue;
+                }
+                let (id, state_data) = match tree.part(p) {
+                    Some(arbor::Part::Wood) => (BARK, kind.bark),
+                    Some(_) if old.is_solid() || p.y < 0.0 => continue,
+                    Some(arbor::Part::Leaf) => (FOLIAGE, leaf),
+                    Some(arbor::Part::Pod) => (FOLIAGE, kind.leaves[1]),
+                    Some(arbor::Part::Vine) => (VINE, leaf),
+                    None => continue,
+                };
+                chunk.set(x, y, z, Voxel { id, orientation: 0, state_data });
+            }
+        }
+    }
+    true
 }
 
 /// Trees of one site: a lone tree, or a clump with a main tree, adults,
@@ -1294,6 +1392,45 @@ pub fn footprints_near(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// No v14 tree is cut at a chunk border: asking farther sites adds nothing.
+    #[test]
+    fn new_lineages_grow_whole_across_chunk_borders() {
+        use crate::{core::seed::mix64, voxel::cubesphere::Grid};
+        let (mut wooded, mut spent, mut kinds) = (0, [0.0_f64; 2], std::collections::BTreeSet::new());
+        for world in (0..6).flat_map(|s| crate::universe::star_system::StarSystem::generate_version(mix64(s ^ 0x7E44A), 14, true).planets.into_iter().take(2)) {
+            let old = PlanetGenerator::new(world.seed & 0x0000_ffff_ffff_ffff | 0xA37D << 48);
+            let (generator, grid) = (PlanetGenerator::new(world.seed), Grid::new(world.radius_m));
+            let kelvin = Planet::atmosphere_from_seed(world.seed).surface_temperature_k;
+            for k in 0..60_u64 {
+                let part = |i| crate::core::seed::unit_float(mix64(k * 3 + i)) - 0.5;
+                let d = DVec3::new(part(0), part(1), part(2)).normalize();
+                let root = d * generator.surface_radius(Vec3d::new(d.x, d.y, d.z), world.radius_m);
+                let c = crate::universe::ecology::community(&generator, world.radius_m, root);
+                let kind = super::super::arbor::at(world.seed, kelvin, c.kind.is_damp(), root, 1);
+                if c.trees < 0.1 || kind.is_none() { continue; }
+                kinds.extend(kind);
+                let top = grid.chunk(root);
+                for up in 0..2 {
+                    let pos = ChunkPos::new(top.x, top.y, top.z + up);
+                    let mut near = ChunkData::empty();
+                    let mut far = ChunkData::empty();
+                    let clock = std::time::Instant::now();
+                    stamp_from(&mut ChunkData::empty(), pos, &old, world.radius_m, 2);
+                    spent[0] += clock.elapsed().as_secs_f64();
+                    let clock = std::time::Instant::now();
+                    stamp(&mut near, pos, &generator, world.radius_m);
+                    spent[1] += clock.elapsed().as_secs_f64();
+                    stamp_from(&mut far, pos, &generator, world.radius_m, 4);
+                    let same = near.voxels().iter().zip(far.voxels()).all(|(a, b)| a == b);
+                    assert!(same, "a tree is cut at {pos:?} of {:x}", world.seed);
+                    wooded += i32::from(near.voxels().iter().any(|v| v.id == BARK));
+                }
+            }
+        }
+        println!("ARBOR wooded {wooded} kinds {kinds:?} v13 {:.2} s v14 {:.2} s", spent[0], spent[1]);
+        assert!(wooded >= 10 && kinds.len() >= 6, "{wooded} chunks, {kinds:?}");
+    }
 
     #[test]
     #[ignore]

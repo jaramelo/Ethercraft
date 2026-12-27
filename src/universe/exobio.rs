@@ -643,7 +643,7 @@ mod tests {
         let met = |c: &ExobiologySpawnContext| (0..600u64).filter(|h| usize::from(draw(mix64(*h), c, |_| true).unwrap()) >= COMPENDIA).count();
         assert_eq!(met(&old), 0);
         assert!(met(&new) > 20, "{}", met(&new));
-        assert_eq!((known(0xA37C << 48), known(0xA37D << 48)), (216, COUNT));
+        assert_eq!((known(0xA37C << 48), known(0xA37D << 48), known(0xA37E << 48)), (216, COUNT, COUNT));
         for p in &PHYLA[COMPENDIA..] {
             assert!(matches!(p.quirk(), Some(Quirk::Pupate | Quirk::Plated)), "{}", p.latin);
         }

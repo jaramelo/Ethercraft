@@ -3,6 +3,7 @@ pub mod animal_model;
 pub mod archives;
 pub mod biome;
 pub mod caves;
+pub mod arbor;
 pub mod exobio;
 pub mod exobio_body;
 pub mod exobio_table;

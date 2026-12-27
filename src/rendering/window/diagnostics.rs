@@ -460,6 +460,16 @@ impl Diagnostics {
                                     best = Some((site.center, 1.0));
                                     break;
                                 }
+                            } else if kind == "arbor" {
+                                // The densest stand of a v14 lineage (AETHER_ARBOR=<id> picks one).
+                                let kelvin = crate::universe::planet::Planet::atmosphere_from_seed(game.planet.seed).surface_temperature_k;
+                                let c = crate::universe::ecology::community(&game.generator, game.planet.radius_m, home);
+                                let want = std::env::var("AETHER_ARBOR").ok().and_then(|v| v.parse::<usize>().ok());
+                                let id = crate::universe::arbor::at(game.planet.seed, kelvin, c.kind.is_damp(), home, 1);
+                                if id.is_some_and(|id| want.is_none_or(|w| w == id)) && best.map_or(true, |(_, score)| c.trees > score) {
+                                    eprintln!("[WORLDGEN] stand of {} {:?} trees {:.2}", crate::universe::arbor::ARBORS[id.unwrap()].latin, c.kind, c.trees);
+                                    best = Some((home, c.trees));
+                                }
                             } else if kind == "meadow" {
                                 let tufts = crate::universe::ground_cover::discover(game.planet.seed, game.planet.radius_m, home).iter().filter(|p| p.species.is_some()).count() as f64;
                                 if best.map_or(true, |(_, most)| tufts > most) { best = Some((home, tufts)); }
