@@ -29,6 +29,8 @@ pub enum MenuCommand {
     QuitToMenu,
     LoadSave,
     Quit,
+    /// The last save failed and the player leaves all the same.
+    QuitUnsaved,
     ToggleFullscreen,
     LoadUniverse(PathBuf),
     TrashUniverse(PathBuf),
@@ -173,6 +175,8 @@ pub struct MenuUi {
     library: Vec<crate::universe_library::Entry>,
     confirm_trash: Option<PathBuf>,
     pub library_message: String,
+    /// Leaving was stopped because the save failed.
+    pub unsaved: bool,
     page: Page,
     new_seed: String,
     new_creative: bool,
@@ -212,6 +216,7 @@ impl MenuUi {
             library: Vec::new(),
             confirm_trash: None,
             library_message: String::new(),
+            unsaved: false,
             page: Page::default(),
             new_seed: String::new(),
             new_creative: false,
@@ -730,6 +735,33 @@ impl MenuUi {
             });
     }
 
+    fn draw_unsaved(&mut self, ctx: &egui::Context) {
+        egui::Window::new("O jogo não foi salvo")
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .default_width(460.0)
+            .resizable(false)
+            .collapsible(false)
+            .show(ctx, |ui| {
+                ui.colored_label(AMBER, "Não consegui gravar seu progresso no disco. Se sair agora, você perde o que fez desde o último save.");
+                if let Some(error) = crate::session_save::last_error() {
+                    ui.small(error);
+                }
+                ui.small("Confira se há espaço no disco e se a pasta do save permite gravação.");
+                ui.separator();
+                ui.horizontal(|ui| {
+                    if ui.button("Salvar de novo e sair").clicked() {
+                        self.commands.push(MenuCommand::Quit);
+                    }
+                    if ui.button("Voltar ao jogo").clicked() {
+                        self.unsaved = false;
+                    }
+                    if ui.button("Sair sem salvar").clicked() {
+                        self.commands.push(MenuCommand::QuitUnsaved);
+                    }
+                });
+            });
+    }
+
     /// Show the overlay if the game is in a menu state; the 3D world behind
     /// is untouched (the sim is simply not stepped while paused).
     #[allow(clippy::too_many_arguments)]
@@ -760,6 +792,10 @@ impl MenuUi {
         let full_output = ctx.run(raw_input, |ctx| {
             if mode == MenuMode::Loading {
                 self.draw_loading(ctx);
+                return;
+            }
+            if self.unsaved {
+                self.draw_unsaved(ctx);
                 return;
             }
             if mode == MenuMode::MainMenu && page == Page::System {

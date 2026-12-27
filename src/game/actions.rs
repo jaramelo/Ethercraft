@@ -56,10 +56,10 @@ impl Game {
                     self.drops.grab(index);
                     return true;
                 }
-                let drop = self.drops.items.remove(index);
-                self.inventory.add_worn(drop.id, drop.wear);
-                self.progress.xp += 2;
-                self.sounds.push(Sfx::Pickup);
+                if self.drops.take(index, &mut self.inventory) {
+                    self.progress.xp += 2;
+                    self.sounds.push(Sfx::Pickup);
+                }
                 true
             }
             Some(Aim::Prop(index)) => {

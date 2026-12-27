@@ -12,7 +12,7 @@ struct WriteJob {
     seed: u64,
     fluids: FluidWorld,
     drops: Drops,
-    ack: Option<mpsc::Sender<()>>,
+    ack: Option<mpsc::Sender<bool>>,
 }
 static WRITER: OnceLock<mpsc::SyncSender<WriteJob>> = OnceLock::new();
 static SAVE_ERROR: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
@@ -49,10 +49,11 @@ pub fn stacks(at: glam::DVec3, id: u16, mut left: u32, wear: u16) -> Drops {
     all
 }
 
-pub fn save(game: &Game, dir: Option<&Path>, flush: bool) {
-    let Some(dir) = dir else { return };
+/// False when a flushed save did not reach the disk.
+pub fn save(game: &Game, dir: Option<&Path>, flush: bool) -> bool {
+    let Some(dir) = dir else { return true };
     let Some(state) = mothership_store::snapshot(game) else {
-        return;
+        return true;
     };
     let sender = WRITER.get_or_init(|| {
         let (tx, rx) = mpsc::sync_channel::<WriteJob>(8);
@@ -69,11 +70,11 @@ pub fn save(game: &Game, dir: Option<&Path>, flush: bool) {
                         Ok(())
                     })();
                     report(&result);
-                    if let Err(error) = result {
+                    if let Err(error) = &result {
                         eprintln!("Save failed: {error}");
                     }
                     if let Some(ack) = job.ack {
-                        let _ = ack.send(());
+                        let _ = ack.send(result.is_ok());
                     }
                 }
             })
@@ -91,19 +92,23 @@ pub fn save(game: &Game, dir: Option<&Path>, flush: bool) {
     };
     if flush {
         if sender.send(job).is_ok() {
-            if done.recv().is_err() {
-                report(&Err(std::io::Error::other(
-                    "O serviço de salvamento foi interrompido.",
-                )));
+            if let Ok(written) = done.recv() {
+                return written;
             }
+            report(&Err(std::io::Error::other(
+                "O serviço de salvamento foi interrompido.",
+            )));
         } else {
             report(&Err(std::io::Error::other(
                 "O serviço de salvamento não está disponível.",
             )));
         }
-    } else if sender.try_send(job).is_err() {
+        return false;
+    }
+    if sender.try_send(job).is_err() {
         eprintln!("Save queue busy; retrying at next autosave.");
     }
+    true
 }
 pub fn drops_path(dir: &Path, planet: u64) -> std::path::PathBuf {
     dir.join(format!("items-{planet:016x}.ron"))
@@ -140,7 +145,10 @@ mod tests {
         let total: u32 = game.inventory.slots.iter().map(|s| u32::from(s.count)).sum();
         game.respawn();
         let dir = std::env::temp_dir().join(format!("aether-death-{}", std::process::id()));
-        save(&game, Some(&dir), true);
+        assert!(save(&game, Some(&dir), true));
+        // A folder that cannot exist: under a file.
+        assert!(!save(&game, Some(&drops_path(&dir, game.planet.seed).join("x")), true));
+        assert!(last_error().is_some());
         let mut back = Game::new(game.planet.clone(), 42);
         load_drops(&mut back, Some(&dir));
         let found: u32 = back.dropped_items.iter().map(|(_, s)| u32::from(s.count)).sum();

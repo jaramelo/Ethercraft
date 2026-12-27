@@ -575,7 +575,11 @@ pub fn run(
                 WindowEvent::CloseRequested => {
                     if !automated { crate::preferences::Preferences::capture(&game, window.fullscreen().is_some()).save(); }
                     online.quit(&mut game, &mut chunks);
-                    crate::session_save::save(&game, save_dir.as_deref(), true); target.exit();
+                    if crate::session_save::save(&game, save_dir.as_deref(), true) || automated {
+                        target.exit();
+                    } else {
+                        viewport.menu_ui.unsaved = true;
+                    }
                 },
                 WindowEvent::Resized(size) => {
                     viewport.resize(size);
@@ -694,7 +698,12 @@ pub fn run(
                                 world_seed = game.navigation.galaxy_seed();
                             }
                             Destination::NewUniverse(seed) => {
-                                crate::session_save::save(&game, save_dir.as_deref(), true);
+                                if !crate::session_save::save(&game, save_dir.as_deref(), true) {
+                                    viewport.menu_ui.unsaved = true;
+                                    load.destination = Destination::Current;
+                                    load.applied = true;
+                                    return;
+                                }
                                 if let Some(root)=library_root.as_deref() {
                                     match crate::universe_library::create(root,seed) {
                                         Ok(path)=>save_dir=Some(path),
@@ -757,6 +766,11 @@ pub fn run(
                     game.inventory_open = true;
                 }
                 // With company the world does not wait for anybody's menus.
+                // The warning lives in the pause menu.
+                if viewport.menu_ui.unsaved && app_state == AppState::Playing {
+                    app_state = AppState::Paused;
+                    if cursor_grabbed { cursor_grabbed = false; capture_mouse(&window, false); }
+                }
                 let hands_off = app_state == AppState::Paused || game.paused_by_panel();
                 let stepping = matches!(app_state, AppState::Playing | AppState::Paused) && (live || !hands_off);
                 if live && hands_off {
@@ -1145,9 +1159,13 @@ pub fn run(
                         MenuCommand::Quit => {
                             if !automated { crate::preferences::Preferences::capture(&game, window.fullscreen().is_some()).save(); }
                             online.quit(&mut game, &mut chunks);
-                            crate::session_save::save(&game, save_dir.as_deref(), true);
-                            target.exit();
+                            if crate::session_save::save(&game, save_dir.as_deref(), true) || automated {
+                                target.exit();
+                            } else {
+                                viewport.menu_ui.unsaved = true;
+                            }
                         },
+                        MenuCommand::QuitUnsaved => target.exit(),
                         MenuCommand::ToggleFullscreen => {
                             window.set_fullscreen(if window.fullscreen().is_some() { None } else { Some(winit::window::Fullscreen::Borderless(None)) });
                         }
@@ -1155,7 +1173,10 @@ pub fn run(
                             if let Some(root)=library_root.as_deref() {
                                 match crate::universe_library::validated(root,&path) {
                                     Ok(entry)=>{
-                                        crate::session_save::save(&game,save_dir.as_deref(),true);
+                                        if !crate::session_save::save(&game,save_dir.as_deref(),true) {
+                                            viewport.menu_ui.library_message="O universo atual não pôde ser salvo; nada foi trocado.".into();
+                                            continue;
+                                        }
                                         previous_save_dir=save_dir.clone();
                                         save_dir=Some(entry.path);
                                         journey=Some(super::journey::Journey::new(super::journey::Destination::Saved));
