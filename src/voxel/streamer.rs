@@ -504,7 +504,8 @@ impl SurfaceShell {
         // World-trees rise far above the shell: keep what is near the eye.
         if pos.z.abs_diff(center.z) <= 4 + slack as u64
             && horizontal <= 5.0 * CHUNK_METERS
-            && crate::universe::megaslots::chunk_has_tree(&self.generator, self.radius_m, chunk)
+            && (crate::universe::megaslots::chunk_has_tree(&self.generator, self.radius_m, chunk)
+                || crate::universe::builders::chunk_has_tower(&self.generator, self.radius_m, chunk))
         {
             return true;
         }

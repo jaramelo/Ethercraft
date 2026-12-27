@@ -1659,6 +1659,13 @@ impl HudUi {
                             }
                         });
                     }
+                    if let Some((kind, lines)) = game.nest_reading() {
+                        egui::CollapsingHeader::new(kind.label()).default_open(true).show(ui, |ui| {
+                            for line in lines {
+                                ui.label(line);
+                            }
+                        });
+                    }
                     egui::CollapsingHeader::new("Guia de especies locais (base procedural)").show(ui,|ui| {
                         let p=game.astronaut; let biome=game.generator.biome_at(crate::core::math::Vec3d::new(p.x,p.y,p.z));
                         ui.label(biome.name());

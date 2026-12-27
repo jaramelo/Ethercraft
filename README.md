@@ -1,7 +1,7 @@
 # Aether-Voxel: Hard Frontier
 
-> **Geração atual:** universos novos usam a worldgen **v14**
-> ([WORLDGEN_V10.md](docs/WORLDGEN_V10.md)). Saves antigos preservam a
+> **Geração atual:** universos novos usam a worldgen **v15**
+> ([WORLDGEN_V10.md](docs/WORLDGEN_V10.md), [COLONIAS_V15.md](docs/COLONIAS_V15.md)). Saves antigos preservam a
 > versão com que nasceram (v9 e anteriores ficam congeladas);
 > `AETHER_WORLDGEN=9` cria um universo v9.
 > Algumas descrições históricas abaixo ainda se referem ao protótipo antigo.

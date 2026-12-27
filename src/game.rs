@@ -41,6 +41,7 @@ mod cozy;
 mod recall;
 mod succession;
 pub mod bot;
+mod builders;
 pub mod drone;
 pub mod marks;
 pub mod space_harvest;
@@ -313,6 +314,8 @@ pub struct Game {
     pub eco_reading: Option<ecology::Reading>,
     /// Patches and passages Vesper already spoke of.
     pub(crate) seen_changes: std::collections::HashSet<u64>,
+    /// The colony of builders around the player (see `game::builders`).
+    pub(crate) nest: Option<builders::Nest>,
     /// Growth owed to crops and hives after a trip (runtime only).
     growth_debt: std::collections::HashMap<crate::stations::StationKey, f64>,
     pub horizon: horizon::Horizon,
@@ -524,6 +527,7 @@ impl Game {
             core_open: false,
             eco_reading: None,
             seen_changes: Default::default(),
+            nest: None,
             growth_debt: Default::default(),
             horizon: Default::default(),
             producers: Default::default(),
@@ -1593,6 +1597,7 @@ impl Game {
             }
         });
         let bat_before = self.environment.battery;
+        self.environment.refuge_k = self.nest_air();
         let damage = self.environment.tick(
             dt,
             self.astronaut.to_array(),

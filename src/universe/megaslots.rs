@@ -57,18 +57,18 @@ pub struct Slot {
 
 /// The surface cell of `p` on an equiangular cube: its hash and slot centre.
 /// (Cells of a 3D lattice leave whole regions around the axes without any.)
-fn cell_of(seed: u64, radius: f64, p: DVec3) -> (u64, DVec3) {
+pub(super) fn cell_of(seed: u64, domain: u64, radius: f64, p: DVec3, side_m: f64, margin: f64) -> (u64, DVec3) {
     let a = p.abs();
     let axis = if a.x >= a.y && a.x >= a.z { 0 } else if a.y >= a.z { 1 } else { 2 };
     let side = p[axis].signum();
     let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
     let quarter = std::f64::consts::FRAC_PI_2;
-    let count = (quarter * radius / CELL).floor().max(1.0);
+    let count = (quarter * radius / side_m).floor().max(1.0);
     let size = quarter / count;
     let index = |i: usize| (((p[i] / a[axis]).atan() + quarter * 0.5) / size).floor().clamp(0.0, count - 1.0);
     let (i, j) = (index(u), index(v));
-    let hash = crate::core::seed::spatial_seed(seed, DOMAIN, axis as i64 * 2 + i64::from(side > 0.0), i as i64, j as i64);
-    let inner = MARGIN / (quarter * radius / count);
+    let hash = crate::core::seed::spatial_seed(seed, domain, axis as i64 * 2 + i64::from(side > 0.0), i as i64, j as i64);
+    let inner = margin / (quarter * radius / count);
     let place = |cell: f64, salt| ((cell + inner + (1.0 - 2.0 * inner) * unit(hash, salt)) * size - quarter * 0.5).tan();
     let mut center = DVec3::ZERO;
     (center[axis], center[u], center[v]) = (side, place(i, 1), place(j, 2));
@@ -137,7 +137,7 @@ pub fn slot_at(generator: &PlanetGenerator, radius: f64, p: DVec3) -> Option<Slo
         return None;
     }
     let q = p.normalize_or_zero() * radius;
-    let (hash, center) = cell_of(seed, radius, q);
+    let (hash, center) = cell_of(seed, DOMAIN, radius, q, CELL, MARGIN);
     if center.distance(q) > REACH {
         return None;
     }
@@ -175,6 +175,25 @@ fn settle(generator: &PlanetGenerator, radius: f64, hash: u64, center: DVec3) ->
     slot
 }
 
+/// The cells whose centre lies within `reach_m` of `q`.
+pub(super) fn cells_near(seed: u64, domain: u64, radius: f64, q: DVec3, reach_m: f64, side_m: f64, margin: f64) -> Vec<(u64, DVec3)> {
+    let (east, north) = frame(q.normalize());
+    // Probes closer than the smallest cell side, so none is skipped.
+    let step = side_m * 0.6;
+    let k = (reach_m / step).ceil() as i32 + 1;
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for x in -k..=k {
+        for y in -k..=k {
+            let (hash, center) = cell_of(seed, domain, radius, q + (east * f64::from(x) + north * f64::from(y)) * step, side_m, margin);
+            if center.distance(q) <= reach_m && seen.insert(hash) {
+                out.push((hash, center));
+            }
+        }
+    }
+    out
+}
+
 /// Every slot within `reach_m` of `near`, nearest first.
 pub fn near(generator: &PlanetGenerator, radius: f64, near: DVec3, reach_m: f64) -> Vec<Slot> {
     let seed = generator.seed();
@@ -182,20 +201,7 @@ pub fn near(generator: &PlanetGenerator, radius: f64, near: DVec3, reach_m: f64)
         return Vec::new();
     }
     let q = near.normalize_or_zero() * radius;
-    let (east, north) = frame(q.normalize());
-    // Probes closer than the smallest cell side, so none is skipped.
-    let step = CELL * 0.6;
-    let k = (reach_m / step).ceil() as i32 + 1;
-    let mut seen = std::collections::HashSet::new();
-    let mut out = Vec::new();
-    for x in -k..=k {
-        for y in -k..=k {
-            let (hash, center) = cell_of(seed, radius, q + (east * f64::from(x) + north * f64::from(y)) * step);
-            if center.distance(q) <= reach_m && seen.insert(hash) {
-                out.extend(settle(generator, radius, hash, center));
-            }
-        }
-    }
+    let mut out: Vec<Slot> = cells_near(seed, DOMAIN, radius, q, reach_m, CELL, MARGIN).into_iter().filter_map(|(hash, center)| settle(generator, radius, hash, center)).collect();
     out.sort_by(|a, b| a.center.distance_squared(q).total_cmp(&b.center.distance_squared(q)));
     out
 }

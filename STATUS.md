@@ -1,4 +1,9 @@
 # STATUS (23/12/2026)
+- **Animais arquitetos (27/12/2026; testes dos módulos afetados passando no Linux com arte provisória; bateria completa não repetida; worldgen v15, só universos novos):**
+  - `universe/builders.rs`: catedrais de cupins (torre, chaminé, jardim de fungos, câmara da rainha) e cidades subterrâneas de roedores; ver `docs/COLONIAS_V15.md`;
+  - `game/builders.rs`: a colônia levanta torres e galerias com as décadas, fecha buracos, manda guardas contra quem abre a parede, pode ser exterminada e é abandonada em ciclos; o interior fica a 29 °C; as operárias pressentem a próxima mudança do tempo; painel em Expedição; criativo: `/tp colonia`;
+  - `Environment::sky` separa a regra do tempo do passo de simulação, sem mudar o resultado;
+  - **falta:** represas e ninhos de aves; as operárias não carregam material à vista; à distância a silhueta mostra só a torre do ano 0; FPS não medido em GPU real.
 - **Migrações e sucessão ecológica (27/12/2026; testes dos módulos afetados passando no Linux com arte provisória; bateria completa não repetida; só universos v14):**
   - `universe/succession.rs`: clareiras de até 450 m abertas por incêndio rasteiro, praga ou vendaval, a cada 60 a 240 anos; terra nua (2 anos), pioneiras (12), capoeira (40), mata madura; calculado pela data, nada é guardado;
   - a vegetação rasteira e a fauna seguem o estágio; cinza de incêndio acelera a plantação em 50% até o 12º ano;

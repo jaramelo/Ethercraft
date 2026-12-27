@@ -1313,7 +1313,8 @@ fn push_wonder_silhouettes(
         .into_iter()
         .flat_map(|site| site.silhouette());
     let trees = crate::universe::megaslots::silhouettes(generator, radius_m, player, 6_000.0);
-    for part in wonders.chain(citadels).chain(towers_v10).chain(trees) {
+    let nests = crate::universe::builders::silhouettes(generator, radius_m, player, 3_000.0);
+    for part in wonders.chain(citadels).chain(towers_v10).chain(trees).chain(nests) {
         let mid = part.base + part.axis * (part.length * 0.5);
         if loaded.contains_key(&grid.chunk(mid)) || loaded.contains_key(&grid.chunk(part.base + part.axis * 1.5)) {
             continue;

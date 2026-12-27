@@ -25,7 +25,7 @@ impl Game {
     /// The cave community at `at`; none at the surface or before v14.
     pub fn cave_community(&self, at: DVec3) -> Option<Community> {
         let (planet, radius) = (self.planet.seed, self.planet.radius_m);
-        if !crate::universe::formation::v14(planet) {
+        if !crate::universe::formation::v14(planet) || self.in_nest(at) {
             return None;
         }
         let depth = self.generator.surface_radius(to_core(at.normalize()), radius) - at.length();

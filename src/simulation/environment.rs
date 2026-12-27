@@ -25,6 +25,24 @@ pub enum Weather {
     IonStorm,
 }
 
+impl Weather {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Clear => "Céu limpo",
+            Self::DustStorm => "Tempestade de poeira",
+            Self::AcidRain => "Chuva ácida",
+            Self::CryoBlizzard => "Nevasca",
+            Self::Rain => "Chuva",
+            Self::Fog => "Névoa",
+            Self::AshFall => "Chuva de cinzas",
+            Self::MethaneRain => "Chuva de metano",
+            Self::VolatileSnow => "Neve de voláteis",
+            Self::ElectricStorm => "Tempestade elétrica",
+            Self::IonStorm => "Tempestade iônica",
+        }
+    }
+}
+
 /// Hazard levels 0..=5 of a world, in `equipment::HAZARDS` order (heat,
 /// cold, pressure, radiation, corrosion). Derived from the planet's real
 /// surface temperature and pressure plus its class chemistry. A Mark N suit
@@ -101,6 +119,8 @@ pub struct Environment {
     pub battery: f64,
     pub dose_msv: f64,
     pub temperature_k: f64,
+    /// Air temperature of a place that keeps its own, whatever the sky does.
+    pub refuge_k: Option<f64>,
     pub daylight: f64,
     pub weather: Weather,
     /// Too little air for storms or rain.
@@ -165,6 +185,7 @@ impl Environment {
             battery: 100.0,
             dose_msv: 0.0,
             temperature_k: 273.0,
+            refuge_k: None,
             daylight: 1.0,
             weather: Weather::Clear,
             airless: false,
@@ -181,27 +202,13 @@ impl Environment {
         }
     }
 
-    pub fn tick(
-        &mut self,
-        dt: f64,
-        position: [f64; 3],
-        mass_ratio: f64,
-        base_temperature: f64,
-        exposed: bool,
-    ) -> f64 {
-        if !dt.is_finite() || dt <= 0.0 {
-            return 0.0;
-        }
-        let dt = dt.min(0.05);
-        if !self.time_frozen {
-            self.time_s += dt;
-        }
-        self.daylight = self.sun_elevation(position).max(0.0);
-        let epoch = (self.time_s / 120.0).floor() as u64;
+    /// Weather and extreme event at a place and time. Nothing else decides it.
+    fn sky(&self, time_s: f64, position: [f64; 3], base_temperature: f64) -> (Weather, Option<crate::universe::climate_v10::Extreme>) {
+        let epoch = (time_s / 120.0).floor() as u64;
         let region = (position[0] / 2000.0).floor() as i64;
         let storm = unit_float(mix64(self.seed ^ epoch ^ mix64(region as u64)));
         let family = self.climate_class.and_then(v8_climate);
-        self.weather = if let (Some((chance, table)), false) = (family, self.airless) {
+        let mut weather = if let (Some((chance, table)), false) = (family, self.airless) {
             if storm >= chance {
                 Weather::Clear
             } else {
@@ -233,15 +240,15 @@ impl Environment {
         };
         // v10: regional extreme events and the precipitation the temperature
         // actually allows. v8/v9 keep their family tables untouched.
-        self.extreme = None;
+        let mut extreme = None;
         if crate::universe::formation::v10(self.seed) {
             use crate::universe::climate_v10 as climate;
             let dir = glam::DVec3::from_array(position).normalize_or_zero();
-            let day = self.time_s / self.day_period_s().max(1.0);
+            let day = time_s / self.day_period_s().max(1.0);
             let class = self.climate_class.unwrap_or(1);
             let wet = self.living || crate::universe::planet_class::sea_of(class).is_some();
             let humidity = climate::base_humidity(self.seed, dir, wet);
-            self.extreme = climate::extreme(
+            extreme = climate::extreme(
                 self.seed,
                 class,
                 dir,
@@ -250,15 +257,15 @@ impl Environment {
                 humidity,
                 self.airless,
             );
-            if let Some(event) = self.extreme {
-                self.weather = event.weather();
+            if let Some(event) = extreme {
+                weather = event.weather();
             }
             if matches!(
-                self.weather,
+                weather,
                 Weather::Rain | Weather::AcidRain | Weather::CryoBlizzard
             ) {
                 use crate::universe::climate_v10::Precip;
-                self.weather = match climate::precipitation(class, base_temperature, false) {
+                weather = match climate::precipitation(class, base_temperature, false) {
                     Precip::Rain => Weather::Rain,
                     Precip::Snow | Precip::Hail => Weather::CryoBlizzard,
                     Precip::Acid => Weather::AcidRain,
@@ -266,6 +273,36 @@ impl Environment {
                 };
             }
         }
+        (weather, extreme)
+    }
+
+    /// The weather that comes after this one, and in how many seconds.
+    /// None while something holds the sky or the clock.
+    pub fn next_weather(&self, position: [f64; 3], base_temperature: f64) -> Option<(Weather, f64)> {
+        if self.weather_lock.is_some() || self.time_frozen {
+            return None;
+        }
+        let next = ((self.time_s / 120.0).floor() + 1.0) * 120.0;
+        Some((self.sky(next + 0.5, position, base_temperature).0, next - self.time_s))
+    }
+
+    pub fn tick(
+        &mut self,
+        dt: f64,
+        position: [f64; 3],
+        mass_ratio: f64,
+        base_temperature: f64,
+        exposed: bool,
+    ) -> f64 {
+        if !dt.is_finite() || dt <= 0.0 {
+            return 0.0;
+        }
+        let dt = dt.min(0.05);
+        if !self.time_frozen {
+            self.time_s += dt;
+        }
+        self.daylight = self.sun_elevation(position).max(0.0);
+        (self.weather, self.extreme) = self.sky(self.time_s, position, base_temperature);
         if let Some(locked) = self.weather_lock {
             self.weather = locked;
         }
@@ -276,6 +313,9 @@ impl Environment {
                 Weather::VolatileSnow => 8.0,
                 _ => 0.0,
             };
+        if let Some(steady) = self.refuge_k {
+            self.temperature_k = steady;
+        }
         if !exposed {
             // Shielded hulls let the body clear accumulated dose, and the
             // ship's life support tops up the suit: ~50 s from empty.
@@ -390,6 +430,29 @@ mod tests {
         seen
     }
     use std::collections::HashMap;
+
+    #[test]
+    fn the_next_weather_is_the_one_that_comes() {
+        let mut env = Environment::new(0xA37F << 48 | 77);
+        env.living = true;
+        let at = [6.0e6, 0.0, 0.0];
+        let mut kinds = std::collections::HashSet::new();
+        for _ in 0..200 {
+            env.time_s += 70.0;
+            let (next, wait) = env.next_weather(at, 290.0).unwrap();
+            assert!(wait > 0.0 && wait <= 120.0);
+            env.time_s += wait;
+            env.tick(0.01, at, 0.0, 290.0, true);
+            assert_eq!(env.weather, next);
+            kinds.insert(next);
+        }
+        assert!(kinds.len() > 1);
+        env.refuge_k = Some(302.0);
+        env.tick(0.01, at, 0.0, 200.0, true);
+        assert_eq!(env.temperature_k, 302.0);
+        env.weather_lock = Some(Weather::Rain);
+        assert!(env.next_weather(at, 290.0).is_none());
+    }
 
     #[test]
     fn v8_family_climates_follow_their_worlds() {

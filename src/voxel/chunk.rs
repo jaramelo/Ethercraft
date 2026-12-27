@@ -157,6 +157,9 @@ impl ChunkData {
         // v12 world-trees; a seed check elsewhere.
         crate::universe::megaslots::stamp(&mut chunk, pos, generator, radius_m);
         crate::universe::caves::decorate_chunk(&mut chunk, pos, generator, radius_m);
+        // v15 nests of the social animals, dug after the caves were dressed; a
+        // seed check elsewhere.
+        crate::universe::builders::stamp(&mut chunk, pos, generator, radius_m);
         for (y, row) in owned.iter().enumerate() {
             for (x, cell) in row.iter().enumerate() {
                 if !cell {

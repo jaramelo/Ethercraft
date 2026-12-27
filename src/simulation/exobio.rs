@@ -400,6 +400,16 @@ impl Life {
         self.creatures.push(born(id, key, at, key));
     }
 
+    /// Puts down a member of a colony, which stays as those of `populate` do.
+    pub fn place_resident(&mut self, id: Id, at: DVec3, s: &Senses, underground: bool) {
+        if self.follows || self.creatures.iter().filter(|c| !c.phylum().rooted()).count() >= MAX_MOBILE + 6 {
+            return;
+        }
+        let shift = u64::from(s.night) | u64::from(s.storm) << 1 | u64::from(underground) << 2;
+        let key = mix64(at.x.to_bits() ^ u64::from(id) ^ self.creatures.len() as u64) >> 3 & !15 | shift << 61;
+        self.creatures.push(born(id, key, at, key));
+    }
+
     /// Moves everybody one step. `ground(p)` is the floor radius under a
     /// point, `None` where the terrain is not loaded; `water(p)` the liquid surface radius over it, if any.
     pub fn tick(&mut self, dt: f64, time: f64, s: &Senses, ground: impl Fn(DVec3) -> Option<f64>, water: impl Fn(DVec3) -> Option<f64>) -> Outcome {
