@@ -5,6 +5,7 @@ use crate::{
     game::Game,
     simulation::{
         exobio::{Creature, State},
+        flocks::Bird,
         titans::{Titan, Worm},
     },
     universe::{
@@ -413,10 +414,36 @@ fn worm(mesh: &mut Mesh, w: &Worm, origin: DVec3, basis: Basis) {
     }
 }
 
+/// Body, tail and two wings that bend at the wrist.
+fn bird(mesh: &mut Mesh, b: &Bird, span: f64, rgb: [f32; 3], origin: DVec3, basis: Basis) {
+    let up = b.at.normalize();
+    let forward = b.velocity.normalize_or(up.any_orthonormal_vector());
+    let right = up.cross(forward).normalize_or(forward.any_orthonormal_vector());
+    let f = Frame::new(b.at, right, forward.cross(right), forward, span, origin, basis);
+    let paint = |k: f32| (rgb.map(|c| c * k), 0.0, 0.0);
+    bone(mesh, f.at(Vec3::Z * -0.16), f.at(Vec3::Z * 0.22), 0.10 * f.size, paint(1.0));
+    membrane(mesh, [Vec3::new(-0.03, 0.0, -0.14), Vec3::new(0.03, 0.0, -0.14), Vec3::new(0.08, 0.0, -0.32), Vec3::new(-0.08, 0.0, -0.32)].map(|q| f.at(q)), paint(0.7));
+    let beat = b.beat.sin() as f32;
+    // The hand follows the arm a moment later.
+    let hand = (b.beat - 0.9).sin() as f32;
+    for side in [-1.0, 1.0] {
+        let wrist = Vec3::new(side * 0.24, beat * 0.13, 0.05);
+        let tip = wrist + Vec3::new(side * 0.26, hand * 0.17, -0.10);
+        let chord = Vec3::Z * 0.17;
+        membrane(mesh, [Vec3::new(side * 0.03, 0.02, 0.10), wrist + Vec3::Z * 0.04, wrist - chord * 0.8, Vec3::new(side * 0.03, 0.02, -0.08)].map(|q| f.at(q)), paint(0.95));
+        membrane(mesh, [wrist + Vec3::Z * 0.04, tip, tip - chord * 0.3, wrist - chord * 0.8].map(|q| f.at(q)), paint(0.75));
+    }
+}
+
 pub fn add(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: Basis) {
     let time = (game.environment.time_s % 3600.0) as f32;
     for c in &game.exo.creatures {
         creature(mesh, c, time, origin, basis);
+    }
+    for flock in &game.flocks.flocks {
+        for b in &flock.birds {
+            bird(mesh, b, flock.span, flock.rgb, origin, basis);
+        }
     }
     for t in game.exo.titans.iter().filter(|t| t.pose.up != DVec3::ZERO) {
         titan(mesh, t, time, origin, basis);

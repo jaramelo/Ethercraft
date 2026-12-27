@@ -110,6 +110,7 @@ impl Game {
             eye: self.eye_position(),
             look: self.forward_direction(),
             vibration,
+            noise: if self.shot_rings > 0.0 && self.mode == Mode::Foot { 90.0 } else { vibration * crate::simulation::exobio::CARRY_M },
             crouched: self.crouched,
             charge: self.environment.battery / 100.0,
             peaceful: self.mode != Mode::Foot || self.inventory.creative && !self.creative_mobs,
@@ -215,6 +216,24 @@ impl Game {
         }
         self.tick_signals(stream);
         self.scan(dt);
+    }
+
+    pub(super) fn tick_flocks(&mut self, dt: f64) {
+        self.shot_rings = (self.shot_rings - dt).max(0.0);
+        if self.mode != Mode::Foot {
+            self.flocks = Default::default();
+            return;
+        }
+        let s = self.senses();
+        let radius = self.planet.radius_m;
+        let sea = self.generator.sea().map_or(0.0, |(_, level)| radius + level);
+        let sky = crate::simulation::flocks::Sky {
+            player: s.player,
+            seed: self.planet.seed,
+            open: self.environment.living && !s.night && !s.storm && self.planet.atmosphere().surface_pressure_pa > 20_000.0,
+            noises: std::iter::once((s.player, s.noise)).chain(self.exo.prey.iter().map(|p| (p.at, p.vibration * crate::simulation::exobio::CARRY_M))).collect(),
+        };
+        self.flocks.tick(dt, &sky, |p| self.generator.surface_radius(to_core(p), radius).max(sea));
     }
 
     fn hear(&mut self, clips: &'static [crate::audio::mix::Clip], volume: f32, at: DVec3, range: f64) {

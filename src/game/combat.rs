@@ -275,6 +275,7 @@ impl Game {
         }
         self.attack_cooldown = 0.35;
         self.sounds.push(crate::audio::Sfx::Fire);
+        self.shot_rings = 0.5;
         let (eye, forward) = (self.eye_position(), self.forward_direction());
         let range = BLASTER_RANGE_M * if self.exo.gravity_factor() < 0.85 { 1.5 } else { 1.0 };
         let reach = range.min(wall_m);

@@ -7,6 +7,7 @@ pub mod climate;
 pub mod enemies;
 pub mod environment;
 pub mod exobio;
+pub mod flocks;
 pub mod fluids;
 pub mod item_drops;
 pub mod livestock;

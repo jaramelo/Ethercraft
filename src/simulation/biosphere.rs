@@ -260,6 +260,8 @@ pub struct Biosphere {
     /// Other players on foot here, and what these animals did to them.
     pub prey: Vec<Prey>,
     pub harm: Vec<(PlayerId, Harm)>,
+    /// How far the player is heard, metres.
+    pub noise: f64,
 }
 impl Biosphere {
     pub fn new(planet: &Planet) -> Self {
@@ -293,6 +295,7 @@ impl Biosphere {
             bites: 0.0,
             prey: Vec::new(),
             harm: Vec::new(),
+            noise: 0.0,
         }
     }
     #[allow(clippy::too_many_arguments)]
@@ -377,6 +380,7 @@ impl Biosphere {
         }
         self.before = self.animals.iter().map(|a| (a.position, a.heading, a.motion.phase)).collect();
         let mut bites = 0.0;
+        let noises: Vec<(DVec3, f64)> = std::iter::once((player, self.noise)).chain(self.prey.iter().map(|p| (p.at, p.vibration * super::exobio::CARRY_M))).collect();
         let neighbours: Vec<_> = self
             .animals
             .iter()
@@ -446,6 +450,10 @@ impl Biosphere {
                 animal.motion.alert = (animal.motion.alert - step).max(4.0);
             } else {
                 animal.motion.alert = (animal.motion.alert - step).max(0.0);
+            }
+            // A noise alarms without provoking: territorial ones charge past 4.
+            if noises.iter().any(|(at, far)| at.distance(animal.position) < *far) {
+                animal.motion.alert = animal.motion.alert.max(3.5);
             }
             // Group alarm: a startled member of the same species within
             // 20 m spreads a weaker alert, so herds bolt together. The

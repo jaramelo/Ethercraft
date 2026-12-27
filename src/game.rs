@@ -246,6 +246,9 @@ pub struct Game {
     pub enemies: crate::simulation::enemies::Enemies,
     /// Exobiology around the astronaut (runtime only, see `game::exobio`).
     pub exo: crate::simulation::exobio::Life,
+    pub flocks: crate::simulation::flocks::Flocks,
+    /// Seconds a shot still rings in the ears of the fauna.
+    pub shot_rings: f64,
     pub villagers: crate::simulation::villagers::Villagers,
     /// Currently open multi-page readable book `(codex_id, page_index)`.
     pub open_book: Option<(u16, usize)>,
@@ -463,6 +466,8 @@ impl Game {
             chat: Default::default(),
             enemies: Default::default(),
             exo: Default::default(),
+            flocks: Default::default(),
+            shot_rings: 0.0,
             villagers: Default::default(),
             open_book: None,
             relic_cooldown: 0.0,
@@ -1458,6 +1463,7 @@ impl Game {
             self.tick_line(dt, stream);
             self.tick_life(dt, stream);
             self.tick_exobiology(dt, stream);
+            self.tick_flocks(dt);
             let lure = self.holding_food();
             let radius = self.planet.radius_m;
             let generator = &self.generator;
@@ -1606,6 +1612,7 @@ impl Game {
             }
             if let Some(stream) = chunks {
                 let gravity = self.player_gravity();
+                self.biosphere.noise = self.senses().noise;
                 self.biosphere.tick(
                     dt,
                     self.astronaut,

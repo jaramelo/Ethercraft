@@ -1172,7 +1172,8 @@ fn pose(game: &Game) -> Pose {
         held: if held.count > 0 { held.id } else { 0 },
         suit: game.inventory.suit,
         health: game.health as f32,
-        vibration: game.senses().vibration as f32,
+        // A shot travels as a stronger tremor (see `Senses::of`).
+        vibration: (game.senses().noise / crate::simulation::exobio::CARRY_M) as f32,
         open: game.open_station,
     }
 }

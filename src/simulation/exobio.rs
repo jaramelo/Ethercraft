@@ -69,6 +69,8 @@ pub struct Creature {
     lamp: Option<DVec3>,
     /// Radius of the roof a hanging one holds to; 0 unknown, below 0 none.
     roof: f64,
+    /// A noise it minds: where, and for how many seconds more.
+    heard: Option<(DVec3, f64)>,
     /// Seconds left shut in its pupa; below 0 it has already used it.
     pub pupa: f64,
     /// Colour borrowed from the ground (mimics).
@@ -151,6 +153,9 @@ pub fn blow(p: &Phylum) -> f64 {
     (5.0 + 3.6 * f64::from(p.size).sqrt()).min(28.0)
 }
 
+/// Metres a noise carries for each unit of vibration.
+pub const CARRY_M: f64 = 6.0;
+
 /// What the astronaut is doing, as the fauna senses it.
 #[derive(Clone, Copy, Debug)]
 pub struct Senses {
@@ -159,6 +164,8 @@ pub struct Senses {
     pub look: DVec3,
     /// 0 still or sneaking, 1 walking, 3 sprinting, 5 drilling.
     pub vibration: f64,
+    /// How far away it is heard, metres.
+    pub noise: f64,
     pub crouched: bool,
     /// Suit battery 0..1: shockers smell it.
     pub charge: f64,
@@ -178,7 +185,8 @@ impl Senses {
             player: p.at - up * if p.crouched { crate::core::player::PLAYER_CROUCH_TORSO_HEIGHT_M } else { crate::core::player::PLAYER_TORSO_HEIGHT_M },
             eye: p.at + up * 0.6,
             look: p.look,
-            vibration: p.vibration,
+            vibration: p.vibration.min(5.0),
+            noise: p.vibration * CARRY_M,
             crouched: p.crouched,
             peaceful: p.peaceful,
             rod: None,
@@ -384,8 +392,14 @@ impl Life {
             c.health = (c.health + 2.0 * dt).min(max_health(c.phylum()));
         }
         let crowd: Vec<(DVec3, f64)> = self.creatures.iter().map(|c| (c.position, c.size)).collect();
+        // shortcut: rock does not muffle a noise, trace it if caves empty at every shot.
+        let noises: Vec<(DVec3, f64)> = std::iter::once((s.player, s.noise)).chain(self.prey.iter().map(|p| (p.at, p.vibration * CARRY_M))).collect();
         for (i, c) in self.creatures.iter_mut().enumerate() {
             let was = busy(c);
+            c.heard = match noises.iter().find(|(at, far)| at.distance(c.position) < *far) {
+                Some((at, _)) => Some((*at, HEED_S)),
+                None => c.heard.map(|(at, left)| (at, left - dt)).filter(|h| h.1 > 0.0),
+            };
             if !was && attackers >= ATTACKERS && c.state == State::Idle && !c.phylum().rooted() {
                 c.clock = c.clock.max(0.1);
             }
@@ -570,6 +584,7 @@ fn born(id: Id, key: u64, spot: DVec3, hash: u64) -> Creature {
         voice: 4.0 + unit(hash, 5) * 20.0,
         lamp: None,
         roof: 0.0,
+        heard: None,
         pupa: 0.0,
         tint: None,
         remote: None,
@@ -579,6 +594,9 @@ fn born(id: Id, key: u64, spot: DVec3, hash: u64) -> Creature {
 fn flat(v: DVec3, up: DVec3) -> DVec3 {
     v - up * v.dot(up)
 }
+
+/// Seconds a creature minds a noise.
+const HEED_S: f64 = 6.0;
 
 /// Pace inside a field of slow time.
 const SLOW: f64 = 0.38;
@@ -758,8 +776,8 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
                     warn(c, 0.55);
                     say(out, Voice::Shriek, 35.0);
                 }
-                Act::Graze | Act::Flee if c.angry > 0.0 || reach < if s.crouched { 4.0 } else { 9.0 + c.size } * if p.act == Act::Flee { 1.5 } else { 0.8 } => {
-                    wish = -toward;
+                Act::Graze | Act::Flee if c.angry > 0.0 || c.heard.is_some() || reach < if s.crouched { 4.0 } else { 9.0 + c.size } * if p.act == Act::Flee { 1.5 } else { 0.8 } => {
+                    wish = -c.heard.map_or(toward, |(at, _)| flat(at - here, up).normalize_or(toward));
                     rush = 2.1;
                 }
                 // A plant that hunts can only answer what touches it.
@@ -777,6 +795,12 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
                     if reach < body + 1.4 && ready {
                         warn(c, 0.5);
                         say(out, Voice::Growl, 30.0);
+                    }
+                }
+                // Hunters go and see what made the noise.
+                _ if fight && !p.rooted() && p.act != Act::Ambush => {
+                    if let Some(way) = c.heard.map(|(at, _)| flat(at - here, up)).filter(|w| w.length() > body + 3.0) {
+                        wish = way.normalize();
                     }
                 }
                 _ => {}
@@ -869,7 +893,9 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
             out.bursts.extend((0..8).map(|i| (here.lerp(c.position, f64::from(i) / 7.0), p.rgb.map(|v| f32::from(v) / 255.0))));
         }
     }
-    let still = quirk == Some(Quirk::Still) && c.angry <= 0.0 || quirk == Some(Quirk::Hang);
+    // The rest stop and turn to a noise for a moment.
+    let listens = c.heard.filter(|h| wish == DVec3::ZERO && h.1 > HEED_S - 2.0 && c.state == State::Idle && !p.flies());
+    let still = quirk == Some(Quirk::Still) && c.angry <= 0.0 || quirk == Some(Quirk::Hang) || listens.is_some();
     // —— Movement ——
     if !still && !p.rooted() && wish == DVec3::ZERO && matches!(c.state, State::Idle | State::Recharge) {
         // Wander: drift around home, turning slowly; herds share a phase.
@@ -887,7 +913,7 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
         rush = 0.45;
     }
     // Shut in a blow it stands, but keeps facing whom it warned.
-    let face = if matches!(c.state, State::Alert) { if matches!(p.act, Act::Breath(_)) { flat(c.aim, up).normalize_or_zero() } else { toward } } else { DVec3::ZERO };
+    let face = if matches!(c.state, State::Alert) { if matches!(p.act, Act::Breath(_)) { flat(c.aim, up).normalize_or_zero() } else { toward } } else { listens.map_or(DVec3::ZERO, |(at, _)| flat(at - here, up).normalize_or_zero()) };
     if quirk == Some(Quirk::Hang) && c.state == State::Idle && c.angry <= 0.0 && !c.used {
         let r = here.length();
         if c.roof == 0.0 {
@@ -1109,7 +1135,7 @@ mod tests {
 
     const R: f64 = 500_000.0;
     fn senses(player: DVec3) -> Senses {
-        Senses { player, eye: player + DVec3::Y * 1.6, look: DVec3::X, vibration: 1.0, crouched: false, charge: 1.0, peaceful: false, night: false, storm: false, rod: None, gravity: 32.0 }
+        Senses { player, eye: player + DVec3::Y * 1.6, look: DVec3::X, vibration: 1.0, noise: CARRY_M, crouched: false, charge: 1.0, peaceful: false, night: false, storm: false, rod: None, gravity: 32.0 }
     }
     fn context() -> ExobiologySpawnContext {
         ExobiologySpawnContext { gravity_g: 1.0, temp_k: 290.0, pressure_atm: 1.0, radiation_msv_h: 0.0, war_ruin_density: 0.4, seismic_activity: 0.4, living: true, v13: true, place: Place { lush: true, ..Default::default() } }
@@ -1413,6 +1439,22 @@ mod tests {
         life.hurt(0, full * 0.6, DVec3::ZERO);
         assert!(life.creatures[0].pupa < 0.0, "only once");
         assert!(life.hurt(0, full, DVec3::ZERO).is_some());
+    }
+
+    #[test]
+    fn a_shot_sends_grazers_off_and_brings_hunters_in() {
+        let gap = |name: &str, noise: f64, peaceful: bool| {
+            let (mut life, mut s) = alone(name, 60.0);
+            (s.noise, s.vibration, s.peaceful) = (noise, 0.0, peaceful);
+            run(&mut life, &s, 5.0);
+            life.creatures[0].position.distance(s.player)
+        };
+        let (grazer, hunter) = ("Methaneelk", "ChitArachncursordiapauseota");
+        assert!(gap(grazer, 90.0, false) > gap(grazer, 0.0, false) + 5.0);
+        assert!(gap(hunter, 90.0, false) < gap(hunter, 0.0, false) - 5.0);
+        assert!(gap(hunter, 90.0, true) > 50.0, "nobody hunts in peace");
+        // Out of earshot nothing changes.
+        assert_eq!(gap(grazer, 40.0, false), gap(grazer, 0.0, false));
     }
 
     #[test]
