@@ -17,3 +17,4 @@
 /livro_alta_fantasia/
 *.pyc
 __pycache__/
+/cache/

@@ -44,7 +44,7 @@ pub fn bad() -> egui::Color32 {
 }
 
 pub mod atmosphere;
-mod blocks_pixel;
+pub(crate) mod blocks_pixel;
 pub mod blocks_registry;
 mod blocks_surface;
 pub mod blocks_textures;
@@ -82,6 +82,7 @@ mod ship_art;
 pub mod sky;
 pub mod sky_profile;
 pub mod sky_v10;
+pub mod horizon_view;
 pub mod terrain_jobs;
 mod film;
 mod gpu_timer;

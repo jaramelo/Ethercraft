@@ -3,6 +3,7 @@
 //! The table is `assets/taxa/registry.tsv`; sources disagree, so each row says
 //! whose opinion it is.
 
+#[cfg(test)]
 pub const SOURCES: [(&str, &str); 2] = [
     ("COL", "Catalogue of Life Base Release 2026 (4/12/2026), doi 10.48580/dgzzv, CC BY 4.0"),
     ("GTDB", "Genome Taxonomy Database, API 2.28.1, consultada em 27/12/2026, CC BY-SA 4.0"),

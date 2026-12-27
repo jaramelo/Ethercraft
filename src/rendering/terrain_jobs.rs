@@ -113,9 +113,9 @@ impl TerrainJobs {
                         }
                         let generator = PlanetGenerator::new(job.planet_seed);
                         let started = std::time::Instant::now();
-                        let mesh = scene::far_terrain(&generator, job.radius, job.anchor, job.origin, job.basis, &job.chunks, &blocks);
+                        let mesh = scene::far_silhouettes(&generator, job.radius, job.anchor, &job.chunks, &blocks);
                         if started.elapsed().as_secs_f64() > 2.0 {
-                            eprintln!("[FAR SLOW] far ring took {:.2} s", started.elapsed().as_secs_f64());
+                            eprintln!("[FAR SLOW] far silhouettes took {:.2} s", started.elapsed().as_secs_f64());
                         }
                         if job.epoch != epoch.load(std::sync::atomic::Ordering::Relaxed) {
                             continue;

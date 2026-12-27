@@ -142,6 +142,8 @@ pub struct ChunkStreamer {
     pub store: Option<std::sync::Arc<DeltaStore>>,
     /// This player's edits, waiting to be told to the others.
     pub outbox: Option<Vec<(ChunkPos, [u8; 3], Voxel)>>,
+    /// Chunks edited since the horizon last asked, whoever did it.
+    pub edited: HashSet<ChunkPos>,
     /// Edited by someone else while being generated.
     late: HashSet<ChunkPos>,
     /// Left behind a moment ago: walking back does not generate them again.
@@ -244,6 +246,7 @@ impl ChunkStreamer {
             content_versions: HashMap::new(),
             store,
             outbox: None,
+            edited: HashSet::new(),
             late: HashSet::new(),
             recent: HashMap::new(),
             planet_seed,
@@ -798,6 +801,7 @@ impl ChunkStreamer {
             if let Some(store) = &self.store {
                 store.edit_many(self.planet_seed, pos, &cells)?;
             }
+            self.edited.insert(pos);
             let chunk = std::sync::Arc::make_mut(self.chunks.get_mut(&pos).expect("checked above"));
             for (xyz, voxel) in &cells {
                 chunk.set(xyz[0] as usize, xyz[1] as usize, xyz[2] as usize, *voxel);
@@ -820,6 +824,7 @@ impl ChunkStreamer {
         if let Some(store) = &self.store {
             store.edit(self.planet_seed, pos, xyz, voxel)?;
         }
+        self.edited.insert(pos);
         std::sync::Arc::make_mut(chunk).set(
             xyz[0] as usize,
             xyz[1] as usize,
@@ -850,6 +855,7 @@ impl ChunkStreamer {
             if planet != self.planet_seed {
                 continue;
             }
+            self.edited.insert(pos);
             let Some(chunk) = self.chunks.get_mut(&pos) else {
                 // The kept copy lacks this edit: generate it again.
                 self.recent.remove(&pos);

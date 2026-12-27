@@ -439,20 +439,25 @@ impl Viewport {
             multisample: Default::default(),
             multiview: None,
         });
-        // Far ring: same materials, but it must never occlude a near chunk that
-        // uploads a moment later, and it must not inherit the near fade curtain.
-        let far_terrain_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("far terrain pipeline"),
-            layout: Some(&terrain_layout),
+        // The horizon: same materials, own depth range behind every voxel.
+        let horizon_group = crate::rendering::horizon_view::layout(&device);
+        let horizon_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("horizon pipeline layout"),
+            bind_group_layouts: &[&camera_layout, &texture_layout, &horizon_group, &shadow.layout],
+            push_constant_ranges: &[],
+        });
+        let horizon_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("horizon pipeline"),
+            layout: Some(&horizon_layout),
             vertex: wgpu::VertexState {
                 module: &terrain_shader,
-                entry_point: "vs_main",
+                entry_point: "vs_horizon",
                 compilation_options: Default::default(),
-                buffers: &[VoxelVertex::desc()],
+                buffers: &[crate::rendering::horizon_view::VERTEX, crate::rendering::horizon_view::INSTANCE],
             },
             fragment: Some(wgpu::FragmentState {
                 module: &terrain_shader,
-                entry_point: "fs_far",
+                entry_point: "fs_horizon",
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
@@ -466,8 +471,8 @@ impl Viewport {
             },
             depth_stencil: Some(wgpu::DepthStencilState {
                 format: wgpu::TextureFormat::Depth32Float,
-                depth_write_enabled: false,
-                depth_compare: wgpu::CompareFunction::LessEqual,
+                depth_write_enabled: true,
+                depth_compare: wgpu::CompareFunction::Less,
                 stencil: Default::default(),
                 bias: Default::default(),
             }),
@@ -599,21 +604,8 @@ impl Viewport {
         let basis = game.render_basis();
         let terrain = std::collections::HashMap::new();
         let far_anchor = game.position();
-        let mesh_arena = MeshArena::new(&device);
-        let farfield = mesh_arena
-            .upload(
-                &queue,
-                &scene::far_terrain(
-                    &game.generator,
-                    game.planet.radius_m,
-                    far_anchor,
-                    origin,
-                    basis,
-                    &chunks.chunks,
-                    &blocks,
-                ),
-            )
-            .expect("initial farfield arena allocation");
+        let mesh_arena = MeshArena::new(&device, 128, 32);
+        let horizon = crate::rendering::horizon_view::Horizon::new(&device, blocks.clone(), &horizon_group);
         let props = GpuMesh::new(&device, &scene::Mesh::default());
         let actors = GpuMesh::new(&device, &scene::characters(game, origin, basis));
         let mothership = GpuMesh::new(&device, &scene::mothership(game, origin, basis));
@@ -649,7 +641,9 @@ impl Viewport {
             camera_bind_group,
             texture_bind_group,
             terrain_pipeline,
-            far_terrain_pipeline,
+            horizon_pipeline,
+            horizon,
+            mask_dirty: true,
             liquid_pipeline,
             crack_pipeline,
             cover_pipeline,
@@ -667,11 +661,9 @@ impl Viewport {
             mesh_epoch: 0,
             far_pending: false,
             visibility_end: lod::SURFACE_VISIBILITY_END_M,
-            far_pending_owners: Default::default(),
             far_dirty: true,
             far_updated: Instant::now(),
             far_submitted: Instant::now(),
-            farfield,
             far_anchor,
             mothership,
             hull_key: None,

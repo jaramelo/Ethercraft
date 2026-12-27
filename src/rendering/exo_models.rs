@@ -113,9 +113,16 @@ fn shade(axis: usize, side: f32) -> f32 {
     }
 }
 
-fn body(mesh: &mut Mesh, shape: &Body, f: &Frame, skin: &Skin) {
+/// With an `eye`, faces turned away from it are left out: about half.
+fn body(mesh: &mut Mesh, shape: &Body, f: &Frame, skin: &Skin, eye: Option<Vec3>) {
+    let paints: [_; 8] = std::array::from_fn(|slot| skin.paint(slot as u8));
     for face in shape.faces().iter() {
-        let (color, code, light) = skin.paint(face.slot);
+        // Slack for the camera's bob.
+        let out = [f.x, f.y, f.z][face.axis] * face.side;
+        if eye.is_some_and(|eye| (f.at(face.corners[0]) - eye).dot(out) > 0.3) {
+            continue;
+        }
+        let (color, code, light) = paints[usize::from(face.slot).min(7)];
         let k = shade(face.axis, face.side);
         let (u, v) = ((face.axis + 1) % 3, (face.axis + 2) % 3);
         let start = mesh.vertices.len() as u32;
@@ -454,7 +461,7 @@ fn membrane(mesh: &mut Mesh, q: [Vec3; 4], paint: ([f32; 3], f32, f32)) {
     }
 }
 
-fn creature(mesh: &mut Mesh, c: &Creature, time: f32, origin: DVec3, basis: Basis) {
+fn creature(mesh: &mut Mesh, c: &Creature, time: f32, eye: Option<Vec3>, origin: DVec3, basis: Basis) {
     let p = c.phylum();
     let distance = c.position.distance(origin);
     if distance > 110.0 + c.size * 14.0 {
@@ -486,7 +493,7 @@ fn creature(mesh: &mut Mesh, c: &Creature, time: f32, origin: DVec3, basis: Basi
         _ => {}
     }
     let shape = exobio_body::body(c.id, c.key >> 4, distance > 26.0 + c.size * 3.5);
-    body(mesh, &shape, &f, &skin);
+    body(mesh, &shape, &f, &skin, eye);
     if c.pupa > 0.0 {
         // Shut in: the limbs are tucked in and the case glows faintly.
         cube(mesh, f.at(Vec3::Y * shape.stance.max(0.2)), f.size * 0.4, skin.paint(LIGHT));
@@ -520,7 +527,7 @@ fn titan(mesh: &mut Mesh, t: &Titan, time: f32, origin: DVec3, basis: Basis) {
     let f = Frame::new(pose.base, pose.right, pose.up, pose.forward, t.size, origin, basis);
     let far = pose.base.distance(origin) > t.size * 3.0 + 600.0;
     let shape = if far { exobio_body::body(t.id, t.slot.hash, true) } else { t.body.clone() };
-    body(mesh, &shape, &f, &skin);
+    body(mesh, &shape, &f, &skin, None);
     let thick = t.leg_radius() as f32 * 2.0;
     for leg in &pose.legs {
         let [hip, knee, foot] = [leg.hip, leg.knee, leg.foot].map(|q| local(q, origin, basis));
@@ -606,10 +613,29 @@ fn insect(mesh: &mut Mesh, i: &Insect, origin: DVec3, basis: Basis) {
     }
 }
 
+/// Whether a body near `at` can reach the screen. In third person the camera
+/// orbits the player, so everything may.
+pub fn in_view(game: &Game, at: DVec3, size: f64) -> bool {
+    if !game.first_person {
+        return true;
+    }
+    sighted(at - game.eye_position(), game.forward_direction(), f64::from(game.fov_deg) + 6.0, 10.0 + size * 2.0)
+}
+
+/// Cone around the screen's corners, for screens up to 21:9.
+fn sighted(to: DVec3, forward: DVec3, fov_deg: f64, margin: f64) -> bool {
+    let corner = (fov_deg.to_radians() * 0.5).tan() * 1.0_f64.hypot(21.0 / 9.0);
+    let ahead = to.dot(forward);
+    let aside = (to - forward * ahead).length();
+    aside <= ahead.max(0.0) * corner + margin * 1.0_f64.hypot(corner) && ahead >= -margin
+}
+
 pub fn add(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: Basis) {
     let time = (game.environment.time_s % 3600.0) as f32;
-    for c in &game.exo.creatures {
-        creature(mesh, c, time, origin, basis);
+    // Rebuilt every frame: only what the camera sees.
+    let eye = game.first_person.then(|| local(game.eye_position(), origin, basis));
+    for c in game.exo.creatures.iter().filter(|c| in_view(game, c.position, c.size)) {
+        creature(mesh, c, time, eye, origin, basis);
     }
     for flock in &game.flocks.flocks {
         for b in &flock.birds {
@@ -633,10 +659,25 @@ mod tests {
     use crate::universe::megaslots::{Slot, Use};
 
     #[test]
+    fn only_bodies_off_the_screen_are_skipped() {
+        let f = DVec3::Z;
+        for (to, seen) in [
+            (DVec3::new(0.0, 0.0, 90.0), true),
+            (DVec3::new(0.0, 0.0, -10.0), true),
+            (DVec3::new(0.0, 0.0, -40.0), false),
+            // 16:9 at 70 degrees: the side edge lies 51 degrees off the middle.
+            (DVec3::new(60.0, 0.0, 50.0), true),
+            (DVec3::new(90.0, 0.0, 5.0), false),
+        ] {
+            assert_eq!(sighted(to, f, 70.0, 14.0), seen, "{to}");
+        }
+    }
+
+    #[test]
     fn every_phylum_draws_a_finite_mesh_within_budget() {
         let basis = (DVec3::X, DVec3::Y, DVec3::Z);
         let origin = DVec3::Y * 1e6;
-        let mut worst = (0, "");
+        let (mut worst, mut kept) = ((0, ""), [0; 2]);
         for id in 0..exobio::COUNT as exobio::Id {
             let p = exobio::get(id);
             if p.plan == Plan::Tree {
@@ -650,7 +691,15 @@ mod tests {
             } else if p.act != Act::Worm {
                 let mut life = crate::simulation::exobio::Life::default();
                 life.place_one(id, origin + DVec3::X * 3.0);
-                creature(&mut mesh, &life.creatures[0], 3.0, origin, basis);
+                creature(&mut mesh, &life.creatures[0], 3.0, None, origin, basis);
+                // Every face shows from one of six sides, and no side sees all.
+                let sides = [Vec3::X, -Vec3::X, Vec3::Y, -Vec3::Y, Vec3::Z, -Vec3::Z].map(|side| {
+                    let mut seen = Mesh::default();
+                    creature(&mut seen, &life.creatures[0], 3.0, Some(Vec3::X * 3.0 + side * 40.0), origin, basis);
+                    seen.vertices.len()
+                });
+                assert!(sides.iter().sum::<usize>() >= mesh.vertices.len(), "{} loses faces", p.latin);
+                kept = [kept[0] + sides[0], kept[1] + mesh.vertices.len()];
             } else {
                 continue;
             }
@@ -659,5 +708,6 @@ mod tests {
             worst = worst.max((mesh.vertices.len(), p.latin));
         }
         assert!(worst.0 < 60_000, "{worst:?}");
+        assert!(kept[0] * 10 < kept[1] * 7, "{kept:?}");
     }
 }

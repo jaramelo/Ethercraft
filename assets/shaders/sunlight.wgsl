@@ -93,7 +93,9 @@ fn cloud_light(world: vec3<f32>) -> f32 {
 }
 
 fn depth_metres(z: f32) -> f32 {
-    let near = water_planes.x;
-    let far = water_planes.y;
-    return near * far / max(far - z * (far - near), 0.0001);
+    // Farther half: the horizon, planes of `horizon_view.rs`.
+    let distant = z >= 0.5;
+    let near = select(water_planes.x, 1.0, distant);
+    let far = select(water_planes.y, 40000.0, distant);
+    return near * far / max(far - (z * 2.0 - select(0.0, 1.0, distant)) * (far - near), 0.0001);
 }

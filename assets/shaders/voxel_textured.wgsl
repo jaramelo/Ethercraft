@@ -30,10 +30,29 @@ struct VertexOutput {
     // x = sky darkness, y = block light, both 0..1 and constant per face.
     @location(5) @interpolate(flat) light: vec2<f32>,
     @location(6) @interpolate(flat) hue: vec3<f32>,
+    // Horizon only: 1 = hidden where voxels are on screen.
+    @location(7) @interpolate(flat) masked: f32,
 };
+
+struct Horizon {
+    view_proj: mat4x4<f32>,
+    // Chunk column of a point: dot(xyz, point) + w, one row per axis.
+    across: vec4<f32>,
+    along: vec4<f32>,
+    // x = where the last tile ends, metres.
+    reach: vec4<f32>,
+    // One bit per chunk column whose voxels are on screen, 32 x 32.
+    shown: array<vec4<u32>, 8>,
+};
+@group(2) @binding(4) var<uniform> horizon: Horizon;
+
 
 @vertex
 fn vs_main(input: VertexInput) -> VertexOutput {
+    return vertex(input);
+}
+
+fn vertex(input: VertexInput) -> VertexOutput {
     var out: VertexOutput;
     out.position = camera.view_proj * vec4<f32>(input.position, 1.0);
     out.normal = input.normal;
@@ -47,7 +66,33 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     out.hue = vec3<f32>(f32(hue >> 5u) / 7.0, f32((hue >> 2u) & 7u) / 7.0, f32(hue & 3u) / 3.0);
     out.ao_light = input.ao_light;
     out.world_pos = input.position;
+    out.masked = 0.0;
     return out;
+}
+
+// Tiles keep planet axes around their centre; `place` brings them to the eye.
+@vertex
+fn vs_horizon(
+    @location(0) spot: vec4<f32>,
+    @location(1) normal: vec4<f32>,
+    @location(2) uv: vec2<u32>,
+    @location(3) texture_index: u32,
+    @location(5) place: vec4<f32>,
+) -> VertexOutput {
+    var turned: VertexInput;
+    turned.position = to_local(spot.xyz * abs(place.w) + place.xyz);
+    turned.normal = to_local(normal.xyz);
+    turned.uv = vec2<f32>(uv);
+    turned.texture_index = texture_index;
+    turned.ao_light = spot.w;
+    var out = vertex(turned);
+    out.position = horizon.view_proj * vec4<f32>(turned.position, 1.0);
+    out.masked = step(0.0, place.w);
+    return out;
+}
+
+fn to_local(v: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(dot(camera.axis_e.xyz, v), dot(camera.axis_u.xyz, v), dot(camera.axis_n.xyz, v));
 }
 
 fn to_planet(v: vec3<f32>) -> vec3<f32> {
@@ -69,13 +114,34 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     return vec4<f32>(color.rgb, 1.0);
 }
 
-// Macro fallback: it must remain opaque behind the near-terrain curtain.
-// Discarding it too would reveal the sky through the dithered edge.
+// The distant land. Leaves are solid here: their holes are below a pixel.
 @fragment
-fn fs_far(in: VertexOutput) -> @location(0) vec4<f32> {
-    let color = shade(in, in.uv);
-    if color.a < 0.5 { discard; }
-    return vec4<f32>(color.rgb, 1.0);
+fn fs_horizon(in: VertexOutput) -> @location(0) vec4<f32> {
+    if in.masked > 0.5 {
+        // A wall belongs to the column behind it, not to the border it stands on.
+        let at = to_planet(in.world_pos - in.normal * 0.05);
+        let c = vec2<i32>(floor(vec2<f32>(dot(horizon.across.xyz, at) + horizon.across.w, dot(horizon.along.xyz, at) + horizon.along.w)));
+        if all(c >= vec2<i32>(0)) && all(c < vec2<i32>(32)) {
+            let word = horizon.shown[c.y / 4][c.y % 4];
+            if ((word >> u32(c.x)) & 1u) == 1u { discard; }
+        }
+    }
+    let away = distance(in.world_pos, camera.eye_day.xyz);
+    var color = shade(in, in.uv).rgb;
+    let material = materials.values[in.texture_index];
+    if material.y < 0.1 && material.w > 0.0 && material.w < 0.85 {
+        // Open water: one deep colour under the sky it mirrors, as in `fs_liquid`.
+        let view = (camera.eye_day.xyz - in.world_pos) / away;
+        let own = textureSampleLevel(terrain_textures, tex_sampler, vec2<f32>(0.5), in.texture_index, 5.0).rgb * vec3<f32>(0.62, 0.86, 0.92);
+        let sun = camera.sun_tint.rgb * max(camera.sun_dir.y, 0.0) * camera.sun_dir.w * 0.85 * cloud_light(in.world_pos);
+        let mirror = mix(camera.haze.rgb, camera.sky_light.rgb * 0.75, smoothstep(0.05, 0.7, view.y)) * (0.6 + camera.eye_day.w * 0.4);
+        let fresnel = 0.02 + 0.98 * pow(1.0 - clamp(view.y, 0.0, 1.0), 5.0);
+        let low = valley_fog(in.world_pos);
+        color = mix(own * (camera.sky_light.rgb + sun), camera.haze.rgb, max(1.0 - exp(-away * camera.haze.w), low));
+        color = mix(mix(color, mirror, fresnel * 0.85), camera.haze.rgb, low);
+    }
+    // The last tiles dissolve into the air instead of ending at an edge.
+    return vec4<f32>(mix(color, camera.haze.rgb, smoothstep(horizon.reach.x * 0.7, horizon.reach.x, away)), 1.0);
 }
 
 fn outside_visibility(world:vec3<f32>, pixel:vec2<f32>) -> bool {
@@ -97,7 +163,7 @@ fn valley_fog(world: vec3<f32>) -> f32 {
     let below = camera.eye_day.y - world.y;
     let low = smoothstep(3.0, 28.0, below);
     let dawn = 1.0 - smoothstep(0.08, 0.5, camera.sun_dir.y);
-    let strength = mix(0.22, 0.70, dawn) * (0.45 + 0.55 * camera.eye_day.w);
+    let strength = mix(0.10, 0.42, dawn) * (0.45 + 0.55 * camera.eye_day.w);
     return low * strength * smoothstep(12.0, 90.0, dist);
 }
 
@@ -118,7 +184,8 @@ fn fs_liquid(in: VertexOutput) -> @location(0) vec4<f32> {
     let path = max(0.0, depth_metres(bed_z) - depth_metres(in.position.z));
     let view = normalize(camera.eye_day.xyz - in.world_pos);
     let normal = normalize(in.normal);
-    let thickness = min(path * max(abs(dot(view, normal)), 0.08), 40.0);
+    // The horizon's sea lies level with this one: no bed there, just deep.
+    let thickness = select(min(path * max(abs(dot(view, normal)), 0.08), 40.0), 40.0, bed_z >= 0.5);
     let material = materials.values[in.texture_index];
     // Opaque/emissive liquids (lava, tar) retain their authored appearance.
     let watery = material.y < 0.1 && material.w < 0.85;
@@ -301,6 +368,8 @@ fn shade(in: VertexOutput, grid_uv: vec2<f32>) -> vec4<f32> {
     // Low-frequency patches (~8 m) break the repeated-block carpet.
     let patch_h = hash_cell(vec3<f32>(floor(grid_uv / 8.0), 7.0));
     tint *= 0.95 + f32((patch_h >> 4u) & 255u) / 255.0 * 0.10;
+    // Below a pixel the same chequer only sparkles.
+    tint = mix(tint, 0.99, smoothstep(80.0, 300.0, eye_distance));
 
     // Normal mapping without increasing the voxel vertex stride.
     let surface = textureSampleGrad(surface_normals, tex_sampler, block+local_uv,in.texture_index,dx,dy);

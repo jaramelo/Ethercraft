@@ -127,7 +127,7 @@ impl Viewport {
         }
     }
 
-    pub(super) fn service_terrain(&mut self, chunks: &ChunkStreamer, game: &Game) {
+    pub(super) fn service_terrain(&mut self, chunks: &mut ChunkStreamer, game: &Game) {
         use crate::rendering::terrain_jobs::{neighborhood, MeshJob};
         // In the mothership the camera is 250 km above the streamed ground.
         // Anchoring f32 render space there made every hull vertex jitter by
@@ -152,18 +152,13 @@ impl Viewport {
             self.terrain_jobs.set_epoch(self.mesh_epoch);
             self.mesh_pending.clear();
             self.far_pending = false;
-            self.far_pending_owners.clear();
             self.far_dirty = true;
-            self.farfield = TerrainGpuMesh::empty();
+            self.mask_dirty = true;
         }
-        // Keep evicted GPU geometry until a replacement far ring covers it.
-        // Dropping it when CPU data is evicted exposes the old ring's holes.
-        if self
-            .terrain
-            .keys()
-            .any(|pos| !chunks.chunks.contains_key(pos))
-        {
-            self.far_dirty = true;
+        let held = self.terrain.len();
+        self.terrain.retain(|pos, _| chunks.chunks.contains_key(pos));
+        if self.terrain.len() != held {
+            (self.far_dirty, self.mask_dirty) = (true, true);
         }
         let upload_start = Instant::now();
         let mut uploaded_bytes = 0usize;
@@ -194,6 +189,7 @@ impl Viewport {
                         if !self.terrain.contains_key(&pos) {
                             self.far_dirty = true;
                         }
+                        self.mask_dirty = true;
                         let liquid = self
                             .mesh_arena
                             .upload(&self.queue, &result.liquid)
@@ -204,14 +200,9 @@ impl Viewport {
                 }
             } else {
                 self.far_pending = false;
-                self.far_anchor = result.anchor;
                 self.far_updated = Instant::now();
-                if let Some(mesh) = self.mesh_arena.upload(&self.queue, &result.mesh) {
-                    self.farfield = mesh;
-                    self.terrain.retain(|pos, _| {
-                        chunks.chunks.contains_key(pos) || self.far_pending_owners.contains(pos)
-                    });
-                }
+                self.far_anchor = result.anchor;
+                self.horizon.show_silhouettes(&self.queue, &result.mesh, result.anchor);
             }
         }
         let upload_ms = upload_start.elapsed().as_secs_f64() * 1000.0;
@@ -222,11 +213,12 @@ impl Viewport {
             if LAST.swap(now, Relaxed) != now && now % 2 == 0 {
                 let (ok, failed, empty) = mesh_counts();
                 eprintln!(
-                    "[MESH TRACE] chunks={} terrain={} pending={} far_pending={} far_idx={} uploads ok={ok} failed={failed} empty={empty} epoch={}",
-                    chunks.chunks.len(), self.terrain.len(), self.mesh_pending.len(), self.far_pending, self.farfield.count, self.mesh_epoch
+                    "[MESH TRACE] chunks={} terrain={} pending={} far_pending={} horizon={:?} uploads ok={ok} failed={failed} empty={empty} epoch={}",
+                    chunks.chunks.len(), self.terrain.len(), self.mesh_pending.len(), self.far_pending, self.horizon.stats(), self.mesh_epoch
                 );
             }
         }
+        self.service_horizon(chunks, game);
         let mut dirty = Vec::new();
         self.refresh_farfield(game, chunks);
         for &pos in chunks.chunks.keys() {
@@ -272,7 +264,21 @@ impl Viewport {
         }
     }
 
-    /// Rebuild the macro-column far ring (heavier: ~700 surface SDF samples).
+    /// Pages the distant land; nothing of it is seen from orbit or the cabin.
+    fn service_horizon(&mut self, chunks: &mut ChunkStreamer, game: &Game) {
+        let (planet, radius, eye) = (game.planet.seed, game.planet.radius_m, game.position());
+        self.horizon.touch(chunks.edited.drain());
+        if game.mode == Mode::Mothership || game.orbit_view || matches!(game.planet.class().id, 41 | 42) {
+            return;
+        }
+        self.horizon.service(&self.queue, planet, radius, eye, chunks.store.as_ref(), !self.mesh_pending.is_empty());
+        if self.mask_dirty {
+            self.mask_dirty = false;
+            self.horizon.mask(eye, self.terrain.iter().map(|(pos, (_, _, mesh, liquid))| (*pos, mesh.is_empty() && liquid.is_empty())));
+        }
+    }
+
+    /// Rebuild the silhouettes of what towers over the distant land.
     pub(super) fn rebuild_farfield(&mut self, game: &Game, chunks: &ChunkStreamer) {
         // Watchdog: a far build that never comes back must not freeze the
         // ring forever; after 20 s a fresh job is queued behind it.
@@ -289,7 +295,6 @@ impl Viewport {
             .filter(|(pos, _)| self.terrain.contains_key(pos))
             .map(|(&pos, data)| (pos, data.clone()))
             .collect();
-        let owners = rendered.keys().copied().collect();
         let job = crate::rendering::terrain_jobs::MeshJob {
             epoch: self.mesh_epoch,
             version: 0,
@@ -303,15 +308,14 @@ impl Viewport {
             radius: game.planet.radius_m,
         };
         if self.terrain_jobs.submit(job) {
-            self.far_pending_owners = owners;
             self.far_pending = true;
             self.far_submitted = Instant::now();
             self.far_dirty = false;
         }
     }
 
-    /// Pages the far ring to a new anchor once the player walked/flowed half a
-    /// macro cell; in the analytic band the orbit globe takes over entirely.
+    /// Looks for silhouettes again as the player moves; in the analytic band
+    /// the orbit globe takes over entirely.
     pub(super) fn refresh_farfield(&mut self, game: &Game, chunks: &ChunkStreamer) {
         // The surface ring is invisible from the mothership cabin and the
         // scaled orbital camera (Analytic band, below). Low ship flight
@@ -323,8 +327,8 @@ impl Viewport {
         if lod::band(altitude) == LodBand::Analytic {
             return;
         }
-        if (self.far_dirty || self.far_anchor.distance(game.position()) >= 16.0)
-            && self.far_updated.elapsed() >= Duration::from_millis(350)
+        if (self.far_dirty || self.far_anchor.distance(game.position()) >= 48.0)
+            && self.far_updated.elapsed() >= Duration::from_secs(1)
         {
             self.rebuild_farfield(game, chunks);
         }

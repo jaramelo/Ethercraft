@@ -1,6 +1,7 @@
 pub mod block;
 pub mod chunk;
 pub mod cubesphere;
+pub mod horizon;
 pub mod interaction;
 pub mod light;
 pub mod lod;

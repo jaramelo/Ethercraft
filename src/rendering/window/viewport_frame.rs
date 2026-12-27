@@ -1,6 +1,9 @@
 //! Per-frame rendering: the menu front end and the in-game frame.
 use super::*;
 
+/// Past this the curtain has nothing left to hide.
+const CURTAIN_GONE_M: f32 = 6_000.0;
+
 impl Viewport {
     /// Menus render only their own backdrop and projected hull model. Do not
     /// rebuild the hidden terrain, actors, orbital planet or weather here.
@@ -184,18 +187,15 @@ impl Viewport {
                 10_000.0,
             )
         };
-        let projection = Mat4::perspective_rh(
-            (game.fov_deg
+        let lens = (game.fov_deg
                 + if game.dynamic_fov && game.mode == Mode::Foot {
                     game.sprint_blend as f32 * 6.0
                 } else {
                     0.0
                 })
-            .to_radians(),
-            self.config.width as f32 / self.config.height as f32,
-            0.05,
-            far,
-        );
+            .to_radians();
+        let aspect = self.config.width as f32 / self.config.height as f32;
+        let projection = Mat4::perspective_rh(lens, aspect, 0.05, far);
         self.water_depth
             .set_planes(&self.queue, 0.05, far, game.eye_liquid.is_some());
         // Damage tilt: the view rolls briefly sideways when hurt.
@@ -205,7 +205,8 @@ impl Viewport {
             0.0
         };
         let view_up = Quat::from_axis_angle((target - eye).normalize_or_zero(), tilt) * Vec3::Y;
-        let mvp = (projection * Mat4::look_at_rh(eye, target, view_up)).to_cols_array();
+        let look = Mat4::look_at_rh(eye, target, view_up);
+        let mvp = (projection * look).to_cols_array();
         let on_screen = Mat4::from_cols_array(&mvp);
         self.hud_ui.name_tags = game
             .party
@@ -390,7 +391,7 @@ impl Viewport {
         // (acid rain on acid basins, ash on volcanic worlds) must still let
         // the player read the landscape a few hundred metres out.
         let weather: f64 = match game.environment.weather {
-            crate::simulation::environment::Weather::Clear => 0.0006,
+            crate::simulation::environment::Weather::Clear => 0.00012,
             crate::simulation::environment::Weather::DustStorm => 0.009,
             crate::simulation::environment::Weather::AcidRain => 0.0035,
             crate::simulation::environment::Weather::CryoBlizzard => 0.012,
@@ -465,12 +466,16 @@ impl Viewport {
             // horizon as the streamer catches up. `0` means "curtain disabled"
             // (orbit/cabin), so snap to the real reach instead of easing from 0.
             let previous = self.visibility_end;
-            self.visibility_end = if previous <= 0.0 || reach < previous {
+            let frame = 1.0 / fps.max(20.0) as f32;
+            self.visibility_end = if self.horizon.covers() {
+                // Land all the way: the curtain draws back and is gone.
+                (previous.max(192.0) * (1.0 + 1.6 * frame)).min(CURTAIN_GONE_M)
+            } else if previous <= 0.0 || reach < previous {
                 reach
             } else {
-                (previous + 240.0 / fps.max(20.0) as f32).min(reach)
+                (previous + 240.0 * frame).min(reach)
             };
-            self.visibility_end
+            if self.visibility_end >= CURTAIN_GONE_M { 0.0 } else { self.visibility_end }
         } else {
             0.0
         };
@@ -801,6 +806,11 @@ impl Viewport {
             right.to_array(),
             up.to_array(),
         );
+        let horizon_seen = if orbit || game.mode == Mode::Mothership {
+            Vec::new()
+        } else {
+            self.horizon.prepare(&self.queue, |near, far| Mat4::perspective_rh(lens, aspect, near, far), look, eye, self.origin, self.basis)
+        };
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("planet pass"),
@@ -831,6 +841,10 @@ impl Viewport {
             // On the ground the sky comes after the terrain, below.
             let on_ground = !orbit && game.mode != Mode::Mothership;
             if !on_ground { self.sky.draw(&mut pass); }
+            // Voxels take the nearer half of the depth range, the horizon the
+            // farther one with its own planes: neither fights the other.
+            let (wide, high) = (self.config.width as f32, self.config.height as f32);
+            pass.set_viewport(0.0, 0.0, wide, high, 0.0, 0.5);
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.camera_bind_group, &[]);
             if orbit {
@@ -880,11 +894,6 @@ impl Viewport {
                 pass.set_bind_group(1, &self.texture_bind_group, &[]);
                 pass.set_bind_group(2, &self.shadow.empty_group, &[]);
                 pass.set_bind_group(3, &self.shadow.bind_group, &[]);
-                if show("far") {
-                    pass.set_pipeline(&self.far_terrain_pipeline);
-                    self.farfield.draw(&mut pass);
-                    pass.set_pipeline(&self.terrain_pipeline);
-                }
                 if show("terrain") {
                     let view_proj = Mat4::from_cols_array(&mvp);
                     let r0 = view_proj.row(0);
@@ -919,9 +928,15 @@ impl Viewport {
                 }
                 // Marching the clouds behind the ground cost more than the ground.
                 if on_ground {
+                    pass.set_viewport(0.0, 0.0, wide, high, 0.5, 1.0);
+                    if show("far") {
+                        pass.set_pipeline(&self.horizon_pipeline);
+                        self.horizon.draw(&mut pass, &horizon_seen);
+                    }
                     self.sky.draw(&mut pass);
                     if game.graphics.clouds { self.clouds.draw(&mut pass); }
                     pass.set_bind_group(0, &self.camera_bind_group, &[]);
+                    pass.set_viewport(0.0, 0.0, wide, high, 0.0, 0.5);
                 }
                 pass.set_pipeline(&self.pipeline);
                 if show("actors") {
@@ -968,6 +983,7 @@ impl Viewport {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
+            pass.set_viewport(0.0, 0.0, self.config.width as f32, self.config.height as f32, 0.0, 0.5);
             {
                 let hidden = std::env::var("AETHER_DEBUG_HIDE").unwrap_or_default();
                 let show = |layer: &str| !hidden.split(',').any(|h| h.trim() == layer);

@@ -218,7 +218,10 @@ struct Viewport {
     /// terrain pipeline.
     texture_bind_group: wgpu::BindGroup,
     terrain_pipeline: wgpu::RenderPipeline,
-    far_terrain_pipeline: wgpu::RenderPipeline,
+    horizon_pipeline: wgpu::RenderPipeline,
+    horizon: super::horizon_view::Horizon,
+    /// Chunk meshes came or went since the horizon was masked.
+    mask_dirty: bool,
     liquid_pipeline: wgpu::RenderPipeline,
     crack_pipeline: wgpu::RenderPipeline,
     cover_pipeline: wgpu::RenderPipeline,
@@ -236,13 +239,11 @@ struct Viewport {
     mesh_epoch: u64,
     far_pending: bool,
     visibility_end: f32,
-    far_pending_owners: std::collections::HashSet<crate::voxel::chunk::ChunkPos>,
     far_dirty: bool,
     far_updated: Instant,
     /// When the pending far-ring job was queued (watchdog).
     far_submitted: Instant,
-    /// Macro-voxel far ring (8/32 m columns) beyond the streamed chunk area.
-    farfield: TerrainGpuMesh,
+    /// Where the silhouettes were last looked for.
     far_anchor: DVec3,
     /// Mothership hull mesh; rebuilt per frame because its geometry is
     /// expressed relative to the camera origin/basis (the hull carries no
@@ -929,7 +930,7 @@ pub fn run(
                 }
                 viewport.refresh_rain_shelter(&chunks, &game, dt);
                 let t_terrain = Instant::now();
-                viewport.service_terrain(&chunks, &game);
+                viewport.service_terrain(&mut chunks, &game);
                 let t_props = Instant::now();
                 viewport.service_props(&mut game,&chunks);
                 if spike_log {

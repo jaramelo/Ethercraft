@@ -1274,6 +1274,66 @@ pub struct CanopyFootprint {
     pub root: DVec3,
     pub radius_m: f64,
     pub blossom: bool,
+    pub hash: u64,
+    pub scale: f64,
+    pub community: super::ecology::Community,
+}
+
+/// Silhouette of a tree, for drawing it from afar.
+pub struct CanopyLook {
+    pub height_m: f64,
+    pub leaf: u8,
+    pub bark: u8,
+}
+
+/// Height and colours of the tree `hash` standing at `root`. Exact for the v14
+/// lineages; the older genomes are matched by kind of wood, not tree by tree.
+pub fn canopy_look(
+    generator: &PlanetGenerator,
+    root: DVec3,
+    hash: u64,
+    scale: f64,
+    blossom: bool,
+    community: super::ecology::Community,
+) -> CanopyLook {
+    use super::{arbor, ecology::SubBiome as S, planet_context as context};
+    let seed = generator.seed();
+    let core = Vec3d::new(root.x, root.y, root.z);
+    let biome = generator.biome_at(core);
+    let world = context::get(seed);
+    let tall = world.map_or(1.0, |c| context::tree_height_factor(c.gravity_g));
+    let biolum = matches!(biome.surface_id(), 166 | 229 | 241) || community.kind == S::BioluminescentPrairie;
+    if scale > 0.5 && !biolum && !blossom {
+        let kelvin = Planet::atmosphere_from_seed(seed).surface_temperature_k;
+        if let Some(id) = arbor::at(seed, kelvin, community.kind.is_damp(), root, hash) {
+            let kind = &arbor::ARBORS[id];
+            return CanopyLook {
+                height_m: arbor::Tree::new(kind, scale * tall, hash).height,
+                leaf: super::arbor_life::leaves(id, seed)[usize::from(!kind.glows && hash % 5 == 0)],
+                bark: kind.bark,
+            };
+        }
+    }
+    let niche = ((super::planet::value_noise(seed, 0x5350_4543, core, 1.0 / 120.0) + 1.0) * 1.49) as u8;
+    let species = species::flora(seed, biome, niche.min(2));
+    let genome = super::plant_genome::tree_in_version(biome, &species.taxon, species.id, true);
+    let profile = community.kind.profile();
+    let height = genome.height_m * scale * community.variant.tree_height * profile.height;
+    let (height_m, leaf, bark) = if biolum {
+        (height.clamp(7.5, 16.5), if matches!(biome.surface_id(), 166 | 241) { 14 } else { 4 }, 5)
+    } else if blossom {
+        (height.clamp(6.5, 13.5), 16, 5)
+    } else if matches!(community.kind, S::DryMeadow | S::SilicifiedGrove) {
+        (height.clamp(5.2, 9.2), 2, 1)
+    } else {
+        let leaf = profile.leaf.unwrap_or_else(|| super::plant_genome::nearby_leaf(genome.leaf, community.variant.hue_shift));
+        (height.min(24.0), leaf, profile.bark.unwrap_or(genome.bark))
+    };
+    CanopyLook {
+        height_m: height_m * tall,
+        leaf: world.map_or(leaf, |c| super::plant_genome::star_leaf(leaf, c.star, crate::core::seed::mix64(seed ^ u64::from(leaf)))),
+        bark,
+    }
 }
 
 pub fn footprints_near(
@@ -1380,6 +1440,9 @@ pub fn footprints_near(
                         root,
                         radius_m: crown_m,
                         blossom,
+                        hash: m_hash,
+                        scale,
+                        community: c_site,
                     });
                 }
             }
