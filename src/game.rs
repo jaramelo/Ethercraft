@@ -247,6 +247,7 @@ pub struct Game {
     /// Exobiology around the astronaut (runtime only, see `game::exobio`).
     pub exo: crate::simulation::exobio::Life,
     pub flocks: crate::simulation::flocks::Flocks,
+    pub flutter: crate::simulation::flutter::Flutter,
     /// Seconds a shot still rings in the ears of the fauna.
     pub shot_rings: f64,
     pub villagers: crate::simulation::villagers::Villagers,
@@ -467,6 +468,7 @@ impl Game {
             enemies: Default::default(),
             exo: Default::default(),
             flocks: Default::default(),
+            flutter: Default::default(),
             shot_rings: 0.0,
             villagers: Default::default(),
             open_book: None,
@@ -1464,6 +1466,7 @@ impl Game {
             self.tick_life(dt, stream);
             self.tick_exobiology(dt, stream);
             self.tick_flocks(dt);
+            self.tick_flutter(dt, stream);
             let lure = self.holding_food();
             let radius = self.planet.radius_m;
             let generator = &self.generator;

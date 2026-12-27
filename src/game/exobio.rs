@@ -236,6 +236,29 @@ impl Game {
         self.flocks.tick(dt, &sky, |p| self.generator.surface_radius(to_core(p), radius).max(sea));
     }
 
+    pub(super) fn tick_flutter(&mut self, dt: f64, stream: &ChunkStreamer) {
+        if self.mode != Mode::Foot {
+            self.flutter = Default::default();
+            return;
+        }
+        let s = self.senses();
+        let (generator, radius) = (&self.generator, self.planet.radius_m);
+        let open = self.environment.living && !s.night && !s.storm && self.planet.atmosphere().surface_pressure_pa > 20_000.0;
+        self.flutter.tick(dt, s.player, self.planet.seed, open, |p| {
+            let up = p.normalize();
+            let bed = stream.ground_below(up, p.length() + 2.0, generator, radius);
+            // The air chunk may be absent; the ground must be there.
+            if !stream.chunks.contains_key(&stream.grid.chunk(up * (bed - 0.2))) {
+                return None;
+            }
+            let mut r = bed;
+            while r < bed + 30.0 && stream.voxel_at(up * (r + 0.3), generator, radius).is_liquid() {
+                r += 0.5;
+            }
+            Some((r, r > bed))
+        });
+    }
+
     fn hear(&mut self, clips: &'static [crate::audio::mix::Clip], volume: f32, at: DVec3, range: f64) {
         if let Some(sound) = self.sound_at(clips, volume, at, range) {
             self.sounds.push(sound);

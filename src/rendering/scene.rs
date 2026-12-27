@@ -3264,7 +3264,7 @@ fn add_fauna(
     let breath = (time * (2.1 - f64::from(m.resting) * 0.9) + animal.spawn.phase).sin() * 0.004;
     let fall = (m.dying / 0.35).min(1.0) as f32;
     // Nose up in a hop, down in a fall.
-    let pitch = Mat3::from_rotation_x((m.fall as f32 * -0.05).clamp(-0.35, 0.35));
+    let pitch = Mat3::from_rotation_x((m.fall as f32 * -0.05).clamp(-0.35, 0.35) - m.slope * 0.8);
     let roll = pitch * Mat3::from_rotation_z(fall * fall * std::f32::consts::FRAC_PI_2 + m.bank);
     let lunge = if m.strike > 1.1 {
         ((1.4 - m.strike) / 0.3 * std::f64::consts::PI).sin() * 0.35
@@ -3297,7 +3297,7 @@ fn add_fauna(
         )
     };
     // Minecraft-style damage tint: the whole body flashes red.
-    let tint = if m.hurt > 0.0 || m.dead() { 0.65 } else { 0.0 };
+    let tint = if m.hurt > 0.0 || m.dead() && m.dying < crate::simulation::biosphere::DEATH_SECONDS { 0.65 } else { 0.0 };
     let parts =
         crate::universe::animal_model::build(&s.taxon, &genome, genome.models[4], phase as f32);
     let rest = crate::universe::animal_model::build(&s.taxon, &genome, genome.models[4], 0.0);
@@ -3384,7 +3384,7 @@ fn add_fauna(
             let glide_lift = if is_wing { m.airborne * 0.22 } else { 0.0 };
             (
                 Vec3::new(center.x, leg_height, center.z),
-                Mat3::from_rotation_x(swing * 0.48 * movement * wing_atten + fold + glide_lift),
+                Mat3::from_rotation_x(swing * 0.48 * movement * wing_atten + fold + glide_lift + if is_wing { 0.0 } else { m.slope * 0.8 }),
             )
         } else if articulated
             && center.z > 0.38 * genome.proportions[2]
@@ -3397,7 +3397,8 @@ fn add_fauna(
         } else if articulated && center.z < -0.60 * genome.proportions[2] && !part.limb {
             (
                 Vec3::new(0.0, center.y, center.z + part.size[2] * 0.4),
-                Mat3::from_rotation_y((time as f32 * 1.8 + animal.spawn.phase as f32).sin() * 0.24),
+                Mat3::from_rotation_y((time as f32 * 1.8 + animal.spawn.phase as f32).sin() * 0.24 + m.bank * 1.3)
+                    * Mat3::from_rotation_x((m.fall as f32 * 0.09).clamp(-0.5, 0.5)),
             )
         } else {
             (center, Mat3::IDENTITY)

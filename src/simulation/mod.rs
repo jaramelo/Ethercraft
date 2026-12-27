@@ -8,6 +8,8 @@ pub mod enemies;
 pub mod environment;
 pub mod exobio;
 pub mod flocks;
+pub mod flutter;
+pub mod hunt;
 pub mod fluids;
 pub mod item_drops;
 pub mod livestock;

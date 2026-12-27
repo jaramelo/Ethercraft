@@ -55,7 +55,7 @@ fn enemy(e: &crate::simulation::enemies::Enemy) -> Mob {
 /// Everything this machine runs that somebody else can see.
 pub fn pack(game: &Game) -> Vec<Mob> {
     let seen = |at: DVec3| game.party.watched(game.planet.seed, at);
-    let wild = game.biosphere.animals.iter().filter(|a| a.active && a.motion.remote.is_none() && seen(a.position));
+    let wild = game.biosphere.animals.iter().filter(|a| a.active && a.motion.remote.is_none() && a.motion.meat <= 0.0 && seen(a.position));
     let herd = game.livestock.iter().filter(|t| t.planet == game.planet.seed && t.animal.motion.remote.is_none() && seen(t.animal.position));
     game.enemies
         .items

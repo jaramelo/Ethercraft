@@ -6,6 +6,7 @@ use crate::{
     simulation::{
         exobio::{Creature, State},
         flocks::Bird,
+        flutter::Insect,
         titans::{Titan, Worm},
     },
     universe::{
@@ -435,6 +436,34 @@ fn bird(mesh: &mut Mesh, b: &Bird, span: f64, rgb: [f32; 3], origin: DVec3, basi
     }
 }
 
+/// Four wings on a thin body: broad and slow, or narrow and a blur.
+fn insect(mesh: &mut Mesh, i: &Insect, origin: DVec3, basis: Basis) {
+    let up = i.at.normalize();
+    let flat = i.velocity - up * i.velocity.dot(up);
+    // At rest it keeps some heading of its own.
+    let forward = flat.normalize_or(up.any_orthonormal_vector());
+    let right = up.cross(forward);
+    let f = Frame::new(i.at, right, up, forward, if i.dragonfly { 0.42 } else { 0.30 }, origin, basis);
+    let paint = |k: f32| (i.rgb.map(|c| c * k), 0.0, 0.0);
+    let dark = ([0.05, 0.05, 0.06], 0.0, 0.0);
+    let lift = i.beat.sin() as f32 * if i.dragonfly { 0.12 } else { 0.40 } + if i.dragonfly { 0.05 } else { 0.30 };
+    let tail = if i.dragonfly { -0.62 } else { -0.14 };
+    bone(mesh, f.at(Vec3::Z * tail), f.at(Vec3::Z * 0.16), 0.055 * f.size, if i.dragonfly { paint(0.9) } else { dark });
+    for side in [-1.0, 1.0] {
+        let wing = |mesh: &mut Mesh, front: f32, back: f32, reach: f32, colour| {
+            let tip = |z: f32| Vec3::new(side * reach, lift * reach * 1.6, z);
+            membrane(mesh, [Vec3::new(side * 0.02, 0.02, front), tip(front + 0.10), tip(back), Vec3::new(side * 0.02, 0.02, back)].map(|q| f.at(q)), colour);
+        };
+        if i.dragonfly {
+            wing(mesh, 0.10, 0.03, 0.62, ([0.72, 0.80, 0.86], 0.0, 0.0));
+            wing(mesh, -0.02, -0.10, 0.56, ([0.66, 0.74, 0.82], 0.0, 0.0));
+        } else {
+            wing(mesh, 0.12, -0.02, 0.52, paint(1.0));
+            wing(mesh, -0.02, -0.24, 0.38, paint(0.6));
+        }
+    }
+}
+
 pub fn add(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: Basis) {
     let time = (game.environment.time_s % 3600.0) as f32;
     for c in &game.exo.creatures {
@@ -444,6 +473,9 @@ pub fn add(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: Basis) {
         for b in &flock.birds {
             bird(mesh, b, flock.span, flock.rgb, origin, basis);
         }
+    }
+    for i in &game.flutter.insects {
+        insect(mesh, i, origin, basis);
     }
     for t in game.exo.titans.iter().filter(|t| t.pose.up != DVec3::ZERO) {
         titan(mesh, t, time, origin, basis);
