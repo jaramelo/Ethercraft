@@ -147,7 +147,7 @@ pub fn max_health(p: &Phylum) -> f64 {
 }
 fn speed(p: &Phylum) -> f64 {
     let base = 1.0 + f64::from(p.size).sqrt() * 0.95;
-    if p.rooted() { 0.0 } else if p.flies() { base * 1.6 } else if p.has(exobio::look::SWIFT) { base * 1.5 } else { base }.min(9.5)
+    if p.rooted() { 0.0 } else if p.flies() { base * 1.6 } else if p.swims() { base * 1.3 } else if p.has(exobio::look::SWIFT) { base * 1.5 } else { base }.min(9.5)
 }
 pub fn blow(p: &Phylum) -> f64 {
     (5.0 + 3.6 * f64::from(p.size).sqrt()).min(28.0)
@@ -895,14 +895,15 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
     }
     // The rest stop and turn to a noise for a moment.
     let listens = c.heard.filter(|h| wish == DVec3::ZERO && h.1 > HEED_S - 2.0 && c.state == State::Idle && !p.flies());
-    let still = quirk == Some(Quirk::Still) && c.angry <= 0.0 || quirk == Some(Quirk::Hang) || listens.is_some();
+    let still = quirk == Some(Quirk::Still) && c.angry <= 0.0 || quirk == Some(Quirk::Hang) || listens.is_some()
+        || quirk == Some(Quirk::Sleeps) && s.night && c.angry <= 0.0 && wish == DVec3::ZERO;
     // —— Movement ——
     if !still && !p.rooted() && wish == DVec3::ZERO && matches!(c.state, State::Idle | State::Recharge) {
         // Wander: drift around home, turning slowly; herds share a phase.
         let herd = (c.key >> 4) as f64 * 1e-3 % 100.0;
         let turn = ((time * 0.07 + herd).sin() + (time * 0.023 + (c.key & 15) as f64).sin()) * 0.5;
         let back = flat(c.home - c.position, up);
-        let rests = !p.flies() && (time * 0.05 + herd + (c.key & 15) as f64 * 0.7).sin() > 0.25;
+        let rests = !p.flies() && !p.swims() && (time * 0.05 + herd + (c.key & 15) as f64 * 0.7).sin() > 0.25;
         wish = if rests {
             DVec3::ZERO
         } else if back.length() > 30.0 + c.size {
@@ -910,7 +911,10 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
         } else {
             (flat(c.heading, up) + up.cross(c.heading) * turn * dt).normalize_or_zero()
         };
-        rush = 0.45;
+        rush = match quirk {
+            Some(Quirk::Glides) => if (time + herd) % 11.0 < 3.0 { 0.9 } else { 0.28 },
+            _ => 0.45,
+        };
     }
     // Shut in a blow it stands, but keeps facing whom it warned.
     let face = if matches!(c.state, State::Alert) { if matches!(p.act, Act::Breath(_)) { flat(c.aim, up).normalize_or_zero() } else { toward } } else { listens.map_or(DVec3::ZERO, |(at, _)| flat(at - here, up).normalize_or_zero()) };
@@ -1071,8 +1075,13 @@ fn travel(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], go: Going, dt:
     } else if let Some(level) = water(next * floor) {
         // Bottom dwellers keep their depth, the others float.
         c.fall = 0.0;
-        let to = c.home.length().clamp(floor, (level - c.size * 0.4).max(floor));
-        from + (to - from) * ease(3.0)
+        let to = if p.swims() {
+            // `position` is the belly: the whole body stays under water.
+            floor + (level - c.size * 0.8 - floor).max(0.0) * (0.3 + 0.6 * unit(c.key, 7) + 0.08 * (time * 0.4 + (c.key & 63) as f64).sin())
+        } else {
+            c.home.length().clamp(floor, (level - c.size * 0.4).max(floor))
+        };
+        from + (to - from) * ease(if p.swims() { 0.8 } else { 3.0 })
     } else {
         if c.size > 1.2 {
             // Stands on the lie of the land, not on one block of it.
@@ -1138,7 +1147,7 @@ mod tests {
         Senses { player, eye: player + DVec3::Y * 1.6, look: DVec3::X, vibration: 1.0, noise: CARRY_M, crouched: false, charge: 1.0, peaceful: false, night: false, storm: false, rod: None, gravity: 32.0 }
     }
     fn context() -> ExobiologySpawnContext {
-        ExobiologySpawnContext { gravity_g: 1.0, temp_k: 290.0, pressure_atm: 1.0, radiation_msv_h: 0.0, war_ruin_density: 0.4, seismic_activity: 0.4, living: true, v13: true, place: Place { lush: true, ..Default::default() } }
+        ExobiologySpawnContext { gravity_g: 1.0, temp_k: 290.0, pressure_atm: 1.0, radiation_msv_h: 0.0, war_ruin_density: 0.4, seismic_activity: 0.4, living: true, known: exobio::COUNT, place: Place { lush: true, ..Default::default() } }
     }
     fn alone(name: &str, at: f64) -> (Life, Senses) {
         let s = senses(DVec3::Y * R);

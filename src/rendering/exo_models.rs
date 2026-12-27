@@ -156,6 +156,19 @@ fn limbs(mesh: &mut Mesh, p: &Phylum, shape: &Body, f: &Frame, skin: &Skin, time
     let glow = skin.paint(if p.has(GLOW) { GLOWS } else { LIGHT });
     let hard = skin.paint(HARD);
     let s = f.size;
+    if p.has(exobio::look::STREAMERS) && p.plan != Plan::Serpent {
+        for i in 0..5 {
+            let x = (i as f32 - 2.0) * 0.045;
+            let mut last = Vec3::new(x, 0.44, -0.05);
+            for k in 1..=6 {
+                let u = k as f32 / 6.0;
+                let wave = (time * 1.7 - u * 4.0 + i as f32 * 1.3).sin() * 0.06 * u;
+                let next = Vec3::new(x * (1.0 + u * 2.0) + wave, 0.44 - u * (0.16 + (i % 2) as f32 * 0.12) + wave * 0.5, -0.05 - u * 0.75);
+                bone(mesh, f.at(last), f.at(next), 0.016 * s, if k % 3 == 0 { glow } else { light });
+                last = next;
+            }
+        }
+    }
     match p.plan {
         Plan::Walker(_) | Plan::Golem if !skin.giant => {
             let thick = if p.has(LONG) { 0.045 } else { 0.075 } * if shape.hips.len() >= 6 { 0.65 } else { 1.0 };
@@ -184,15 +197,18 @@ fn limbs(mesh: &mut Mesh, p: &Phylum, shape: &Body, f: &Frame, skin: &Skin, time
                 bone(mesh, f.at(knee), f.at(foot), thick * s, skin.paint(DARK));
             }
         }
-        Plan::Flyer | Plan::Dragon => {
+        Plan::Flyer | Plan::Dragon | Plan::Bird | Plan::Slug => {
             let insect = p.has(exobio::look::RINGS);
-            let (root, h, span) = if p.plan == Plan::Dragon { (0.07, 0.49, 0.44) } else if insect { (0.07, 0.55, 0.40) } else { (0.27, 0.5, 0.20) };
+            let (root, h, span) = if p.plan == Plan::Dragon { (0.07, 0.49, 0.44) } else if insect { (0.07, 0.55, 0.40) } else if p.plan == Plan::Bird { (0.07, 0.53, 0.42) } else if p.plan == Plan::Slug { (0.06, 0.50, 0.27) } else { (0.27, 0.5, 0.20) };
+            // Long wings: half as deep and half as far again.
+            let slim = p.has(exobio::look::FITTED) && p.has(LONG);
+            let span = if slim { span * 1.5 } else { span };
             let beat = (time * (5.0 / s.sqrt().max(0.6))).sin();
             for side in [-1.0, 1.0] {
                 let tip = |u: f32| Vec3::new(side * (root + span * u), h + beat * 0.24 * u * u + 0.04 * u, 0.0);
                 for i in 0..5 {
                     let (a, b) = (tip(i as f32 / 5.0), tip((i + 1) as f32 / 5.0));
-                    let chord = if p.plan == Plan::Dragon || insect { 0.24 } else { 0.10 } * (1.0 - i as f32 * 0.15);
+                    let chord = if p.plan == Plan::Dragon || insect || matches!(p.plan, Plan::Bird | Plan::Slug) { 0.24 } else { 0.10 } * (1.0 - i as f32 * 0.15) * if slim { 0.55 } else { 1.0 };
                     let (sweep_a, sweep_b) = (-0.03 * i as f32, -0.03 * (i + 1) as f32);
                     let z = Vec3::Z;
                     // Surface 8: the sun shines through the skin of the wing.
@@ -223,6 +239,65 @@ fn limbs(mesh: &mut Mesh, p: &Phylum, shape: &Body, f: &Frame, skin: &Skin, time
                 }
             }
         }
+        Plan::Fish => {
+            // The tail sweeps from side to side.
+            let sweep = |u: f32| (time * 5.0 / s.sqrt().max(0.7) - u * 1.6).sin() * 0.10 * u;
+            let (root, tip) = (Vec3::new(sweep(0.4), 0.5, -0.20), Vec3::new(sweep(1.4), 0.5, -0.47));
+            bone(mesh, f.at(root), f.at(root.lerp(tip, 0.4)), 0.07 * s, main);
+            for side in [-1.0, 1.0] {
+                let up = Vec3::Y * side;
+                membrane(mesh, [root + up * 0.02, tip + up * 0.20, tip + up * 0.07, root.lerp(tip, 0.55)].map(|q| f.at(q)), glow);
+                bone(mesh, f.at(root), f.at(tip + up * 0.20), 0.02 * s, hard);
+            }
+        }
+        Plan::Squid => {
+            for i in 0..10 {
+                let a = i as f32 * std::f32::consts::TAU / 10.0;
+                // Two of them reach far beyond the rest.
+                let far = if i % 5 == 0 { 0.34 } else { 0.20 };
+                let mut last = Vec3::new(a.cos() * 0.05, 0.5 + a.sin() * 0.05, 0.17);
+                for k in 1..=4 {
+                    let u = k as f32 / 4.0;
+                    let open = 0.05 + 0.09 * u * (0.6 + 0.4 * (time * 1.6).sin());
+                    let next = Vec3::new(a.cos() * open, 0.5 + a.sin() * open + (time * 2.0 + u * 3.0 + i as f32).sin() * 0.02, 0.17 + far * u);
+                    bone(mesh, f.at(last), f.at(next), (0.036 - u * 0.018) * s, if k == 4 { glow } else { light });
+                    last = next;
+                }
+            }
+        }
+        Plan::Shrimp => {
+            for i in 0..5 {
+                for side in [-1.0, 1.0] {
+                    let z = 0.20 - i as f32 * 0.09;
+                    let hip = Vec3::new(side * 0.05, 0.44, z);
+                    let row = (time * 7.0 - i as f32 * 0.9).sin() * 0.07;
+                    bone(mesh, f.at(hip), f.at(hip + Vec3::new(side * 0.05, -0.13, row - 0.03)), 0.028 * s, light);
+                }
+            }
+        }
+        Plan::Weaver => {
+            for i in 0..8 {
+                let (side, row) = (if i % 2 == 0 { -1.0 } else { 1.0 }, (i / 2) as f32);
+                let sway = (time * 1.1 + i as f32 * 0.8).sin() * 0.03;
+                let hip = Vec3::new(side * 0.06, 0.48, 0.18 - row * 0.05);
+                let knee = Vec3::new(side * 0.24, 0.60 + sway, 0.34 - row * 0.20);
+                bone(mesh, f.at(hip), f.at(knee), 0.036 * s, main);
+                bone(mesh, f.at(knee), f.at(Vec3::new(side * 0.33, 0.33 + sway, 0.40 - row * 0.26)), 0.026 * s, skin.paint(DARK));
+            }
+        }
+        Plan::Rotifer => {
+            // The cilia of the two wheels turn against each other.
+            let wide = 0.11 * if p.has(PLUMP) { 1.5 } else if p.has(LONG) { 0.72 } else { 1.0 };
+            let rim = 0.02 + 0.22 * if p.has(LONG) { 1.2 } else { 1.0 };
+            for side in [-1.0, 1.0] {
+                for i in 0..8 {
+                    let a = i as f32 * std::f32::consts::TAU / 8.0 + time * 4.0 * side;
+                    let hub = Vec3::new(side * wide, 0.5, rim);
+                    let out = Vec3::new(a.cos(), a.sin(), 0.0);
+                    bone(mesh, f.at(hub + out * 0.09), f.at(hub + out * 0.16 + Vec3::Z * 0.05), 0.02 * s, glow);
+                }
+            }
+        }
         Plan::Serpent => {
             // The body trails the head along the path it has just taken.
             let joints = if skin.giant { 26 } else { 14 };
@@ -233,12 +308,56 @@ fn limbs(mesh: &mut Mesh, p: &Phylum, shape: &Body, f: &Frame, skin: &Skin, time
             };
             for i in 0..joints {
                 let (a, b) = (i as f32 / joints as f32, (i + 1) as f32 / joints as f32);
-                let thick = (0.095 * (1.0 - a * 0.7)).max(0.02) * if i == 0 { 1.25 } else { 1.0 };
+                let mut thick = (0.095 * (1.0 - a * 0.7)).max(0.02) * if i == 0 { 1.25 } else { 1.0 };
+                if p.has(FITTED) {
+                    thick *= if p.has(PLUMP) { 1.7 } else if p.has(LONG) { 0.6 } else { 1.0 };
+                    // A chain of buds, one behind the other.
+                    thick *= if !p.has(RINGS) { 1.0 } else if i % 3 == 0 { 1.6 } else { 0.55 };
+                    let mid = at(a).lerp(at(b), 0.5);
+                    for side in [-1.0, 1.0] {
+                        let out = Vec3::X * side;
+                        if p.has(WING) && i > 0 && i < joints - 1 {
+                            let row = (time * 4.0 - i as f32 * 0.7).sin() * 0.03;
+                            let far = mid + out * (thick * 0.5 + 0.10 * (1.0 - a * 0.6)) + Vec3::Y * row;
+                            membrane(mesh, [at(a) + out * thick * 0.4, far + Vec3::Z * 0.012, far - Vec3::Z * 0.02, at(b) + out * thick * 0.4].map(|q| f.at(q)), glow);
+                        }
+                        if p.has(BALEEN) && i == 0 {
+                            for k in 0..3 {
+                                let fan = Vec3::new(side * (0.04 + 0.05 * k as f32), 0.10 - 0.035 * k as f32, 0.10);
+                                bone(mesh, f.at(at(0.0)), f.at(at(0.0) + fan), 0.02 * s, hard);
+                            }
+                        }
+                    }
+                    if p.has(STREAMERS) && i % 2 == 1 {
+                        let sway = (time * 1.5 + i as f32).sin() * 0.03;
+                        bone(mesh, f.at(mid), f.at(mid + Vec3::new(sway, -0.16 + 0.04 * (i % 3) as f32, -0.03)), 0.014 * s, light);
+                    }
+                }
                 let paint = if i % 4 == 2 { glow } else if i % 2 == 0 { main } else { skin.paint(DARK) };
                 bone(mesh, f.at(at(a)), f.at(at(b)), thick * s, paint);
                 if p.has(SPINE) && i > 0 {
                     let top = at(a) + Vec3::Y * thick * 0.5;
                     bone(mesh, f.at(top), f.at(top + Vec3::Y * 0.05), 0.012 * s, hard);
+                }
+            }
+            if p.has(FITTED) {
+                let (head, end) = (at(0.0), at(1.0));
+                if p.has(LURE) {
+                    let top = head + Vec3::new(0.0, 0.17, 0.02);
+                    bone(mesh, f.at(head), f.at(top), 0.016 * s, skin.paint(DARK));
+                    bone(mesh, f.at(top), f.at(top + Vec3::new(0.0, -0.03, 0.09)), 0.016 * s, skin.paint(DARK));
+                    cube(mesh, f.at(top + Vec3::new(0.0, -0.05, 0.10)), 0.05 * s, skin.paint(GLOWS));
+                }
+                if p.has(SAC) {
+                    for (up, wide) in [(0.09, 0.09), (0.16, 0.13), (0.23, 0.08)] {
+                        cube(mesh, f.at(head + Vec3::Y * up), wide * s, glow);
+                    }
+                }
+                if p.has(TAIL) {
+                    for side in [-1.0, 1.0] {
+                        let tip = end + Vec3::new(0.0, side * 0.08 + 0.01, -0.07);
+                        membrane(mesh, [at(0.86), tip, end - Vec3::Z * 0.02, end].map(|q| f.at(q)), glow);
+                    }
                 }
             }
             for side in [-1.0, 1.0] {

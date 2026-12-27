@@ -1055,7 +1055,7 @@ impl HudUi {
                                     game.chat.print(answer);
                                 }
                                 egui::ScrollArea::vertical().id_source("phyla_scroll").max_height(220.0).show(ui, |ui| {
-                                    for (book, title) in [(life::Book::Fauna, "Fauna"), (life::Book::Exotic, "Exóticos"), (life::Book::Apex, "Ápices e colossos"), (life::Book::Arthropod, "Artrópodes")] {
+                                    for (book, title) in [(life::Book::Fauna, "Fauna"), (life::Book::Exotic, "Exóticos"), (life::Book::Apex, "Ápices e colossos"), (life::Book::Arthropod, "Artrópodes"), (life::Book::Aerial, "Vida planadora"), (life::Book::Abyssal, "Abismos"), (life::Book::Glacial, "Criobiosferas")] {
                                         let of = (0..life::known(game.planet.seed) as life::Id).filter(|id| life::book(*id) == book).count();
                                         if of == 0 {
                                             continue;

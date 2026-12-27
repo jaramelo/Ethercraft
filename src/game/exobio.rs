@@ -75,7 +75,7 @@ impl Game {
             war_ruin_density: match ruin { d if d < 140.0 => 1.0, d if d < 450.0 => 0.35, _ => 0.0 },
             seismic_activity: if tectonics::eruption(seed, at, radius, day).is_some() { 1.0 } else if air.surface_temperature_k > 420.0 { 0.7 } else { 0.35 },
             living: self.environment.living,
-            v13: crate::universe::formation::v13(seed),
+            known: crate::universe::exobio::known(seed),
             place: Place {
                 underground,
                 depth: sea.map_or(0.0, |s| (s - floor).max(0.0)) as f32,

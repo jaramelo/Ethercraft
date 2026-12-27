@@ -131,10 +131,10 @@ pub fn body(id: Id, hash: u64, far: bool) -> Arc<Body> {
         return b;
     }
     let made = Arc::new(carve(exobio::get(id), mix64(u64::from(id) << 8 | u64::from(key.1)), far));
-    if let Ok(mut m) = bodies.lock() {
-        m.insert(key, made.clone());
+    match bodies.lock() {
+        Ok(mut m) => m.entry(key).or_insert(made).clone(),
+        Err(_) => made,
     }
-    made
 }
 
 fn ball(p: Vec3, c: Vec3, r: Vec3) -> bool {
@@ -311,6 +311,227 @@ fn insect_aloft(ph: &Phylum, p: Vec3, mirror: Vec3, h: f32) -> u8 {
     0
 }
 
+/// Bodies of worldgen v14: one torso per plan, nose towards +z.
+fn torso(ph: &Phylum) -> (Vec3, Vec3) {
+    let (wide, tall, long, z) = match ph.plan {
+        Plan::Bird => (0.10, 0.095, 0.21, 0.02),
+        Plan::Fish => (0.085, 0.14, 0.31, 0.06),
+        Plan::Squid => (0.10, 0.10, 0.28, -0.18),
+        Plan::Shrimp => (0.09, 0.10, 0.26, 0.04),
+        Plan::Slug => (0.085, 0.08, 0.25, 0.03),
+        Plan::Weaver => (0.14, 0.13, 0.17, -0.10),
+        Plan::Rotifer => (0.13, 0.13, 0.22, 0.02),
+        _ => (0.09, 0.085, 0.24, 0.03),
+    };
+    let (fat, stretch) = if ph.has(PLUMP) { (1.5, 1.0) } else if ph.has(LONG) { (0.72, 1.2) } else { (1.0, 1.0) };
+    (Vec3::new(0.0, 0.5, z), Vec3::new(wide * fat, tall * fat, long * stretch))
+}
+
+/// Features that fit any v14 body.
+fn fitted(ph: &Phylum, p: Vec3, mirror: Vec3, glow: u8) -> Option<u8> {
+    let (mid, half) = torso(ph);
+    let at = |x: f32, y: f32, z: f32| mid + Vec3::new(x, y, z);
+    let nose = half.z.min(0.40 - mid.z);
+    let every = |z: f32, step: f32| (z / step).rem_euclid(1.0);
+    if ph.has(LURE) {
+        let bulb = at(0.0, half.y + 0.10, nose + 0.05);
+        if ball(p, bulb, Vec3::splat(0.052)) {
+            return Some(GLOWS);
+        }
+        let top = at(0.0, half.y + 0.20, nose - 0.08);
+        if rod(p, at(0.0, half.y * 0.6, nose - 0.16), top).min(rod(p, top, bulb)) < 0.033 {
+            return Some(DARK);
+        }
+    }
+    if ph.has(SAC) && ball(p, at(0.0, half.y + 0.13, -0.02), Vec3::new(0.18, 0.17, 0.23)) {
+        return Some(if every(p.z, 0.13) < 0.34 { MAIN } else { glow });
+    }
+    if ph.has(SAILS) {
+        // Pairs that open upwards like a V, the first the tallest.
+        for k in 0..3 {
+            let (z, tall) = (0.15 - 0.17 * k as f32, 0.30 - 0.05 * k as f32);
+            let rise = p.y - mid.y - half.y * 0.4;
+            if (0.0..tall).contains(&rise) && (mirror.x - 0.02 - rise * 0.5).abs() < 0.026 && (p.z - mid.z - z + rise * 0.15).abs() < 0.065 {
+                return Some(if every(rise, 0.09) < 0.4 { DARK } else { glow });
+            }
+        }
+    }
+    if ph.has(BALEEN) {
+        let (c, wide) = (at(0.0, -half.y * 0.25, nose - 0.02), Vec3::new(half.x * 1.7, half.y * 1.35, 0.12));
+        if p.z > c.z - 0.06 && ball(p, c, wide) {
+            let hollow = ball(p, c + Vec3::Z * 0.05, wide * Vec3::new(0.72, 0.72, 1.4));
+            return if !hollow { Some(HARD) } else if every(p.x, 0.09) < 0.45 && p.z < c.z + 0.03 { Some(LIGHT) } else { Some(0) };
+        }
+    }
+    if ph.has(CRYSTAL) {
+        for (x, z, tall) in [(0.0, 0.10, 0.17), (0.05, -0.04, 0.22), (-0.05, -0.16, 0.15)] {
+            if rod(p, at(x * 0.5, half.y * 0.5, z), at(x * 2.0, half.y + tall, z - 0.07)) < 0.032 {
+                return Some(glow);
+            }
+        }
+    }
+    if ph.has(GARDEN) {
+        for (x, z, r) in [(0.03, 0.12, 0.06), (-0.04, 0.0, 0.075), (0.04, -0.12, 0.06)] {
+            if ball(p, at(x, half.y + 0.01, z), Vec3::new(r, r * 1.2, r)) {
+                return Some(GREEN);
+            }
+        }
+    }
+    if ph.has(HORN) && rod(mirror, at(half.x * 0.4, half.y * 0.5, nose - 0.08), at(half.x * 0.9, half.y + 0.13, nose + 0.04)) < 0.032 {
+        return Some(HARD);
+    }
+    if ph.has(TAIL) && !matches!(ph.plan, Plan::Flyer) && rod(mirror, at(0.02, 0.0, -half.z * 0.8), Vec3::new(0.12, 0.47, -0.49)) < 0.036 {
+        return Some(DARK);
+    }
+    // A saw of spikes, or plates one over the other, along the back.
+    let skin = |grow: f32| ball(p, mid, half * Vec3::new(grow, grow, 1.02));
+    if ph.has(SPINE) && p.x.abs() < 0.022 && p.y > mid.y && every(p.z, 0.115) < 0.42 && ball(p, mid, half + Vec3::Y * 0.10) {
+        return Some(HARD);
+    }
+    if ph.has(SHELL) && !matches!(ph.plan, Plan::Flyer | Plan::Slug) && p.y > mid.y - 0.02 && every(p.z, 0.125) < 0.62 && skin(1.32) {
+        return Some(HARD);
+    }
+    None
+}
+
+fn adrift(ph: &Phylum, p: Vec3, mirror: Vec3, glow: u8) -> u8 {
+    if let Some(slot) = fitted(ph, p, mirror, glow) {
+        return slot;
+    }
+    let (mid, half) = torso(ph);
+    let at = |x: f32, y: f32, z: f32| mid + Vec3::new(x, y, z);
+    let trunk = ball(p, mid, half);
+    let belly = if p.y < mid.y - half.y * 0.35 { LIGHT } else { MAIN };
+    let band = (p.z * 13.0).rem_euclid(2.0) < 0.6;
+    match ph.plan {
+        Plan::Bird => {
+            let head = at(0.0, half.y * 0.7, half.z + 0.02);
+            if ball(mirror, head + Vec3::new(0.05, 0.02, 0.03), Vec3::splat(0.026)) {
+                return EYE;
+            }
+            if rod(p, head + Vec3::Z * 0.05, head + Vec3::new(0.0, -0.03, 0.16)) < 0.028 {
+                return HARD;
+            }
+            let back = -0.10 - p.z;
+            if back > 0.0 && p.z > -0.44 && (p.y - 0.5).abs() < 0.024 && p.x.abs() < 0.05 + back * 0.45 {
+                return if back > 0.24 { DARK } else { MAIN };
+            }
+            if ball(p, head, Vec3::splat(0.072)) { MAIN } else if trunk { belly } else { 0 }
+        }
+        Plan::Fish => {
+            if ball(mirror, at(half.x * 0.75, half.y * 0.2, half.z * 0.62), Vec3::splat(0.036)) {
+                return EYE;
+            }
+            let high = p.y - mid.y;
+            if p.x.abs() < 0.022 && (-0.14..0.14).contains(&(p.z - mid.z)) && (0.0..half.y + 0.09 - (p.z - mid.z).max(0.0) * 0.5).contains(&high) {
+                return DARK;
+            }
+            if brick(mirror, at(half.x + 0.05, -0.03, 0.06), Vec3::new(0.07, 0.02, 0.05)) {
+                return glow;
+            }
+            if trunk { belly } else { 0 }
+        }
+        Plan::Squid => {
+            let head = at(0.0, 0.0, half.z + 0.05);
+            if ball(mirror, head + Vec3::new(0.08, 0.01, 0.0), Vec3::splat(0.04)) {
+                return EYE;
+            }
+            if (p.y - 0.5).abs() < 0.024 && p.x.abs() < 0.24 - (p.z + 0.36).abs() * 1.7 {
+                return glow;
+            }
+            if ball(p, head, Vec3::new(0.085, 0.08, 0.08)) { LIGHT } else if trunk && p.z > -0.48 { if band { DARK } else { MAIN } } else { 0 }
+        }
+        Plan::Shrimp => {
+            // A curled chain of rings, the tail tucked under.
+            let feeler = rod(mirror, at(0.03, 0.03, half.z), at(0.13, 0.14, half.z + 0.13));
+            if feeler < 0.032 {
+                return DARK;
+            }
+            if ball(mirror, at(half.x * 0.8, half.y * 0.6, half.z * 0.75), Vec3::splat(0.034)) {
+                return EYE;
+            }
+            for k in 0..6 {
+                let s = k as f32;
+                let c = at(0.0, -(s - 1.5).max(0.0).powi(2) * 0.013, half.z * (0.72 - s * 0.36));
+                let thin = 1.0 - s * 0.11;
+                if ball(p, c, Vec3::new(half.x * thin, half.y * thin, half.z * 0.27)) {
+                    return if k % 2 == 1 { DARK } else { MAIN };
+                }
+            }
+            if brick(p, at(0.0, -0.17, -half.z * 1.25), Vec3::new(0.10, 0.022, 0.06)) { glow } else { 0 }
+        }
+        Plan::Slug => {
+            if ph.has(SHELL) {
+                let c = at(0.0, half.y + 0.06, -0.08);
+                let turns = ((p.y - c.y).atan2(p.z - c.z) + p.distance(c) * 30.0).sin();
+                if ball(p, c, Vec3::new(0.10, 0.15, 0.15)) {
+                    return if turns > 0.5 { HARD } else { LIGHT };
+                }
+            }
+            if rod(mirror, at(0.03, 0.03, half.z * 0.8), at(0.07, 0.12, half.z + 0.04)) < 0.022 {
+                return EYE;
+            }
+            if trunk { belly } else { 0 }
+        }
+        Plan::Weaver => {
+            let front = at(0.0, -0.02, 0.23);
+            if ball(mirror, front + Vec3::new(0.035, 0.03, 0.08), Vec3::splat(0.026)) {
+                return EYE;
+            }
+            if ball(p, front, Vec3::new(0.085, 0.07, 0.10)) { DARK } else if trunk { if band { glow } else { MAIN } } else { 0 }
+        }
+        _ => {
+            // The rotifer: a cup, a foot with two toes, a crown of two wheels.
+            let rim = at(0.0, 0.0, half.z);
+            if ball(p, at(0.0, half.y * 0.7, half.z * 0.5), Vec3::splat(0.036)) {
+                return EYE;
+            }
+            let wheel = Vec3::new(mirror.x - half.x * 0.85, p.y - rim.y, 0.0).length();
+            if (p.z - rim.z).abs() < 0.03 && wheel < 0.125 {
+                return if wheel > 0.07 { glow } else { DARK };
+            }
+            if rod(p, mid, Vec3::new(0.0, 0.5, -0.36)) < 0.036 || rod(mirror, Vec3::new(0.0, 0.5, -0.36), Vec3::new(0.05, 0.49, -0.47)) < 0.022 {
+                return LIGHT;
+            }
+            if trunk { if ball(p, mid, half * 0.6) { DARK } else { MAIN } } else { 0 }
+        }
+    }
+}
+
+/// Medusas of v14: the bell and what hangs from it vary.
+fn medusa(ph: &Phylum, p: Vec3, mirror: Vec3, angle: f32, glow: u8) -> u8 {
+    let c = Vec3::new(0.0, 0.64, 0.0);
+    let bell = if ph.has(PLUMP) { Vec3::new(0.47, 0.20, 0.47) } else if ph.has(LONG) { Vec3::new(0.23, 0.35, 0.23) } else if ph.has(SAC) { Vec3::new(0.30, 0.16, 0.30) } else { Vec3::new(0.36, 0.30, 0.36) };
+    let r = p.x.hypot(p.z);
+    if ph.has(SAC) && ball(p, c + Vec3::new(0.0, 0.22, 0.0), Vec3::new(0.11, 0.13, 0.28)) {
+        return if p.y > 0.93 { HARD } else { glow };
+    }
+    if ph.has(LURE) {
+        if ball(p, Vec3::new(0.0, 0.16, 0.0), Vec3::splat(0.075)) {
+            return GLOWS;
+        }
+        if r < 0.03 && p.y > 0.16 && p.y < c.y {
+            return LIGHT;
+        }
+    }
+    if ph.has(SPINE) && p.y > c.y && ball(p, c, bell * 1.22) && !ball(p, c, bell) && (angle * 8.0).sin() > 0.55 && (p.y * 11.0).rem_euclid(2.0) < 0.9 {
+        return HARD;
+    }
+    if ph.has(SHELL) && ball(mirror, c + Vec3::new(bell.x * 0.62, 0.0, bell.z * 0.72), Vec3::splat(0.055)) {
+        return EYE;
+    }
+    if ph.has(GARDEN) && ball(p, c - Vec3::Y * 0.02, bell * Vec3::new(0.62, 0.5, 0.62)) {
+        return GREEN;
+    }
+    if ph.has(CRYSTAL) && r < 0.30 && (p.y - c.y).abs() < 0.03 && (angle * 2.0).sin().abs() > 0.80 {
+        return glow;
+    }
+    if p.y > c.y - 0.04 && ball(p, c, bell) && !ball(p, c - Vec3::Y * 0.05, bell * 0.84) {
+        return if (angle * 4.0).sin() > 0.72 { glow } else { MAIN };
+    }
+    if ball(p, c, Vec3::new(0.09, 0.09, 0.09)) { glow } else { 0 }
+}
+
 /// The palette slot at `p`, 0 for air.
 #[allow(clippy::too_many_arguments)]
 fn voxel(ph: &Phylum, p: Vec3, mid: Vec3, trunk: Vec3, head: Vec3, stance: f32, spots: &[Vec3], u: &impl Fn(u64) -> f32) -> u8 {
@@ -410,6 +631,11 @@ fn voxel(ph: &Phylum, p: Vec3, mid: Vec3, trunk: Vec3, head: Vec3, stance: f32, 
         Plan::Flyer => {
             // A ray: body, tail, broad still wings (the tips beat separately).
             let h = 0.5;
+            if ph.has(FITTED) {
+                if let Some(slot) = fitted(ph, p, mirror, glow) {
+                    return slot;
+                }
+            }
             if ph.has(RINGS) {
                 return insect_aloft(ph, p, mirror, h);
             }
@@ -461,6 +687,8 @@ fn voxel(ph: &Phylum, p: Vec3, mid: Vec3, trunk: Vec3, head: Vec3, stance: f32, 
             }
             0
         }
+        Plan::Bird | Plan::Fish | Plan::Squid | Plan::Shrimp | Plan::Slug | Plan::Weaver | Plan::Rotifer => adrift(ph, p, mirror, glow),
+        Plan::Jelly if ph.has(FITTED) => medusa(ph, p, mirror, angle, glow),
         Plan::Jelly => {
             let h = 0.62;
             let bell = ball(p, Vec3::new(0.0, h, 0.0), Vec3::new(0.36, 0.34, 0.36));
@@ -781,7 +1009,7 @@ mod tests {
 
     #[test]
     fn arthropods_differ_in_shape_and_not_only_in_colour() {
-        let grids: Vec<_> = (exobio::COMPENDIA as Id..exobio::COUNT as Id).map(|id| (exobio::get(id), body(id, 0, false))).collect();
+        let grids: Vec<_> = (exobio::COMPENDIA as Id..exobio::WITH_ARTHROPODS as Id).map(|id| (exobio::get(id), body(id, 0, false))).collect();
         for (i, (p, a)) in grids.iter().enumerate() {
             for (q, b) in &grids[..i] {
                 // The number of legs, drawn apart, counts as shape.
@@ -789,6 +1017,37 @@ mod tests {
                 assert!(apart, "{} looks like {}", p.latin, q.latin);
             }
         }
+    }
+
+    /// Same rule for air, abyss and ice, within each body plan.
+    #[test]
+    fn v14_phyla_of_one_plan_differ_in_shape() {
+        let mut twins = Vec::new();
+        for a in exobio::WITH_ARTHROPODS as Id..exobio::COUNT as Id {
+            let p = exobio::get(a);
+            for b in exobio::WITH_ARTHROPODS as Id..a {
+                let q = exobio::get(b);
+                if p.plan != q.plan {
+                    continue;
+                }
+                if p.plan == Plan::Serpent {
+                    // Nothing carved: the features drawn along the body tell them apart.
+                    if (p.look ^ q.look) & !(GLOW | ICE | CASTES) == 0 {
+                        twins.push((p.name, q.name));
+                    }
+                    continue;
+                }
+                let (x, y) = (body(a, 0, false), body(b, 0, false));
+                // Threads and long wings are drawn apart.
+                let apart = x.voxels.len() != y.voxels.len()
+                    || (p.look ^ q.look) & (STREAMERS | if p.plan == Plan::Flyer { LONG } else { 0 }) != 0
+                    || x.voxels.iter().zip(&y.voxels).filter(|(x, y)| (**x == 0) != (**y == 0)).count() > 12;
+                if !apart {
+                    twins.push((p.name, q.name));
+                }
+            }
+        }
+        assert!(twins.is_empty(), "{twins:?}");
     }
 
     #[test]
