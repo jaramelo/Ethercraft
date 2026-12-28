@@ -154,6 +154,9 @@ pub struct Memory {
     /// Cores drilled out of the ground (see `strata`).
     #[serde(default)]
     pub cores: Vec<crate::strata::Core>,
+    /// What the portable laboratory wrote down (see `fieldlab`).
+    #[serde(default)]
+    pub dossiers: Vec<crate::fieldlab::Dossier>,
     /// Remarkable places reached, and how they were (see `game::atlas`).
     #[serde(default)]
     pub atlas: Vec<crate::game::atlas::Place>,

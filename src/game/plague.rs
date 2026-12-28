@@ -316,12 +316,12 @@ impl Game {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::inventory::Stack;
 
     /// On living ground of a modern world, with a meadow in sight.
-    fn meadow() -> Game {
+    pub fn meadow() -> Game {
         for planet in (0..60_u64).flat_map(|s| crate::universe::star_system::StarSystem::generate_version(crate::core::seed::mix64(s ^ 0x504c), 17, true).planets) {
             if !planet.landable() || !crate::universe::ecology::biosphere(planet.seed) {
                 continue;
@@ -339,7 +339,7 @@ mod tests {
         panic!("no meadow");
     }
 
-    fn settle(g: &mut Game, dir: DVec3) {
+    pub fn settle(g: &mut Game, dir: DVec3) {
         let up = dir.normalize();
         g.astronaut = up * (g.generator.surface_radius(to_core(up), g.planet.radius_m) + 1.0);
         g.nearby_props = crate::universe::ground_cover::discover(g.planet.seed, g.planet.radius_m, g.astronaut);

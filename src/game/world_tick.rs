@@ -37,6 +37,7 @@ impl Game {
         self.tick_groves(dt);
         self.tick_plague(dt);
         self.tick_core_drill(dt, chunks);
+        self.tick_lab(dt, chunks);
         self.tick_livestorm(dt);
         self.tick_atlas(dt);
         self.tick_compass(dt);

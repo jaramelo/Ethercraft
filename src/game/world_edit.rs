@@ -98,7 +98,7 @@ impl Game {
                     *loot.entry(orchard::sapling(lineage.map_or(0, |k| k as u8 + 1))).or_insert(0) += 1;
                 }
                 if let Some(k) = lineage {
-                    if id == FOLIAGE && fruiting && roll % 12 == 1 {
+                    if id == FOLIAGE && fruiting && (roll % 12 == 1 || roll % 12 == 2 && self.lab_tree(k)) {
                         *loot.entry(orchard::FRUIT_FIRST + k as u16).or_insert(0) += 1;
                     }
                     if id == BARK && held.is_some_and(|t| t.kind == crate::tools::ToolKind::Axe) {
@@ -113,7 +113,10 @@ impl Game {
                 // Natural blocks also release element units
                 // from their real geochemistry (Fab-Core feedstock).
                 if natural {
-                    for item in self.extract_elements(id, center, roll ^ 0xE1E) {
+                    // A rock family read in the laboratory gives more now and then.
+                    let known = crate::core::seed::mix64(roll ^ 0x4c41_4252) % 3 == 0 && self.lab_rock(id);
+                    let extra = if known { self.extract_elements(id, center, roll ^ 0x1AB) } else { Vec::new() };
+                    for item in self.extract_elements(id, center, roll ^ 0xE1E).into_iter().chain(extra.into_iter().take(1)) {
                         *loot.entry(item).or_insert(0) += 1;
                     }
                 }

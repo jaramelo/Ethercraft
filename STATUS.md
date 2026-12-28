@@ -1,4 +1,11 @@
 # STATUS (23/12/2026)
+- **Laboratório portátil (28/12/2026; bateria completa com a arte real: 901 passaram, nenhuma falha; geração dos mapas intocada):**
+  - `fieldlab.rs` e `game/fieldlab.rs`: o item 986 analisa o que está na mira (rocha, planta, inseto, tecido animal, líquido ou ar) com os números que o próprio mundo já usa; ver `docs/LABORATORIO_PORTATIL.md`;
+  - cada leitura paga naquele mundo: mais elementos da rocha, mais colheita, colmeias mais rápidas, bicho que deixa chegar perto, eletrólise e oxigênio mais baratos;
+  - leituras do mesmo lugar formam um dossiê; cinco anos ou mais depois, repetir a amostra compara as duas e conta o que mudou;
+  - cartão do resultado na tela, dossiês na Expedição e no mapa pequeno, lembrete na volta de viagem;
+  - saves antigos abrem; protocolo de rede igual (`/14`);
+  - **falta:** os dossiês não são divididos entre amigos; líquido, animal e ser exótico não foram lidos em uma partida de verdade, e os seres exóticos também não têm teste automático; não medido em GPU real.
 - **Reservas naturais (28/12/2026; bateria completa com a arte real: 892 passaram, nenhuma falha; geração dos mapas intocada):**
   - `reserve.rs` e `game/reserve.rs`: o Marco de reserva (bloco 1177) protege um círculo de 100, 200 ou 400 m; dentro dele ninguém caça nem escava, nem pela rede; ver `docs/RESERVAS.md`;
   - espécies caçadas da região se refazem 3 vezes mais depressa, e as extintas voltam em uns 13 anos em vez de 40;

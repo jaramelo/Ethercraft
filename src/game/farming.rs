@@ -308,7 +308,8 @@ impl Game {
                     .filter(|d| at(*d).is_some_and(|v| v.id == crate::voxel::block::CROP && v.state_data >= 2))
                     .count();
                 let wild = self.bloom_share();
-                if daylight && (flowers >= 2 || wild > 0.0) { 1.0 + (flowers as f64 / 8.0 + wild).min(2.0) } else { 0.0 }
+                (if daylight && (flowers >= 2 || wild > 0.0) { 1.0 + (flowers as f64 / 8.0 + wild).min(2.0) } else { 0.0 })
+                * self.lab_hives()
             } else {
                 // Mushrooms want darkness: a roof within six cells, or night.
                 let covered = (1..=6).any(|h| at([0, 0, h]).is_some_and(|v| v.is_solid() && !v.is_see_through()));

@@ -13,6 +13,8 @@ pub struct Insect {
     pub beat: f64,
     pub dragonfly: bool,
     pub rgb: [f32; 3],
+    /// Which of the few kinds of this planet.
+    pub lineage: u64,
     /// Seconds it still sits (butterfly) or hangs in the air (dragonfly).
     pub rest: f64,
     goal: DVec3,
@@ -47,7 +49,7 @@ impl Flutter {
                 let at = from.normalize() * (r + 1.0);
                 // Close to the astronaut in height too: not up on a cliff.
                 if (at.length() - player.length()).abs() < 9.0 {
-                    self.insects.push(Insect { at, velocity: DVec3::ZERO, beat: unit(dice, 4) * 6.0, dragonfly, rgb, rest: 0.0, goal: at, dice });
+                    self.insects.push(Insect { at, velocity: DVec3::ZERO, beat: unit(dice, 4) * 6.0, dragonfly, rgb, lineage, rest: 0.0, goal: at, dice });
                 }
             }
         }

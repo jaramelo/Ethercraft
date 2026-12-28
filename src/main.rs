@@ -29,6 +29,7 @@ mod items;
 mod lineage;
 mod plague;
 mod reserve;
+mod fieldlab;
 mod restoration;
 mod scouting;
 mod sensors;

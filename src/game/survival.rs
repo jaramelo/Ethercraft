@@ -21,6 +21,9 @@ impl Game {
         if stack.count > 0 && stack.id == crate::comfort::CUTTING_CASE {
             return self.use_cutting_case();
         }
+        if stack.count > 0 && stack.id == crate::comfort::PORTABLE_LAB {
+            return self.use_portable_lab();
+        }
         if let Some(done) = self.use_biofungicide() {
             return done;
         }
@@ -201,6 +204,8 @@ impl Game {
         if stack.count == 0 {
             return false;
         }
+        // Water that was analysed gets the right dose of salts.
+        let cost = ELECTROLYSIS_BATTERY * if self.lab_water() { 0.5 } else { 1.0 };
         let env = &mut self.environment;
         let room = env.oxygen < 100.0 - 0.5;
         match stack.id {
@@ -214,7 +219,7 @@ impl Game {
                     .slots
                     .iter()
                     .any(|s| s.id == ELECTROLYZER && s.count > 0);
-                if !cell || env.battery < ELECTROLYSIS_BATTERY {
+                if !cell || env.battery < cost {
                     return false;
                 }
                 if room {
@@ -227,7 +232,7 @@ impl Game {
                     }
                     self.inventory.consume_selected();
                 }
-                self.environment.battery -= ELECTROLYSIS_BATTERY;
+                self.environment.battery -= cost;
                 self.progress.flags |= crate::progression::FLAG_OXYGEN;
             }
             _ => return false,

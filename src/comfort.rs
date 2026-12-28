@@ -33,7 +33,10 @@ pub const BIO_COMPASS: u16 = 984;
 /// `game::memorial`).
 pub const CUTTING_CASE: u16 = 985;
 
-pub const GOODS: [(u16, &str, &str); 15] = [
+/// Reads rock, plants, insects, tissue, liquids and air (see `game::fieldlab`).
+pub const PORTABLE_LAB: u16 = 986;
+
+pub const GOODS: [(u16, &str, &str); 16] = [
     (SLEEPING_BAG, "Saco de dormir", "Sobrevivência"),
     (RECALL_FLARE, "Sinalizador de retorno", "Sobrevivência"),
     (ROD, "Vara de pesca", "Ferramentas"),
@@ -49,14 +52,15 @@ pub const GOODS: [(u16, &str, &str); 15] = [
     (CORE_DRILL, "Sonda de testemunhos", "Ferramentas"),
     (BIO_COMPASS, "Bússola biológica", "Ferramentas"),
     (CUTTING_CASE, "Estojo de mudas", "Ferramentas"),
+    (PORTABLE_LAB, "Laboratório portátil", "Ferramentas"),
 ];
 
 pub fn is_comfort(id: u16) -> bool {
-    matches!(id, SLEEPING_BAG | RECALL_FLARE | ROD..=CUTTING_CASE)
+    matches!(id, SLEEPING_BAG | RECALL_FLARE | ROD..=PORTABLE_LAB)
 }
 
 pub fn family(id: u16) -> Option<Family> {
-    is_comfort(id).then_some(if matches!(id, RECALL_FLARE | FORK..=MODULE_SOCIAL | CORE_DRILL | BIO_COMPASS) { Family::Metal } else { Family::Organic })
+    is_comfort(id).then_some(if matches!(id, RECALL_FLARE | FORK..=MODULE_SOCIAL | CORE_DRILL | BIO_COMPASS | PORTABLE_LAB) { Family::Metal } else { Family::Organic })
 }
 
 pub fn recipes() -> &'static [Recipe] {
@@ -76,7 +80,9 @@ pub fn recipes() -> &'static [Recipe] {
         let nose = vec![exact(crate::fabrication::COPPER_COIL, 1), exact(crate::items::HARVEST_BASE, 3), exact(crate::voxel::block::GLASS, 1)];
         let drill = vec![exact(crate::tools::IRON_INGOT, 3), exact(crate::items::HARVEST_BASE + 3, 1), exact(crate::voxel::block::GLASS, 1)];
         let case = vec![exact(crate::voxel::block::PLANKS, 2), exact(crate::items::HARVEST_BASE, 2), exact(crate::voxel::block::GLASS, 1)];
+        let lab = vec![exact(crate::fabrication::SPECTRO_SENSOR, 1), exact(crate::fabrication::CIRCUIT_BOARD, 1), exact(crate::voxel::block::GLASS, 2), exact(crate::tools::IRON_INGOT, 1)];
         vec![
+            Recipe { result: PORTABLE_LAB, amount: 1, tier: 1, ingredients: Box::leak(lab.into_boxed_slice()) },
             Recipe { result: CUTTING_CASE, amount: 1, tier: 1, ingredients: Box::leak(case.into_boxed_slice()) },
             Recipe { result: BIO_COMPASS, amount: 1, tier: 1, ingredients: Box::leak(nose.into_boxed_slice()) },
             Recipe { result: CORE_DRILL, amount: 1, tier: 1, ingredients: Box::leak(drill.into_boxed_slice()) },

@@ -1691,6 +1691,7 @@ impl HudUi {
                     super::plague_ui::show(ui, game);
                     super::feral_ui::show(ui, game);
                     super::memorial_ui::show(ui, game);
+                    super::fieldlab_ui::show(ui, game);
                     super::strata_ui::show(ui, game);
                     super::sensors_ui::show(ui, game);
                     super::herd_ui::show(ui, game);
@@ -2261,7 +2262,7 @@ impl HudUi {
                         });
                     });
             }
-            if let Some(hint) = game.scout_hint().or_else(|| game.ore_detector_hint()).or_else(|| game.fork_hint()).or_else(|| game.drill_hint()).or_else(|| game.compass_hint()).or_else(|| game.cutting_hint()) {
+            if let Some(hint) = game.scout_hint().or_else(|| game.ore_detector_hint()).or_else(|| game.fork_hint()).or_else(|| game.drill_hint()).or_else(|| game.compass_hint()).or_else(|| game.cutting_hint()).or_else(|| game.lab_hint()) {
                 // Over the hotbar: the top belongs to Vesper.
                 egui::Area::new(egui::Id::new("ore_detector"))
                     .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -182.0])
@@ -2273,6 +2274,7 @@ impl HudUi {
                         });
                     });
             }
+            super::fieldlab_ui::card(ctx, game);
             if let Some(text) = &game.geoscan {
                 egui::Area::new(egui::Id::new("geoscan"))
                     .anchor(egui::Align2::RIGHT_BOTTOM, [-14.0, -14.0])

@@ -207,6 +207,14 @@ impl Game {
         self.chronicle(format!("{} foi estudada: {} de um laboratório antigo.", crop.name(), d.label()));
     }
 
+    /// A leaf in the laboratory counts like a plant picked, but gives nothing.
+    pub(super) fn study_feral(&mut self, prop: &Prop) {
+        let site = self.feral.fields.iter().find(|f| f.owns(prop)).map(|f| f.crop.site);
+        if site.is_some_and(|s| self.study(s).is_none_or(|k| k.samples < SAMPLES)) {
+            self.feral_harvest(prop);
+        }
+    }
+
     fn gift(&self, design: Design, prop: &Prop) -> u16 {
         match design {
             Design::Metal => if prop.id >> 5 & 1 == 0 { crate::tools::COPPER_LUMP } else { crate::tools::IRON_LUMP },

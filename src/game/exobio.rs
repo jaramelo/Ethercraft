@@ -608,6 +608,8 @@ impl Game {
         self.hitstop = 0.045;
         self.camera_kick = (self.camera_kick + 0.5).min(1.0);
         self.burst(at, [0.86, 0.52, 0.34]);
+        // Whoever read its tissue knows where it hurts.
+        let damage = damage * if self.lab_phylum(self.exo.creatures[i].id) { 1.2 } else { 1.0 };
         let c = &mut self.exo.creatures[i];
         if c.phylum().quirk() == Some(Quirk::Charged) {
             self.environment.battery = (self.environment.battery + 8.0).min(100.0);

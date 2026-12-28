@@ -60,7 +60,7 @@ pub const fn max_stack(id: u16) -> u16 {
     if crate::tools::tool(id).is_some()
         || matches!(
             id,
-            crate::codices::RELIC_GOPHER_TABLET | crate::codices::RELIC_ENOCH_ASTROLABE | crate::tools::ORE_DETECTOR | crate::comfort::ROD | crate::comfort::FORK..=crate::comfort::MODULE_SOCIAL | crate::comfort::CORE_DRILL | crate::comfort::BIO_COMPASS | crate::comfort::CUTTING_CASE
+            crate::codices::RELIC_GOPHER_TABLET | crate::codices::RELIC_ENOCH_ASTROLABE | crate::tools::ORE_DETECTOR | crate::comfort::ROD | crate::comfort::FORK..=crate::comfort::MODULE_SOCIAL | crate::comfort::CORE_DRILL | crate::comfort::BIO_COMPASS | crate::comfort::CUTTING_CASE | crate::comfort::PORTABLE_LAB
                 | crate::tools::DRONE_FIRST..=crate::tools::DRONE_LAST
         )
     {
@@ -384,6 +384,7 @@ pub fn tooltip(stack: crate::inventory::Stack) -> String {
         crate::comfort::BIOFUNGICIDE => text.push_str("\nUso (botão direito) sobre terra doente: para uma praga das plantas que se espalha. Antes é preciso estudar a praga, colhendo 5 plantas na borda doente.\nPragas grandes pedem até 4 doses."),
         crate::comfort::CORE_DRILL => text.push_str("\nUso (botão direito): fique 6 s parado sobre terra natural. A sonda tira uma coluna de 60 m e lê o que já aconteceu ali: incêndios, pragas, cinza, ruínas próximas.\nMostra vazios e minérios, prevê o próximo evento e, com três furos a pelo menos 250 m um do outro, acha a origem das camadas. Gasta 8% da bateria."),
         crate::comfort::BIO_COMPASS => text.push_str("\nNa mão, aponta para a fonte de um cheiro: colônias a até 1,8 km, animais a 120 m (também debaixo da terra), gigantes a 4 km ou plantas doentes a 1,2 km. A chuva reduz o alcance à metade.\nUso (botão direito): troca o que ela procura."),
+        crate::comfort::PORTABLE_LAB => text.push_str("\nUso (botão direito): analisa o que está na mira. Lê rocha, planta, inseto, tecido de bicho, líquido e, no céu aberto, o ar.\nCada leitura ensina algo que vale naquele mundo. As do mesmo lugar formam um dossiê (EXPEDIÇÃO).\nAnos depois, repetir a amostra mostra o que mudou."),
         crate::comfort::CUTTING_CASE => text.push_str("\nUso (botão direito) perto de um capim, junco, samambaia ou flor silvestre: guarda uma muda viva com o lugar de origem. Cabem 6.\nNa Lázaro-09, F junto de um canteiro da sala de popa planta a muda. Adulta, ela dá mudas enraizadas.\nAgachado + botão direito em terra firme: planta a muda enraizada, que forma um bosque ao longo dos anos."),
         crate::comfort::RECALL_FLARE => text.push_str("
 Uso (botão direito) debaixo da terra: fique parado 2 s e suba à superfície logo acima.

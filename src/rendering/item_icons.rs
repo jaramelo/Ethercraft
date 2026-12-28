@@ -47,8 +47,8 @@ fn tool_icon(id: u16) -> Option<egui::ColorImage> {
 
 /// Rod, fish and fertiliser, drawn on the same 24x24 grid as the tools.
 fn field_icon(id: u16) -> Option<egui::ColorImage> {
-    use crate::comfort::{BIOFUNGICIDE, BIO_COMPASS, CORE_DRILL, CUTTING_CASE, FERTILIZER, FISH, FORK, GRILLED_FISH, MODULE_ANALYSIS, MODULE_SCOUTING, MODULE_SOCIAL, MODULE_UPKEEP, ROD};
-    if !(ROD..=CUTTING_CASE).contains(&id) {
+    use crate::comfort::{BIOFUNGICIDE, BIO_COMPASS, CORE_DRILL, CUTTING_CASE, FERTILIZER, FISH, FORK, GRILLED_FISH, MODULE_ANALYSIS, MODULE_SCOUTING, MODULE_SOCIAL, MODULE_UPKEEP, PORTABLE_LAB, ROD};
+    if !(ROD..=PORTABLE_LAB).contains(&id) {
         return None;
     }
     let mut image = egui::ColorImage::new([ICON_SIZE; 2], egui::Color32::TRANSPARENT);
@@ -122,6 +122,21 @@ fn field_icon(id: u16) -> Option<egui::ColorImage> {
                         Some([112, 206, 96])
                     } else {
                         Some([186, 220, 226])
+                    }
+                }
+                // An open case: a lit screen in the lid, three vials in the tray.
+                PORTABLE_LAB => {
+                    let vial = [-5.0, 0.0, 5.0].iter().position(|c: &f32| (u - c).abs() <= 1.0);
+                    if u.abs() > 9.0 || !(-9.0..=8.0).contains(&v) {
+                        None
+                    } else if u.abs() == 9.0 || matches!(v as i32, -9 | 0 | 8) {
+                        Some([214, 220, 224])
+                    } else if v < 0.0 {
+                        Some(if (v + 5.0 - (u * 0.9).sin() * 2.0).abs() < 0.8 { [120, 246, 190] } else { [18, 52, 54] })
+                    } else if let Some(k) = vial.filter(|_| (2.0..=6.0).contains(&v)) {
+                        Some(if v < 4.0 { [196, 222, 230] } else { [[232, 128, 74], [112, 206, 96], [90, 178, 240]][k] })
+                    } else {
+                        Some([66, 76, 86])
                     }
                 }
                 // A flask with a green brew.

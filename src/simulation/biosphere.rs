@@ -313,6 +313,8 @@ pub struct Biosphere {
     pub noise: f64,
     /// How much farther than it is the player seems to the animals.
     pub ease: f64,
+    /// Kinds the player studied: he knows how to come close.
+    pub studied: Vec<u64>,
     /// The first wave of an earthquake is under their feet.
     pub tremor: bool,
     /// A blow heard once, and how far it scares.
@@ -360,6 +362,7 @@ impl Biosphere {
             sick: Arc::new([]),
             noise: 0.0,
             ease: 1.0,
+            studied: Vec::new(),
             tremor: false,
             bang: None,
         }
@@ -569,7 +572,8 @@ impl Biosphere {
             // between flight and grazing at the detection radius.
             // Those who never saw a hunter let people come close.
             let trust = 1.0 + 2.0 * restoration::fullness(&self.tended, animal.position);
-            let felt = distance * self.ease * trust;
+            let known = if self.studied.contains(&species.id) { crate::game::fieldlab::KNOWN_EASE } else { 1.0 };
+            let felt = distance * self.ease * trust * known;
             if felt < 14.0 {
                 animal.motion.alert = (animal.motion.alert - step).max(4.0);
             } else {

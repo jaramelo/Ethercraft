@@ -77,7 +77,8 @@ impl Game {
     pub(super) fn bloom_yield(&self, prop: &crate::universe::props::Prop) -> u32 {
         use crate::universe::props::PropKind as K;
         let green = matches!(prop.kind, K::Grass | K::Fern | K::Flower | K::Shrub | K::Reeds);
-        if green && self.heavens.bloom > 0.3 { 2 } else { 1 }
+        let known = self.lab_plant(prop) && crate::core::seed::mix64(prop.id ^ 0x4c41_4250) % 3 == 0;
+        if green && self.heavens.bloom > 0.3 { 2 } else { 1 + u32::from(known) }
     }
 
     pub fn giant_moon(&self) -> bool {

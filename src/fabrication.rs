@@ -436,7 +436,7 @@ pub fn replaced(result: u16) -> bool {
 /// Geochemical host of a block for extraction. Geology rocks, ice, regolith
 /// and iron ore are mapped by `geochemistry`; ores, v8 resources and biome
 /// surfaces are mapped here.
-fn host_of(block: u16) -> Option<Host> {
+pub fn host_of(block: u16) -> Option<Host> {
     if let Some(host) = Host::of_block(block) {
         return Some(host);
     }
