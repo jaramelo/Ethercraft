@@ -22,6 +22,7 @@ mod combat;
 mod digging;
 mod dome;
 mod genetics;
+pub mod herd;
 pub mod resonance;
 mod automata;
 pub mod ecology;
@@ -1534,6 +1535,9 @@ impl Game {
                 dt,
                 &ground,
             );
+            if births > 0 {
+                self.welcome_young(births);
+            }
             let herd = &self.livestock;
             self.biosphere
                 .animals

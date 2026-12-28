@@ -101,7 +101,7 @@ impl Game {
     /// collect its lineage-appropriate farm product.
     pub(super) fn interact_animal(&mut self) -> bool {
         use crate::simulation::livestock::{
-            accepts_food, product_of, Tame, MAX_HERD, PRODUCT_COOLDOWN_S,
+            accepts_food, product_of, Tame, MAX_HERD,
         };
         let stack = self.inventory.slots[self.inventory.selected];
         let held = if stack.count > 0 { stack.id } else { 0 };
@@ -116,6 +116,7 @@ impl Game {
                 {
                     self.inventory.consume_selected();
                     self.livestock[i].fed = true;
+                    self.tell_pair(i);
                     return true;
                 }
                 if held == 0
@@ -125,7 +126,11 @@ impl Game {
                     if let Some((product, _)) = product_of(&self.livestock[i].animal.spawn.species)
                     {
                         if self.inventory.add_block(product) {
-                            self.livestock[i].product_in = PRODUCT_COOLDOWN_S;
+                            // A rich line gives more; what does not fit stays with it.
+                            for _ in 1..self.livestock[i].line.genome.product_count() {
+                                self.inventory.add_block(product);
+                            }
+                            self.livestock[i].product_in = self.livestock[i].product_wait();
                             self.progress.xp += 2;
                             return true;
                         }

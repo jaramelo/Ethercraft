@@ -124,6 +124,9 @@ pub struct Memory {
     /// Singing mountains tuned or silted (see `game::resonance`).
     #[serde(default)]
     pub organs: Vec<crate::game::resonance::Tuned>,
+    /// Breeds made by choosing parents (see `lineage`).
+    #[serde(default)]
+    pub breeds: Vec<crate::lineage::Breed>,
     /// Years lived aboard, against `Progress::years` outside.
     #[serde(default)]
     pub ship_years: f64,

@@ -94,6 +94,15 @@ impl Spawn {
         (self.id >> 61) == 5
     }
 
+    /// With the size, gait and coat of its own genes (see `lineage`). The
+    /// species must be the plain one.
+    pub fn dressed(mut self) -> Self {
+        if self.water.is_none() {
+            self.species = crate::lineage::Genome::wild(self.id).dress(&self.species);
+        }
+        self
+    }
+
     pub const fn maturity_scale(&self) -> f64 {
         if self.is_juvenile() {
             0.62
@@ -182,6 +191,8 @@ pub fn wild_breeding(animals: &mut Vec<Animal>, seed: u64, tick: u64) {
             let mut spawn = a.spawn.clone();
             spawn.id = (5u64 << 61) | (crate::core::seed::mix64(a.spawn.id ^ tick) >> 3);
             spawn.home = a.position;
+            spawn.species = crate::lineage::kind_of(seed, &spawn.species);
+            let spawn = spawn.dressed();
             born.push(Animal { position: a.position, heading: a.heading + 1.0, active: false, motion: Motion::default(), spawn });
         }
     }
@@ -392,6 +403,7 @@ impl Biosphere {
                     continue;
                 }
                 if !self.animals.iter().any(|a| a.spawn.id == spawn.id) {
+                    let spawn = spawn.dressed();
                     self.animals.push(Animal {
                         position: spawn.home,
                         heading: spawn.phase,
@@ -1185,7 +1197,8 @@ fn relay(last: &Spawn, player: DVec3, way: DVec3, thinned: &Thinned, generator: 
             return None;
         }
     }
-    Some(Spawn { id, home, phase: unit_float(id) * std::f64::consts::TAU, ..last.clone() })
+    let species = crate::lineage::kind_of(generator.seed(), &last.species);
+    Some(Spawn { id, home, species, phase: unit_float(id) * std::f64::consts::TAU, ..last.clone() }.dressed())
 }
 
 fn group_size(species: &FaunaSpecies) -> u8 {

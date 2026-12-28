@@ -25,6 +25,7 @@ mod game;
 mod genetics;
 mod inventory;
 mod items;
+mod lineage;
 mod mothership_store;
 mod navigation;
 mod net;

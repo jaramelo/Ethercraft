@@ -27,12 +27,12 @@ fn terrain(version: u8) -> u64 {
 /// Index = version. 0 to 12 were checked against the release of 2026-12-22.
 /// Never update a value to make this pass: a mismatch means old saves would
 /// open on different land.
-const FROZEN: [u64; 16] = [
+const FROZEN: [u64; 17] = [
     0xe55c1d97752b62b0, 0xe55c1d97752b62b0, 0x15a91acdea9f1856, 0x4a422073e41d677,
     0xd81600ccaa64ea85, 0x2786903e31999682, 0x2786903e31999682, 0x8134845a70fd0891,
     0x7c63662f0bb734eb, 0x34bc7e05212e7a7f, 0xa6ea2067ce0ce54f, 0xc9de80c89872b15b,
     0x32b234def1738b8a, 0x5a18c5080679a500, 0x2ae3f029fcbd1f8b,
-    0xadbc8104a8d0ea79,
+    0xadbc8104a8d0ea79, 0x7f6cdc5029d040,
 ];
 
 #[test]
@@ -64,4 +64,29 @@ fn v15_nests_keep_their_voxels() {
     }
     println!("NESTS {h:#x}");
     assert_eq!(h, 0xb3fc9d1134c75647);
+}
+
+/// Nor does it meet the mountains of basalt, which are what v16 added.
+#[test]
+fn v16_basalt_keeps_its_voxels() {
+    use super::resonance::{self, Kind};
+    let worlds = (0..).flat_map(|s| StarSystem::generate_version(mix64(s ^ 0x4241), 16, true).planets).filter(|p| p.landable());
+    let mut seen = 0;
+    let mut h = 0x7E44_u64;
+    for world in worlds {
+        let generator = PlanetGenerator::new(world.seed);
+        let Some(at) = resonance::closest_region(world.seed, world.radius_m, glam::DVec3::X) else { continue };
+        let Some(f) = resonance::near(&generator, world.radius_m, at, 2500.0).into_iter().find(|f| f.kind == Kind::Organ) else { continue };
+        for p in [f.base, f.door(), f.summit()] {
+            for v in ChunkData::generate(Grid::new(world.radius_m).chunk(p), &generator, world.radius_m).voxels() {
+                h = mix64(h ^ (u64::from(v.id) << 16) ^ (u64::from(v.orientation) << 8) ^ u64::from(v.state_data));
+            }
+        }
+        seen += 1;
+        if seen == 3 {
+            break;
+        }
+    }
+    println!("BASALT {h:#x}");
+    assert_eq!(h, 0x5508268b40ec82c1);
 }

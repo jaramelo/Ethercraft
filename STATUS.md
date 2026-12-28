@@ -1,4 +1,10 @@
 # STATUS (23/12/2026)
+- **Evolução dos animais domesticados (28/12/2026; testes dos módulos afetados passando no Linux com arte provisória; bateria completa não repetida; geração dos mapas intocada):**
+  - `src/lineage.rs`: oito genes em pares, herança dos dois pais com mutação, consanguinidade e raças; ver `docs/REBANHO.md`;
+  - porte, passo, cor, produção, crescimento, descanso entre crias e mordida saem dos genes; os animais soltos também variam entre si;
+  - `game/herd.rs`: o jogo apresenta cada cria, avisa o parentesco do casal, reconhece raças novas e conta na volta o que as gerações mudaram; `rendering/herd_ui.rs`: painel Rebanho na aba Expedição, com os genes de cada animal e o botão Soltar;
+  - saves antigos abrem; protocolo de rede `/7`; v16 entrou em `frozen_terrain.rs`;
+  - **falta:** o animal solto sai do mundo em vez de formar uma população selvagem; não dá para levar animais de um planeta para outro; FPS não medido em GPU real.
 - **Continentes de basalto ressonante (28/12/2026; testes dos módulos afetados passando no Linux com arte provisória; bateria completa não repetida; worldgen v16, só universos novos):**
   - `universe/resonance.rs`: regiões de colunas de basalto de seis lados, com campos maciços e montanhas ocas (salão, um tubo aberto para o céu e uma câmara de cristal e ouro selada sob o chão); ver `docs/BASALTO_V16.md`;
   - `game/resonance.rs`: o vento toca o tubo, e a nota sai do comprimento dele, da temperatura e do ar do planeta; o novo item Diapasão (977) procura essa nota pelo batimento; na nota certa o selo cai e o minério próximo responde;

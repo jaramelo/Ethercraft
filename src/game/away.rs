@@ -62,6 +62,7 @@ impl Game {
             .collect();
         let crops = self.crops.keys().filter(|k| k.0 == seed).count();
         let births = if away >= BIRTHS_AFTER_S { livestock::births_while_away(&mut self.livestock, seed) } else { 0 };
+        let herd = self.herd_news(away / YEAR_S);
         // Stations already run during local trips; only the years were skipped.
         if away > YEAR_S {
             self.stations.run_alone(seed, planet_rules::fuel_yield(planet_rules::oxygen_pa(&self.planet)));
@@ -70,6 +71,7 @@ impl Game {
         if crops > 0 {
             news.push(format!("Enquanto a gente viajava, {crops} canteiro(s) seguiram crescendo aqui."));
         }
+        news.extend(herd);
         if births > 0 {
             news.push(format!("E nasceram {births} filhote(s)!"));
         }

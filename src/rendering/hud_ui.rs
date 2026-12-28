@@ -1636,6 +1636,7 @@ impl HudUi {
                             game.environment.set_day_fraction(phase,game.astronaut.to_array());
                         }
                     }
+                    super::herd_ui::show(ui, game);
                     super::dome_ui::show(ui, game);
                     if let Some((c, numbers, year)) = game.cave_reading() {
                         use crate::universe::{foodweb::plenty, underworld};
@@ -2142,7 +2143,7 @@ impl HudUi {
                             });
                         });
                 }
-                if let Some(text) = game.core_prompt().or_else(|| game.villager_prompt()).or_else(|| game.animal_prompt().map(str::to_owned)).or_else(|| game.sample_prompt()).filter(|_| !game.journal_open && !game.inventory_open && !game.core_open) {
+                if let Some(text) = game.core_prompt().or_else(|| game.villager_prompt()).or_else(|| game.animal_prompt().map(|p| game.herd_label().map_or_else(|| p.to_owned(), |who| format!("{who}\n{p}")))).or_else(|| game.sample_prompt()).filter(|_| !game.journal_open && !game.inventory_open && !game.core_open) {
                     egui::Area::new(egui::Id::new("animal_prompt"))
                         .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -172.0])
                         .interactable(false)

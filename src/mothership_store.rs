@@ -115,6 +115,9 @@ pub struct SavedTame {
     pub product_in: f64,
     #[serde(default = "default_adult_growth")]
     pub growth: f32,
+    /// None in saves older than the genes: worked out from the id.
+    #[serde(default)]
+    pub line: Option<crate::lineage::Line>,
 }
 
 impl SavedTame {
@@ -132,6 +135,7 @@ impl SavedTame {
             cooldown: t.cooldown,
             product_in: t.product_in,
             growth: t.growth,
+            line: Some(t.line),
         })
     }
 
@@ -155,7 +159,7 @@ impl SavedTame {
         tame.cooldown = self.cooldown;
         tame.product_in = self.product_in;
         tame.growth = if self.growth.is_finite() { self.growth.clamp(0.5, 1.0) } else { 1.0 };
-        Some(tame)
+        Some(tame.with_line(self.line.unwrap_or_else(|| crate::lineage::Line::wild(self.id))))
     }
 }
 
