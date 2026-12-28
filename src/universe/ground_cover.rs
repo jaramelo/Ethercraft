@@ -12,13 +12,36 @@ use crate::{
     voxel::cubesphere::Grid,
 };
 use glam::DVec3;
+use std::collections::HashMap;
 pub const RANGE: f64 = 56.0;
 pub const MAX_TUFTS: usize = 7600;
 /// Anchor spacing: one candidate per square metre, so fertile ground can
 /// carry a closed carpet of tufts instead of isolated plants.
 const STEP: f64 = 1.0;
 
+/// What the land itself says about one anchor of the grid. Nothing here
+/// depends on where the player stands, so a step only reads the new anchors.
+struct Ground {
+    surface: f64,
+    community: ecology::Community,
+    layout: Option<super::landscape::Composition>,
+    /// Steepest metre around the anchor, read when a plant first asks.
+    slope: Option<f64>,
+}
+
+/// The anchors of the last `discover_with`; `None` where nothing may grow.
+#[derive(Default)]
+pub struct Memo {
+    planet: (u64, u64),
+    known: HashMap<(usize, i64, i64), Option<Ground>>,
+}
+
 pub fn discover(seed: u64, radius: f64, anchor: DVec3) -> Vec<Prop> {
+    discover_with(&mut Memo::default(), seed, radius, anchor)
+}
+
+/// `discover` for a caller that asks again and again around a moving player.
+pub fn discover_with(memo: &mut Memo, seed: u64, radius: f64, anchor: DVec3) -> Vec<Prop> {
     if !super::formation::subbiomes(seed) {
         return Vec::new();
     }
@@ -29,6 +52,11 @@ pub fn discover(seed: u64, radius: f64, anchor: DVec3) -> Vec<Prop> {
     let span = (RANGE / STEP).ceil() as i64 + 2;
     let formations = super::formations::discover(&generator, radius, anchor);
     let canopies = super::vegetation::footprints_near(&generator, radius, anchor, RANGE + 8.0);
+    let mut known = std::mem::take(&mut memo.known);
+    if std::mem::replace(&mut memo.planet, (seed, radius.to_bits())) != memo.planet {
+        known.clear();
+    }
+    let scenic = super::formation::scenic(seed);
     let mut found = Vec::new();
     for face in grid.patches_near(anchor, RANGE) {
         let Some((a, b)) = grid.project_to_face(face, anchor) else {
@@ -63,22 +91,33 @@ pub fn discover(seed: u64, radius: f64, anchor: DVec3) -> Vec<Prop> {
                     continue;
                 }
                 let core = Vec3d::new(d.x, d.y, d.z);
-                let surface = generator.surface_radius(core, radius);
-                let home = d * surface;
-                if grid.owner(home) != face {
+                let key = (face, i, j);
+                let read = || {
+                    let surface = generator.surface_radius(core, radius);
+                    let home = d * surface;
+                    if grid.owner(home) != face || super::resonance::claims(&generator, radius, home) {
+                        return None;
+                    }
+                    Some(Ground {
+                        surface,
+                        community: ecology::community(&generator, radius, home),
+                        layout: scenic
+                            .then(|| super::landscape::sample(seed, Vec3d::new(home.x, home.y, home.z))),
+                        slope: None,
+                    })
+                };
+                let ground = memo.known.entry(key).or_insert_with(|| known.remove(&key).unwrap_or_else(read));
+                let Some(ground) = ground else {
                     continue;
-                }
+                };
+                let (surface, c, layout) = (ground.surface, ground.community, ground.layout);
+                let home = d * surface;
                 if formations
                     .iter()
                     .any(|f| f.center.distance(home) < f.radius * 1.4)
-                    || super::resonance::claims(&generator, radius, home)
                 {
                     continue;
                 }
-                let c = ecology::community(&generator, radius, home);
-                let scenic = super::formation::scenic(seed);
-                let layout = scenic
-                    .then(|| super::landscape::sample(seed, Vec3d::new(home.x, home.y, home.z)));
                 // Damp forests and jungles carry a closed sward, so they are
                 // denser than the global one-in-four skip. The hierarchical
                 // variant then thins or thickens it per cell.
@@ -158,12 +197,16 @@ pub fn discover(seed: u64, radius: f64, anchor: DVec3) -> Vec<Prop> {
                 ) + 1.0)
                     * 0.5;
                 let damp = c.kind.is_damp();
-                let slope = if scenic {
+                let slope = if !scenic {
+                    0.0
+                } else if let Some(known) = ground.slope {
+                    known
+                } else {
                     let east = d
                         .cross(if d.z.abs() > 0.95 { DVec3::X } else { DVec3::Z })
                         .normalize();
                     let north = d.cross(east);
-                    [east, -east, north, -north]
+                    *ground.slope.insert([east, -east, north, -north]
                         .into_iter()
                         .map(|side| {
                             (generator.surface_radius(
@@ -172,9 +215,7 @@ pub fn discover(seed: u64, radius: f64, anchor: DVec3) -> Vec<Prop> {
                             ) - surface)
                                 .abs()
                         })
-                        .fold(0.0, f64::max)
-                } else {
-                    0.0
+                        .fold(0.0, f64::max))
                 };
                 // Exact canopy relation: check whether this ground point sits
                 // directly beneath a real tree (and whether that tree is in bloom).

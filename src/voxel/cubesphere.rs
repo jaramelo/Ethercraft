@@ -12,7 +12,7 @@
 //! and arguments throughout the code hold this patch id.
 use super::chunk::{ChunkPos, CHUNK_SIZE, VOXEL_SIZE_M};
 use glam::DVec3;
-use std::f64::consts::FRAC_PI_2;
+use std::{cell::RefCell, f64::consts::FRAC_PI_2};
 
 /// Band of chunk x reserved for each patch; far beyond any patch's width.
 pub const FACE_SPAN: i64 = 1 << 40;
@@ -70,11 +70,30 @@ pub struct GridPoint {
     pub r: f64,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Frame {
     center: DVec3,
     e1: DVec3,
     e2: DVec3,
+}
+
+/// The patch a thread worked on last. Patches are ~100 km wide, so nearly
+/// every lookup falls in the same one; the answers are the same bits.
+struct Patch {
+    grid: Grid,
+    id: usize,
+    frame: Frame,
+    face: usize,
+    /// Range of the shaped face coordinates (u, v) surely inside the patch.
+    inside: [(f64, f64); 2],
+}
+
+/// Kept clear of the seams, where only the full calculation decides. Far
+/// above the rounding of `shape_inverse`; about 6 mm on the ground.
+const SEAM: f64 = 1e-9;
+
+thread_local! {
+    static LAST: RefCell<Option<Patch>> = const { RefCell::new(None) };
 }
 
 impl Grid {
@@ -136,6 +155,13 @@ impl Grid {
     }
 
     fn frame(self, id: usize) -> Frame {
+        LAST.with_borrow_mut(|last| match last {
+            Some(p) if p.id == id && p.grid == self => p.frame,
+            _ => last.insert(self.patch(id)).frame,
+        })
+    }
+
+    fn patch(self, id: usize) -> Patch {
         let per = (self.patches * self.patches) as usize;
         let face = (id / per).min(5);
         let rest = (id % per) as i64;
@@ -146,7 +172,14 @@ impl Grid {
         let (_, u, _) = FACES[face];
         let e1 = (u - center * u.dot(center)).normalize();
         let e2 = center.cross(e1);
-        Frame { center, e1, e2 }
+        let sure = |lo: f64| (shape(lo) + SEAM, shape(lo + w) - SEAM);
+        Patch {
+            grid: self,
+            id,
+            frame: Frame { center, e1, e2 },
+            face,
+            inside: [sure(lo_i), sure(lo_j)],
+        }
     }
 
     /// Patch that owns a direction or position.
@@ -154,11 +187,25 @@ impl Grid {
         let face = dominant_face(position);
         let (n, u, v) = FACES[face];
         let depth = position.dot(n);
-        let index = |axis: DVec3| {
-            let xi = shape_inverse(position.dot(axis) / depth);
+        let (x, y) = (position.dot(u) / depth, position.dot(v) / depth);
+        let known = LAST.with_borrow(|last| {
+            last.as_ref()
+                .filter(|p| {
+                    let [(u0, u1), (v0, v1)] = p.inside;
+                    p.face == face && p.grid == self && x > u0 && x < u1 && y > v0 && y < v1
+                })
+                .map(|p| p.id)
+        });
+        known.unwrap_or_else(|| self.owner_in(face, x, y))
+    }
+
+    /// Patch of the shaped coordinates (x, y) of a face.
+    fn owner_in(self, face: usize, x: f64, y: f64) -> usize {
+        let index = |shaped: f64| {
+            let xi = shape_inverse(shaped);
             (((xi + 1.0) * 0.5 * self.patches as f64).floor() as i64).clamp(0, self.patches - 1)
         };
-        (face as i64 * self.patches * self.patches + index(u) * self.patches + index(v)) as usize
+        (face as i64 * self.patches * self.patches + index(x) * self.patches + index(y)) as usize
     }
 
     pub const fn chunks_per_edge(self) -> i64 {
@@ -353,6 +400,62 @@ pub fn split(x: i64) -> (usize, i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_remembered_patch_gives_the_same_bits() {
+        let full = |grid: Grid, p: DVec3| {
+            let face = dominant_face(p);
+            let (n, u, v) = FACES[face];
+            let depth = p.dot(n);
+            grid.owner_in(face, p.dot(u) / depth, p.dot(v) / depth)
+        };
+        let mut hash = 5_u64;
+        let mut next = || {
+            hash = crate::core::seed::mix64(hash.wrapping_add(0x9e37_79b9_7f4a_7c15));
+            crate::core::seed::unit_float(hash) * 2.0 - 1.0
+        };
+        let grids = [Grid::new(6_052_450.0), Grid::new(900_000.0), Grid::new(30_000.0)];
+        for n in 0..60_000 {
+            let grid = grids[n / 200 % 3];
+            let radius = VOXEL_SIZE_M / grid.step();
+            let id = (next().abs() * grid.patch_count() as f64) as usize % grid.patch_count();
+            // Inside a patch, and on both sides of its corners and edges.
+            let patch = grid.patch(id);
+            let (_, u, v) = FACES[patch.face];
+            let edge = |(lo, hi): (f64, f64), t: f64| if t < 0.0 { lo - SEAM } else { hi + SEAM };
+            let spread = [0.0, 1e-15, 1e-10, 2e-9, 1e-6][n % 5];
+            let corner = FACES[patch.face].0
+                + u * (edge(patch.inside[0], next()) + spread * next())
+                + v * (edge(patch.inside[1], next()) + spread * next());
+            for p in [patch.frame.center * radius, corner.normalize() * radius, DVec3::new(next(), next(), next()) * radius] {
+                let _ = grid.frame(id);
+                assert_eq!(grid.owner(p), full(grid, p), "{p:?}");
+                let owner = grid.owner(p);
+                assert_eq!(grid.frame(owner), grid.patch(owner).frame);
+                assert_eq!(grid.owner(p), owner);
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "speed only"]
+    fn cell_speed() {
+        let grid = Grid::new(6_052_450.0);
+        let at = DVec3::new(0.3, 0.8, 0.5).normalize() * 6_052_450.0;
+        let t = std::time::Instant::now();
+        let mut sum = 0;
+        for n in 0..2_000_000 {
+            sum += grid.cell(at + DVec3::X * f64::from(n % 500)).0.y;
+        }
+        eprintln!("cell {:.1} ns ({sum})", t.elapsed().as_secs_f64() * 1e9 / 2e6);
+        let t = std::time::Instant::now();
+        let pos = grid.chunk(at);
+        let mut far = 0.0;
+        for n in 0..2_000_000 {
+            far += grid.chunk_center(ChunkPos::new(pos.x, pos.y + n % 9, pos.z)).x;
+        }
+        eprintln!("chunk_center {:.1} ns ({far:.0})", t.elapsed().as_secs_f64() * 1e9 / 2e6);
+    }
 
     const RADIUS: f64 = 5_000_000.0;
 

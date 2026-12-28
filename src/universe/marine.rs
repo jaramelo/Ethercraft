@@ -97,7 +97,20 @@ pub fn floor_block(seed: u64, p: Vec3d, depth_m: f64, rock: u16) -> u16 {
 /// Corals, kelp and seagrass on the floor of a living water ocean around
 /// `anchor`. Sites are owned by a global 4 m 3-D cell (like land props), so the
 /// result does not depend on where the player stands.
+#[cfg(test)]
 pub fn decor(seed: u64, radius: f64, anchor: glam::DVec3) -> Vec<super::props::Prop> {
+    decor_with(&mut Memo::default(), seed, radius, anchor)
+}
+
+/// The sites of the last `decor_with`: what grows on each never changes.
+#[derive(Default)]
+pub struct Memo {
+    planet: (u64, u64),
+    known: std::collections::HashMap<(i64, i64, i64), Option<super::props::Prop>>,
+}
+
+/// `decor` for a caller that asks again and again around a moving player.
+pub fn decor_with(memo: &mut Memo, seed: u64, radius: f64, anchor: glam::DVec3) -> Vec<super::props::Prop> {
     use super::props::{genome, Prop, PropKind};
     use crate::core::seed::{mix64, spatial_seed, unit_float};
     use glam::DVec3;
@@ -115,6 +128,57 @@ pub fn decor(seed: u64, radius: f64, anchor: glam::DVec3) -> Vec<super::props::P
     let warm = super::planet::Planet::atmosphere_from_seed(seed).surface_temperature_k > 290.0;
     let base = (anchor / STEP).floor();
     let top = anchor.length();
+    let grow = |key: (i64, i64, i64), site: DVec3| -> Option<Prop> {
+        let hash = spatial_seed(seed, 0x4d41_5249, key.0, key.1, key.2);
+        if hash % 3 == 0 {
+            return None;
+        }
+        let d = site.normalize();
+        let column = generator.column(Vec3d::new(d.x, d.y, d.z), radius);
+        let min_depth = if scenic { 1.2 } else { 0.5 };
+        let Some((270, level)) = column.liquid().filter(|(_, l)| {
+            *l > column.ground() + min_depth && (!scenic || *l <= ocean_top + 0.5)
+        }) else {
+            return None;
+        };
+        let home = d * column.ground();
+        let owner = (home / STEP).floor();
+        if (owner.x as i64, owner.y as i64, owner.z as i64) != key {
+            return None;
+        }
+        let depth = level - column.ground();
+        let roll = unit_float(mix64(hash ^ 0x4b49_4e44));
+        let kind = match zone(depth) {
+            Zone::Shore => PropKind::Seagrass,
+            Zone::ReefFlat if warm && roll < 0.65 => PropKind::Coral,
+            Zone::ReefFlat => PropKind::Seagrass,
+            Zone::Shelf if !warm => PropKind::Kelp,
+            Zone::Shelf if roll < 0.15 => PropKind::Coral,
+            Zone::Shelf if roll < 0.5 => PropKind::Seagrass,
+            _ => return None,
+        };
+        let mut params = genome(seed, column.biome(), kind);
+        // Kelp reaches toward the light but never breaks the surface.
+        if kind == PropKind::Kelp {
+            params.height = params.height.min((depth - 1.0) as f32);
+        }
+        Some(Prop {
+            cutout: 255,
+            species: None,
+            id: mix64(hash ^ 0x5245_4546),
+            position: home,
+            yaw: (unit_float(hash >> 7) * std::f64::consts::TAU) as f32,
+            scale: (0.75 + unit_float(hash >> 21) * 0.5) as f32,
+            kind,
+            params,
+            yields: kind.yield_item(false),
+            emissive: 0.0,
+        })
+    };
+    let mut known = std::mem::take(&mut memo.known);
+    if std::mem::replace(&mut memo.planet, (seed, radius.to_bits())) != memo.planet {
+        known.clear();
+    }
     let mut found = Vec::new();
     for dx in -REACH..=REACH {
         for dy in -REACH..=REACH {
@@ -126,51 +190,9 @@ pub fn decor(seed: u64, radius: f64, anchor: glam::DVec3) -> Vec<super::props::P
                 if r > top + 12.0 || r < top - 70.0 {
                     continue;
                 }
-                let hash = spatial_seed(seed, 0x4d41_5249, key.0, key.1, key.2);
-                if hash % 3 == 0 {
-                    continue;
-                }
-                let d = site.normalize();
-                let column = generator.column(Vec3d::new(d.x, d.y, d.z), radius);
-                let min_depth = if scenic { 1.2 } else { 0.5 };
-                let Some((270, level)) = column.liquid().filter(|(_, l)| {
-                    *l > column.ground() + min_depth && (!scenic || *l <= ocean_top + 0.5)
-                }) else {
-                    continue;
-                };
-                let home = d * column.ground();
-                let owner = (home / STEP).floor();
-                if (owner.x as i64, owner.y as i64, owner.z as i64) != key {
-                    continue;
-                }
-                let depth = level - column.ground();
-                let roll = unit_float(mix64(hash ^ 0x4b49_4e44));
-                let kind = match zone(depth) {
-                    Zone::Shore => PropKind::Seagrass,
-                    Zone::ReefFlat if warm && roll < 0.65 => PropKind::Coral,
-                    Zone::ReefFlat => PropKind::Seagrass,
-                    Zone::Shelf if !warm => PropKind::Kelp,
-                    Zone::Shelf if roll < 0.15 => PropKind::Coral,
-                    Zone::Shelf if roll < 0.5 => PropKind::Seagrass,
-                    _ => continue,
-                };
-                let mut params = genome(seed, column.biome(), kind);
-                // Kelp reaches toward the light but never breaks the surface.
-                if kind == PropKind::Kelp {
-                    params.height = params.height.min((depth - 1.0) as f32);
-                }
-                found.push(Prop {
-                    cutout: 255,
-                    species: None,
-                    id: mix64(hash ^ 0x5245_4546),
-                    position: home,
-                    yaw: (unit_float(hash >> 7) * std::f64::consts::TAU) as f32,
-                    scale: (0.75 + unit_float(hash >> 21) * 0.5) as f32,
-                    kind,
-                    params,
-                    yields: kind.yield_item(false),
-                    emissive: 0.0,
-                });
+                let grown = known.remove(&key).unwrap_or_else(|| grow(key, site));
+                found.extend(grown);
+                memo.known.insert(key, grown);
             }
         }
     }

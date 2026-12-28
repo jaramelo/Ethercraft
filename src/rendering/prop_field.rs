@@ -2,7 +2,14 @@
 use super::scene::{props_mesh, Mesh};
 use crate::universe::props::{discover, Prop};
 use glam::DVec3;
-use std::{collections::HashSet, sync::mpsc, thread};
+use std::{
+    collections::HashSet,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc,
+    },
+    thread,
+};
 
 pub struct PropRequest {
     pub terrain: super::terrain_jobs::Snapshot,
@@ -29,7 +36,49 @@ pub struct PropRequest {
     pub greens: std::sync::Arc<[crate::game::restoration::Green]>,
 }
 
-type RequestKey = ((i64, i64, i64), u64, DVec3, usize, u64);
+/// Site, planet, frame, cover version and terrain version of a request.
+pub type RequestKey = ((i64, i64, i64), u64, DVec3, usize, u64);
+
+/// What grows and rises around one site before anything that changes with
+/// time or with the player. Arriving terrain asks for the same site many
+/// times, and a step away most of the ground is the same.
+#[derive(Default)]
+struct Nature {
+    site: Option<(u64, u64, (i64, i64, i64))>,
+    props: Vec<Prop>,
+    springs: Vec<DVec3>,
+    ground: crate::universe::ground_cover::Memo,
+    seabed: crate::universe::marine::Memo,
+}
+
+impl Nature {
+    fn visit(&mut self, planet: u64, radius: f64, center: (i64, i64, i64)) {
+        let site = Some((planet, radius.to_bits(), center));
+        if self.site == site {
+            return;
+        }
+        self.site = site;
+        let anchor = anchor(center);
+        self.props = discover(planet, radius, center);
+        if !crate::universe::formation::is_flesh_world(planet) {
+            self.props.extend(crate::universe::ground_cover::discover_with(&mut self.ground, planet, radius, anchor));
+        }
+        self.props.extend(crate::universe::marine::decor_with(&mut self.seabed, planet, radius, anchor));
+        let generator = crate::universe::planet::PlanetGenerator::new(planet);
+        self.springs = crate::universe::formations::discover(&generator, radius, anchor)
+            .into_iter()
+            .filter(|f| f.spring)
+            .map(|f| f.center)
+            .collect();
+        // v8 fumarole chimneys and geysers vent through the same steam
+        // emitter as hot springs.
+        self.springs.extend(crate::universe::minerals::vents(&generator, radius, anchor));
+    }
+}
+
+fn anchor(center: (i64, i64, i64)) -> DVec3 {
+    (DVec3::new(center.0 as f64, center.1 as f64, center.2 as f64) + DVec3::splat(0.5)) * 10.0
+}
 
 pub struct PropResult {
     pub cover_version: usize,
@@ -46,39 +95,26 @@ pub struct PropField {
     input: mpsc::SyncSender<PropRequest>,
     output: mpsc::Receiver<PropResult>,
     last: Option<RequestKey>,
+    /// A request still waits for the worker.
+    queued: Arc<AtomicBool>,
 }
 
 impl PropField {
     pub fn new() -> Self {
         let (input, requests) = mpsc::sync_channel::<PropRequest>(1);
         let (done, output) = mpsc::sync_channel(1);
+        let queued = Arc::new(AtomicBool::new(false));
+        let waiting = queued.clone();
         thread::Builder::new()
             .name("prop-field".into())
             .spawn(move || {
                 crate::core::threads::lower_current_priority();
-                while let Ok(mut request) = requests.recv() {
-                    while let Ok(newer) = requests.try_recv() {
-                        request = newer;
-                    }
-                    let mut props = discover(request.planet, request.radius, request.center);
-                    let anchor = (DVec3::new(
-                        request.center.0 as f64,
-                        request.center.1 as f64,
-                        request.center.2 as f64,
-                    ) + DVec3::splat(0.5))
-                        * 10.0;
-                    if !crate::universe::formation::is_flesh_world(request.planet) {
-                        props.extend(crate::universe::ground_cover::discover(
-                            request.planet,
-                            request.radius,
-                            anchor,
-                        ));
-                    }
-                    props.extend(crate::universe::marine::decor(
-                        request.planet,
-                        request.radius,
-                        anchor,
-                    ));
+                let mut nature = Nature::default();
+                while let Ok(request) = requests.recv() {
+                    waiting.store(false, Ordering::Release);
+                    nature.visit(request.planet, request.radius, request.center);
+                    let mut props = nature.props.clone();
+                    let anchor = anchor(request.center);
                     let mut scars = crate::universe::succession::near(request.planet, request.radius, anchor, 150.0);
                     scars.extend(request.sick.iter().filter(|s| s.touches(anchor, 150.0)));
                     crate::universe::succession::grow_back(&mut props, &scars, &request.tended, request.year);
@@ -100,26 +136,6 @@ impl PropField {
                     );
                     let mesh =
                         props_mesh(&props, &request.harvested, request.origin, request.basis);
-                    let generator = crate::universe::planet::PlanetGenerator::new(request.planet);
-                    let center = (DVec3::new(
-                        request.center.0 as f64,
-                        request.center.1 as f64,
-                        request.center.2 as f64,
-                    ) + DVec3::splat(0.5))
-                        * 10.0;
-                    let mut springs: Vec<DVec3> =
-                        crate::universe::formations::discover(&generator, request.radius, center)
-                            .into_iter()
-                            .filter(|f| f.spring)
-                            .map(|f| f.center)
-                            .collect();
-                    // v8 fumarole chimneys and geysers vent through the same
-                    // steam emitter as hot springs.
-                    springs.extend(crate::universe::minerals::vents(
-                        &generator,
-                        request.radius,
-                        center,
-                    ));
                     if done
                         .send(PropResult {
                             cover_version: request.cover_version,
@@ -129,7 +145,7 @@ impl PropField {
                             origin: request.origin,
                             props,
                             mesh,
-                            springs,
+                            springs: nature.springs.clone(),
                         })
                         .is_err()
                     {
@@ -142,20 +158,20 @@ impl PropField {
             input,
             output,
             last: None,
+            queued,
         }
     }
 
-    /// Asks again only when the site, frame or harvested set really changed.
-    pub fn request(&mut self, request: PropRequest) {
-        let key = (
-            request.center,
-            request.planet,
-            request.origin,
-            request.cover_version,
-            request.terrain_version,
-        );
-        if self.last != Some(key) && self.input.try_send(request).is_ok() {
+    /// Asks again only when the site, frame or harvested set really changed
+    /// and the worker has room: only then is the request put together.
+    pub fn request(&mut self, key: RequestKey, build: impl FnOnce() -> PropRequest) {
+        if self.last == Some(key) || self.queued.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        if self.input.try_send(build()).is_ok() {
             self.last = Some(key);
+        } else {
+            self.queued.store(false, Ordering::Release);
         }
     }
 
@@ -222,6 +238,76 @@ fn anchor_cover(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::universe::{ground_cover, marine, planet::PlanetGenerator, vegetation};
+
+    /// Grassy land, shallow sea and land of other generators.
+    fn sites() -> Vec<(u64, f64, DVec3)> {
+        let (mut grassy, mut wet, mut old) = (None, None, None);
+        for sector in 0..60 {
+            for p in crate::navigation::MothershipNavigationController::new(4242 + sector).planets() {
+                if !crate::universe::ecology::biosphere(p.seed) {
+                    continue;
+                }
+                let g = PlanetGenerator::new(p.seed);
+                for n in 0..40 {
+                    let d = crate::rendering::planet_scanner::direction(0.02 + f64::from(n) * 0.024, 0.45);
+                    let core = crate::core::math::Vec3d::new(d.x, d.y, d.z);
+                    let here = d * g.surface_radius(core, p.radius_m);
+                    if g.liquid_over(core, p.radius_m).is_some() {
+                        if wet.is_none() && !marine::decor(p.seed, p.radius_m, here).is_empty() {
+                            wet = Some((p.seed, p.radius_m, here));
+                        }
+                    } else if grassy.is_none()
+                        && !vegetation::footprints_near(&g, p.radius_m, here, 60.0).is_empty()
+                        && ground_cover::discover(p.seed, p.radius_m, here).len() > 1500
+                    {
+                        grassy = Some((p.seed, p.radius_m, here));
+                        // The same land under the generator of older worlds.
+                        let seed = p.seed & 0xffff_ffff_ffff | (0xA370 + 8) << 48;
+                        let r = PlanetGenerator::new(seed).surface_radius(core, p.radius_m);
+                        old = Some((seed, p.radius_m, d * r));
+                    }
+                }
+                if let (Some(a), Some(b), Some(c)) = (grassy, wet, old) {
+                    return vec![a, b, c];
+                }
+            }
+        }
+        panic!("no living land and sea found");
+    }
+
+    #[test]
+    fn what_was_remembered_equals_what_is_found_afresh() {
+        let mut nature = Nature::default();
+        for (planet, radius, at) in sites() {
+            let side = at.normalize().cross(DVec3::Z).normalize();
+            // A few steps, a jump and the way back.
+            for metres in [0.0, 9.0, 18.0, 23.0, 400.0, 23.0] {
+                let center = crate::universe::props::site_key(at + side * metres);
+                nature.visit(planet, radius, center);
+                let mut fresh = discover(planet, radius, center);
+                fresh.extend(ground_cover::discover(planet, radius, anchor(center)));
+                fresh.extend(marine::decor(planet, radius, anchor(center)));
+                assert!(nature.props == fresh, "{planet:x} at {metres} m: {} against {}", nature.props.len(), fresh.len());
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "speed only"]
+    fn nature_speed() {
+        for (planet, radius, at) in sites() {
+            let side = at.normalize().cross(DVec3::Z).normalize();
+            let mut nature = Nature::default();
+            let mut line = String::new();
+            for metres in [0.0, 10.0, 20.0, 20.0] {
+                let t = std::time::Instant::now();
+                nature.visit(planet, radius, crate::universe::props::site_key(at + side * metres));
+                line += &format!(" {metres} m {:.1} ms,", t.elapsed().as_secs_f64() * 1e3);
+            }
+            eprintln!("{planet:x}: {} objects;{line}", nature.props.len());
+        }
+    }
 
     #[test]
     #[ignore = "generates the real emissive landing neighbourhood"]

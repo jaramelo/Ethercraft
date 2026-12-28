@@ -1,4 +1,11 @@
 # STATUS (23/12/2026)
+- **Desempenho (28/12/2026; bateria completa com a arte real: 842 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - a busca de plantas ao redor (`prop_field.rs`, `ground_cover.rs`, `marine.rs`) recalculava tudo a cada pedaço de terreno que chegava e ocupava um núcleo inteiro andando, já em `streaming-e-visuais`. Agora guarda o que leu de cada ponto: no mesmo save, 60 s andando, a thread caiu de 41,6 s para 1,6 s de processador. Teste: igual à busca do zero;
+  - `voxel/cubesphere.rs` guarda por thread o último retalho do planeta: achar a célula de um ponto caiu de 193 para 55 ns, com os mesmos bits. Passos da simulação por quadro medido: de 4,3 para 2,3 ms;
+  - o pedido de plantas só é montado quando algo mudou, e a malha da vegetação só é refeita quando perde plantas;
+  - conferido: um save feito por `streaming-e-visuais` (3018e07), com itens, plantas colhidas e blocos construídos, abre e é regravado com os mesmos dados;
+  - **tentado e descartado:** dividir os hashes do `value_noise` entre os cantos não deu ganho, o compilador já faz isso;
+  - **falta:** medir FPS em GPU real e no Windows (estas medidas são de tempo de processador, com vídeo por software).
 - **Tempestades vivas (28/12/2026; bateria completa com a arte real: 840 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
   - `universe/livestorm.rs` e `game/livestorm.rs`: algumas chuvas de mundos vivos brilham à noite e deixam as plantas acesas por um dia, e outras trazem sementes de um lugar real do planeta, cujas espécies brotam por 4 dias; ver `docs/TEMPESTADES_VIVAS.md`;
   - grandes tempestades, a cada 70 a 200 anos, trocam até 70% da vegetação baixa de um trecho por décadas; a Vesper conta na volta e a sonda de testemunhos lê o pólen e prevê a próxima;

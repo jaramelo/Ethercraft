@@ -227,6 +227,8 @@ struct Viewport {
     cover_pipeline: wgpu::RenderPipeline,
     ground_cover: TerrainGpuMesh,
     cover_state: (u64, usize),
+    /// Frame origin the ground cover on screen was built for.
+    cover_origin: DVec3,
     crack: Option<TerrainGpuMesh>,
     crack_key: Option<(crate::voxel::interaction::Cell, u16, u8)>,
     blocks: Arc<DynamicBlockRegistry>,

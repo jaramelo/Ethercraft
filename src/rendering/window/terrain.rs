@@ -48,15 +48,16 @@ impl Viewport {
     /// Non-voxel objects follow the terrain frame; nothing exists at altitude.
     pub(super) fn service_props(&mut self, game: &mut Game, chunks: &ChunkStreamer) {
         let anchor = game.stream_position();
-        let terrain: crate::rendering::terrain_jobs::Snapshot = chunks
-            .chunks
-            .iter()
-            .filter(|(pos, _)| {
+        let around = || {
+            chunks.chunks.iter().filter(|(pos, _)| {
                 chunks.grid.chunk_center(**pos).distance_squared(anchor) < 90.0_f64.powi(2)
             })
-            .map(|(pos, chunk)| (*pos, chunk.clone()))
-            .collect();
-        let terrain_version = terrain.keys().fold(0, |hash, pos| {
+        };
+        // Most frames change nothing: the version alone tells.
+        let snapshot = || -> crate::rendering::terrain_jobs::Snapshot {
+            around().map(|(pos, chunk)| (*pos, chunk.clone())).collect()
+        };
+        let terrain_version = around().fold(0, |hash, (pos, _)| {
             hash ^ crate::core::seed::spatial_seed(
                 chunks.content_version(*pos),
                 0x434f_5645,
@@ -67,20 +68,29 @@ impl Viewport {
         });
         let cover_state = (terrain_version, game.cover_version());
         if self.cover_state != cover_state {
+            let terrain = snapshot();
+            let shown = game.nearby_props.len();
             game.nearby_props.retain(|p| {
                 p.cutout == crate::universe::props::SOLID_PROP || crate::rendering::prop_field::supported(p, chunks.grid, &terrain)
             });
-            let mesh = crate::rendering::ground_cover::mesh(
-                &game.nearby_props,
-                &game.harvested,
-                &game.sprouts(),
-                self.origin,
-                self.basis,
-            );
-            self.ground_cover = self
-                .mesh_arena
-                .upload(&self.queue, &mesh)
-                .unwrap_or_else(TerrainGpuMesh::empty);
+            // New land that took nothing away leaves the mesh as it is.
+            if game.nearby_props.len() != shown
+                || self.cover_state.1 != cover_state.1
+                || self.cover_origin != self.origin
+            {
+                let mesh = crate::rendering::ground_cover::mesh(
+                    &game.nearby_props,
+                    &game.harvested,
+                    &game.sprouts(),
+                    self.origin,
+                    self.basis,
+                );
+                self.ground_cover = self
+                    .mesh_arena
+                    .upload(&self.queue, &mesh)
+                    .unwrap_or_else(TerrainGpuMesh::empty);
+                self.cover_origin = self.origin;
+            }
             self.cover_state = cover_state;
         }
         while let Some(result) = self.prop_field.ready() {
@@ -109,15 +119,18 @@ impl Viewport {
             // current one next frame. Waiting for an exact match left the
             // ground bare for as long as chunks kept arriving.
             self.cover_state = (result.terrain_version, result.cover_version);
+            self.cover_origin = result.origin;
             self.hot_springs = result.springs;
         }
         if game.altitude() < 180.0 {
-            self.prop_field.request(crate::rendering::prop_field::PropRequest {
-                terrain,
+            let center = crate::universe::props::site_key(anchor);
+            let key = (center, game.planet.seed, self.origin, game.cover_version(), terrain_version);
+            self.prop_field.request(key, || crate::rendering::prop_field::PropRequest {
+                terrain: snapshot(),
                 terrain_version,
                 planet: game.planet.seed,
                 radius: game.planet.radius_m,
-                center: crate::universe::props::site_key(game.stream_position()),
+                center,
                 origin: self.origin,
                 basis: self.basis,
                 harvested: game.harvested.clone(),

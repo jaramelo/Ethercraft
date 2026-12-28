@@ -649,6 +649,7 @@ impl Viewport {
             cover_pipeline,
             ground_cover: TerrainGpuMesh::empty(),
             cover_state: (0, 0),
+            cover_origin: DVec3::ZERO,
             crack: None,
             crack_key: None,
             blocks: blocks.clone(),
