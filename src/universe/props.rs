@@ -338,7 +338,7 @@ pub fn discover(planet: u64, radius: f64, center: (i64, i64, i64)) -> Vec<Prop> 
                 if formations
                     .iter()
                     .any(|f| f.center.distance(home) < f.radius * 1.4)
-                    || super::resonance::claims(&generator, radius, home)
+                    || super::resonance::claims(&generator, radius, home) || super::terragarden::claims(&generator, radius, home)
                 {
                     continue;
                 }

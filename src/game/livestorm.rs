@@ -48,7 +48,7 @@ fn step(x: f64) -> f64 {
 }
 
 /// Compass point and distance from one place to a far one.
-fn whence(at: DVec3, from: DVec3) -> String {
+pub(super) fn whence(at: DVec3, from: DVec3) -> String {
     let (east, north) = crate::universe::v10::frame(at.normalize());
     let d = from.normalize() - at.normalize();
     const POINTS: [&str; 8] = ["norte", "nordeste", "leste", "sudeste", "sul", "sudoeste", "oeste", "noroeste"];

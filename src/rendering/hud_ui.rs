@@ -1717,6 +1717,13 @@ impl HudUi {
                             }
                         });
                     }
+                    if let Some(lines) = game.garden_reading() {
+                        egui::CollapsingHeader::new("Jardim abandonado").default_open(true).show(ui, |ui| {
+                            for line in lines {
+                                ui.label(line);
+                            }
+                        });
+                    }
                     if let Some(lines) = game.organ_reading() {
                         egui::CollapsingHeader::new("Montanha ressonante").default_open(true).show(ui, |ui| {
                             for line in lines {

@@ -18,7 +18,7 @@ const FALL_SEARCH: usize = 64;
 const RANDOM_TICK_S: f64 = 0.25;
 const RANDOM_TICKS_PER_CHUNK: usize = 3;
 const RANDOM_TICK_REACH_M: f64 = 96.0;
-const MOSS: u16 = 133;
+pub const MOSS: u16 = 133;
 /// Surface columns sampled per chunk and random tick for grass growth.
 const GRASS_COLUMNS_PER_CHUNK: usize = 8;
 /// Neighbours a bare soil block checks for turf each time it is sampled.

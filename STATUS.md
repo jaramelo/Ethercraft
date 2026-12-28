@@ -1,4 +1,11 @@
 # STATUS (23/12/2026)
+- **Jardins de terraformação abandonados (28/12/2026; worldgen v18, a dos universos novos; bateria completa com a arte real: 851 passaram, só a v8 de `frozen_terrain` falha, como antes; v0 a v17 intocadas):**
+  - `universe/terragarden.rs` e `game/terragarden.rs`: jardins com torres, estufas e oito canteiros, deixados no meio por causa da guerra, do solo doente ou do frio; ver `docs/JARDINS_V18.md`;
+  - o núcleo conta por que pararam e retoma o projeto do ponto em que estava, pela rede de restauração que já existia; completo, indica o próximo jardim;
+  - sem ninguém, os canteiros da guerra secam e voltam ao longo das décadas, e a Vesper conta na volta;
+  - corrigido: meteoros, passos de gigantes, crateras de vermes e a sonda de testemunhos tratavam o musgo natural das matas como construção de alguém e não mexiam no chão;
+  - saves antigos abrem; protocolo de rede `/12`; criativo: `/tp jardim`;
+  - **falta:** os jardins não têm registros escritos além da última anotação; não testado entre dois computadores; som não ouvido por ninguém; FPS não medido em GPU real.
 - **Desempenho (28/12/2026; bateria completa com a arte real: 842 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
   - a busca de plantas ao redor (`prop_field.rs`, `ground_cover.rs`, `marine.rs`) recalculava tudo a cada pedaço de terreno que chegava e ocupava um núcleo inteiro andando, já em `streaming-e-visuais`. Agora guarda o que leu de cada ponto: no mesmo save, 60 s andando, a thread caiu de 41,6 s para 1,6 s de processador. Teste: igual à busca do zero;
   - `voxel/cubesphere.rs` guarda por thread o último retalho do planeta: achar a célula de um ponto caiu de 193 para 55 ns, com os mesmos bits. Passos da simulação por quadro medido: de 4,3 para 2,3 ms;

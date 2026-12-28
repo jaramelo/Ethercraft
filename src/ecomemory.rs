@@ -124,6 +124,9 @@ pub struct Memory {
     /// Singing mountains tuned or silted (see `game::resonance`).
     #[serde(default)]
     pub organs: Vec<crate::game::resonance::Tuned>,
+    /// Beds of abandoned gardens as last laid (see `game::terragarden`).
+    #[serde(default)]
+    pub gardens: Vec<crate::game::terragarden::Tended>,
     /// Breeds made by choosing parents (see `lineage`).
     #[serde(default)]
     pub breeds: Vec<crate::lineage::Breed>,

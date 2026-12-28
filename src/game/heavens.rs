@@ -400,6 +400,18 @@ mod tests {
         let floor = chunks.ground_below(f.to, g.astronaut.length() + 20.0, &g.generator, g.planet.radius_m);
         let below = chunks.voxel_at(f.to * (floor - 0.2), &g.generator, g.planet.radius_m);
         assert_eq!(below.id, ore, "the stone lies at the bottom");
+        // Wild moss gives way like the ground it covers; laid moss does not.
+        let moss = Voxel { id: crate::simulation::block_ticks::MOSS, orientation: 0, state_data: 0 };
+        let mut mossy = ChunkStreamer::with_store(g.planet.seed, g.planet.radius_m, Some(std::sync::Arc::new(crate::voxel::storage::DeltaStore::in_memory())));
+        let under = f.to * (g.generator.surface_radius(to_core(f.to), g.planet.radius_m) - 0.5);
+        let (pos, x) = mossy.grid.cell(under);
+        let mut wood = ChunkData::generate(pos, &g.generator, g.planet.radius_m);
+        wood.set(x[0].into(), x[1].into(), x[2].into(), moss);
+        mossy.seed([(pos, wood)]);
+        assert_eq!(g.natural(&mossy, under), Some(moss));
+        mossy.edit(pos, x, Voxel::AIR).unwrap();
+        mossy.edit(pos, x, moss).unwrap();
+        assert_eq!(g.natural(&mossy, under), None);
         // The hole is no longer wild ground, like any place somebody changed.
         assert_eq!(g.land_stone(&f, &mut chunks), 0);
         // One too close hurts.

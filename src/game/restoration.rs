@@ -5,7 +5,7 @@ use super::*;
 use crate::{
     ecomemory::{Memory, YEAR_S},
     rendering::building_blocks::RESTORATION,
-    restoration::{self, Care, Plot, FAUNA_TOLD, HUMUS, KINDS, MAX_PLOTS, PLANTS_TOLD, RESERVE, RESERVE_TOLD, SOIL_TOLD},
+    restoration::{self, Care, Plot, FAUNA_TOLD, FROZEN_K, HUMUS, KINDS, MAX_PLOTS, PLANTS_TOLD, RESERVE, RESERVE_TOLD, SOIL_TOLD},
     universe::{biome::Biome, food_plants, props::{self, Prop, PropKind}, vegetation::{BARK, FOLIAGE, VINE}},
     vesper::Mood,
     voxel::{block::Voxel, chunk::ChunkPos, cubesphere::Grid, interaction::Cell},
@@ -20,9 +20,7 @@ const TREES: u32 = 10;
 const TURF: u16 = 149;
 /// Vesper speaks of a station from this far.
 const HEARD_M: f64 = 80.0;
-/// Colder than this the soil water never melts by itself; colder than the
-/// second, not even over a cell.
-const FROZEN_K: f64 = 266.0;
+/// Colder than this not even a cell melts the soil.
 const TOO_COLD_K: f64 = 205.0;
 const TOO_HOT_K: f64 = 316.0;
 /// Pace of a warmed bed.
@@ -38,6 +36,8 @@ pub struct Green {
     /// Plants per square metre.
     pub density: f64,
     pub seed: u64,
+    /// Plants grow on these beds of a garden only.
+    pub beds: Option<(crate::universe::terragarden::Garden, u8)>,
 }
 
 /// What the stations of this planet do now, worked out once per second.
@@ -121,8 +121,19 @@ pub fn sward(planet: u64, radius: f64, greens: &[Green], anchor: DVec3, wild: &[
             if x.hypot(y) > g.reach || x.hypot(y) < 1.2 || roll(3) >= g.density {
                 continue;
             }
-            let d = (g.at + east * x + north * y).normalize();
-            let home = d * generator.surface_radius(to_core(d), radius);
+            let spot = g.at + east * x + north * y;
+            let d = spot.normalize();
+            let home = match g.beds {
+                Some((yard, _)) => yard.world(DVec3::new(x, y, 0.0)),
+                None => d * generator.surface_radius(to_core(d), radius),
+            };
+            if g.beds.is_some_and(|(yard, green)| {
+                use crate::universe::terragarden::Part;
+                let free = matches!(yard.part(DVec3::new(x, y, 0.5)), Some(Part::Set(v)) if v == Voxel::AIR);
+                !free || !matches!(yard.part(DVec3::new(x, y, -0.5)), Some(Part::Living(bed, _)) if green & 1 << bed != 0)
+            }) {
+                continue;
+            }
             if home.distance(anchor) > RANGE || beside.iter().any(|p| p.distance_squared(home) < 0.8) {
                 continue;
             }
@@ -238,6 +249,7 @@ impl Game {
         if block != RESTORATION {
             return;
         }
+        let garden = self.garden_at(cell);
         let key = self.station_key(cell);
         let at = cell.center(Grid::new(self.planet.radius_m));
         let fit = self.plot_fit(at);
@@ -246,7 +258,14 @@ impl Game {
         plots.retain(|p| p.key != key);
         let number = (1..).find(|n| !plots.iter().any(|p| p.key.0 == key.0 && p.number == *n)).unwrap_or(1);
         let (pace, cold) = fit.unwrap_or((0.0, false));
-        plots.push(Plot { cold, ..Plot::new(key, number, clock, pace, self.environment.living) });
+        let plot = Plot { cold, ..Plot::new(key, number, clock, pace, self.environment.living) };
+        if let Some(garden) = garden.filter(|_| pace > 0.0) {
+            let plot = self.wake_garden(&garden, plot);
+            self.progress.memory.plots.push(plot);
+            self.restoration.round = 0.0;
+            return;
+        }
+        plots.push(plot);
         self.restoration.round = 0.0;
         match fit {
             Err(why) => self.vesper.announce("plot_unfit", Mood::Warn, format!("Esta estação não vai servir: {why}.")),
@@ -294,7 +313,14 @@ impl Game {
         }
         let key = self.station_key(cell);
         let Some(i) = self.progress.memory.plots.iter().position(|p| p.key == key) else {
-            self.set_plot(cell, block.id);
+            if self.may_set_plot(block.id) {
+                self.set_plot(cell, block.id);
+                if let Some(p) = self.progress.memory.plots.iter().find(|p| p.key == key && p.garden).cloned() {
+                    for line in self.plot_lines(&p) {
+                        self.chat.print(line);
+                    }
+                }
+            }
             return true;
         };
         let held = self.inventory.slots[self.inventory.selected];
@@ -338,16 +364,20 @@ impl Game {
         let (planet, clock, radius) = (self.planet.seed, self.world_clock(), self.planet.radius_m);
         restoration::relink(&mut self.progress.memory.plots, planet, clock, |p| spot(p, radius));
         let all = self.plots();
-        let greens: Vec<Green> = all
+        let mut greens: Vec<Green> = all
             .iter()
-            .filter(|(p, _)| p.soil > 0.1 && p.fit > 0.0)
+            .filter(|(p, _)| p.soil > 0.1 && p.fit > 0.0 && !p.garden)
             .map(|(p, at)| Green {
                 at: *at,
                 reach: (p.turf_m() / 4.0).floor() * 4.0,
                 density: 0.06 + 0.66 * (p.plants * 12.0).floor() / 12.0,
                 seed: crate::core::seed::mix64(at.x.to_bits() ^ at.y.to_bits().rotate_left(21) ^ at.z.to_bits().rotate_left(42)),
+                beds: None,
             })
             .collect();
+        if let Some(y) = self.yard.as_ref().filter(|y| y.green != 0) {
+            greens.push(Green { at: y.at.base, reach: restoration::TURF_M, density: 0.66, seed: y.at.hash, beds: Some((y.at, y.green)) });
+        }
         if greens[..] != self.restoration.greens[..] {
             self.restoration.greens = greens.into();
             self.restoration.stamp += 1;
@@ -380,7 +410,7 @@ impl Game {
             return 0;
         }
         self.restoration.step = 0.2;
-        let near: Vec<(Plot, DVec3)> = self.plots().into_iter().filter(|(p, _)| p.soil > 0.0 && p.fit > 0.0 && chunks.chunks.contains_key(&p.key.1)).collect();
+        let near: Vec<(Plot, DVec3)> = self.plots().into_iter().filter(|(p, _)| p.soil > 0.0 && p.fit > 0.0 && !p.garden && chunks.chunks.contains_key(&p.key.1)).collect();
         if near.is_empty() {
             return 0;
         }
@@ -501,7 +531,11 @@ impl Game {
                 }
             }
         }
+        let mut finished = None;
         for (key, bit, xp, text) in news {
+            if bit == PLANTS_TOLD {
+                finished = all.iter().find(|p| p.0.key == key && p.0.garden).map(|p| p.1).or(finished);
+            }
             if let Some(note) = self.progress.memory.plots.iter_mut().find(|p| p.key == key) {
                 note.told |= bit;
             }
@@ -513,6 +547,9 @@ impl Game {
             if bit != SOIL_TOLD {
                 self.chronicle(text);
             }
+        }
+        if let Some(at) = finished {
+            self.next_garden(at);
         }
         if reserve {
             self.progress.xp += 250;

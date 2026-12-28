@@ -506,7 +506,8 @@ impl SurfaceShell {
             && horizontal <= 5.0 * CHUNK_METERS
             && (crate::universe::megaslots::chunk_has_tree(&self.generator, self.radius_m, chunk)
                 || crate::universe::builders::chunk_has_tower(&self.generator, self.radius_m, chunk)
-                || crate::universe::resonance::chunk_has_rock(&self.generator, self.radius_m, chunk))
+                || crate::universe::resonance::chunk_has_rock(&self.generator, self.radius_m, chunk)
+                || crate::universe::terragarden::chunk_has_tower(&self.generator, self.radius_m, chunk))
         {
             return true;
         }

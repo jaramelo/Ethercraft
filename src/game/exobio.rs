@@ -793,6 +793,13 @@ impl Game {
         let v = chunks.voxel_at(p, &self.generator, radius);
         // The generator fills cells from their centre, so compare there.
         let (pos, [x, y, z]) = chunks.grid.cell(p);
+        // Moss takes the place of the ground in the woods: wild, unless it is
+        // among the changes that somebody made.
+        if v.id == crate::simulation::block_ticks::MOSS {
+            let index = crate::voxel::chunk::ChunkData::index(x.into(), y.into(), z.into()) as u16;
+            let wild = chunks.store.as_ref().is_some_and(|store| store.load(self.planet.seed, pos).is_ok_and(|edits| !edits.contains_key(&index)));
+            return (chunks.store.is_none() || wild).then_some(v);
+        }
         let mid = chunks.grid.chunk_point(pos, f64::from(x) + 0.5, f64::from(y) + 0.5, f64::from(z) + 0.5);
         let made = |q: DVec3| self.generator.sample_voxel(to_core(q), radius);
         // Relief slabs copy the block under them.

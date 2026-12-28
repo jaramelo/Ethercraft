@@ -25,6 +25,7 @@ mod genetics;
 pub mod herd;
 pub mod echo;
 pub mod resonance;
+pub mod terragarden;
 pub mod plague;
 pub mod strata;
 pub mod livestorm;
@@ -337,6 +338,7 @@ pub struct Game {
     genes: Option<std::sync::Arc<crate::genetics::Record>>,
     /// The singing mountain around the player (see `game::resonance`).
     pub(crate) organ: Option<resonance::Organ>,
+    pub(crate) yard: Option<terragarden::Yard>,
     pub fork: resonance::Fork,
     pub echo: echo::Echo,
     pub sensors: sensors::Network,
@@ -563,6 +565,7 @@ impl Game {
             nest: None,
             genes: None,
             organ: None,
+            yard: None,
             fork: Default::default(),
             echo: Default::default(),
             sensors: Default::default(),

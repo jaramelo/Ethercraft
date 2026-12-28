@@ -24,6 +24,8 @@ const LINKS_THAT_COUNT: u8 = 4;
 pub const TURF_M: f64 = 24.0;
 /// Years of growth that a full cover stands for: a mature wood.
 const CARE_YEARS: f64 = 40.0;
+/// Colder than this the soil water never melts by itself.
+pub const FROZEN_K: f64 = 266.0;
 const CORRIDOR_M: f64 = 60.0;
 /// Stations of one finished group that make a reserve.
 pub const RESERVE: usize = 4;
@@ -63,15 +65,18 @@ pub struct Plot {
     pub told: u8,
     /// World clock when the animals were all back.
     pub whole: Option<f64>,
+    /// The core of an abandoned garden (see `universe::terragarden`).
+    #[serde(default)]
+    pub garden: bool,
 }
 
 impl Plot {
     pub fn new(key: StationKey, number: u16, clock: f64, fit: f64, living: bool) -> Self {
-        Self { key, number, clock, fit, cold: false, warmed: false, living, soil: 0.0, plants: 0.0, fauna: 0.0, humus: 0, seeds: Vec::new(), links: 0, lineage: None, stood: 0, told: 0, whole: None }
+        Self { key, number, clock, fit, cold: false, warmed: false, living, soil: 0.0, plants: 0.0, fauna: 0.0, humus: 0, seeds: Vec::new(), links: 0, lineage: None, stood: 0, told: 0, whole: None, garden: false }
     }
 
     pub fn name(&self) -> String {
-        format!("Estação de restauração {}", self.number)
+        format!("{} {}", if self.garden { "Jardim" } else { "Estação de restauração" }, self.number)
     }
 
     pub fn valid(&self) -> bool {
@@ -151,7 +156,8 @@ impl Plot {
 
     /// Radius of the land that answers to it.
     pub fn reach_m(&self) -> f64 {
-        40.0 + 160.0 * self.plants
+        // The machines of a garden reach twice as far.
+        (40.0 + 160.0 * self.plants) * if self.garden { 2.0 } else { 1.0 }
     }
 
     pub fn turf_m(&self) -> f64 {

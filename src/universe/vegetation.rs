@@ -257,7 +257,7 @@ fn stamp_from(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator,
                     if formations
                         .iter()
                         .any(|f| f.center.distance(root) < f.radius * 1.4)
-                        || super::resonance::claims(generator, radius, root)
+                        || super::resonance::claims(generator, radius, root) || super::terragarden::claims(generator, radius, root)
                     {
                         continue;
                     }
@@ -1393,7 +1393,7 @@ pub fn footprints_near(
                     if formations
                         .iter()
                         .any(|f| f.center.distance(root) < f.radius * 1.4)
-                        || super::resonance::claims(generator, radius, root)
+                        || super::resonance::claims(generator, radius, root) || super::terragarden::claims(generator, radius, root)
                     {
                         continue;
                     }

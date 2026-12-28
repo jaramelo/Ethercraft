@@ -274,7 +274,7 @@ impl Game {
     }
 
     /// Like the generator, this wakes no physics.
-    fn lay(&mut self, cells: &[(ChunkPos, [u8; 3], Voxel)], chunks: &mut ChunkStreamer) -> usize {
+    pub(super) fn lay(&mut self, cells: &[(ChunkPos, [u8; 3], Voxel)], chunks: &mut ChunkStreamer) -> usize {
         if cells.is_empty() {
             return 0;
         }

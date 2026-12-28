@@ -81,7 +81,7 @@ impl Game {
     pub fn visit_twilight(&mut self, goal: Zone) -> String {
         let (seed, radius) = (self.planet.seed, self.planet.radius_m);
         if !twilight::locked(seed) {
-            return "Este planeta gira como os outros. Procure um Mundo de Crepúsculo Eterno (só em universos v17).".into();
+            return "Este planeta gira como os outros. Procure um Mundo de Crepúsculo Eterno (só em universos v17 ou mais novos).".into();
         }
         let Some((dir, _, _)) = twilight::way_to(seed, radius, self.astronaut, goal) else {
             return format!("Você já está: {}.", goal.label());
