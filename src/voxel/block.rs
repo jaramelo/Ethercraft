@@ -340,6 +340,8 @@ impl Voxel {
             id if id >= crate::rendering::building_blocks::LAMP_FIRST
                 && id < crate::rendering::building_blocks::LAMP_FIRST + 16 => 14,
             BIOLUM_LAMP => 15,
+            crate::rendering::building_blocks::SHIP_HEART => 15,
+            crate::rendering::building_blocks::LANTERN_CAP => 9,
             HEARTWOOD_AMBER => 13,
             SIGNAL_LAMP if self.state_data & 1 == 1 => 14,
             273 => 15,
@@ -361,6 +363,8 @@ impl Voxel {
                 dye.map(|c| (f32::from(c) / top).powf(2.2))
             }
             BIOLUM_LAMP => [0.18, 1.0, 0.78],
+            crate::rendering::building_blocks::SHIP_HEART => [0.80, 1.0, 0.55],
+            crate::rendering::building_blocks::LANTERN_CAP => [0.20, 0.92, 1.0],
             HEARTWOOD_AMBER => [1.0, 0.58, 0.18],
             273 => [1.0, 0.40, 0.10],
             276 => [1.0, 0.74, 0.20],

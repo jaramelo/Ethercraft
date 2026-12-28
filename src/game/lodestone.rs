@@ -297,7 +297,7 @@ impl Game {
     pub fn visit_lode(&mut self) -> String {
         let radius = self.planet.radius_m;
         let Some(l) = lodestone::closest(&self.generator, radius, self.astronaut) else {
-            return "Nenhuma montanha magnética neste mundo (só em universos v20, em mundos rochosos).".into();
+            return "Nenhuma montanha magnética neste mundo (só em universos v20 ou mais novos, em mundos rochosos).".into();
         };
         let up = (l.base + crate::universe::v10::frame(l.base.normalize()).0 * 60.0).normalize();
         self.astronaut = up * (self.generator.surface_radius(to_core(up), radius) + 2.0);

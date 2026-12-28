@@ -508,7 +508,8 @@ impl SurfaceShell {
                 || crate::universe::builders::chunk_has_tower(&self.generator, self.radius_m, chunk)
                 || crate::universe::resonance::chunk_has_rock(&self.generator, self.radius_m, chunk)
                 || crate::universe::terragarden::chunk_has_tower(&self.generator, self.radius_m, chunk)
-                || crate::universe::tell::chunk_has_hill(&self.generator, self.radius_m, chunk))
+                || crate::universe::tell::chunk_has_hill(&self.generator, self.radius_m, chunk)
+                || crate::universe::hulk::chunk_has_hull(&self.generator, self.radius_m, chunk))
         {
             return true;
         }

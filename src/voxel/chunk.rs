@@ -168,6 +168,8 @@ impl ChunkData {
         crate::universe::tell::stamp(&mut chunk, pos, generator, radius_m);
         // v20 magnetic mountains; a seed check elsewhere.
         crate::universe::lodestone::stamp(&mut chunk, pos, generator, radius_m);
+        // v21 fallen arks; a seed check elsewhere.
+        crate::universe::hulk::stamp(&mut chunk, pos, generator, radius_m);
         for (y, row) in owned.iter().enumerate() {
             for (x, cell) in row.iter().enumerate() {
                 if !cell {

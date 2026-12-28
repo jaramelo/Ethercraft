@@ -130,6 +130,11 @@ pub struct Memory {
     /// Magnetic mountains felt, and what their needles grew.
     #[serde(default)]
     pub surveys: Vec<crate::game::lodestone::Survey>,
+    /// Fallen arks met, and how each chunk of them was left.
+    #[serde(default)]
+    pub arks: Vec<crate::game::hulk::Ark>,
+    #[serde(default)]
+    pub ark_rooms: Vec<crate::game::hulk::Room>,
     /// Forests taken by a parasite, and up to when each chunk was.
     #[serde(default)]
     pub grips: Vec<crate::game::strangler::Grip>,

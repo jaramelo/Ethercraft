@@ -424,7 +424,9 @@ mod tests {
     fn every_liquid_of_a_flask_exists_in_new_universes() {
         use crate::universe::galaxy::{Galaxy, GalaxyCell};
         let mut missing: std::collections::BTreeSet<u16> = [271, 272, 274, 276, 277].into();
-        for seed in 0..240_u64 {
+        // Universes of v21 that hold them, found by a sweep of 0..2400: acid is
+        // the rare one. A new worldgen version needs a new sweep.
+        for seed in [0, 2, 213, 1822_u64] {
             let Some(system) = Galaxy::with_version(seed, crate::universe::formation::new_universe_version()).system_at(GalaxyCell::ORIGIN) else { continue };
             for p in system.planets.into_iter().filter(|p| p.landable()) {
                 let mut g = Game::new(p, 17);

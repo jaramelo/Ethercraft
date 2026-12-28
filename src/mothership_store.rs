@@ -331,6 +331,10 @@ pub fn apply_carried(game: &mut Game, save: &MothershipSave) {
     game.progress.memory.dossiers.truncate(crate::fieldlab::MAX_DOSSIERS);
     game.progress.memory.crusts.retain(|c| c.year.is_finite());
     game.progress.memory.crusts.truncate(crate::game::petrify::MAX_CRUSTS);
+    game.progress.memory.arks.retain(crate::game::hulk::Ark::valid);
+    game.progress.memory.arks.truncate(crate::game::hulk::MAX_ARKS);
+    game.progress.memory.ark_rooms.retain(|r| r.grow.is_finite() && r.dry.is_finite());
+    game.progress.memory.ark_rooms.truncate(crate::game::hulk::MAX_ROOMS);
     game.progress.memory.grips.retain(crate::game::strangler::Grip::valid);
     game.progress.memory.grips.truncate(crate::game::strangler::MAX_GRIPS);
     game.progress.memory.taken.retain(|c| c.year.is_finite());

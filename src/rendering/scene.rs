@@ -1316,7 +1316,8 @@ fn push_wonder_silhouettes(
     let nests = crate::universe::builders::silhouettes(generator, radius_m, player, 3_000.0);
     let basalt = crate::universe::resonance::silhouettes(generator, radius_m, player, 3_000.0);
     let gardens = crate::universe::terragarden::silhouettes(generator, radius_m, player, 3_000.0);
-    for part in wonders.chain(citadels).chain(towers_v10).chain(trees).chain(nests).chain(basalt).chain(gardens) {
+    let arks = crate::universe::hulk::silhouettes(generator, radius_m, player, 3_000.0);
+    for part in wonders.chain(citadels).chain(towers_v10).chain(trees).chain(nests).chain(basalt).chain(gardens).chain(arks) {
         let mid = part.base + part.axis * (part.length * 0.5);
         if loaded.contains_key(&grid.chunk(mid)) || loaded.contains_key(&grid.chunk(part.base + part.axis * 1.5)) {
             continue;

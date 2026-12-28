@@ -42,10 +42,11 @@ pub enum Kind {
     Stone,
     Lode,
     Woods,
+    Ark,
 }
 
 impl Kind {
-    pub const ALL: [Self; 14] = [Self::Cave, Self::Nest, Self::Organ, Self::Garden, Self::Clearing, Self::Works, Self::Wonder, Self::Spring, Self::Route, Self::Crop, Self::Hill, Self::Stone, Self::Lode, Self::Woods];
+    pub const ALL: [Self; 15] = [Self::Cave, Self::Nest, Self::Organ, Self::Garden, Self::Clearing, Self::Works, Self::Wonder, Self::Spring, Self::Route, Self::Crop, Self::Hill, Self::Stone, Self::Lode, Self::Woods, Self::Ark];
 
     pub const fn label(self) -> &'static str {
         match self {
@@ -63,6 +64,7 @@ impl Kind {
             Self::Stone => "Matas de pedra",
             Self::Lode => "Montanhas magnéticas",
             Self::Woods => "Donas-da-mata",
+            Self::Ark => "Arcas caídas",
         }
     }
 }
@@ -198,6 +200,7 @@ impl Game {
                 let green = plot.map_or_else(|| g.wild(year).count_ones(), |q| (q.at(year * YEAR_S).plants * f64::from(terragarden::BEDS) + 1e-6) as u32);
                 Some((green, format!("{green} de {} canteiros verdes", terragarden::BEDS)))
             }
+            Kind::Ark => self.ark_state(p.key),
             Kind::Woods => {
                 use crate::universe::strangler::{self, Tree};
                 let r = strangler::at(&self.generator, radius, at)?;
@@ -279,6 +282,12 @@ impl Game {
         }
         if let Some(g) = self.yard.as_ref().map(|y| y.at).filter(|g| g.base.distance(me) < WALKED_M) {
             out.push(page(Kind::Garden, g.hash, g.base, "Jardim abandonado".into()));
+        }
+        if let Some(h) = self.arks.hulk.as_ref() {
+            let at = h.position(crate::voxel::cubesphere::Grid::new(radius), (0, 0, 8));
+            if at.distance(me) < 90.0 {
+                out.push(page(Kind::Ark, h.hash, at, format!("Arca {}", h.name())));
+            }
         }
         if let Some(r) = self.strangling.region.filter(|r| r.age(me, year) >= 0.0) {
             let up = r.center.normalize();

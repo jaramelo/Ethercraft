@@ -46,6 +46,11 @@ pub const MAGNETITE: u16 = 1181;
 pub const PARASITE_LEAVES: u16 = 1182;
 pub const HOLLOW_TRUNK: u16 = 1183;
 pub const MOTHER_ROOT: u16 = 1184;
+/// The fallen arks of `universe::hulk`: what feeds their forest, the fungus
+/// of the holds, and hull plate that moss took.
+pub const SHIP_HEART: u16 = 1185;
+pub const LANTERN_CAP: u16 = 1186;
+pub const MOSSY_PLATE: u16 = 1187;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
@@ -81,6 +86,9 @@ pub enum Style {
     ParasiteLeaves,
     HollowTrunk,
     MotherRoot,
+    ShipHeart,
+    LanternCap,
+    MossyPlate,
 }
 
 /// The sixteen dyes, with the mineral that serves as each pigment.
@@ -216,6 +224,9 @@ pub fn defs() -> &'static [Def] {
         push("Folhas de dona-da-mata".into(), rgb([198, 62, 78]), Style::ParasiteLeaves, "Agricultura");
         push("Tronco oco".into(), rgb([146, 122, 98]), Style::HollowTrunk, "Construção · Madeira");
         push("Raiz-mãe".into(), rgb([236, 116, 74]), Style::MotherRoot, "Agricultura");
+        push("Núcleo de cultivo".into(), rgb([150, 226, 132]), Style::ShipHeart, "Ciência");
+        push("Cogumelo-lanterna".into(), rgb([92, 206, 196]), Style::LanternCap, "Agricultura");
+        push("Chapa com musgo".into(), rgb([176, 184, 178]), Style::MossyPlate, "Construção · Metal");
         out
     })
 }
@@ -283,7 +294,8 @@ pub fn family(id: u16) -> Option<crate::crafting::Family> {
         Style::Lamp => F::Carbon,
         Style::Suspicious | Style::DisplayCase | Style::Plaque => F::Sediment,
         Style::StoneWood | Style::StoneLeaves | Style::Magnetite => F::Rock,
-        Style::ReserveMark | Style::ParasiteLeaves | Style::HollowTrunk | Style::MotherRoot => F::Organic,
+        Style::ReserveMark | Style::ParasiteLeaves | Style::HollowTrunk | Style::MotherRoot | Style::LanternCap => F::Organic,
+        Style::ShipHeart | Style::MossyPlate => F::Metal,
         Style::Composter | Style::Hive | Style::MushroomBed | Style::Hydroponic | Style::Artisan | Style::Painting | Style::Banner => F::Organic,
     })
 }
@@ -335,6 +347,9 @@ pub fn material(id: u16) -> Option<MaterialDef> {
         Style::ParasiteLeaves => (0.3, 0.9, 0.0, 0.0),
         Style::HollowTrunk => (1.2, 0.85, 0.0, 0.0),
         Style::MotherRoot => (6.0, 0.5, 0.0, 0.7),
+        Style::ShipHeart => (6.0, 0.3, 0.4, 1.0),
+        Style::LanternCap => (0.3, 0.7, 0.0, 0.8),
+        Style::MossyPlate => (4.0, 0.7, 0.3, 0.0),
     };
     let hardness = id.checked_sub(OWN_PLANKS_FIRST).and_then(|k| crate::orchard::WOODS.get(usize::from(k))).map_or(hardness, |w| w.hardness);
     Some(MaterialDef {
@@ -388,6 +403,10 @@ pub fn art(layer: u32) -> Option<Vec<u8>> {
             } else {
                 base.map(|c| c * shade)
             };
+            // Moss is green on any metal.
+            if d.style == Style::MossyPlate && shade < 0.68 {
+                color = [0.30 * shade * 1.5, 0.48 * shade * 1.5, 0.20 * shade * 1.5];
+            }
             if let Some(tint) = piece {
                 if let Some(c) = artifact_pixel(tint, x, y) {
                     color = c;
@@ -617,6 +636,25 @@ fn pixel(d: &Def, x: i32, y: i32, h: &dyn Fn(i32, i32, u64) -> f32) -> (f32, u8)
             let vein = (x - 8).abs() == (y - 8).abs() || x == 8 || y == 8;
             (if r <= 5 { 0.35 } else if vein { 1.5 } else { 0.72 + n * 0.2 }, 255)
         }
+        Style::ShipHeart => {
+            // A lit chamber with a sprout, in a riveted frame.
+            let frame = x <= 1 || y <= 1 || x >= 14 || y >= 14;
+            let stem = (7..=8).contains(&x) && y >= 6 && y <= 12;
+            let leaf = (y - 5).abs() + (x - 5).abs() <= 2 || (y - 7).abs() + (x - 11).abs() <= 2;
+            (if frame { 0.34 + n * 0.08 } else if stem || leaf { 0.55 } else { 1.12 + n * 0.12 }, 255)
+        }
+        Style::LanternCap => {
+            // Round caps close together, each with a pale rim.
+            let (a, b) = ((x + y / 5 * 3).rem_euclid(6) - 3, y.rem_euclid(5) - 2);
+            let r = a * a + b * b;
+            (if r <= 1 { 1.25 } else if r <= 4 { 1.0 } else if r <= 6 { 1.4 } else { 0.42 + n * 0.1 }, 255)
+        }
+        Style::MossyPlate => {
+            // Riveted plate; the moss comes from the joints.
+            let joint = x % 8 == 0 || y % 8 == 0;
+            let moss = h(x / 2, y / 2, 71) > if joint { 0.35 } else { 0.62 };
+            (if moss { 0.50 + n * 0.16 } else if joint { 0.70 } else { 0.98 + n * 0.06 }, 255)
+        }
         Style::Magnetite => {
             // Plates of dark crystal with bright edges, like the octahedra it
             // grows in.
@@ -832,6 +870,7 @@ mod tests {
         assert_eq!((style(PETRIFIED_WOOD), style(PETRIFIED_LEAVES)), (Some(Style::StoneWood), Some(Style::StoneLeaves)));
         assert_eq!(style(MAGNETITE), Some(Style::Magnetite));
         assert_eq!([PARASITE_LEAVES, HOLLOW_TRUNK, MOTHER_ROOT].map(style), [Some(Style::ParasiteLeaves), Some(Style::HollowTrunk), Some(Style::MotherRoot)]);
+        assert_eq!([SHIP_HEART, LANTERN_CAP, MOSSY_PLATE].map(style), [Some(Style::ShipHeart), Some(Style::LanternCap), Some(Style::MossyPlate)]);
         assert_eq!((id_of("Tábuas de espiralheira"), id_of("Tábuas de palafita")), (Some(OWN_PLANKS_FIRST), Some(SEISMOGRAPH - 1)));
         assert!(last_id() < FIRST_ID + 200, "fits the reserved range");
     }
@@ -845,7 +884,7 @@ mod tests {
             let pixels = art(material(id).unwrap().texture_index).expect("texture");
             assert_eq!(pixels.len(), (super::super::blocks_textures::TEX_SIZE * super::super::blocks_textures::TEX_SIZE * 4) as usize);
             // Suspicious earth and old plaques are only found, never made.
-            assert!(matches!(id, SUSPICIOUS | PLAQUE | PETRIFIED_WOOD | PETRIFIED_LEAVES | MAGNETITE | PARASITE_LEAVES | HOLLOW_TRUNK | MOTHER_ROOT) || recipes().iter().any(|r| r.result == id), "{} has a recipe", item.name);
+            assert!(matches!(id, SUSPICIOUS | PLAQUE | PETRIFIED_WOOD | PETRIFIED_LEAVES | MAGNETITE | PARASITE_LEAVES | HOLLOW_TRUNK | MOTHER_ROOT | SHIP_HEART | LANTERN_CAP | MOSSY_PLATE) || recipes().iter().any(|r| r.result == id), "{} has a recipe", item.name);
         }
         for r in recipes() {
             for i in r.ingredients {

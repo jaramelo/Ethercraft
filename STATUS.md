@@ -1,4 +1,13 @@
 # STATUS (23/12/2026)
+- **Arcas caídas, worldgen v21 (28/12/2026; bateria completa com a arte real: 944 passaram, nenhuma falha; terrenos v0 a v20 intocados):**
+  - `universe/hulk.rs`: nave-semente de uns 115 m partida em duas, com mata na nave central, porão de fungos que brilham, ponte e núcleo de cultivo; só em mundos vivos de universos novos; ver `docs/ARCAS_V21.md`;
+  - `game/hulk.rs`: a mata cresce com as décadas e sai do casco; uma Célula de radioisótopo no núcleo acelera quatro vezes; sem o núcleo ela seca em 12 anos, e devolvê-lo a faz rebrotar;
+  - com a mata cheia, espécies sumidas da região voltam aos poucos;
+  - aparece na Expedição, no atlas, na crônica e nas notícias da volta; criativo: `/tp arca`;
+  - blocos novos: Núcleo de cultivo (1185), Cogumelo-lanterna (1186), Chapa com musgo (1187);
+  - saves antigos abrem; protocolo de rede `/20`; v20 e v21 congeladas em `frozen_terrain.rs`;
+  - corrigido junto: em chão inclinado, o meteorito ficava enterrado um bloco abaixo do fundo da cratera;
+  - **falta:** de longe só aparece a silhueta do casco; animais terrestres não têm caminhos próprios lá dentro; não jogado em duas máquinas reais; não medido em GPU real.
 - **Líquidos exóticos com física própria (28/12/2026; bateria completa com a arte real: 937 passaram, nenhuma falha; geração dos mapas intocada):**
   - `universe/liquid.rs`: densidade, viscosidade e temperatura de cada líquido; ver `docs/LIQUIDOS_EXOTICOS.md`;
   - `game/brine.rs`: no metano, no nitrogênio e na amônia o corpo afunda e o frio gasta bateria; na salmoura, no ácido, no enxofre e na lava ele boia; a água não mudou;

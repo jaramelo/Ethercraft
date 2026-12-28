@@ -25,6 +25,7 @@ fn color(kind: Kind) -> Color32 {
         Kind::Stone => [226, 220, 204],
         Kind::Lode => [150, 156, 214],
         Kind::Woods => [214, 84, 98],
+        Kind::Ark => [170, 226, 190],
         Kind::Clearing => [206, 196, 96],
         Kind::Works => [98, 198, 226],
         Kind::Wonder => [226, 130, 206],

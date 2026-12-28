@@ -1727,6 +1727,13 @@ impl HudUi {
                             }
                         });
                     }
+                    if let Some(lines) = game.ark_reading() {
+                        egui::CollapsingHeader::new("Arca caída").default_open(true).show(ui, |ui| {
+                            for line in lines {
+                                ui.label(line);
+                            }
+                        });
+                    }
                     if let Some(lines) = game.woods_reading() {
                         egui::CollapsingHeader::new("Dona-da-mata").default_open(true).show(ui, |ui| {
                             for line in lines {

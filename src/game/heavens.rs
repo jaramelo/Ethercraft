@@ -177,7 +177,8 @@ impl Game {
         if !self.party.leads() {
             return 0;
         }
-        let deepest = f.to * (floor - (f.size * 0.45).round().max(1.0) - 0.3);
+        // Measured as `dent` does it: the floor may be the top of a thin slab.
+        let deepest = f.to * (floor - (f.size * 0.45).round().max(1.0) - 0.1);
         for (a, b) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)].into_iter().take(2 + (f.size as usize)) {
             let (pos, xyz) = chunks.grid.cell(deepest + east * a + north * b);
             cells.retain(|c| (c.0, c.1) != (pos, xyz));
