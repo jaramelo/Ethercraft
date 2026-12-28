@@ -47,8 +47,8 @@ fn tool_icon(id: u16) -> Option<egui::ColorImage> {
 
 /// Rod, fish and fertiliser, drawn on the same 24x24 grid as the tools.
 fn field_icon(id: u16) -> Option<egui::ColorImage> {
-    use crate::comfort::{BIOFUNGICIDE, FERTILIZER, FISH, FORK, GRILLED_FISH, MODULE_ANALYSIS, MODULE_SCOUTING, MODULE_SOCIAL, MODULE_UPKEEP, ROD};
-    if !(ROD..=BIOFUNGICIDE).contains(&id) {
+    use crate::comfort::{BIOFUNGICIDE, CORE_DRILL, FERTILIZER, FISH, FORK, GRILLED_FISH, MODULE_ANALYSIS, MODULE_SCOUTING, MODULE_SOCIAL, MODULE_UPKEEP, ROD};
+    if !(ROD..=CORE_DRILL).contains(&id) {
         return None;
     }
     let mut image = egui::ColorImage::new([ICON_SIZE; 2], egui::Color32::TRANSPARENT);
@@ -85,6 +85,16 @@ fn field_icon(id: u16) -> Option<egui::ColorImage> {
                     let heap = v <= 7.0 && v >= -4.0 + u.abs() * 1.1;
                     let green = (u as i32 * 5 + v as i32 * 3).rem_euclid(11) == 0;
                     heap.then_some(if green { [126, 176, 78] } else { [92, 62, 40] })
+                }
+                // A T handle, a tube with layers in it and a toothed crown.
+                CORE_DRILL => {
+                    if v == -9.0 || v == -8.0 {
+                        (u.abs() <= 6.0).then_some([72, 84, 98])
+                    } else if (-7.0..6.0).contains(&v) && u.abs() <= 2.0 {
+                        Some(if u.abs() == 2.0 { [150, 166, 180] } else { [[150, 104, 62], [70, 62, 60], [196, 176, 128], [172, 78, 56]][((v + 7.0) as usize / 2) % 4] })
+                    } else {
+                        ((6.0..9.0).contains(&v) && u.abs() <= 3.0 && (v < 8.0 || u as i32 % 2 == 0)).then_some([236, 196, 92])
+                    }
                 }
                 // A flask with a green brew.
                 BIOFUNGICIDE => {

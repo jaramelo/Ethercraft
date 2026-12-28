@@ -197,8 +197,14 @@ impl Formation {
 
     /// Is the pipe shut by silt in `year`, as far as nature goes?
     pub fn silted(&self, year: f64) -> bool {
+        let (since, period) = self.silting(year);
+        since / period < SILT_SHARE
+    }
+
+    /// Years since dust last began to shut the pipe, and between two times.
+    pub fn silting(&self, year: f64) -> (f64, f64) {
         let period = 110.0 + 170.0 * unit(self.hash, 51);
-        (year / period + unit(self.hash, 52)).rem_euclid(1.0) < SILT_SHARE
+        ((year / period + unit(self.hash, 52)).rem_euclid(1.0) * period, period)
     }
 
     fn silt(&self, q: DVec3) -> bool {

@@ -788,7 +788,7 @@ impl Game {
         changed
     }
 
-    fn natural(&self, chunks: &ChunkStreamer, p: DVec3) -> Option<Voxel> {
+    pub(super) fn natural(&self, chunks: &ChunkStreamer, p: DVec3) -> Option<Voxel> {
         let radius = self.planet.radius_m;
         let v = chunks.voxel_at(p, &self.generator, radius);
         // The generator fills cells from their centre, so compare there.

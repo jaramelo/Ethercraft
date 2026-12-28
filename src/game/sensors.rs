@@ -114,7 +114,7 @@ pub(crate) fn placed(game: &Game) -> Vec<(Instrument, DVec3)> {
 }
 
 impl Game {
-    fn day_now(&self) -> f64 {
+    pub(crate) fn day_now(&self) -> f64 {
         self.environment.time_s / self.environment.day_period_s().max(1.0)
     }
 

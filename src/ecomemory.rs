@@ -136,6 +136,9 @@ pub struct Memory {
     /// Sick land, spores and what is known of them (see `plague`).
     #[serde(default)]
     pub plague: crate::plague::Archive,
+    /// Cores drilled out of the ground (see `strata`).
+    #[serde(default)]
+    pub cores: Vec<crate::strata::Core>,
     /// Places Vesper remembers (see `scouting`).
     #[serde(default)]
     pub scenes: Vec<crate::scouting::Scene>,

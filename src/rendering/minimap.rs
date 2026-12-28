@@ -199,6 +199,7 @@ impl Minimap {
                         };
                         super::restoration_ui::marks(&painter, rect, game, scale as f32, spot);
                         super::plague_ui::marks(&painter, rect, game, scale as f32, spot);
+                        super::strata_ui::marks(&painter, rect, game, spot);
                         super::sensors_ui::marks(&painter, rect, game, spot);
                         for t in &game.exo.titans {
                             for p in t.trail(game.planet.radius_m) {

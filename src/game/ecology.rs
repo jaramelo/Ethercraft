@@ -271,6 +271,7 @@ impl Game {
         news.extend(self.cave_news(left));
         news.extend(self.scar_news(left));
         news.extend(self.plague_news(left));
+        news.extend(self.core_news(left));
         news.extend(self.nest_news(left));
         news.extend(self.refuge_news(left));
         news.extend(self.organ_news(left));

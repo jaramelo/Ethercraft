@@ -12,6 +12,9 @@ impl Game {
         if stack.count > 0 && stack.id == crate::tools::ORE_DETECTOR {
             return self.use_ore_detector();
         }
+        if stack.count > 0 && stack.id == crate::comfort::CORE_DRILL {
+            return self.use_core_drill();
+        }
         if let Some(done) = self.use_biofungicide() {
             return done;
         }

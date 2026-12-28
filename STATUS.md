@@ -1,4 +1,11 @@
 # STATUS (23/12/2026)
+- **Sonda de testemunhos (28/12/2026; bateria completa com a arte real: 833 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - `strata.rs` e `game/strata.rs`: a Sonda (item 983) tira uma coluna de 60 m do chão de verdade, com rochas, minérios e vazios, e lê as camadas deixadas por incêndios, pragas, vendavais, vulcões, montanhas de basalto, o grande impacto e ruínas; ver `docs/TESTEMUNHOS.md`;
+  - as camadas com data preveem o próximo evento, que acontece mesmo no ano previsto; a Vesper confirma na volta de uma viagem;
+  - três furos afastados acham a origem de uma camada (ruína, vulcão, cratera, clareira) e a marcam no minimapa;
+  - painel Testemunhos do solo em Expedição, com a coluna desenhada;
+  - saves antigos abrem; protocolo de rede igual (`/11`);
+  - **falta:** a mata que o jogador derruba e a caça não deixam camada; os amigos não recebem os testemunhos; som não ouvido por ninguém; FPS não medido em GPU real.
 - **Epidemias das plantas (28/12/2026; bateria completa com a arte real: 829 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
   - `plague.rs` e `game/plague.rs`: as clareiras de praga soltam esporos, que o explorador leva nas botas; longe da origem eles podem começar um foco que avança de 30 a 80 m por ano, até cerca de 1,5 km; ver `docs/PRAGAS.md`;
   - ferrugem, murcha e podridão matam plantas diferentes, tiram comida dos animais e atrasam a lavoura a céu aberto; atrás da frente a terra se recompõe por etapas;

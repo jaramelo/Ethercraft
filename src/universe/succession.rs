@@ -150,6 +150,11 @@ impl Scar {
         Some(year - came + s.ended.map_or(0.0, |e| (year - e).max(0.0)))
     }
 
+    /// Years between two strikes; none for what comes only once.
+    pub fn every(&self) -> Option<f64> {
+        self.spread.is_none().then(|| self.period())
+    }
+
     fn period(&self) -> f64 {
         60.0 + 180.0 * unit(self.hash, 5)
     }

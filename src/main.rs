@@ -41,6 +41,7 @@ mod rendering;
 mod session_save;
 mod simulation;
 mod spawn;
+mod strata;
 mod ssto;
 mod stations;
 mod tools;

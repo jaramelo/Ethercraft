@@ -33,6 +33,7 @@ impl Game {
         self.tick_scout(dt, chunks);
         self.tick_radio(dt);
         self.tick_plague(dt);
+        self.tick_core_drill(dt, chunks);
         changed += self.tick_heavens(dt, chunks);
         changed += self.tick_restoration(dt, chunks);
         if self.party.leads() {

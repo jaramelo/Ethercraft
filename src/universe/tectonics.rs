@@ -162,22 +162,26 @@ pub struct Eruption {
 const CYCLE_DAYS: f64 = 60.0;
 const LASTS_DAYS: f64 = 0.6;
 
-fn outbreak(v: &Volcano, slot: f64) -> f64 {
-    slot * CYCLE_DAYS + unit(v.hash ^ slot as u64, 0x4552) * (CYCLE_DAYS - 1.0)
+fn outbreak(hash: u64, slot: f64) -> f64 {
+    slot * CYCLE_DAYS + unit(hash ^ slot as u64, 0x4552) * (CYCLE_DAYS - 1.0)
 }
 
 /// Day the next eruption of this volcano starts, from `day` on.
 pub fn next_eruption(v: &Volcano, day: f64) -> f64 {
+    next_eruption_of(v.hash, day)
+}
+
+pub fn next_eruption_of(volcano: u64, day: f64) -> f64 {
     let slot = (day / CYCLE_DAYS).floor();
-    let start = outbreak(v, slot);
-    if start >= day { start } else { outbreak(v, slot + 1.0) }
+    let start = outbreak(volcano, slot);
+    if start >= day { start } else { outbreak(volcano, slot + 1.0) }
 }
 
 /// Rare eruptions: each active volcano erupts for 0.6 game days about once in
 /// 60 days. Deterministic from the seed and the day.
 pub fn eruption(seed: u64, p: DVec3, radius: f64, day: f64) -> Option<Eruption> {
     let v = volcano_near(seed, p, radius).filter(|v| v.active)?;
-    let progress = (day - outbreak(&v, (day / CYCLE_DAYS).floor())) / LASTS_DAYS;
+    let progress = (day - outbreak(v.hash, (day / CYCLE_DAYS).floor())) / LASTS_DAYS;
     (0.0..1.0).contains(&progress).then_some(Eruption { volcano: v, progress })
 }
 
