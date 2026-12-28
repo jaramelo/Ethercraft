@@ -2683,6 +2683,29 @@ fn vesper_portrait(ui: &mut egui::Ui, bat: &crate::vesper::Bat, accent: egui::Co
     }
 }
 
+/// The frozen genetic bank some cores keep.
+fn bank_section(ui: &mut egui::Ui, game: &mut Game, dark: f64, powered: bool) {
+    use crate::genetics::LOCI;
+    let bank = game.gene_bank();
+    if bank.is_empty() {
+        return;
+    }
+    ui.label(egui::RichText::new("Cofre genético").strong());
+    let legible: u32 = bank.iter().map(|f| f.legible.count_ones()).sum();
+    let share = 100 * legible / (LOCI * bank.len() as u32);
+    ui.label(match (powered, dark > 0.0) {
+        (true, false) => format!("{} espécie(s) perdida(s), sempre no frio: {share}% legível.", bank.len()),
+        (true, true) => format!("{} espécie(s) perdida(s). Ficou {dark:.0} ano(s) sem energia: {share}% legível.", bank.len()),
+        (false, _) => format!("{} espécie(s) perdida(s), descongelando há {dark:.0} ano(s): {share}% legível. Sem energia, continua se perdendo.", bank.len()),
+    });
+    if game.bank_copied() {
+        ui.small("Já copiado para o laboratório da Lázaro-09.");
+    } else if ui.add_enabled(legible > 0, egui::Button::new("Copiar os genomas")).clicked() {
+        game.copy_bank();
+    }
+    ui.separator();
+}
+
 /// Panel of an ancient installation's core.
 fn core_window(ctx: &egui::Context, game: &mut Game) {
     use crate::automata::{Order, CELL_YEARS, STORE};
@@ -2719,6 +2742,7 @@ fn core_window(ctx: &egui::Context, game: &mut Game) {
                 }
                 return;
             }
+            bank_section(ui, game, state.dark, state.powered());
             for order in Order::ALL {
                 if ui.add_enabled(state.powered(), egui::RadioButton::new(state.order == order, order.label())).clicked() {
                     game.order_core(order);

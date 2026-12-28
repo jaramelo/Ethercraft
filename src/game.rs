@@ -21,6 +21,7 @@ mod away;
 mod combat;
 mod digging;
 mod dome;
+mod genetics;
 mod automata;
 pub mod ecology;
 mod underworld;
@@ -316,6 +317,8 @@ pub struct Game {
     pub(crate) seen_changes: std::collections::HashSet<u64>,
     /// The colony of builders around the player (see `game::builders`).
     pub(crate) nest: Option<builders::Nest>,
+    /// Species lost and alive on this planet (see `game::genetics`).
+    genes: Option<std::sync::Arc<crate::genetics::Record>>,
     /// Growth owed to crops and hives after a trip (runtime only).
     growth_debt: std::collections::HashMap<crate::stations::StationKey, f64>,
     pub horizon: horizon::Horizon,
@@ -528,6 +531,7 @@ impl Game {
             eco_reading: None,
             seen_changes: Default::default(),
             nest: None,
+            genes: None,
             growth_debt: Default::default(),
             horizon: Default::default(),
             producers: Default::default(),

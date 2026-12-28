@@ -35,6 +35,7 @@ impl Game {
         );
         let found = arch::find(hash);
         self.collect_block(found, self.astronaut);
+        self.read_strand(cell.center(crate::voxel::cubesphere::Grid::new(self.planet.radius_m)), hash);
         self.progress.xp += 10;
         self.progress.finds += 1;
         self.sounds.push(crate::audio::Sfx::Pickup);

@@ -173,7 +173,7 @@ impl Game {
                 let at = d * stream.ground_below(d, from, &self.generator, radius);
                 let context = self.exo_context(at, underground);
                 (!solid(at + d * 0.6)).then_some((at, context))
-            }, |hash, rooted, at, context| self.nest_resident(hash, rooted, at).or_else(|| self.cave_resident(hash, rooted, at, context)));
+            }, |hash, rooted, at, context| self.nest_resident(hash, rooted, at).or_else(|| self.refuge_resident(hash, rooted, at, context)).or_else(|| self.cave_resident(hash, rooted, at, context)));
         }
         exo.see_lamps(dt, s.player, |p| {
             // Beyond loaded ground the generator would be asked cell by cell.
@@ -622,6 +622,7 @@ impl Game {
     pub(crate) fn fell_creature(&mut self, dead: &crate::simulation::exobio::Creature) -> u32 {
         self.record_cave_kill(dead);
         self.record_nest_kill(dead);
+        self.record_refuge_kill(dead);
         let p = dead.phylum();
         let at = dead.center();
         let up = at.normalize();

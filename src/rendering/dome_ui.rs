@@ -2,6 +2,7 @@
 use super::hud_ui::AMBER;
 use crate::{
     game::{ship, Game, Mode},
+    genetics::{self, Record},
     universe::exobio as life,
     vivarium::{self, Climate, Dome, Role, CAPSULES, COST, CURE, PER_SECTOR, SPARE},
 };
@@ -19,6 +20,8 @@ enum Ask {
     CureSample(usize),
     CureColony(usize, usize),
     Split(usize, usize),
+    Rebuild(usize),
+    Free(usize),
 }
 
 fn likes(id: life::Id) -> String {
@@ -28,11 +31,13 @@ fn likes(id: life::Id) -> String {
 
 pub(super) fn show(ui: &mut egui::Ui, game: &mut Game) {
     let dome = &game.ship_systems.dome;
-    if !dome.installed && dome.samples.is_empty() && game.mode != Mode::Mothership {
+    if !dome.installed && dome.samples.is_empty() && game.progress.memory.genetics.genomes.is_empty() && game.mode != Mode::Mothership {
         return;
     }
+    let record = game.genetic_record();
     let mut ask = None;
-    egui::CollapsingHeader::new("Biosfera da Lázaro-09").default_open(true).show(ui, |ui| ask = draw(ui, game));
+    egui::CollapsingHeader::new("Laboratório genético").default_open(true).show(ui, |ui| ask = laboratory(ui, game, &record));
+    egui::CollapsingHeader::new("Biosfera da Lázaro-09").default_open(true).show(ui, |ui| ask = draw(ui, game).or(ask.take()));
     match ask {
         None => {}
         Some(Ask::Install) => {
@@ -52,10 +57,79 @@ pub(super) fn show(ui: &mut egui::Ui, game: &mut Game) {
         Some(Ask::CureColony(i, j)) => {
             game.cure(|d: &mut Dome| d.sectors[i].colonies.get_mut(j).map(|c| &mut c.sick));
         }
+        Some(Ask::Rebuild(i)) => {
+            game.rebuild_species(i);
+        }
+        Some(Ask::Free(i)) => {
+            game.found_refuge(i);
+        }
         Some(Ask::Split(i, j)) => {
             game.ship_systems.dome.split(i, j);
         }
     }
+}
+
+/// Lost genomes read so far, and what it takes to bring each one back.
+fn laboratory(ui: &mut egui::Ui, game: &Game, record: &Record) -> Option<Ask> {
+    let genomes = &game.progress.memory.genetics.genomes;
+    let mut ask = None;
+    if genomes.is_empty() {
+        ui.small("Limpe a terra solta das ruínas com o pincel: alguns achados guardam DNA de espécies que sumiram. Alguns núcleos têm um cofre genético.");
+        return None;
+    }
+    for (i, g) in genomes.iter().enumerate() {
+        let named = g.known() >= genetics::NAMED;
+        let name = if named { life::get(g.id).name } else { "Espécie desconhecida" };
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(name).strong());
+            ui.add(egui::ProgressBar::new(g.known() as f32 / genetics::LOCI as f32).desired_width(110.0).text(format!("{} de {}", g.known(), genetics::LOCI)));
+        });
+        let clues: Vec<String> = (0..genetics::LOCI).filter(|l| g.knows(*l)).filter_map(|l| genetics::clue(g.id, l)).collect();
+        if !clues.is_empty() {
+            ui.small(clues.join(" · "));
+        }
+        if g.planet == record.planet {
+            if let Some(l) = record.lost.iter().find(|l| l.id == g.id).filter(|_| named) {
+                ui.small(format!("Extinta neste mundo: {}.", l.cause.label()));
+            }
+            if let Some((kin, share)) = record.relative(g.id, g.read) {
+                ui.small(format!("Parente mais próximo vivo aqui: {} ({:.0}% do que foi lido).", life::get(kin).name, share * 100.0));
+            }
+        } else {
+            ui.small("Extinta em outro mundo que você visitou.");
+        }
+        if !named {
+            continue;
+        }
+        let kin = game.donor(g);
+        let faith = g.fidelity(kin);
+        if let Some(k) = kin.filter(|_| g.known() < genetics::LOCI) {
+            ui.small(format!("Com {} de bordo preenchendo as falhas: {:.0}% fiel.", life::get(k).name, faith * 100.0));
+        }
+        let resin = game.inventory.creative || ship::has_materials(&game.inventory, &[(crate::biomatter::RESIN, genetics::MEDIUM)]);
+        let why = if g.known() < genetics::NEEDED {
+            Some(format!("Faltam fragmentos: são precisos {} caracteres da própria espécie.", genetics::NEEDED))
+        } else if faith < genetics::FAITHFUL {
+            Some(format!("Genoma {:.0}% fiel; precisa de {:.0}%. Colha mais fragmentos, ou traga a bordo uma espécie aparentada.", faith * 100.0, genetics::FAITHFUL * 100.0))
+        } else if !game.ship_systems.dome.installed {
+            Some("Precisa da biosfera instalada.".into())
+        } else if game.mode != Mode::Mothership {
+            Some("O laboratório fica a bordo.".into())
+        } else if !game.ship_systems.powered() {
+            Some("O núcleo da nave está sem potência.".into())
+        } else if game.ship_systems.dome.samples.len() >= CAPSULES {
+            Some("Todas as cápsulas estão ocupadas.".into())
+        } else {
+            (!resin).then(|| "Falta resina bioativa na mochila.".into())
+        };
+        let risk = 200.0 * (1.0 - faith);
+        let button = ui.add_enabled(why.is_none(), Button::new(format!("Reconstruir ({} resinas)", genetics::MEDIUM)));
+        let button = button.on_hover_text(format!("Risco de os fundadores nascerem doentes: {risk:.0}%."));
+        if button.on_disabled_hover_text(why.unwrap_or_default()).clicked() {
+            ask = Some(Ask::Rebuild(i));
+        }
+    }
+    ask
 }
 
 fn draw(ui: &mut egui::Ui, game: &Game) -> Option<Ask> {
@@ -116,6 +190,14 @@ fn draw(ui: &mut egui::Ui, game: &Game) -> Option<Ask> {
                     if ui.add_enabled(room, Button::new(format!("Soltar no setor {}", j + 1))).on_hover_text(hint).clicked() {
                         ask = Some(Ask::Settle(i, j));
                     }
+                }
+            }
+            if game.mode == Mode::Foot && s.healthy() == Some(true) {
+                let fit = game.refuge_fit(s.id);
+                let button = ui.add_enabled(fit.is_ok(), Button::new("Fundar refúgio aqui"));
+                let button = button.on_hover_text("Solta os fundadores neste lugar. A população cresce e se espalha com as décadas.");
+                if button.on_disabled_hover_text(format!("Não dá: {}.", fit.err().unwrap_or_default())).clicked() {
+                    ask = Some(Ask::Free(i));
                 }
             }
             if ui.small_button("Descartar").clicked() {

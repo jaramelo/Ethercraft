@@ -22,6 +22,7 @@ mod equipment;
 mod fabrication;
 mod graphics;
 mod game;
+mod genetics;
 mod inventory;
 mod items;
 mod mothership_store;

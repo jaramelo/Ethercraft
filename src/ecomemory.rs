@@ -118,6 +118,9 @@ pub struct Memory {
     /// Cave provinces this player has walked, by planet (see `underworld`).
     #[serde(default)]
     pub caves: Vec<(u64, PlaceId)>,
+    /// Genomes read, banks copied and refuges founded (see `genetics`).
+    #[serde(default)]
+    pub genetics: crate::genetics::Archive,
     /// Years lived aboard, against `Progress::years` outside.
     #[serde(default)]
     pub ship_years: f64,

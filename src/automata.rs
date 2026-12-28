@@ -63,6 +63,9 @@ pub struct Works {
     /// Share of the fallen blocks already put back.
     pub mended: f64,
     pub order: Order,
+    /// Years without power so far: what the frozen banks went through.
+    #[serde(default)]
+    pub dark: f64,
 }
 
 impl Works {
@@ -80,6 +83,7 @@ impl Works {
             goods: (STORE * roll(0x474f_4f44)).floor(),
             mended: 0.0,
             order: if roll(0x4f52_4445) < 0.7 { Order::Fabricate } else { Order::Guard },
+            dark: if charge > 0.0 { 0.0 } else { 30.0 + 500.0 * roll(0x434f_4c44) },
         }
     }
 
@@ -98,6 +102,7 @@ impl Works {
         let ran = past.min(self.years_left() * YEAR_S);
         let mut now = Self { clock: self.clock.max(clock), ..*self };
         now.charge = if ran < past { 0.0 } else { (self.charge - ran / YEAR_S * self.order.burn()).max(0.0) };
+        now.dark += (past - ran) / YEAR_S;
         match self.order {
             Order::Fabricate => now.goods = (self.goods + ran / ITEM_S).min(STORE),
             Order::Restore => now.mended = (self.mended + ran / REBUILD_S).min(1.0),
@@ -122,7 +127,7 @@ impl Works {
     }
 
     pub fn valid(&self) -> bool {
-        self.clock.is_finite() && (0.0..=MAX_CHARGE).contains(&self.charge) && (0.0..=STORE).contains(&self.goods) && (0.0..=1.0).contains(&self.mended)
+        self.clock.is_finite() && (0.0..=MAX_CHARGE).contains(&self.charge) && (0.0..=STORE).contains(&self.goods) && (0.0..=1.0).contains(&self.mended) && self.dark.is_finite() && self.dark >= 0.0
     }
 }
 
@@ -131,7 +136,7 @@ mod tests {
     use super::*;
 
     fn note(order: Order, charge: f64) -> Works {
-        Works { planet: 1, site: 2, clock: 50.0, charge, goods: 0.0, mended: 0.0, order }
+        Works { planet: 1, site: 2, clock: 50.0, charge, goods: 0.0, mended: 0.0, order, dark: 0.0 }
     }
 
     #[test]
@@ -170,6 +175,18 @@ mod tests {
         assert_eq!(w.at(50.0 + REBUILD_S).mended, 1.0);
         (0..20).for_each(|_| w.feed());
         assert!(w.full() && w.valid());
+    }
+
+    #[test]
+    fn the_cold_is_lost_only_while_the_core_is_dark() {
+        let w = note(Order::Fabricate, 30.0);
+        assert_eq!(w.at(50.0 + 29.0 * YEAR_S).dark, 0.0);
+        let mut late = w.at(50.0 + 45.0 * YEAR_S);
+        assert!((late.dark - 15.0).abs() < 1e-6);
+        late.feed();
+        assert!((late.at(late.clock + 20.0 * YEAR_S).dark - 15.0).abs() < 1e-6);
+        let old: Works = ron::from_str("(planet: 1, site: 2, clock: 0.0, charge: 0.0, goods: 0.0, mended: 0.0, order: Guard)").unwrap();
+        assert_eq!(old.dark, 0.0, "older saves open");
     }
 
     #[test]

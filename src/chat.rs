@@ -2,7 +2,7 @@
 //! the other players; commands act on the game.
 use crate::{builder::Op, game::Game, voxel::block::Voxel};
 
-pub const COMMANDS: [&str; 42] = [
+pub const COMMANDS: [&str; 43] = [
     "/help",
     "/give",
     "/peso",
@@ -18,6 +18,7 @@ pub const COMMANDS: [&str; 42] = [
     "/filo",
     "/anos",
     "/biosfera",
+    "/dna",
     "/velocidade",
     "/hotbar",
     "/limpar_inimigos",
@@ -54,7 +55,7 @@ const MAX_LOG: usize = 100;
 const HELP_GROUPS: [(&str, &[&str]); 5] = [
     ("Mundo e jornada", &[
         "/help", "/clear", "/seed", "/coords", "/bioma", "/time", "/clima", "/regra",
-        "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/filo", "/anos", "/biosfera", "/velocidade", "/hotbar",
+        "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/filo", "/anos", "/biosfera", "/dna", "/velocidade", "/hotbar",
     ]),
     ("Com amigos", &["/ir", "/expulsar"]),
     ("Itens e mochila", &["/give", "/peso"]),
@@ -371,7 +372,8 @@ fn execute(game: &mut Game, line: &str) -> String {
             }
         }
         "/filo" => game.phylum_command(rest),
-        "/biosfera" => game.stock_dome(),
+        "/biosfera" => creative_only(game).unwrap_or_else(|| game.stock_dome()),
+        "/dna" => creative_only(game).unwrap_or_else(|| game.read_all_strands()),
         "/anos" => {
             if let Some(no) = creative_only(game) {
                 return no;

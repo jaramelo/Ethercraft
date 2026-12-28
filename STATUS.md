@@ -1,4 +1,11 @@
 # STATUS (23/12/2026)
+- **Arqueologia genética (28/12/2026; testes dos módulos afetados passando no Linux com arte provisória; bateria completa não repetida; geração dos mapas intocada):**
+  - `src/genetics.rs`: cada mundo tem até 5 espécies perdidas, escolhidas entre as que não conseguem viver nele hoje, com a causa (mar que secou, biosfera morta, clima que mudou, colonos); genoma de 24 caracteres tirados dos traços reais do catálogo, usados também para medir parentesco;
+  - `game/genetics.rs`: cerca de 60% dos achados do pincel trazem um fragmento; metade dos núcleos de instalação tem um cofre genético, que se perde aos poucos só enquanto está sem energia; a bordo, 12 caracteres e 80% de fidelidade (um parente vivo preenche falhas) mais 4 resinas reconstroem a espécie;
+  - refúgios: qualquer amostra saudável pode fundar uma população num lugar que a sustente; ela cresce em décadas até uns 3 km e a caça pode acabar com ela;
+  - painéis na aba Expedição e no núcleo; criativo: `/dna`; `/anos` agora também renova as criaturas à volta;
+  - saves antigos abrem (campos com padrão); protocolo de rede passou a `/5`, os dois lados precisam da mesma versão;
+  - **falta:** só quem hospeda funda refúgios; a espécie solta não disputa espaço com a fauna nativa; os fragmentos existem só em ruínas v9 ou mais novas; FPS não medido em GPU real.
 - **Animais arquitetos (27/12/2026; testes dos módulos afetados passando no Linux com arte provisória; bateria completa não repetida; worldgen v15, só universos novos):**
   - `universe/builders.rs`: catedrais de cupins (torre, chaminé, jardim de fungos, câmara da rainha) e cidades subterrâneas de roedores; ver `docs/COLONIAS_V15.md`;
   - `game/builders.rs`: a colônia levanta torres e galerias com as décadas, fecha buracos, manda guardas contra quem abre a parede, pode ser exterminada e é abandonada em ciclos; o interior fica a 29 °C; as operárias pressentem a próxima mudança do tempo; painel em Expedição; criativo: `/tp colonia`;

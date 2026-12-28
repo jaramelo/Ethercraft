@@ -80,6 +80,8 @@ impl Game {
         self.progress.years += years;
         self.age_dome(crate::travel::aboard(years));
         self.arrive_on_surface();
+        // Those who were around then are long gone.
+        self.exo.clear();
         self.eco_timer = 0.0;
     }
 
@@ -267,6 +269,7 @@ impl Game {
         news.extend(self.cave_news(left));
         news.extend(self.scar_news(left));
         news.extend(self.nest_news(left));
+        news.extend(self.refuge_news(left));
         self.chronicle(format!("Retorno. {}", news.join(" ")));
         news
     }
