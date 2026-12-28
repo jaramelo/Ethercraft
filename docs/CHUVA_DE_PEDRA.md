@@ -30,4 +30,4 @@ Aparece na página Expedição, no atlas, na crônica e nas notícias da volta. 
 
 - `Memory::crusts` guarda até que ano cada pedaço de 32 m já foi coberto, para nada ser cobrado duas vezes (até 4096 pedaços; uma região inteira usa uns 220). Saves antigos abrem sem o campo.
 - Rede: protocolo `/16`, pelos dois blocos novos. Em grupo, quem escreve a pedra é o líder; os outros recebem as edições.
-- No máximo um pedaço muda a cada 0,15 s, do mais perto para o mais longe.
+- No máximo uma coluna de terreno (32 × 32 m) muda a cada 0,25 s, da mais perto para a mais longe.

@@ -296,7 +296,8 @@ impl Viewport {
         self.horizon.service(&self.queue, planet, radius, eye, chunks.store.as_ref(), !self.mesh_pending.is_empty());
         if self.mask_dirty {
             self.mask_dirty = false;
-            self.horizon.mask(eye, self.terrain.iter().map(|(pos, (_, _, mesh, liquid))| (*pos, mesh.is_empty() && liquid.is_empty())));
+            let waiting = chunks.chunks.keys().filter(|pos| !self.terrain.contains_key(pos)).copied();
+            self.horizon.mask(eye, self.terrain.iter().map(|(pos, (_, _, mesh, liquid))| (*pos, mesh.is_empty() && liquid.is_empty())), waiting);
         }
     }
 

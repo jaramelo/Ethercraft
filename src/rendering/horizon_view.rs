@@ -289,8 +289,10 @@ impl Horizon {
 
     /// Marks the chunk columns whose voxels are on screen. `shown` gives each
     /// uploaded chunk and whether it is empty: a column counts when its top one
-    /// is open air over something, so its surface is there.
-    pub fn mask(&mut self, eye: DVec3, shown: impl Iterator<Item = (ChunkPos, bool)>) {
+    /// is open air over something, so its surface is there. One with chunks
+    /// still `waiting` keeps the horizon: tree crowns may come before the
+    /// ground they stand on, and left a hole there.
+    pub fn mask(&mut self, eye: DVec3, shown: impl Iterator<Item = (ChunkPos, bool)>, waiting: impl Iterator<Item = ChunkPos>) {
         let (at, _) = Grid::new(self.radius).cell(eye);
         let (face, a) = crate::voxel::cubesphere::split(at.x);
         self.corner = (face, a - MASK / 2, at.y - MASK / 2);
@@ -303,6 +305,12 @@ impl Horizon {
             let c = columns.entry((a - self.corner.1, pos.y - self.corner.2)).or_insert((i64::MIN, false, false));
             if pos.z > c.0 { (c.0, c.1) = (pos.z, empty) }
             c.2 |= !empty;
+        }
+        for pos in waiting {
+            let (f, a) = crate::voxel::cubesphere::split(pos.x);
+            if f == face {
+                columns.remove(&(a - self.corner.1, pos.y - self.corner.2));
+            }
         }
         self.bits = Default::default();
         for ((x, y), (_, open, ground)) in columns {

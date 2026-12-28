@@ -16,8 +16,8 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
-const ROUND_S: f64 = 0.15;
-/// Chunks looked at in a round; it ends with the first that changes.
+const ROUND_S: f64 = 0.25;
+/// Columns looked at in a round; it ends with the first that changes.
 const LOOKS: usize = 5;
 /// Highest thing over the ground that keeps the rain off it, chunks.
 const SKY: i64 = 3;
@@ -91,32 +91,42 @@ impl Game {
         }
         let year = self.world_year();
         for _ in 0..LOOKS {
-            let Some(pos) = self.next_chunk(&r, year, chunks) else { return 0 };
-            let old = self.progress.memory.crusts.iter().position(|c| c.planet == planet && c.chunk == pos);
-            let then = old.map(|k| self.progress.memory.crusts[k].year);
-            let Some(cells) = self.stone_for(&r, pos, then, year, chunks) else {
-                // The sky over it is not loaded yet: looked at again later.
-                self.petrifying.done.insert(pos, i64::MIN);
-                continue;
-            };
-            self.petrifying.done.insert(pos, year as i64);
-            if cells.is_empty() && old.is_none() {
-                continue;
-            }
-            let all = &mut self.progress.memory.crusts;
-            if let Some(k) = old {
-                all[k].year = year;
-            } else {
-                if all.len() >= MAX_CRUSTS {
-                    all.remove(0);
-                }
-                all.push(Crust { planet, chunk: pos, year });
+            let Some(next) = self.next_chunk(&r, year, chunks) else { return 0 };
+            // A column at once: each write draws all its neighbours again.
+            let mut column: Vec<ChunkPos> = chunks.chunks.keys().filter(|p| (p.x, p.y) == (next.x, next.y) && self.petrifying.done.get(p).is_none_or(|y| *y != i64::MIN && *y < year as i64)).copied().collect();
+            column.sort_by_key(|p| p.z);
+            let mut cells = Cells::new();
+            for pos in column {
+                cells.extend(self.cover_chunk(&r, pos, year, chunks));
             }
             if !cells.is_empty() {
                 return self.lay(&cells, chunks);
             }
         }
         0
+    }
+
+    /// The stone a chunk is due this year; notes that it got it.
+    fn cover_chunk(&mut self, r: &Region, pos: ChunkPos, year: f64, chunks: &ChunkStreamer) -> Cells {
+        let planet = self.planet.seed;
+        let old = self.progress.memory.crusts.iter().position(|c| c.planet == planet && c.chunk == pos);
+        let then = old.map(|k| self.progress.memory.crusts[k].year);
+        let Some(cells) = self.stone_for(r, pos, then, year, chunks) else {
+            // The sky over it is not loaded yet: looked at again later.
+            self.petrifying.done.insert(pos, i64::MIN);
+            return Cells::new();
+        };
+        self.petrifying.done.insert(pos, year as i64);
+        let all = &mut self.progress.memory.crusts;
+        if let Some(k) = old {
+            all[k].year = year;
+        } else if !cells.is_empty() {
+            if all.len() >= MAX_CRUSTS {
+                all.remove(0);
+            }
+            all.push(Crust { planet, chunk: pos, year });
+        }
+        cells
     }
 
     /// The closest loaded chunk that this year has not looked at.
@@ -350,7 +360,7 @@ mod tests {
 
     /// Lets it finish what this year has to give.
     fn settle(g: &mut Game, s: &mut ChunkStreamer) -> usize {
-        (0..200).map(|_| { g.vesper.current = None; g.tick_petrify(0.2, s) }).sum()
+        (0..200).map(|_| { g.vesper.current = None; g.tick_petrify(0.3, s) }).sum()
     }
 
     /// Highest cell that is not air over a place.

@@ -4,6 +4,7 @@
   - telhado protege, construção só ganha uma camada fina, traje na chuva fica pesado até ser lavado ou abrigado;
   - blocos novos: madeira petrificada (1179) e folhas petrificadas (1180);
   - aparece na Expedição, no atlas, na crônica e nas notícias da volta; criativo: `/tp pedra`;
+  - corrigido junto (`horizon_view.rs`, defeito antigo): o horizonte sumia quando a copa das árvores carregava antes do chão, e aparecia um buraco por alguns segundos;
   - saves antigos abrem; protocolo de rede `/16`; universos v18 e anteriores não mudam;
   - **falta:** o horizonte distante mostra a mata ainda verde até o terreno carregar; os animais não reagem à pedra; não jogado em duas máquinas reais; não medido em GPU real.
 - **Colinas de ruínas, worldgen v19 (28/12/2026; bateria completa com a arte real: 910 passaram, nenhuma falha; terrenos v0 a v18 intocados):**
