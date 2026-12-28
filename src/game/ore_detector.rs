@@ -96,6 +96,17 @@ impl Game {
             |t| t.1.to_string(),
         );
         let layer = self.ore_detector.layer.and_then(crate::items::definition).map_or(String::new(), |d| format!(" · camada: {}", d.name));
+        Some(self.bearing_line(&name, at) + &layer)
+    }
+
+    /// "↗ a 12 m, 5 m abaixo".
+    pub(super) fn bearing_text(&self, at: DVec3) -> String {
+        let line = self.bearing_line("", at);
+        line.replacen("  ", " ", 1)
+    }
+
+    /// Arrow toward `at` relative to where the player looks, distance, depth.
+    fn bearing_line(&self, name: &str, at: DVec3) -> String {
         let up = self.astronaut.normalize_or_zero();
         let to = at - self.astronaut;
         let depth = -to.dot(up);
@@ -116,7 +127,7 @@ impl Game {
         } else {
             String::new()
         };
-        Some(format!("{arrow} {name} a {:.0} m{vertical}{layer}", to.length()))
+        format!("{arrow} {name} a {:.0} m{vertical}", to.length())
     }
 }
 

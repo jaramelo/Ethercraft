@@ -67,6 +67,11 @@ impl Default for Fork {
 }
 
 impl Fork {
+    /// Lowest and highest notes it plays, Hz.
+    pub fn span() -> (f64, f64) {
+        (LOWEST_HZ, LOWEST_HZ * 2.0_f64.powf(f64::from(NOTES - 1) / 12.0))
+    }
+
     pub fn hz(&self) -> f64 {
         LOWEST_HZ * 2.0_f64.powf(f64::from(self.note) / 12.0)
     }
@@ -156,6 +161,7 @@ impl Game {
         }
         self.fork.rest = FORK_EVERY_S;
         self.fork.struck = true;
+        self.echo.asked = Some(self.fork.hz());
         self.arm_active = 1.0;
         // Everything with ears around hears it too.
         self.shot_rings = 0.5;
@@ -301,9 +307,13 @@ impl Game {
             return None;
         }
         let hz = comma(self.fork.hz());
-        Some(match &self.fork.answer {
-            Some((text, _)) => format!("Diapasão {hz} Hz · {text}"),
-            None => format!("Diapasão {hz} Hz · botão direito toca, agachado + roda do mouse afina"),
+        // Beside its mountain the fork speaks of it; elsewhere, of the room.
+        let beside = self.organ.is_some();
+        Some(match (&self.fork.answer, self.echo_hint()) {
+            (Some((text, _)), None) => format!("Diapasão {hz} Hz · {text}"),
+            (Some((text, _)), Some(_)) if beside => format!("Diapasão {hz} Hz · {text}"),
+            (_, Some(text)) => format!("Diapasão {hz} Hz · {text}"),
+            (None, None) => format!("Diapasão {hz} Hz · botão direito toca, agachado + roda do mouse afina"),
         })
     }
 

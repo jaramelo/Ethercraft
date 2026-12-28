@@ -372,7 +372,7 @@ pub fn tooltip(stack: crate::inventory::Stack) -> String {
         crate::tools::ORE_DETECTOR => text.push_str("\nUso (botão direito): varre o terreno carregado em ~48 m e aponta o veio mais próximo no HUD (gasta 2% de bateria, recarga de 5 s).\nAgachado + botão direito: troca o minério (ferro, cobre, estanho, carvão)."),
         crate::tools::CLIMBING_GEAR => text.push_str("\nUso: mantenha o kit na mão e segure a frente contra uma parede para subir (gasta estamina; solta no topo)."),
         crate::tools::RTG_CELL => text.push_str("\nUso (botão direito): recarrega +50% da bateria do traje.\nNa fornalha: combustível limpo de 1950 K por 120 s."),
-        crate::comfort::FORK => text.push_str("\nUso (botão direito): toca uma nota. Ao pé de uma montanha de basalto, ouça o batimento: quanto mais lento, mais perto da nota dela.\nAgachado + roda do mouse (ou botão direito): afina. Na nota certa, a rocha selada cede e o minério próximo responde. O som atrai criaturas."),
+        crate::comfort::FORK => text.push_str("\nUso (botão direito): toca uma nota. Ao pé de uma montanha de basalto, ouça o batimento: quanto mais lento, mais perto da nota dela.\nAgachado + roda do mouse (ou botão direito): afina. Na nota certa, a rocha selada cede e o minério próximo responde.\nNuma caverna, o eco desenha o que está atrás das curvas; na nota da sala, vai mais longe. O som atrai criaturas."),
         crate::comfort::RECALL_FLARE => text.push_str("
 Uso (botão direito) debaixo da terra: fique parado 2 s e suba à superfície logo acima.
 Reutilizável; gasta 20% da bateria do traje."),

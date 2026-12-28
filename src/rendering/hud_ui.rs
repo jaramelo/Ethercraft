@@ -33,6 +33,11 @@ pub struct HudUi {
     commands: Vec<HudCommand>,
     /// Other players in sight: name, place on the screen (-1..1), health.
     pub name_tags: Vec<(String, [f32; 2], f32)>,
+    /// Walls the last echo touched: place on the screen, metres, strength,
+    /// and whether they are out of sight.
+    pub echo_walls: Vec<([f32; 2], f32, f32, bool)>,
+    /// Animals it came back from, and their names.
+    pub echo_life: Vec<([f32; 2], f32, f32, String)>,
     /// Everyone else: name, round trip in ms, through a relay.
     pub players: Vec<(String, Option<(u32, bool)>)>,
     creative: super::creative_ui::CreativeUi,
@@ -544,6 +549,31 @@ fn suit_telemetry(ctx: &egui::Context, game: &Game) {
         });
 }
 
+/// The cave as the last echo heard it: faint where the eye sees it too,
+/// violet where it is behind the rock.
+fn echo_overlay(ctx: &egui::Context, walls: &[([f32; 2], f32, f32, bool)], life: &[([f32; 2], f32, f32, String)]) {
+    if walls.is_empty() && life.is_empty() {
+        return;
+    }
+    let screen = ctx.screen_rect();
+    let spot = |at: &[f32; 2]| egui::pos2(screen.center().x + at[0] * screen.width() * 0.5, screen.center().y - at[1] * screen.height() * 0.5);
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("echo")));
+    let mut dots = egui::Mesh::default();
+    for (at, far, glow, unseen) in walls {
+        // Half a metre of wall, nearer ones brighter.
+        let near = 1.0 - (far / 60.0).min(0.75);
+        let color = if *unseen { egui::Color32::from_rgba_unmultiplied(196, 110, 255, (glow * near * 190.0) as u8) } else { egui::Color32::from_rgba_unmultiplied(130, 235, 255, (glow * near * 90.0) as u8) };
+        let side = (0.45 * screen.height() / far.max(1.0)).clamp(3.0, 26.0);
+        dots.add_colored_rect(egui::Rect::from_center_size(spot(at), egui::Vec2::splat(if *unseen { side } else { side * 0.4 })), color);
+    }
+    painter.add(dots);
+    for (at, far, glow, name) in life {
+        let color = egui::Color32::from_rgba_unmultiplied(255, 190, 90, (glow * 255.0) as u8);
+        painter.circle_stroke(spot(at), (60.0 / far.max(1.0)).clamp(5.0, 22.0), (2.0, color));
+        painter.text(spot(at) + egui::vec2(0.0, 24.0), egui::Align2::CENTER_CENTER, format!("{name} · {far:.0} m"), egui::FontId::proportional(12.0), color);
+    }
+}
+
 fn progress_panel(ui: &mut egui::Ui, game: &mut Game) {
     ui.strong(format!(
         "Expedições de campo: {}/{}",
@@ -670,6 +700,8 @@ impl HudUi {
             renderer,
             commands: Vec::new(),
             name_tags: Vec::new(),
+            echo_walls: Vec::new(),
+            echo_life: Vec::new(),
             players: Vec::new(),
             creative: super::creative_ui::CreativeUi::new(),
             builder_radius: 6.0,
@@ -2072,6 +2104,9 @@ impl HudUi {
             if game.controls_open {
                 controls_window(ctx, game);
             }
+            if !game.inventory_open && !game.hud_hidden {
+                echo_overlay(ctx, &self.echo_walls, &self.echo_life);
+            }
             if game.mode == Mode::Foot && game.show_compass && game.transfer.is_none() && game.hud_stage() >= 1 {
                 for (name, at, health) in &self.name_tags {
                     let screen = ctx.screen_rect();
@@ -2179,9 +2214,12 @@ impl HudUi {
                     });
             }
             if let Some(hint) = game.ore_detector_hint().or_else(|| game.fork_hint()) {
+                // Over the hotbar: the top belongs to Vesper.
                 egui::Area::new(egui::Id::new("ore_detector"))
-                    .anchor(egui::Align2::CENTER_TOP, [0.0, 44.0])
+                    .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -150.0])
+                    .interactable(false)
                     .show(ctx, |ui| {
+                        ui.set_max_width(720.0);
                         egui::Frame::none().fill(egui::Color32::from_rgba_unmultiplied(8, 16, 24, 210)).rounding(6.0).inner_margin(6.0).show(ui, |ui| {
                             ui.label(egui::RichText::new(hint).strong().color(egui::Color32::from_rgb(120, 230, 255)));
                         });

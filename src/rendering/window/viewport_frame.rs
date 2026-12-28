@@ -220,6 +220,25 @@ impl Viewport {
                 (distance < 80.0 && clip.w > 0.1).then(|| (p.name.clone(), [clip.x / clip.w, clip.y / clip.w], pose.health))
             })
             .collect();
+        // The echo is drawn over the rock: it shows what the eye cannot see.
+        let on_glass = |p: DVec3| {
+            let clip = on_screen * crate::rendering::scene::local(p, self.origin, self.basis).extend(1.0);
+            let at = [clip.x / clip.w, clip.y / clip.w];
+            (clip.w > 0.1 && at[0].abs() < 1.05 && at[1].abs() < 1.05).then_some((at, clip.w))
+        };
+        self.hud_ui.echo_walls.clear();
+        self.hud_ui.echo_life.clear();
+        if game.mode == Mode::Foot {
+            let echo = &game.echo;
+            self.hud_ui.echo_walls.extend(echo.walls.iter().filter_map(|(p, path, unseen)| {
+                let glow = echo.glow(*path);
+                (glow > 0.02).then(|| on_glass(*p)).flatten().map(|(at, far)| (at, far, glow, *unseen))
+            }));
+            self.hud_ui.echo_life.extend(echo.heard.iter().filter_map(|h| {
+                let glow = echo.glow(h.path);
+                (glow > 0.02).then(|| on_glass(h.at)).flatten().map(|(at, far)| (at, far, glow, h.name.clone()))
+            }));
+        }
         self.service_globes(game);
         if game.mode == Mode::Mothership && !orbit {
             let seed = game.planet.seed;

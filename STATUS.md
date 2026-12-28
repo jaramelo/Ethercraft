@@ -1,4 +1,10 @@
 # STATUS (23/12/2026)
+- **Cavernas acústicas (28/12/2026; bateria completa com as texturas e os sons reais: 754 passaram, 1 falhou, a v8 em `frozen_terrain`, que já falhava no Linux; geração dos mapas intocada):**
+  - `src/acoustics.rs`: raios de som que ricocheteiam nos voxels de verdade, tamanho e notas de uma sala; ver `docs/ECO.md`;
+  - `game/echo.rs`: o diapasão batido sob um teto desenha a caverna; na nota da sala o eco vai de 24 a 95 m, contorna curvas, aponta o maior espaço escondido e mostra criaturas com o nome;
+  - o HUD marca em azul as paredes à vista e em violeta as que estão atrás da rocha; o texto do detector e do diapasão foi para cima da barra de itens, porque ficava sob o painel da Vesper;
+  - saves e protocolo de rede não mudam;
+  - **falta:** o som foi testado só como sinal, ninguém ouviu ainda; o eco não aparece para os outros jogadores; FPS não medido em GPU real.
 - **Evolução dos animais domesticados (28/12/2026; testes dos módulos afetados passando no Linux com arte provisória; bateria completa não repetida; geração dos mapas intocada):**
   - `src/lineage.rs`: oito genes em pares, herança dos dois pais com mutação, consanguinidade e raças; ver `docs/REBANHO.md`;
   - porte, passo, cor, produção, crescimento, descanso entre crias e mordida saem dos genes; os animais soltos também variam entre si;

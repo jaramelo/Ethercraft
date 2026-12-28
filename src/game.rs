@@ -23,6 +23,7 @@ mod digging;
 mod dome;
 mod genetics;
 pub mod herd;
+pub mod echo;
 pub mod resonance;
 mod automata;
 pub mod ecology;
@@ -324,6 +325,7 @@ pub struct Game {
     /// The singing mountain around the player (see `game::resonance`).
     pub(crate) organ: Option<resonance::Organ>,
     pub fork: resonance::Fork,
+    pub echo: echo::Echo,
     /// Growth owed to crops and hives after a trip (runtime only).
     growth_debt: std::collections::HashMap<crate::stations::StationKey, f64>,
     pub horizon: horizon::Horizon,
@@ -539,6 +541,7 @@ impl Game {
             genes: None,
             organ: None,
             fork: Default::default(),
+            echo: Default::default(),
             growth_debt: Default::default(),
             horizon: Default::default(),
             producers: Default::default(),
