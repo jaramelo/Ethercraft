@@ -47,8 +47,8 @@ fn tool_icon(id: u16) -> Option<egui::ColorImage> {
 
 /// Rod, fish and fertiliser, drawn on the same 24x24 grid as the tools.
 fn field_icon(id: u16) -> Option<egui::ColorImage> {
-    use crate::comfort::{FERTILIZER, FISH, GRILLED_FISH, ROD};
-    if !(ROD..=FERTILIZER).contains(&id) {
+    use crate::comfort::{FERTILIZER, FISH, FORK, GRILLED_FISH, ROD};
+    if !(ROD..=FORK).contains(&id) {
         return None;
     }
     let mut image = egui::ColorImage::new([ICON_SIZE; 2], egui::Color32::TRANSPARENT);
@@ -56,6 +56,9 @@ fn field_icon(id: u16) -> Option<egui::ColorImage> {
         for x in 0..ICON_SIZE {
             let (u, v) = ((x / 2) as f32 - 12.0, (y / 2) as f32 - 12.0);
             let c = match id {
+                FORK if u.abs() == 4.0 && (-9.0..1.0).contains(&v) => Some([214, 142, 84]),
+                FORK if u.abs() <= 4.0 && (1.0..3.0).contains(&v) => Some([196, 122, 68]),
+                FORK if u.abs() <= 1.0 && (3.0..9.0).contains(&v) => Some([168, 98, 54]),
                 ROD if (u + v).abs() < 1.5 && u.abs() <= 8.0 => Some([138, 94, 52]),
                 ROD if u == 8.0 && (-8.0..5.0).contains(&v) => Some([222, 226, 230]),
                 ROD if (7.0..=9.0).contains(&u) && (5.0..=7.0).contains(&v) => Some([206, 60, 48]),

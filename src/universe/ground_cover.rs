@@ -71,6 +71,7 @@ pub fn discover(seed: u64, radius: f64, anchor: DVec3) -> Vec<Prop> {
                 if formations
                     .iter()
                     .any(|f| f.center.distance(home) < f.radius * 1.4)
+                    || super::resonance::claims(&generator, radius, home)
                 {
                     continue;
                 }

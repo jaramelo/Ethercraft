@@ -1666,6 +1666,13 @@ impl HudUi {
                             }
                         });
                     }
+                    if let Some(lines) = game.organ_reading() {
+                        egui::CollapsingHeader::new("Montanha ressonante").default_open(true).show(ui, |ui| {
+                            for line in lines {
+                                ui.label(line);
+                            }
+                        });
+                    }
                     egui::CollapsingHeader::new("Guia de especies locais (base procedural)").show(ui,|ui| {
                         let p=game.astronaut; let biome=game.generator.biome_at(crate::core::math::Vec3d::new(p.x,p.y,p.z));
                         ui.label(biome.name());
@@ -2170,7 +2177,7 @@ impl HudUi {
                         });
                     });
             }
-            if let Some(hint) = game.ore_detector_hint() {
+            if let Some(hint) = game.ore_detector_hint().or_else(|| game.fork_hint()) {
                 egui::Area::new(egui::Id::new("ore_detector"))
                     .anchor(egui::Align2::CENTER_TOP, [0.0, 44.0])
                     .show(ctx, |ui| {

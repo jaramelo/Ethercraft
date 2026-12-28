@@ -22,6 +22,7 @@ mod combat;
 mod digging;
 mod dome;
 mod genetics;
+pub mod resonance;
 mod automata;
 pub mod ecology;
 mod underworld;
@@ -319,6 +320,9 @@ pub struct Game {
     pub(crate) nest: Option<builders::Nest>,
     /// Species lost and alive on this planet (see `game::genetics`).
     genes: Option<std::sync::Arc<crate::genetics::Record>>,
+    /// The singing mountain around the player (see `game::resonance`).
+    pub(crate) organ: Option<resonance::Organ>,
+    pub fork: resonance::Fork,
     /// Growth owed to crops and hives after a trip (runtime only).
     growth_debt: std::collections::HashMap<crate::stations::StationKey, f64>,
     pub horizon: horizon::Horizon,
@@ -532,6 +536,8 @@ impl Game {
             seen_changes: Default::default(),
             nest: None,
             genes: None,
+            organ: None,
+            fork: Default::default(),
             growth_debt: Default::default(),
             horizon: Default::default(),
             producers: Default::default(),

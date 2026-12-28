@@ -56,6 +56,7 @@ impl Game {
                 self.notice_changes();
                 self.find_nest();
                 self.tend_refuge();
+                self.find_organ();
             }
             let ctx = self.audio_context();
             let heard = self.senses();

@@ -1,4 +1,11 @@
 # STATUS (23/12/2026)
+- **Continentes de basalto ressonante (28/12/2026; testes dos módulos afetados passando no Linux com arte provisória; bateria completa não repetida; worldgen v16, só universos novos):**
+  - `universe/resonance.rs`: regiões de colunas de basalto de seis lados, com campos maciços e montanhas ocas (salão, um tubo aberto para o céu e uma câmara de cristal e ouro selada sob o chão); ver `docs/BASALTO_V16.md`;
+  - `game/resonance.rs`: o vento toca o tubo, e a nota sai do comprimento dele, da temperatura e do ar do planeta; o novo item Diapasão (977) procura essa nota pelo batimento; na nota certa o selo cai e o minério próximo responde;
+  - a poeira entope e libera o tubo em ciclos de 110 a 280 anos, e isso muda a nota; o jogador também pode tapar ou limpar o tubo; Vesper conta na volta;
+  - criativo: `/tp basalto`; saves antigos abrem (campo com padrão); protocolo de rede passou a `/6`;
+  - v15 entrou em `frozen_terrain.rs` com valores medidos antes da mudança;
+  - **falta:** o som foi testado só como sinal, ninguém ouviu ainda; a poeira só muda quando quem hospeda está perto; FPS não medido em GPU real.
 - **Arqueologia genética (28/12/2026; testes dos módulos afetados passando no Linux com arte provisória; bateria completa não repetida; geração dos mapas intocada):**
   - `src/genetics.rs`: cada mundo tem até 5 espécies perdidas, escolhidas entre as que não conseguem viver nele hoje, com a causa (mar que secou, biosfera morta, clima que mudou, colonos); genoma de 24 caracteres tirados dos traços reais do catálogo, usados também para medir parentesco;
   - `game/genetics.rs`: cerca de 60% dos achados do pincel trazem um fragmento; metade dos núcleos de instalação tem um cofre genético, que se perde aos poucos só enquanto está sem energia; a bordo, 12 caracteres e 80% de fidelidade (um parente vivo preenche falhas) mais 4 resinas reconstroem a espécie;

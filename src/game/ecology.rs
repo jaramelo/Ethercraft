@@ -270,6 +270,7 @@ impl Game {
         news.extend(self.scar_news(left));
         news.extend(self.nest_news(left));
         news.extend(self.refuge_news(left));
+        news.extend(self.organ_news(left));
         self.chronicle(format!("Retorno. {}", news.join(" ")));
         news
     }

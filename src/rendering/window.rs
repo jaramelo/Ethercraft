@@ -606,7 +606,11 @@ pub fn run(
                 }
                 WindowEvent::MouseWheel { delta, .. } if app_state == AppState::Playing && !game.paused_by_panel() => {
                     let y = match delta { MouseScrollDelta::LineDelta(_, y) => y, MouseScrollDelta::PixelDelta(p) => p.y as f32 };
-                    game.inventory.selected = (game.inventory.selected as i32 - y.signum() as i32).rem_euclid(9) as usize;
+                    if game.tuning() {
+                        game.tune_fork(y.signum() as i32);
+                    } else {
+                        game.inventory.selected = (game.inventory.selected as i32 - y.signum() as i32).rem_euclid(9) as usize;
+                    }
                 }
                 WindowEvent::MouseInput { state, button, .. } if input::hands_free(&game, &viewport, app_state) => {
                     input::mouse_button(button, state == ElementState::Pressed, &mut game, &mut chunks, &mut viewport, save_dir.as_deref());

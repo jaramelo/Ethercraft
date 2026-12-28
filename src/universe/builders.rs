@@ -419,7 +419,7 @@ impl Plan {
 }
 
 /// Every cell of a chunk with the centre of it.
-fn cells(grid: Grid, pos: ChunkPos) -> impl Iterator<Item = ([u8; 3], DVec3)> {
+pub(super) fn cells(grid: Grid, pos: ChunkPos) -> impl Iterator<Item = ([u8; 3], DVec3)> {
     (0..CHUNK_SIZE.pow(3)).map(move |i| {
         let (x, y, z) = (i % CHUNK_SIZE, i / CHUNK_SIZE % CHUNK_SIZE, i / CHUNK_SIZE / CHUNK_SIZE);
         ([x as u8, y as u8, z as u8], grid.chunk_point(pos, x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.5))

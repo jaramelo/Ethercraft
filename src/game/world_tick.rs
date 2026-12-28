@@ -27,6 +27,7 @@ impl Game {
         changed += self.tick_ecology(dt, chunks);
         changed += self.tick_rebuilding(dt, chunks);
         changed += self.tick_nest(dt, chunks);
+        changed += self.tick_organ(dt, chunks);
         if self.party.leads() {
             changed += self.tick_eruption(dt, chunks);
             changed += self.tick_exo_ground(dt, chunks);

@@ -12,6 +12,9 @@ impl Game {
         if stack.count > 0 && stack.id == crate::tools::ORE_DETECTOR {
             return self.use_ore_detector();
         }
+        if stack.count > 0 && stack.id == crate::comfort::FORK {
+            return self.use_fork();
+        }
         if stack.count > 0 && crate::codices::is_book(stack.id) {
             self.open_book = Some((stack.id, 0));
             self.sounds.push(crate::audio::Sfx::Click);

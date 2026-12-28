@@ -121,6 +121,9 @@ pub struct Memory {
     /// Genomes read, banks copied and refuges founded (see `genetics`).
     #[serde(default)]
     pub genetics: crate::genetics::Archive,
+    /// Singing mountains tuned or silted (see `game::resonance`).
+    #[serde(default)]
+    pub organs: Vec<crate::game::resonance::Tuned>,
     /// Years lived aboard, against `Progress::years` outside.
     #[serde(default)]
     pub ship_years: f64,
