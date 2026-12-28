@@ -1,4 +1,10 @@
 # STATUS (23/12/2026)
+- **Mesmo terreno no Linux e no Windows (28/12/2026; bateria completa com a arte real: 857 passaram, nenhuma falha; terreno do Windows intocado):**
+  - a v8 de `frozen_terrain` falhava no Linux desde que o teste existe. Causa: `f64::hypot` chama a biblioteca C, e a do Linux arredonda o último bit de outro jeito; a conta simples `sqrt(a² + b²)` dá exatamente o valor congelado;
+  - `core/math.rs` ganhou `same_hypot`, usado em tudo que decide blocos na geração. No Windows continua a mesma chamada de sempre, então nenhum mundo de lá muda; nos outros sistemas vale a conta simples;
+  - medido em 400 chunks por versão (0, 2 a 5, 7 a 13): no Linux também divergiam alguns blocos na v5 (45), v8 (106), v9 (365), v10 (5), v11 (9) e v12 (219). Um mundo antigo jogado no Linux pode ter esses poucos blocos trocados, agora iguais aos do Windows;
+  - `sin`, `cos`, `pow`, `exp`, `atan2` e outras, deslocadas de propósito em 1 ulp, não mudaram nenhum bloco na v8 e na v13;
+  - **falta:** rodar no Windows o teste `same_hypot_rounds_alike_on_every_system`, que confirma a conta do sistema de lá; o macOS não foi testado.
 - **Atlas vivo e bússola biológica (28/12/2026; bateria completa com a arte real: 855 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
   - `game/atlas.rs` e `rendering/atlas_ui.rs`: os lugares visitados ficam num mapa com o estado em que estavam e a estimativa de hoje, tirada das regras de cada sistema; ver `docs/ATLAS.md`;
   - voltar e conferir uma mudança vale XP e entra na crônica; o retorno de uma viagem diz o que deve ter mudado;

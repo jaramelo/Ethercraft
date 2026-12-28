@@ -1,4 +1,5 @@
 //! Radial voxel trees, keyed by world-space sites rather than chunk order.
+use crate::core::math::SameHypot;
 use crate::{
     core::{math::Vec3d, seed::spatial_seed},
     universe::{
@@ -666,7 +667,7 @@ fn stamp_from(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator,
                                     }
                                     continue;
                                 }
-                                let r = a.hypot(b);
+                                let r = a.same_hypot(b);
                                 let trunk_height = if species.form == FloraForm::Rosette {
                                     height * 0.63
                                 } else {
@@ -806,7 +807,7 @@ fn stamp_arbor(
     let center = grid.chunk_center(pos);
     // Below the root too: a leg or an arch foot may stand on lower ground.
     let (deep, high) = (-3.0, tree.height + 3.0);
-    if root.distance(center) > high.hypot(tree.reach) + CHUNK_SIZE as f64 * 0.87 {
+    if root.distance(center) > high.same_hypot(tree.reach) + CHUNK_SIZE as f64 * 0.87 {
         return true;
     }
     let up = root.normalize();
@@ -941,7 +942,7 @@ fn clump_members(
 fn cell_distance(a: f64, b: f64, ca: f64, cb: f64) -> f64 {
     ((a - ca).abs() - 0.5)
         .max(0.0)
-        .hypot(((b - cb).abs() - 0.5).max(0.0))
+        .same_hypot(((b - cb).abs() - 0.5).max(0.0))
 }
 
 fn scenic_cell(
@@ -1022,7 +1023,7 @@ fn genome_cell(
             // prop roots that leave the trunk above the mud.
             if v10 && h >= -0.5 && h < 2.6 {
                 let (dx, dz) = (a - ca, b - cb);
-                let rr = dx.hypot(dz);
+                let rr = dx.same_hypot(dz);
                 let rot = (salt & 255) as f64 * 0.0245;
                 if mangrove && rr > 0.01 && rr < radius + 2.3 {
                     let pa = (dz.atan2(dx) - rot).rem_euclid(std::f64::consts::FRAC_PI_3);
@@ -1109,7 +1110,7 @@ fn genome_cell(
         let top = genome.trunk_height(t);
         let (ca, cb) = genome.trunk_center(t, top, salt);
         let (x, y, z) = (a - ca, h - top, b - cb);
-        let r = x.hypot(z);
+        let r = x.same_hypot(z);
         let c = genome.crown_m * (1.0 - f64::from(t) * 0.1);
         // Lobed silhouette: the crown radius breathes with the angle, so no
         // crown reads as a perfect ellipsoid/disk from any side.
@@ -1251,7 +1252,7 @@ fn genome_cell(
         // O cipó é um anel fino; a célula conta se o quadrado dela cruza o
         // anel, senão o fio cai entre centros e some.
         let r_lo = cell_distance(a, b, ca, cb);
-        let r_hi = ((a - ca).abs() + 0.5).hypot((b - cb).abs() + 0.5);
+        let r_hi = ((a - ca).abs() + 0.5).same_hypot((b - cb).abs() + 0.5);
         if genome.vines_m > 0.0 && r_lo < c * 0.95 && r_hi > c * 0.55 {
             let strand =
                 (((a.round() as i64) * 31) ^ ((b.round() as i64) * 17) ^ salt as i64) & 7 == 0;

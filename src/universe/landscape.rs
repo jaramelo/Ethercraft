@@ -1,5 +1,6 @@
 //! Version-seven landscape composition. All fields are continuous 3-D fields
 //! on the sphere, not XZ maps; adjacent chunks share exactly the same anchors.
+use crate::core::math::SameHypot;
 use super::planet::value_noise;
 use crate::core::math::Vec3d;
 
@@ -109,7 +110,7 @@ impl TreeShape {
     pub fn weeping_vine(&self, p: DVec3, vines_m: f64) -> bool {
         vines_m > 0.0
             && self.lobes.iter().any(|(center, radius)| {
-                let radial = ((p.x - center.x) / radius.x).hypot((p.z - center.z) / radius.z);
+                let radial = ((p.x - center.x) / radius.x).same_hypot((p.z - center.z) / radius.z);
                 let bottom = center.y - radius.y * 0.55;
                 (0.68..=1.02).contains(&radial) && p.y < bottom && p.y > bottom - vines_m * 0.85
             })

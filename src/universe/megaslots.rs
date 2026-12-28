@@ -1,6 +1,7 @@
 //! Mega-slot pass: each 7 km cell may reserve ground for one giant. Slots are
 //! known on every v10+ world (the giants walk there); only worldgen v12 also
 //! shapes the land for them: wide basins, worm tunnels and voxel world-trees.
+use crate::core::math::SameHypot;
 use super::{
     exobio::{self, look, Id, Plan},
     formation,
@@ -254,7 +255,7 @@ pub fn tunnel(generator: &PlanetGenerator, radius: f64, p: DVec3, depth: f64) ->
     let (x, y) = (q.dot(east), q.dot(north));
     let (ring, deep) = bore_at(&slot, y.atan2(x));
     let bore = 5.5;
-    (x.hypot(y) - ring).powi(2) * 0.8 + (depth - deep).powi(2) < bore * bore
+    (x.same_hypot(y) - ring).powi(2) * 0.8 + (depth - deep).powi(2) < bore * bore
 }
 
 /// Shape of a world-tree, from its phylum and its own hash.
@@ -321,7 +322,7 @@ impl Tree {
     pub fn cell(&self, q: DVec3) -> Option<Voxel> {
         let block = |id| Voxel { id, orientation: 0, state_data: 0 };
         let bark = Voxel { id: BARK, orientation: 0, state_data: (self.hash >> 8 & 7) as u8 };
-        let (h, r) = (q.z, q.x.hypot(q.y));
+        let (h, r) = (q.z, q.x.same_hypot(q.y));
         if h > self.height + self.crown || h < -14.0 {
             return None;
         }
@@ -387,7 +388,7 @@ impl Tree {
 
     /// Coarse check for the streamer and the stamp.
     fn touches(&self, q: DVec3, slack: f64) -> bool {
-        let r = q.x.hypot(q.y);
+        let r = q.x.same_hypot(q.y);
         q.z > -14.0 - slack
             && q.z < self.height + self.crown + slack
             && (r < self.trunk * 1.6 + slack || q.z > self.height * 0.36 - slack && r < self.spread() + slack)

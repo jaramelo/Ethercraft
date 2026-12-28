@@ -4,6 +4,7 @@
 //! one of three reasons. The core still answers (see `game::terragarden`), and
 //! until somebody gives it what it lacked, its worn machines let the beds dry
 //! and come back over the decades; all of it is worked out from the hash.
+use crate::core::math::SameHypot;
 use super::{
     builders, formation, landmarks_v9, megaslots,
     planet::{Planet, PlanetGenerator},
@@ -170,7 +171,7 @@ impl Garden {
 
     /// The part of the garden at `q`, or `None` where the land stays.
     pub fn part(&self, q: DVec3) -> Option<Part> {
-        let r = q.x.hypot(q.y);
+        let r = q.x.same_hypot(q.y);
         if r > WIDE || q.z < DEEP || q.z > TALL + 1.0 {
             return None;
         }
@@ -181,7 +182,7 @@ impl Garden {
         let grain = mix64(self.hash ^ (q.x.floor() as i64 as u64) << 42 ^ (q.y.floor() as i64 as u64 & 0x1f_ffff) << 21 ^ (q.z.floor() as i64 as u64 & 0x1f_ffff));
         for i in 0..3 {
             let (x, y, wide, tall) = self.tower(i);
-            let away = (q.x - x).hypot(q.y - y);
+            let away = (q.x - x).same_hypot(q.y - y);
             // The top of the broken one is ragged.
             let top = if tall < 12.0 { tall - 2.5 * unit(grain, 1) } else { tall };
             if (0.0..top).contains(&q.z) && away < wide - 0.9 * (q.z / TALL) {
@@ -211,7 +212,7 @@ impl Garden {
         let middle = (BED.0 + BED.1) * 0.5;
         let across = r - middle;
         if aside > 1.6 && self.roofed(bed) {
-            let shell = across.hypot(q.z);
+            let shell = across.same_hypot(q.z);
             if (TUNNEL - 1.0..TUNNEL).contains(&shell) {
                 // Steel at both ends and in the middle; the glass between
                 // them has holes that grow from one place.
@@ -229,7 +230,7 @@ impl Garden {
         // Two trees to a bed.
         for side in [0.32, 0.68] {
             let a = (f64::from(bed) + side) * TAU / f64::from(BEDS);
-            let away = (q.x - a.cos() * middle).hypot(q.y - a.sin() * middle);
+            let away = (q.x - a.cos() * middle).same_hypot(q.y - a.sin() * middle);
             if q.z < 3.0 && away < 0.6 {
                 return set(BARK);
             }
@@ -387,7 +388,7 @@ fn judge(generator: &PlanetGenerator, radius: f64, hash: u64, center: DVec3) -> 
 pub fn claims(generator: &PlanetGenerator, radius: f64, p: DVec3) -> bool {
     at(generator, radius, p, REACH).is_some_and(|g| {
         let q = g.local(p);
-        q.x.hypot(q.y) < WIDE + 4.0
+        q.x.same_hypot(q.y) < WIDE + 4.0
     })
 }
 
@@ -395,7 +396,7 @@ pub fn claims(generator: &PlanetGenerator, radius: f64, p: DVec3) -> bool {
 pub fn chunk_has_tower(generator: &PlanetGenerator, radius: f64, chunk_center: DVec3) -> bool {
     at(generator, radius, chunk_center, REACH + CHUNK_HALF).is_some_and(|g| {
         let q = g.local(chunk_center);
-        q.z > -CHUNK_HALF && q.z < TALL + CHUNK_HALF && q.x.hypot(q.y) < WIDE + CHUNK_HALF
+        q.z > -CHUNK_HALF && q.z < TALL + CHUNK_HALF && q.x.same_hypot(q.y) < WIDE + CHUNK_HALF
     })
 }
 

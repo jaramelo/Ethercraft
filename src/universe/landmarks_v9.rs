@@ -3,6 +3,7 @@
 //! by the planet's family, life, chemistry and gravity. Each catalog entry
 //! is a shape archetype plus a block palette, so new wonders are data, not
 //! code. See docs/MARAVILHAS_PLANO.md.
+use crate::core::math::SameHypot;
 use super::planet::{Planet, PlanetGenerator};
 use crate::{
     core::{
@@ -1087,7 +1088,7 @@ impl Site {
         let ang = t * std::f64::consts::TAU * 1.6 + (self.hash & 255) as f64 * 0.0245;
         let (cx, cz) = (ang.cos() * sway, ang.sin() * sway);
         let (dx, dz) = (x - cx, z - cz);
-        let rr = dx.hypot(dz);
+        let rr = dx.same_hypot(dz);
         let trunk = (d.size * 0.085) * (1.0 - 0.86 * t).max(0.08) + 0.9;
         if rr < trunk {
             return block(if t > 0.92 { d.accent } else { d.main });

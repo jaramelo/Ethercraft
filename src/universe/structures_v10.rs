@@ -3,6 +3,7 @@
 //! foundations, so no piece floats; giant crashed ships, ruins inside caves,
 //! clade monuments and one unique great structure per system. Few, valuable
 //! sites, found with the compass (`nearest`) and seen on the far horizon.
+use crate::core::math::SameHypot;
 use super::architecture::{style, Style, ROOF_MAX};
 use super::formation::v11;
 use super::v10::{frame, on, own_cell, smooth, unit, Feature};
@@ -464,7 +465,7 @@ impl Site {
             let dz = (p.z0 - z).max(z - (p.z0 + p.d - 1)).max(0);
             (f64::from(dx * dx + dz * dz).sqrt(), p.y0)
         }).min_by(|a, b| a.0.total_cmp(&b.0))?;
-        let avenue = self.kind == SiteKind::City && (x.abs() <= 2 || z.abs() <= 2) && l.x.hypot(l.z) < AVENUE_M;
+        let avenue = self.kind == SiteKind::City && (x.abs() <= 2 || z.abs() <= 2) && l.x.same_hypot(l.z) < AVENUE_M;
         // Chunks well under or over the site skip the costly column.
         let far = (l.y - f64::from(lift)).abs() > 56.0;
         if d == 0.0 || far || d > SLOPE_MAX && !avenue {
@@ -667,7 +668,7 @@ impl Site {
         let mut path = vec![(home.0, home.1, true)];
         for to in stops {
             let from = path[path.len() - 1];
-            let n = ((to.0 - from.0).hypot(to.1 - from.1) / STEP_M).ceil().max(1.0) as usize;
+            let n = ((to.0 - from.0).same_hypot(to.1 - from.1) / STEP_M).ceil().max(1.0) as usize;
             path.extend((1..=n).map(|i| {
                 let t = i as f64 / n as f64;
                 (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t, i == n)

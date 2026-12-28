@@ -4,6 +4,7 @@
 //! the planet's air (see `game::resonance`). Under each hall lies a sealed
 //! chamber that only that note opens. Silt shuts and frees the pipes as the
 //! decades pass; like the nests, all of it is worked out from the hash.
+use crate::core::math::SameHypot;
 use super::{
     builders, formation, landmarks_v9, megaslots,
     planet::{value_noise, Planet, PlanetGenerator},
@@ -139,7 +140,7 @@ impl Formation {
     fn top(&self, x: f64, y: f64) -> Option<f64> {
         let (radius, height) = self.size();
         let (cx, cy, _) = column(x, y);
-        let t = cx.hypot(cy) / radius;
+        let t = cx.same_hypot(cy) / radius;
         if t >= 1.0 {
             return None;
         }
@@ -209,7 +210,7 @@ impl Formation {
 
     fn silt(&self, q: DVec3) -> bool {
         let height = self.size().1;
-        self.kind == Kind::Organ && (height - SILT_M..height).contains(&q.z) && q.x.hypot(q.y) < PIPE_R
+        self.kind == Kind::Organ && (height - SILT_M..height).contains(&q.z) && q.x.same_hypot(q.y) < PIPE_R
     }
 
     /// The voxel at `q` in a year, or `None` where the land stays as it was.
@@ -347,7 +348,7 @@ pub fn claims(generator: &PlanetGenerator, radius: f64, p: DVec3) -> bool {
     at(generator, radius, p, REACH + 8.0).is_some_and(|f| {
         let q = f.local(p);
         let (ahead, aside) = (q.x * f.turn.cos() + q.y * f.turn.sin(), q.y * f.turn.cos() - q.x * f.turn.sin());
-        q.x.hypot(q.y) < f.radius_m() + 7.0 || f.kind == Kind::Organ && ahead > 0.0 && aside.abs() < 9.0
+        q.x.same_hypot(q.y) < f.radius_m() + 7.0 || f.kind == Kind::Organ && ahead > 0.0 && aside.abs() < 9.0
     })
 }
 
@@ -428,7 +429,7 @@ fn judge(generator: &PlanetGenerator, radius: f64, hash: u64, center: DVec3) -> 
 pub fn chunk_has_rock(generator: &PlanetGenerator, radius: f64, chunk_center: DVec3) -> bool {
     at(generator, radius, chunk_center, REACH + CHUNK_HALF).is_some_and(|f| {
         let (q, (wide, height)) = (f.local(chunk_center), f.size());
-        q.z > -CHUNK_HALF && q.z < height + CHUNK_HALF && q.x.hypot(q.y) < wide + CHUNK_HALF
+        q.z > -CHUNK_HALF && q.z < height + CHUNK_HALF && q.x.same_hypot(q.y) < wide + CHUNK_HALF
     })
 }
 
@@ -519,7 +520,7 @@ pub mod tests {
             for j in 0..80_i32 {
                 let (x, y) = (f64::from(i) * 0.5 - 20.0, f64::from(j) * 0.5 - 20.0);
                 let (cx, cy, wall) = column(x, y);
-                assert!(wall > -1e-9 && (x - cx).hypot(y - cy) <= COLUMN + 1e-9, "{x} {y}");
+                assert!(wall > -1e-9 && (x - cx).same_hypot(y - cy) <= COLUMN + 1e-9, "{x} {y}");
                 centers.insert(((cx * 100.0).round() as i64, (cy * 100.0).round() as i64));
             }
         }

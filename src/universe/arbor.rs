@@ -1,6 +1,7 @@
 //! The 72 tree lineages of worldgen v14, described as data: twelve ways of
 //! building a tree, six lineages of each. Ids are the table order: append
 //! only, never reorder. Older universes never read this file.
+use crate::core::math::SameHypot;
 use crate::core::{math::Vec3d, seed::{mix64, unit_float}};
 use glam::DVec3;
 use std::f64::consts::{PI, TAU};
@@ -344,8 +345,8 @@ impl Tree {
             }
         }
         // Arms may pass the nominal reach; the caller scans up to it.
-        for (_, e, w) in &t.wood { t.reach = t.reach.max(e.x.hypot(e.z) + w); }
-        for (c, w, _) in &t.tufts { t.reach = t.reach.max(c.x.hypot(c.z) + w); }
+        for (_, e, w) in &t.wood { t.reach = t.reach.max(e.x.same_hypot(e.z) + w); }
+        for (c, w, _) in &t.tufts { t.reach = t.reach.max(c.x.same_hypot(c.z) + w); }
         t
     }
 
@@ -376,7 +377,7 @@ impl Tree {
                 return leaf();
             }
         }
-        let flat = p.x.hypot(p.z);
+        let flat = p.x.same_hypot(p.z);
         let angle = p.z.atan2(p.x);
         let up = p.y / h;
         match self.build {
@@ -407,7 +408,7 @@ impl Tree {
                 (s < 1.0 && flat < belly.max(0.62)).then_some(Part::Wood)
             }
             Build::Halo => {
-                let ring = |level: f64, wide: f64| (flat - wide).hypot(p.y - h * level) < 1.35 + r * 0.06;
+                let ring = |level: f64, wide: f64| (flat - wide).same_hypot(p.y - h * level) < 1.35 + r * 0.06;
                 (ring(0.86, r * 0.86) || f > 0.7 && ring(0.50, r * 0.62)).then(leaf).flatten()
             }
             Build::Veil => {
@@ -429,7 +430,7 @@ impl Tree {
                 let strand = (p.x.round() as i64 * 31 ^ p.z.round() as i64 * 17 ^ self.salt as i64) & 3 == 0;
                 (strand && self.tufts.iter().any(|(c, across, tall)| {
                     let d = p - *c;
-                    d.x.hypot(d.z) < across * 0.8 && d.y < 0.0 && d.y > -tall - f * h * 0.45
+                    d.x.same_hypot(d.z) < across * 0.8 && d.y < 0.0 && d.y > -tall - f * h * 0.45
                 })).then_some(Part::Vine)
             }
             _ => None,

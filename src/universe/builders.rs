@@ -3,6 +3,7 @@
 //! stands in year 0; a living colony adds to it over the decades and mends
 //! what is broken (see `game::builders`). What a colony is doing in a given
 //! year is worked out from its hash: nothing about it is stored.
+use crate::core::math::SameHypot;
 use super::{
     exobio::{self, Id},
     formation, landmarks_v9, megaslots,
@@ -384,9 +385,9 @@ impl Plan {
         }
         let a = q.y.atan2(q.x);
         let ribs = 1.0 + 0.09 * (a * 5.0 + self.phase).sin() + 0.05 * (a * 9.0 - self.phase + q.z * 0.12).sin();
-        q.z <= self.height && q.x.hypot(q.y) <= self.girth(q.z) * ribs
+        q.z <= self.height && q.x.same_hypot(q.y) <= self.girth(q.z) * ribs
             || self.spires.iter().any(|(at, r, tall)| {
-                q.z <= *tall && (q.x - at.x).hypot(q.y - at.y) <= 0.4 + r * (1.0 - (q.z / tall).clamp(0.0, 1.0)).sqrt()
+                q.z <= *tall && (q.x - at.x).same_hypot(q.y - at.y) <= 0.4 + r * (1.0 - (q.z / tall).clamp(0.0, 1.0)).sqrt()
             })
     }
 
@@ -396,7 +397,7 @@ impl Plan {
         let void = self.void(q);
         if void < 0.0 {
             // The lowest layer of a hall is its floor.
-            let hall = self.halls.iter().find(|h| (h.floor..h.floor + 1.0).contains(&q.z) && (q.x - h.at.x).hypot(q.y - h.at.y) < h.wide);
+            let hall = self.halls.iter().find(|h| (h.floor..h.floor + 1.0).contains(&q.z) && (q.x - h.at.x).same_hypot(q.y - h.at.y) < h.wide);
             let Some(h) = hall else { return Some(Voxel::AIR) };
             let spot = crate::core::seed::mix64(self.hash ^ (q.x.floor() as i64 as u64) << 20 ^ q.y.floor() as i64 as u64);
             return Some(match h.use_ {
@@ -411,7 +412,7 @@ impl Plan {
         }
         let heap = self.craters.iter().any(|c| {
             let d = q - *c;
-            let ring = (d.x.hypot(d.y) - 3.4).abs();
+            let ring = (d.x.same_hypot(d.y) - 3.4).abs();
             d.z > -2.0 && d.z < 1.7 - ring * 1.1
         });
         heap.then_some(self.wall)
@@ -544,7 +545,7 @@ pub fn chunk_has_tower(generator: &PlanetGenerator, radius: f64, chunk_center: D
     at(generator, radius, chunk_center, REACH + CHUNK_HALF).is_some_and(|c| {
         let q = c.local(chunk_center);
         let (height, foot) = c.mound();
-        height > 0.0 && q.z > -CHUNK_HALF && q.z < height + CHUNK_HALF && q.x.hypot(q.y) < foot * 1.3 + CHUNK_HALF
+        height > 0.0 && q.z > -CHUNK_HALF && q.z < height + CHUNK_HALF && q.x.same_hypot(q.y) < foot * 1.3 + CHUNK_HALF
     })
 }
 
