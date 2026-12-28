@@ -133,6 +133,9 @@ pub struct Memory {
     /// Stations that mend the land around them (see `restoration`).
     #[serde(default)]
     pub plots: Vec<crate::restoration::Plot>,
+    /// Places Vesper remembers (see `scouting`).
+    #[serde(default)]
+    pub scenes: Vec<crate::scouting::Scene>,
     /// Years lived aboard, against `Progress::years` outside.
     #[serde(default)]
     pub ship_years: f64,

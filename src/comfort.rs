@@ -14,8 +14,13 @@ pub const GRILLED_FISH: u16 = 975;
 pub const FERTILIZER: u16 = 976;
 /// Tuning fork: strikes a note that hollow basalt answers.
 pub const FORK: u16 = 977;
+/// Modules of Vesper's synthetic body (see `game::scouting`).
+pub const MODULE_SCOUTING: u16 = 978;
+pub const MODULE_ANALYSIS: u16 = 979;
+pub const MODULE_UPKEEP: u16 = 980;
+pub const MODULE_SOCIAL: u16 = 981;
 
-pub const GOODS: [(u16, &str, &str); 7] = [
+pub const GOODS: [(u16, &str, &str); 11] = [
     (SLEEPING_BAG, "Saco de dormir", "Sobrevivência"),
     (RECALL_FLARE, "Sinalizador de retorno", "Sobrevivência"),
     (ROD, "Vara de pesca", "Ferramentas"),
@@ -23,14 +28,18 @@ pub const GOODS: [(u16, &str, &str); 7] = [
     (GRILLED_FISH, "Peixe grelhado", "Comida"),
     (FERTILIZER, "Adubo", "Agricultura"),
     (FORK, "Diapasão", "Ferramentas"),
+    (MODULE_SCOUTING, "Módulo de exploração da Vesper", "Companheira"),
+    (MODULE_ANALYSIS, "Módulo de análise da Vesper", "Companheira"),
+    (MODULE_UPKEEP, "Módulo de manutenção da Vesper", "Companheira"),
+    (MODULE_SOCIAL, "Módulo social da Vesper", "Companheira"),
 ];
 
 pub fn is_comfort(id: u16) -> bool {
-    matches!(id, SLEEPING_BAG | RECALL_FLARE | ROD..=FORK)
+    matches!(id, SLEEPING_BAG | RECALL_FLARE | ROD..=MODULE_SOCIAL)
 }
 
 pub fn family(id: u16) -> Option<Family> {
-    is_comfort(id).then_some(if matches!(id, RECALL_FLARE | FORK) { Family::Metal } else { Family::Organic })
+    is_comfort(id).then_some(if matches!(id, RECALL_FLARE | FORK..=MODULE_SOCIAL) { Family::Metal } else { Family::Organic })
 }
 
 pub fn recipes() -> &'static [Recipe] {
@@ -40,7 +49,17 @@ pub fn recipes() -> &'static [Recipe] {
         let flare = vec![exact(crate::tools::COAL_LUMP, 1), exact(crate::tools::COPPER_LUMP, 1), exact(crate::voxel::block::PLANKS, 1)];
         let fork = vec![exact(crate::tools::COPPER_LUMP, 3), exact(crate::voxel::block::PLANKS, 1)];
         let rod = vec![exact(crate::voxel::block::PLANKS, 1), exact(crate::items::HARVEST_BASE, 3)];
+        // One common frame, and what gives each module its sense.
+        let module = |id, own: [(u16, u16); 2]| {
+            let mut parts = vec![exact(crate::fabrication::CIRCUIT_BOARD, 1), exact(crate::fabrication::ALUMINIUM_SHELL, 1)];
+            parts.extend(own.map(|(id, n)| exact(id, n)));
+            Recipe { result: id, amount: 1, tier: 1, ingredients: Box::leak(parts.into_boxed_slice()) }
+        };
         vec![
+            module(MODULE_SCOUTING, [(FORK, 1), (crate::fabrication::COPPER_COIL, 2)]),
+            module(MODULE_ANALYSIS, [(crate::fabrication::SPECTRO_SENSOR, 1), (crate::voxel::block::GLASS, 1)]),
+            module(MODULE_UPKEEP, [(crate::fabrication::ELECTRIC_MOTOR, 1), (crate::fabrication::COPPER_COIL, 1)]),
+            module(MODULE_SOCIAL, [(crate::tools::WOOL, 3), (crate::tools::HONEY, 1)]),
             Recipe { result: FORK, amount: 1, tier: 1, ingredients: Box::leak(fork.into_boxed_slice()) },
             Recipe { result: ROD, amount: 1, tier: 1, ingredients: Box::leak(rod.into_boxed_slice()) },
             Recipe { result: SLEEPING_BAG, amount: 1, tier: 1, ingredients: Box::leak(bag.into_boxed_slice()) },

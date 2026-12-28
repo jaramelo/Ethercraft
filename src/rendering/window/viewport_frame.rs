@@ -238,6 +238,15 @@ impl Viewport {
                 let glow = echo.glow(h.path);
                 (glow > 0.02).then(|| on_glass(h.at)).flatten().map(|(at, far)| (at, far, glow, h.name.clone()))
             }));
+            let scout = &game.scout;
+            self.hud_ui.echo_walls.extend(scout.marks.iter().filter_map(|m| {
+                let glow = scout.mark_glow(m);
+                (glow > 0.02).then(|| on_glass(m.at)).flatten().map(|(at, far)| (at, far, glow, m.unseen))
+            }));
+            self.hud_ui.echo_life.extend(scout.life.iter().filter_map(|l| {
+                let glow = scout.life_glow(l);
+                (glow > 0.02).then(|| on_glass(l.at)).flatten().map(|(at, far)| (at, far, glow, l.name.clone()))
+            }));
         }
         self.service_globes(game);
         if game.mode == Mode::Mothership && !orbit {

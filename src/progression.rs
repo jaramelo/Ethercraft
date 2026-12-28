@@ -112,6 +112,9 @@ pub struct Progress {
     /// Vesper walks in her synthetic humanoid body instead of flying as a bat.
     #[serde(default)]
     pub vesper_humanoid: bool,
+    /// Modules fitted in that body, by item.
+    #[serde(default)]
+    pub vesper_modules: Vec<u16>,
     /// Calm from tea, mead or a pipe: slower hunger (seconds left).
     #[serde(default)]
     pub calm: f64,

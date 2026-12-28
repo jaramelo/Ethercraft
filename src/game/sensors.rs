@@ -214,6 +214,7 @@ impl Game {
         if self.sensors.here.as_ref().is_none_or(|(p, _)| p.distance(at) > 800.0) {
             self.sensors.here = Some((at, Region::around(self.planet.seed, self.planet.radius_m, at)));
         }
+        self.biosphere.tremor = false;
         let before = self.sensors.told.replace(now);
         // A clock that jumped brings no shaking along.
         let Some(before) = before.filter(|b| (0.0..10.0).contains(&(now - b))) else { return };
@@ -222,7 +223,7 @@ impl Game {
         }
         let Some((_, region)) = &self.sensors.here else { return };
         let slowest = quakes::HEARD_M / quakes::WAVE_M_S + 10.0;
-        let mut warned = None;
+        let (mut warned, mut tremor) = (None, false);
         let mut hit: Option<Quake> = None;
         for q in self.recent(region, now - slowest, now) {
             let broke = q.day * day;
@@ -235,6 +236,8 @@ impl Game {
             if arrives > before && arrives <= now && hit.is_none_or(|h| h.felt(h.at.distance(at)) < felt) {
                 hit = Some(q);
             }
+            // Animals feel the first, faint wave in their feet.
+            tremor |= felt >= ROCKFALL - 0.4 && broke + far / quakes::FIRST_WAVE_M_S <= now && arrives > now;
             let first = all
                 .iter()
                 .filter(|(i, p)| i.kind == Kind::Seismograph && p.distance(q.at) < q.reach_m() && i.listens_since(now).is_some())
@@ -244,6 +247,7 @@ impl Game {
                 warned = Some(arrives - now);
             }
         }
+        self.biosphere.tremor = tremor;
         if let Some(left) = warned {
             let deep = self.cave_depth() > DEEP_M;
             let act = if deep { "Agache e proteja a cabeça!" } else { "Fique longe de caverna." };
@@ -397,7 +401,7 @@ impl Game {
     }
 
     /// Vesper's news never talk over an alert: the chat takes them then.
-    fn say_calmly(&mut self, key: &'static str, mood: Mood, text: String) {
+    pub(super) fn say_calmly(&mut self, key: &'static str, mood: Mood, text: String) {
         if self.sensors.shakes() || self.vesper.current.as_ref().is_some_and(|l| l.mood == Mood::Alert) {
             self.chat.print(text);
         } else {
@@ -562,10 +566,11 @@ mod tests {
         g.force_quake(6.5);
         wait(&mut g, &s, 6.0);
         assert!(!g.sensors.shakes() && g.vesper.current.as_ref().is_some_and(|l| l.text.contains("Terremoto chegando")));
+        assert!(g.biosphere.tremor, "the animals feel the first wave");
         g.say_calmly("station_forecast", Mood::Warn, "Chuva".into());
         assert!(g.vesper.current.as_ref().is_some_and(|l| l.mood == Mood::Alert), "the alert stays");
         wait(&mut g, &s, 5.0);
-        assert!(g.sensors.shakes() && g.camera_kick > 0.1);
+        assert!(g.sensors.shakes() && g.camera_kick > 0.1 && !g.biosphere.tremor);
         // Deep underground, only who crouches is safe from the stones.
         for (crouched, hurt) in [(false, true), (true, false)] {
             g.inventory.set_creative(false);

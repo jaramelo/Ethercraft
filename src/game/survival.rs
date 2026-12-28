@@ -26,6 +26,9 @@ impl Game {
         if stack.count > 0 && (crate::tools::DRONE_FIRST..=crate::tools::DRONE_LAST).contains(&stack.id) {
             return self.install_drone(stack.id);
         }
+        if stack.count > 0 && scouting::Module::of(stack.id).is_some() {
+            return self.fit_module(stack.id);
+        }
         if stack.count > 0 && stack.id == crate::tools::VESPER_BODY {
             self.progress.vesper_humanoid = !self.progress.vesper_humanoid;
             self.sounds.push(crate::audio::Sfx::Confirm);

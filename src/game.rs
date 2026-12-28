@@ -26,6 +26,7 @@ pub mod herd;
 pub mod echo;
 pub mod resonance;
 pub mod restoration;
+pub mod scouting;
 pub mod sensors;
 pub mod twilight;
 mod automata;
@@ -331,6 +332,7 @@ pub struct Game {
     pub echo: echo::Echo,
     pub sensors: sensors::Network,
     pub restoration: restoration::Nursery,
+    pub scout: scouting::Scout,
     /// Part of a locked world the astronaut was last told about.
     pub twilight_zone: Option<(u64, crate::universe::twilight::Zone)>,
     /// Growth owed to crops and hives after a trip (runtime only).
@@ -551,6 +553,7 @@ impl Game {
             echo: Default::default(),
             sensors: Default::default(),
             restoration: Default::default(),
+            scout: Default::default(),
             twilight_zone: None,
             growth_debt: Default::default(),
             horizon: Default::default(),
@@ -1784,10 +1787,14 @@ impl Game {
         let speaking = self.vesper.current.is_some() && self.mode == Mode::Foot;
         let (eye, forward, right) = (self.eye_position(), self.forward_direction(), self.right_direction());
         self.bat.humanoid = self.progress.vesper_humanoid;
+        self.bat.modules = self.module_lights();
         let typing = speaking && self.vesper.typing();
         let perch = self.bat.position;
-        self.bat.update(dt, self.astronaut, eye, forward, right, speaking, typing);
-        if let Some(chunks) = chunks.filter(|_| self.mode == Mode::Foot) {
+        let away = self.scout.away();
+        if !away {
+            self.bat.update(dt, self.astronaut, eye, forward, right, speaking, typing);
+        }
+        if let Some(chunks) = chunks.filter(|_| self.mode == Mode::Foot && !away) {
             // She comes closer instead of hovering inside a wall.
             let up = self.astronaut.normalize_or_zero();
             let inside = |p: DVec3| {

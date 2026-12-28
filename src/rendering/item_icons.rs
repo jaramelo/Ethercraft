@@ -47,8 +47,8 @@ fn tool_icon(id: u16) -> Option<egui::ColorImage> {
 
 /// Rod, fish and fertiliser, drawn on the same 24x24 grid as the tools.
 fn field_icon(id: u16) -> Option<egui::ColorImage> {
-    use crate::comfort::{FERTILIZER, FISH, FORK, GRILLED_FISH, ROD};
-    if !(ROD..=FORK).contains(&id) {
+    use crate::comfort::{FERTILIZER, FISH, FORK, GRILLED_FISH, MODULE_ANALYSIS, MODULE_SCOUTING, MODULE_SOCIAL, MODULE_UPKEEP, ROD};
+    if !(ROD..=MODULE_SOCIAL).contains(&id) {
         return None;
     }
     let mut image = egui::ColorImage::new([ICON_SIZE; 2], egui::Color32::TRANSPARENT);
@@ -85,6 +85,24 @@ fn field_icon(id: u16) -> Option<egui::ColorImage> {
                     let heap = v <= 7.0 && v >= -4.0 + u.abs() * 1.1;
                     let green = (u as i32 * 5 + v as i32 * 3).rem_euclid(11) == 0;
                     heap.then_some(if green { [126, 176, 78] } else { [92, 62, 40] })
+                }
+                MODULE_SCOUTING..=MODULE_SOCIAL => {
+                    // The same case for all, with contacts below; the sign tells them apart.
+                    let r = u.hypot(v);
+                    let (light, sign) = match id {
+                        MODULE_SCOUTING => ([90, 218, 255], (r % 3.0 < 1.4 && u >= -1.0 && v.abs() <= u + 2.0) as u8),
+                        MODULE_ANALYSIS => ([190, 120, 255], ((2.0..=3.6).contains(&r) || (u == v && (3.0..=5.0).contains(&u))) as u8),
+                        MODULE_UPKEEP => ([255, 170, 70], ((2.0..=3.2).contains(&r) || (r <= 5.0 && (u == 0.0 || v == 0.0) && r > 3.0)) as u8),
+                        _ => ([120, 240, 140], ((u.abs() + v <= 3.0 && v >= 0.0) || ((-2.0..0.0).contains(&v) && (1.0..=3.0).contains(&u.abs()))) as u8),
+                    };
+                    if u.abs() <= 7.0 && (-8.0..=6.0).contains(&v) {
+                        let edge = u.abs() == 7.0 || v == -8.0 || v == 6.0;
+                        Some(if edge { [112, 118, 132] } else if sign == 1 { light } else { [44, 48, 60] })
+                    } else if (7.0..=9.0).contains(&v) && u.abs() <= 6.0 && u as i32 % 2 == 0 {
+                        Some([222, 184, 92])
+                    } else {
+                        None
+                    }
                 }
                 _ => None,
             };

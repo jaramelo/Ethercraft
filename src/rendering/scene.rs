@@ -1586,6 +1586,13 @@ fn add_vesper_bat(mesh: &mut Mesh, bat: &crate::vesper::Bat, origin: DVec3, basi
     if bat.mouth < 0.15 {
         part([0.022, 0.445, 0.162], [0.012, 0.02, 0.006], [0.97, 0.97, 0.94], 0.0);
     }
+    // Fitted modules: a small case on each hip with its own light.
+    let lights = [[0.30, 0.85, 1.0], [0.75, 0.45, 1.0], [1.0, 0.65, 0.25], [0.45, 1.0, 0.55]];
+    for (slot, light) in lights.iter().enumerate().filter(|(i, _)| bat.modules >> i & 1 == 1).map(|m| m.1).enumerate() {
+        let side = if slot == 0 { -1.0 } else { 1.0 };
+        part([side * 0.125, 0.22, 0.02], [0.035, 0.09, 0.10], [0.20, 0.21, 0.25], 0.0);
+        part([side * 0.146, 0.235, 0.02], [0.008, 0.03, 0.05], *light, 1.0);
+    }
     // Wing-arms: folded at rest, opening and gesturing while she talks.
     let open = 0.25 + bat.excited * (0.55 + 0.25 * (bat.flap * 0.6).sin());
     let membrane = [0.36, 0.23, 0.42];

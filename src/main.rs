@@ -28,6 +28,7 @@ mod inventory;
 mod items;
 mod lineage;
 mod restoration;
+mod scouting;
 mod sensors;
 mod mothership_store;
 mod navigation;

@@ -219,6 +219,7 @@ fn controls_window(ctx: &egui::Context, game: &mut Game) {
             ("1–9 · roda", "escolher item da hotbar"),
             ("Z", "tamanho do bloco a colocar"),
             ("X", "drone: soltar / recolher"),
+            ("O", "Vesper: explorar a caverna ou ver do alto / chamar de volta"),
             ("P · Shift+P", "gravar/remover marcador na bússola / apagar todos"),
         ]),
         ("Painéis", &[
@@ -567,10 +568,17 @@ fn echo_overlay(ctx: &egui::Context, walls: &[([f32; 2], f32, f32, bool)], life:
         dots.add_colored_rect(egui::Rect::from_center_size(spot(at), egui::Vec2::splat(if *unseen { side } else { side * 0.4 })), color);
     }
     painter.add(dots);
+    let mut names: Vec<egui::Pos2> = Vec::new();
     for (at, far, glow, name) in life {
         let color = egui::Color32::from_rgba_unmultiplied(255, 190, 90, (glow * 255.0) as u8);
         painter.circle_stroke(spot(at), (60.0 / far.max(1.0)).clamp(5.0, 22.0), (2.0, color));
-        painter.text(spot(at) + egui::vec2(0.0, 24.0), egui::Align2::CENTER_CENTER, format!("{name} · {far:.0} m"), egui::FontId::proportional(12.0), color);
+        // A herd is one crowd of circles, but only one name can be read there.
+        let under = spot(at) + egui::vec2(0.0, 24.0);
+        if names.iter().any(|n| (n.x - under.x).abs() < 110.0 && (n.y - under.y).abs() < 14.0) {
+            continue;
+        }
+        names.push(under);
+        painter.text(under, egui::Align2::CENTER_CENTER, format!("{name} · {far:.0} m"), egui::FontId::proportional(12.0), color);
     }
 }
 
@@ -1675,6 +1683,7 @@ impl HudUi {
                             }
                         });
                     }
+                    super::vesper_ui::show(ui, game);
                     super::restoration_ui::show(ui, game);
                     super::sensors_ui::show(ui, game);
                     super::herd_ui::show(ui, game);
@@ -2222,10 +2231,10 @@ impl HudUi {
                         });
                     });
             }
-            if let Some(hint) = game.ore_detector_hint().or_else(|| game.fork_hint()) {
+            if let Some(hint) = game.scout_hint().or_else(|| game.ore_detector_hint()).or_else(|| game.fork_hint()) {
                 // Over the hotbar: the top belongs to Vesper.
                 egui::Area::new(egui::Id::new("ore_detector"))
-                    .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -150.0])
+                    .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -182.0])
                     .interactable(false)
                     .show(ctx, |ui| {
                         ui.set_max_width(720.0);

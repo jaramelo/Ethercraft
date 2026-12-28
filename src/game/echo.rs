@@ -65,7 +65,7 @@ impl Echo {
 
 impl Game {
     /// Speed of sound where the player is.
-    fn sound_here(&self) -> Option<f64> {
+    pub(super) fn sound_here(&self) -> Option<f64> {
         if self.eye_liquid.is_some() {
             return Some(WATER_M_S);
         }
@@ -211,7 +211,7 @@ impl Game {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::{
         simulation::enemies::EnemyKind,
@@ -220,7 +220,7 @@ mod tests {
 
     /// The player in a sealed 12 x 8 x 6 hall dug in solid rock, with a bent
     /// tunnel leading to a gallery nobody sees from there.
-    fn hall() -> (Game, ChunkStreamer, impl Fn(f64, f64, f64) -> DVec3) {
+    pub fn hall() -> (Game, ChunkStreamer, impl Fn(f64, f64, f64) -> DVec3) {
         let mut g = Game::new(Planet::generate(72, 0), 17);
         g.mode = Mode::Foot;
         let mut s = ChunkStreamer::new(1, g.planet.seed, g.planet.radius_m, None);

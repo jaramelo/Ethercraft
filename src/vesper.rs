@@ -489,11 +489,32 @@ pub struct Bat {
     pub mouth: f64,
     /// Walking in the humanoid body instead of flying.
     pub humanoid: bool,
+    /// Modules at work, one bit each, seen as lights on that body.
+    pub modules: u8,
     /// Blink timer: eyes close briefly every few seconds.
     pub blink: f64,
 }
 
 impl Bat {
+    /// Takes her along a flight of her own to `at`.
+    pub fn fly(&mut self, dt: f64, at: glam::DVec3, up: glam::DVec3) {
+        if self.position.distance(at) > 40.0 {
+            self.position = at;
+        }
+        let step = at - self.position;
+        // From the shoulder to the first corner she eases in.
+        let go = step.clamp_length_max(20.0 * dt.max(1e-3));
+        self.velocity = go / dt.max(1e-3);
+        self.position += go;
+        self.excited += (0.0 - self.excited) * (dt * 4.0).min(1.0);
+        self.mouth = 0.0;
+        self.flap += dt * (9.0 + self.velocity.length().min(8.0));
+        self.blink = (self.blink + dt) % 4.2;
+        if let Some(look) = (self.velocity - up * self.velocity.dot(up)).try_normalize() {
+            self.facing = (self.facing + (look - self.facing) * (dt * 6.0).min(1.0)).normalize_or(look);
+        }
+    }
+
     /// One step. `eye`, `forward` and `right` describe the camera; `up` is the
     /// local vertical at the astronaut.
     #[allow(clippy::too_many_arguments)]

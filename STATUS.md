@@ -1,4 +1,11 @@
 # STATUS (23/12/2026)
+- **Vesper como exploradora (28/12/2026; bateria completa com a arte real: 803 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - `scouting.rs` e `game/scouting.rs`: tecla O; em cavernas ela acha passagem nos blocos carregados, voa até o ponto alcançável mais longe e desenha a rocha pelo eco; ao ar livre conta os animais do alto e lê o ecossistema; ver `docs/VESPER_EXPLORADORA.md`;
+  - tempestades, tremores, tiros, mineração e anomalias encurtam o alcance e fazem com que ela perca criaturas;
+  - quatro módulos para o corpo sintético (itens 978 a 981: exploração, análise, manutenção e social), dois de cada vez;
+  - ela lembra lugares, compara sozinha na volta e mostra os mapas de antes e agora em Expedição; percebe animais assustados quando acha a causa, e os animais agora sentem a primeira onda de um terremoto;
+  - saves antigos abrem; protocolo de rede igual (`/10`);
+  - **falta:** o voo não aparece para os outros jogadores; as clareiras mudam plantas e animais, mas não as árvores em blocos, então o mapa de cima muda pouco nelas; som não ouvido por ninguém; FPS não medido em GPU real.
 - **Rede de restauração ambiental (28/12/2026; bateria completa com a arte real: 789 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
   - `restoration.rs` e `game/restoration.rs`: bloco Estação de restauração (1176); com 4 adubos e 8 tipos de semente ou muda, recupera solo, plantas e animais ao longo dos anos, também durante as viagens; ver `docs/RESTAURACAO.md`;
   - o efeito é no mundo de verdade: gramado e árvores em blocos, plantas novas no chão, clareiras que se fecham antes e espécies extintas pela caça que voltam mais cedo;

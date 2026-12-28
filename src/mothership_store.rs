@@ -316,6 +316,9 @@ pub fn apply_carried(game: &mut Game, save: &MothershipSave) {
         })
         .collect();
     game.progress = save.progress.clone();
+    game.progress.memory.scenes.retain(crate::scouting::Scene::valid);
+    game.progress.vesper_modules.retain(|id| crate::game::scouting::Module::of(*id).is_some());
+    game.progress.vesper_modules.truncate(crate::game::scouting::MODULE_SLOTS);
     game.depot = save.depot.clone();
     game.ship_systems = save.ship_systems.clone();
     game.drone = save.drone.clone().sanitized();

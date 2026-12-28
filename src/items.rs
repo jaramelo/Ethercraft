@@ -60,7 +60,7 @@ pub const fn max_stack(id: u16) -> u16 {
     if crate::tools::tool(id).is_some()
         || matches!(
             id,
-            crate::codices::RELIC_GOPHER_TABLET | crate::codices::RELIC_ENOCH_ASTROLABE | crate::tools::ORE_DETECTOR | crate::comfort::ROD | crate::comfort::FORK
+            crate::codices::RELIC_GOPHER_TABLET | crate::codices::RELIC_ENOCH_ASTROLABE | crate::tools::ORE_DETECTOR | crate::comfort::ROD | crate::comfort::FORK..=crate::comfort::MODULE_SOCIAL
                 | crate::tools::DRONE_FIRST..=crate::tools::DRONE_LAST
         )
     {
@@ -376,6 +376,10 @@ pub fn tooltip(stack: crate::inventory::Stack) -> String {
         crate::rendering::building_blocks::RESTORATION => text.push_str("\nColoque no chão, a céu aberto: com 4 adubos e 8 tipos de semente ou muda, recupera o solo, planta a mata e traz os animais de volta ao longo dos anos. Onde o solo vive congelado, pede também uma célula de radioisótopo.\nEstações a menos de 600 m uma da outra se ajudam. Quatro ligadas e completas formam uma reserva."),
         crate::rendering::building_blocks::WEATHER_STATION => text.push_str("\nColoque no chão: mede o ar, prevê o tempo e as tempestades dos próximos dias e acompanha a vida em volta.\nA leitura chega a você em qualquer lugar deste planeta, na página Expedição."),
         crate::comfort::FORK => text.push_str("\nUso (botão direito): toca uma nota. Ao pé de uma montanha de basalto, ouça o batimento: quanto mais lento, mais perto da nota dela.\nAgachado + roda do mouse (ou botão direito): afina. Na nota certa, a rocha selada cede e o minério próximo responde.\nNuma caverna, o eco desenha o que está atrás das curvas; na nota da sala, vai mais longe. O som atrai criaturas."),
+        id if crate::game::scouting::Module::of(id).is_some() => {
+            let effect = crate::game::scouting::Module::of(id).map_or("", crate::game::scouting::Module::effect);
+            text.push_str(&format!("\nUso (botão direito): encaixa no corpo sintético da Vesper, que passa a ter este efeito: {effect}.\nCabem dois módulos. Eles só funcionam enquanto ela usa esse corpo; retire na página Expedição."));
+        }
         crate::comfort::RECALL_FLARE => text.push_str("
 Uso (botão direito) debaixo da terra: fique parado 2 s e suba à superfície logo acima.
 Reutilizável; gasta 20% da bateria do traje."),

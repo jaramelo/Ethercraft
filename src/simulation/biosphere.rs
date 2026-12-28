@@ -309,6 +309,10 @@ pub struct Biosphere {
     pub tended: Arc<[Care]>,
     /// How far the player is heard, metres.
     pub noise: f64,
+    /// How much farther than it is the player seems to the animals.
+    pub ease: f64,
+    /// The first wave of an earthquake is under their feet.
+    pub tremor: bool,
 }
 impl Biosphere {
     pub fn new(planet: &Planet) -> Self {
@@ -347,6 +351,8 @@ impl Biosphere {
             thinned: Arc::default(),
             tended: Arc::new([]),
             noise: 0.0,
+            ease: 1.0,
+            tremor: false,
         }
     }
     #[allow(clippy::too_many_arguments)]
@@ -438,7 +444,7 @@ impl Biosphere {
         }
         self.before = self.animals.iter().map(|a| (a.position, a.heading, a.motion.phase)).collect();
         let mut bites = 0.0;
-        let noises: Vec<(DVec3, f64)> = std::iter::once((player, self.noise)).chain(self.prey.iter().map(|p| (p.at, p.vibration * super::exobio::CARRY_M))).collect();
+        let noises: Vec<(DVec3, f64)> = std::iter::once((player, self.noise / self.ease)).chain(self.prey.iter().map(|p| (p.at, p.vibration * super::exobio::CARRY_M))).collect();
         let neighbours: Vec<_> = self
             .animals
             .iter()
@@ -552,7 +558,8 @@ impl Biosphere {
             let distance = animal.position.distance(player);
             // A threat lingers after the player backs away, preventing jitter
             // between flight and grazing at the detection radius.
-            if distance < 14.0 {
+            let felt = distance * self.ease;
+            if felt < 14.0 {
                 animal.motion.alert = (animal.motion.alert - step).max(4.0);
             } else {
                 animal.motion.alert = (animal.motion.alert - step).max(0.0);
@@ -560,6 +567,9 @@ impl Biosphere {
             // A noise alarms without provoking: territorial ones charge past 4.
             if noises.iter().any(|(at, far)| at.distance(animal.position) < *far) {
                 animal.motion.alert = animal.motion.alert.max(3.5);
+            }
+            if self.tremor {
+                animal.motion.alert = animal.motion.alert.max(3.0);
             }
             // Group alarm: a startled member of the same species within
             // 20 m spreads a weaker alert, so herds bolt together. The
@@ -581,11 +591,11 @@ impl Biosphere {
                     pace = 2.2;
                     animal.position + away * 18.0
                 }
-                Behavior::Timid if distance < 18.0 || animal.motion.alert > 0.0 => {
+                Behavior::Timid if felt < 18.0 || animal.motion.alert > 0.0 => {
                     pace = 2.2;
                     animal.position + away * 16.0
                 }
-                Behavior::Herd if distance < 12.0 || animal.motion.alert > 0.0 => {
+                Behavior::Herd if felt < 12.0 || animal.motion.alert > 0.0 => {
                     pace = 1.8;
                     animal.position + away * 12.0
                 }
