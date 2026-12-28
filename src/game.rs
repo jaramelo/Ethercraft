@@ -35,6 +35,7 @@ pub mod memorial;
 pub mod strata;
 pub mod atlas;
 pub mod livestorm;
+pub mod lodestone;
 pub mod reserve;
 pub mod fieldlab;
 pub mod restoration;
@@ -360,6 +361,7 @@ pub struct Game {
     pub storms: livestorm::Storms,
     pub warden: reserve::Warden,
     pub digs: tell::Digs,
+    pub magnetism: lodestone::Magnetism,
     pub petrifying: petrify::Petrifying,
     pub lab: fieldlab::Lab,
     pub restoration: restoration::Nursery,
@@ -596,6 +598,7 @@ impl Game {
             storms: Default::default(),
             warden: Default::default(),
             digs: Default::default(),
+            magnetism: Default::default(),
             petrifying: Default::default(),
             lab: Default::default(),
             restoration: Default::default(),

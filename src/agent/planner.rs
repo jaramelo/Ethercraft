@@ -130,10 +130,16 @@ impl Planner<'_> {
         if depth > 7 {
             return Next::Stuck;
         }
+        // Iron lumps come out of the ground on every world; magnetite, which
+        // they can also be made of, is only on some. It is used if at hand.
+        let dug = target == crate::tools::IRON_LUMP;
         for recipe in all_recipes().filter(|r| r.result == target && self.can_use(r.tier)) {
             // One craft possible now: do it (progress beats perfect plans).
             if matches!(self.ingredients(recipe, 1, &mut stock.clone(), depth), Next::Have) {
                 return Next::Craft(recipe);
+            }
+            if dug {
+                continue;
             }
             let times = short.div_ceil(u32::from(recipe.amount.max(1)));
             match self.ingredients(recipe, times, &mut stock.clone(), depth) {
@@ -164,7 +170,7 @@ impl Planner<'_> {
             return if (self.banned)(&fuel) { Next::Stuck } else { Next::Gather(fuel, short.div_ceil(8)) };
         }
         let want = Want::Item(target);
-        if (self.banned)(&want) || all_recipes().any(|r| r.result == target) || crate::fabrication::element_of(target).is_some() {
+        if (self.banned)(&want) || (!dug && all_recipes().any(|r| r.result == target)) || crate::fabrication::element_of(target).is_some() {
             // Crafted things with no usable recipe cannot be dug up; element
             // units only come as by-products of mining.
             return Next::Stuck;
@@ -238,6 +244,11 @@ mod tests {
         assert!(matches!(no_furnace.next(crate::tools::IRON_INGOT, 4, &mut Stock::of(&inv(&[]))), Next::Gather(Want::Kind(_), 8)));
         let p = Planner { tiers: &[station::BACKPACK, FURNACE], banned: &never };
         assert!(matches!(p.next(crate::tools::IRON_INGOT, 4, &mut Stock::of(&inv(&[]))), Next::Gather(Want::Item(crate::tools::IRON_LUMP), 4)));
+        // Magnetite is used when it is at hand, and never looked for.
+        match p.next(crate::tools::IRON_INGOT, 4, &mut Stock::of(&inv(&[(crate::rendering::building_blocks::MAGNETITE, 2)]))) {
+            Next::Craft(r) => assert_eq!(r.result, crate::tools::IRON_LUMP),
+            other => panic!("{other:?}"),
+        }
         match p.next(crate::tools::IRON_INGOT, 4, &mut Stock::of(&inv(&[(crate::tools::IRON_LUMP, 4), (130, 5)]))) {
             Next::Gather(Want::Fuel(k), _) => assert!(k > 1150.0, "wood is too cold for iron"),
             other => panic!("{other:?}"),

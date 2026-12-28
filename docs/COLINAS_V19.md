@@ -2,7 +2,7 @@
 
 Uma colina é um lugar bom demais para ficar vazio: de três a cinco povos moraram ali, um depois do outro, e cada um construiu em cima do que o anterior deixou. O alto é a cidade mais nova; o fundo, a primeira.
 
-- Só universos novos (v19, marcador A383). Fora das colinas, o terreno é o da v18, que fica congelada em `frozen_terrain.rs`. `AETHER_WORLDGEN=18` cria um universo v18.
+- Só universos v19 (marcador A383) ou mais novos. Fora das colinas, o terreno é o da v18, que fica congelada em `frozen_terrain.rs`. `AETHER_WORLDGEN=18` cria um universo v18.
 - Mundos rochosos, sem oceano exótico por cima, entre 200 K e 340 K, e nem todos têm. `/tp colina` leva à mais próxima.
 - `universe/tell.rs` decide lugar, história e blocos a partir do hash do lugar. Nada é gravado para a colina existir.
 

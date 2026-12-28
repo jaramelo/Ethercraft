@@ -1,4 +1,13 @@
 # STATUS (23/12/2026)
+- **Montanhas magnéticas, worldgen v20 (28/12/2026; bateria completa com a arte real: 924 passaram, nenhuma falha; terrenos v0 a v19 intocados):**
+  - `universe/lodestone.rs`: uma agulha grande de magnetita (bloco 1181) e umas 40 em volta, com veios de ferro; só em universos novos; ver `docs/MONTANHAS_MAGNETICAS_V20.md`;
+  - `game/lodestone.rs`: a bússola se desvia em até 520 m, e três leituras dela marcam a fonte no mapa; o detector de minério enxerga menos ali;
+  - tempestades magnéticas erguem pepitas de ferro e recarregam o traje perto das agulhas;
+  - as agulhas crescem até 8 m com as décadas, rebrotam se mineradas, e o campo se inverte a cada 55 a 130 anos;
+  - `agent/planner.rs`: o ajudante usa magnetita se já a tiver, e continua procurando ferro comum;
+  - aparece na Expedição, no atlas, na crônica e nas notícias da volta; criativo: `/tp ima` e `/clima ima`;
+  - saves antigos abrem; protocolo de rede `/17`; v19 e v20 congeladas em `frozen_terrain.rs`;
+  - **falta:** as aves girando em volta da montanha não têm teste nem foram vistas em jogo; a achada por três leituras só foi conferida em teste; não jogado em duas máquinas reais; não medido em GPU real.
 - **Chuva que petrifica (28/12/2026; bateria completa com a arte real: 916 passaram, nenhuma falha; geração dos mapas intocada):**
   - `universe/petrify.rs` e `game/petrify.rs`: em regiões dos mundos vivos v19 a chuva cobre de pedra folhas, troncos e chão a céu aberto, e a borda avança por décadas; ver `docs/CHUVA_DE_PEDRA.md`;
   - telhado protege, construção só ganha uma camada fina, traje na chuva fica pesado até ser lavado ou abrigado;

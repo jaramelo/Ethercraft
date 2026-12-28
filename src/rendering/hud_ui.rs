@@ -96,7 +96,9 @@ fn compass(ctx: &egui::Context, game: &Game) {
     let up = game.astronaut.normalize_or_zero();
     let (east, north) = super::minimap::local_axes(up);
     let forward = game.forward_direction();
-    let heading = forward.dot(east).atan2(forward.dot(north)).to_degrees();
+    // Only the points of the compass follow the magnetic field: the marks
+    // below come from the suit's radio.
+    let heading = (forward.dot(east).atan2(forward.dot(north)) - game.compass_error()).to_degrees();
     let center_x = ctx.screen_rect().center().x;
     let top = 4.0;
     let rect = egui::Rect::from_min_max(
@@ -1720,6 +1722,13 @@ impl HudUi {
                     }
                     if let Some((kind, lines)) = game.nest_reading() {
                         egui::CollapsingHeader::new(kind.label()).default_open(true).show(ui, |ui| {
+                            for line in lines {
+                                ui.label(line);
+                            }
+                        });
+                    }
+                    if let Some(lines) = game.lode_reading() {
+                        egui::CollapsingHeader::new("Campo magnético").default_open(true).show(ui, |ui| {
                             for line in lines {
                                 ui.label(line);
                             }

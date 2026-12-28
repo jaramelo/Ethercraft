@@ -189,7 +189,7 @@ impl Minimap {
                     .inner_margin(6.0)
                     .show(ui, |ui| {
                         ui.set_width(PANEL);
-                        compass(ui, heading);
+                        compass(ui, heading - game.compass_error());
                         let (rect, _) =
                             ui.allocate_exact_size(egui::vec2(PANEL, PANEL), egui::Sense::hover());
                         let painter = ui.painter_at(rect);

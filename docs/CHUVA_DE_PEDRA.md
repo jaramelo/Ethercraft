@@ -2,7 +2,7 @@
 
 Em alguns lugares dos mundos vivos a chuva traz calcário. O que fica no tempo vira pedra, um pouco mais a cada ano do mundo, com o jogador por perto ou não.
 
-- Só universos **v19**, em mundos com vida e chuva de água (entre 3 °C e 57 °C). Universos v18 e anteriores não mudam.
+- Só universos **v19 ou mais novos**, em mundos com vida e chuva de água (entre 3 °C e 57 °C). Universos v18 e anteriores não mudam.
 - O gerador não sabe de nada disso: o terreno da v19 é o mesmo. A pedra é gravada como edição, como fazem os terremotos e as erupções.
 - `/tp pedra` leva à mata de pedra mais próxima. `/anos N` deixa ver o avanço.
 

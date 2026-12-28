@@ -34,6 +34,7 @@ pub mod landmarks_v9;
 pub mod landscape;
 pub mod liquid;
 pub mod livestorm;
+pub mod lodestone;
 pub mod marine;
 pub mod minerals;
 pub mod petrify;

@@ -272,7 +272,7 @@ impl Game {
     pub fn visit_hill(&mut self) -> String {
         let radius = self.planet.radius_m;
         let Some(t) = tell::closest(&self.generator, radius, self.astronaut) else {
-            return "Nenhuma colina de ruínas neste mundo (só em universos v19, em mundos rochosos nem muito frios nem muito quentes).".into();
+            return "Nenhuma colina de ruínas neste mundo (só em universos v19 ou mais novos, em mundos rochosos nem muito frios nem muito quentes).".into();
         };
         let up = t.position(self.hill_grid(), (33, 0, 0)).normalize();
         self.astronaut = up * (self.generator.surface_radius(to_core(up), radius) + 2.0);

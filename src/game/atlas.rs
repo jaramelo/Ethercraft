@@ -10,7 +10,7 @@ use crate::{
     universe::{
         builders, formations, foodweb, landmarks_v9, megaslots, resonance,
         succession::{self, Stage, Upset},
-        petrify, tell, terragarden,
+        lodestone, petrify, tell, terragarden,
         underworld::Community,
     },
     vesper::Mood,
@@ -40,10 +40,11 @@ pub enum Kind {
     Crop,
     Hill,
     Stone,
+    Lode,
 }
 
 impl Kind {
-    pub const ALL: [Self; 12] = [Self::Cave, Self::Nest, Self::Organ, Self::Garden, Self::Clearing, Self::Works, Self::Wonder, Self::Spring, Self::Route, Self::Crop, Self::Hill, Self::Stone];
+    pub const ALL: [Self; 13] = [Self::Cave, Self::Nest, Self::Organ, Self::Garden, Self::Clearing, Self::Works, Self::Wonder, Self::Spring, Self::Route, Self::Crop, Self::Hill, Self::Stone, Self::Lode];
 
     pub const fn label(self) -> &'static str {
         match self {
@@ -59,6 +60,7 @@ impl Kind {
             Self::Crop => "Cultivos fugidos",
             Self::Hill => "Colinas de ruínas",
             Self::Stone => "Matas de pedra",
+            Self::Lode => "Montanhas magnéticas",
         }
     }
 }
@@ -194,6 +196,10 @@ impl Game {
                 let green = plot.map_or_else(|| g.wild(year).count_ones(), |q| (q.at(year * YEAR_S).plants * f64::from(terragarden::BEDS) + 1e-6) as u32);
                 Some((green, format!("{green} de {} canteiros verdes", terragarden::BEDS)))
             }
+            Kind::Lode => {
+                let l = lodestone::at(&self.generator, radius, at)?;
+                Some((l.turns(year).rem_euclid(2) as u32, format!("a bússola aponta {}", if l.draws(year) { "para ela" } else { "para longe dela" })))
+            }
             Kind::Stone => {
                 let r = petrify::at(planet, radius, at)?;
                 let reach = r.reach(year);
@@ -260,6 +266,9 @@ impl Game {
         }
         if let Some(g) = self.yard.as_ref().map(|y| y.at).filter(|g| g.base.distance(me) < WALKED_M) {
             out.push(page(Kind::Garden, g.hash, g.base, "Jardim abandonado".into()));
+        }
+        if let Some(l) = self.magnetism.lode.as_ref().filter(|l| l.base.distance(me) < 60.0) {
+            out.push(page(Kind::Lode, l.hash, l.base, "Montanha magnética".into()));
         }
         if let Some(r) = petrify::at(planet, radius, me).filter(|r| r.age(me, year) >= 0.0) {
             let up = r.center.normalize();

@@ -27,7 +27,7 @@ pub struct OreDetector {
 impl Game {
     /// Sweep radius grows with the surveyed biomes, like the suit scanner.
     pub fn ore_detector_radius(&self) -> f64 {
-        48.0 + f64::from(self.progress.scanner_depth() - 64) * 0.75
+        (48.0 + f64::from(self.progress.scanner_depth() - 64) * 0.75) * self.detector_keeps()
     }
 
     /// Right-click with the detector in hand.

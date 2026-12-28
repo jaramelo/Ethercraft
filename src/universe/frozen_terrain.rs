@@ -27,13 +27,14 @@ fn terrain(version: u8) -> u64 {
 /// Index = version. 0 to 12 were checked against the release of 2026-12-22.
 /// Never update a value to make this pass: a mismatch means old saves would
 /// open on different land.
-const FROZEN: [u64; 20] = [
+const FROZEN: [u64; 21] = [
     0xe55c1d97752b62b0, 0xe55c1d97752b62b0, 0x15a91acdea9f1856, 0x4a422073e41d677,
     0xd81600ccaa64ea85, 0x2786903e31999682, 0x2786903e31999682, 0x8134845a70fd0891,
     0x7c63662f0bb734eb, 0x34bc7e05212e7a7f, 0xa6ea2067ce0ce54f, 0xc9de80c89872b15b,
     0x32b234def1738b8a, 0x5a18c5080679a500, 0x2ae3f029fcbd1f8b,
     0xadbc8104a8d0ea79, 0x7f6cdc5029d040, 0x314de4c26bd709ab,
     0x1afea8568d7ce938, 0xa5b12db105724d17,
+    0x03676f2af8fa6969,
 ];
 
 #[test]
@@ -176,4 +177,31 @@ fn v19_hills_keep_their_voxels() {
     }
     println!("HILL {h:#x}");
     assert_eq!(h, 0xbb1c3baf435edbab);
+}
+
+/// Magnetic mountains are what v20 added: the mother needle and some others.
+#[test]
+fn v20_lodes_keep_their_voxels() {
+    use super::lodestone;
+    let mut h = 0x7E44_u64;
+    let mut seen = 0;
+    let worlds = (0..).flat_map(|s| StarSystem::generate_version(mix64(s ^ 0x4c44), 20, true).planets).filter(|p| p.landable());
+    for world in worlds {
+        let generator = PlanetGenerator::new(world.seed);
+        let grid = Grid::new(world.radius_m);
+        let Some(l) = lodestone::closest(&generator, world.radius_m, glam::DVec3::X) else { continue };
+        for n in l.needles.iter().step_by(5) {
+            for z in [0.0, n.height(0) - 1.0] {
+                for v in ChunkData::generate(grid.chunk(l.point(grid, n, z)), &generator, world.radius_m).voxels() {
+                    h = mix64(h ^ (u64::from(v.id) << 16) ^ (u64::from(v.orientation) << 8) ^ u64::from(v.state_data));
+                }
+            }
+        }
+        seen += 1;
+        if seen == 3 {
+            break;
+        }
+    }
+    println!("LODE {h:#x}");
+    assert_eq!(h, 0x88f8e7a3cc8a424b);
 }

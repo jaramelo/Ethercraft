@@ -37,6 +37,9 @@ pub struct Sky {
     pub open: bool,
     /// Noises: place and how far each carries.
     pub noises: Vec<(DVec3, f64)>,
+    /// A strong magnetic source close by: birds that steer by the field
+    /// end up wheeling over it.
+    pub pole: Option<DVec3>,
 }
 
 #[derive(Default)]
@@ -72,7 +75,7 @@ impl Flock {
         let away = east * a.cos() + north * a.sin();
         let side = up.cross(away);
         let from = sky.player + away * if wedge { 280.0 } else { 170.0 };
-        let home = sky.player + away * 55.0 + side * (unit(hash, 4) - 0.5) * 80.0;
+        let home = sky.pole.unwrap_or(sky.player + away * 55.0 + side * (unit(hash, 4) - 0.5) * 80.0);
         let ground = floor(from);
         let start = from.normalize() * (ground + if wedge { 62.0 } else { 30.0 });
         // A wedge passes beside the astronaut and goes on.
@@ -180,7 +183,7 @@ mod tests {
 
     fn sky(open: bool, noise: f64) -> Sky {
         let player = DVec3::Y * R;
-        Sky { player, seed: 7, open, noises: if noise > 0.0 { vec![(player, noise)] } else { vec![] } }
+        Sky { player, seed: 7, open, noises: if noise > 0.0 { vec![(player, noise)] } else { vec![] }, pole: None }
     }
     fn flock(wedge: bool) -> Flock {
         (0..99).map(|i| Flock::new(mix64(i), &sky(true, 0.0), &|_| R)).find(|f| f.wedge == wedge).unwrap()

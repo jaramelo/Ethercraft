@@ -306,7 +306,7 @@ impl Game {
     pub fn visit_stone(&mut self) -> String {
         let radius = self.planet.radius_m;
         let Some(r) = petrify::closest(&self.generator, radius, self.astronaut) else {
-            return "Não chove pedra neste mundo (só em universos v19, em mundos vivos com chuva de água).".into();
+            return "Não chove pedra neste mundo (só em universos v19 ou mais novos, em mundos vivos com chuva de água).".into();
         };
         let up = r.center.normalize();
         self.astronaut = up * (self.generator.surface_radius(to_core(up), radius) + 4.0);

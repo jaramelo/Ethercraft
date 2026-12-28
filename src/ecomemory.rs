@@ -127,6 +127,9 @@ pub struct Memory {
     /// Beds of abandoned gardens as last laid (see `game::terragarden`).
     #[serde(default)]
     pub gardens: Vec<crate::game::terragarden::Tended>,
+    /// Magnetic mountains felt, and what their needles grew.
+    #[serde(default)]
+    pub surveys: Vec<crate::game::lodestone::Survey>,
     /// Land that the rain turned to stone, and up to when.
     #[serde(default)]
     pub crusts: Vec<crate::game::petrify::Crust>,
