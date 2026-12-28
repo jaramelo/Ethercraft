@@ -33,6 +33,7 @@ pub mod memorial;
 pub mod strata;
 pub mod atlas;
 pub mod livestorm;
+pub mod reserve;
 pub mod restoration;
 pub mod scouting;
 pub mod sensors;
@@ -354,6 +355,7 @@ pub struct Game {
     pub atlas: atlas::Atlas,
     pub compass: atlas::Compass,
     pub storms: livestorm::Storms,
+    pub warden: reserve::Warden,
     pub restoration: restoration::Nursery,
     pub scout: scouting::Scout,
     /// Part of a locked world the astronaut was last told about.
@@ -586,6 +588,7 @@ impl Game {
             atlas: Default::default(),
             compass: Default::default(),
             storms: Default::default(),
+            warden: Default::default(),
             restoration: Default::default(),
             scout: Default::default(),
             twilight_zone: None,

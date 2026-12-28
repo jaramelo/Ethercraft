@@ -30,6 +30,7 @@ fn same(a: &Row, b: &Row, slow: bool) -> bool {
         (Row::Works(a), Row::Works(b)) => a == b,
         (Row::Sensor(a), Row::Sensor(b)) => a == b,
         (Row::Plot(a), Row::Plot(b)) => a == b,
+        (Row::Reserve(a), Row::Reserve(b)) => a == b,
         (Row::Plague(a), Row::Plague(b)) => a == b,
         (Row::Tame(a), Row::Tame(b)) => {
             a.fed == b.fed && (a.growth - b.growth).abs() < 0.1 && a.product_in < b.product_in + 1.0 && a.cooldown < b.cooldown + 1.0
@@ -90,6 +91,9 @@ impl Tables {
         }
         for i in &game.progress.memory.instruments {
             check(&mut seen, &mut self.known, Key::Sensor(i.key), &news(Row::Sensor(*i)));
+        }
+        for r in &game.progress.memory.reserves {
+            check(&mut seen, &mut self.known, Key::Reserve(r.key), &news(Row::Reserve(r.clone())));
         }
         for p in &game.progress.memory.plots {
             check(&mut seen, &mut self.known, Key::Plot(p.key), &news(Row::Plot(p.clone())));
@@ -223,6 +227,13 @@ impl Tables {
                     works.push(*w);
                 }
             }
+            (Key::Reserve(at), row) => {
+                let list = &mut game.progress.memory.reserves;
+                list.retain(|r| r.key != *at);
+                if let Some(Row::Reserve(r)) = row.filter(|_| list.len() < crate::reserve::MAX_RESERVES) {
+                    list.push(r.clone());
+                }
+            }
             (Key::Plot(at), row) => {
                 let plots = &mut game.progress.memory.plots;
                 plots.retain(|p| p.key != *at);
@@ -276,13 +287,14 @@ mod tests {
         let key = (host.planet.seed, ChunkPos::new(1, 2, 3), [4, 5, 6]);
         host.progress.memory.fell(Stump { key, clock: 9.0, lineage: Some(3), grown: false });
         host.progress.memory.works.push(crate::automata::Works::wild(seed, 77));
+        host.progress.memory.reserves.push(crate::reserve::Reserve { key, by: 0, name: "Reserva 1".into(), since: 2.0, seen: 3.0, reach: 200, kinds: 5, told: 1 });
         let at = glam::DVec3::X * 5.0e6;
         assert!(host.progress.memory.plague.start(seed, crate::plague::Strain::wild(seed, 4, 290.0), at, 3.0));
         let animal = Animal { spawn: Spawn { id: 8, home: at, species: kind, phase: 0.0, water: None }, position: at, heading: 0.0, active: true, motion: Default::default() };
         host.livestock.push(Tame::new(seed, animal));
         let sent = Msg::Rows { by: 0, rows: h.changes(&host, true) };
         let Some(Msg::Rows { rows, .. }) = Msg::decode(&sent.encode()) else { panic!("the message was refused") };
-        assert_eq!(rows.len(), 5);
+        assert_eq!(rows.len(), 6);
         g.accept(&mut guest, false, &rows);
         assert_eq!(guest.progress.memory, host.progress.memory);
         assert_eq!(guest.livestock.len(), 1);

@@ -17,7 +17,7 @@ pub const HOST: PlayerId = 0;
 /// Everybody but the sender.
 pub const ALL: PlayerId = 255;
 /// Players of different builds would decode each other's messages wrongly.
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/13");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/14");
 pub const MAX_PLAYERS: usize = 16;
 /// A profile carries a whole hull; nothing else comes close.
 pub const MAX_MESSAGE: usize = 16 << 20;
@@ -71,6 +71,8 @@ pub enum Key {
     Sensor(StationKey),
     /// A restoration station.
     Plot(StationKey),
+    /// The marker of a nature reserve.
+    Reserve(StationKey),
     /// Planet and outbreak of a plant disease.
     Plague(u64, u64),
 }
@@ -88,6 +90,7 @@ pub enum Row {
     Works(crate::automata::Works),
     Sensor(crate::sensors::Instrument),
     Plot(crate::restoration::Plot),
+    Reserve(crate::reserve::Reserve),
     Plague(crate::plague::Outbreak),
 }
 
@@ -283,7 +286,7 @@ impl Msg {
 }
 
 fn row((k, row): &(Key, Option<Row>)) -> bool {
-    let (Key::Station(at) | Key::Crop(at) | Key::Producer(at) | Key::Stump(at) | Key::Sensor(at) | Key::Plot(at)) = k else {
+    let (Key::Station(at) | Key::Crop(at) | Key::Producer(at) | Key::Stump(at) | Key::Sensor(at) | Key::Plot(at) | Key::Reserve(at)) = k else {
         return match (k, row) {
             (_, None) | (Key::Harvest(_), Some(Row::Harvest)) => true,
             (Key::Tame(planet, id), Some(Row::Tame(t))) => {
@@ -302,6 +305,7 @@ fn row((k, row): &(Key, Option<Row>)) -> bool {
             (Key::Station(_), Some(Row::Station(s))) => s.valid(),
             (Key::Crop(_) | Key::Producer(_), Some(Row::Clock(t))) => t.is_finite(),
             (Key::Sensor(at), Some(Row::Sensor(i))) => i.key == *at && i.valid(),
+            (Key::Reserve(at), Some(Row::Reserve(r))) => r.key == *at && r.valid(),
             (Key::Plot(at), Some(Row::Plot(p))) => p.key == *at && p.valid(),
             (Key::Stump(at), Some(Row::Stump(s))) => s.key == *at && s.clock.is_finite() && s.lineage.is_none_or(|l| usize::from(l) < crate::universe::arbor::ARBORS.len()),
             _ => false,

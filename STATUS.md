@@ -1,4 +1,11 @@
 # STATUS (23/12/2026)
+- **Reservas naturais (28/12/2026; bateria completa com a arte real: 892 passaram, nenhuma falha; geração dos mapas intocada):**
+  - `reserve.rs` e `game/reserve.rs`: o Marco de reserva (bloco 1177) protege um círculo de 100, 200 ou 400 m; dentro dele ninguém caça nem escava, nem pela rede; ver `docs/RESERVAS.md`;
+  - espécies caçadas da região se refazem 3 vezes mais depressa, e as extintas voltam em uns 13 anos em vez de 40;
+  - em 20 anos os lugares vazios da fauna são ocupados e os animais ficam mansos; quem já vivia ali não muda de lugar;
+  - painel na Expedição, círculo no mapa pequeno, notícias no retorno e idades na crônica;
+  - saves antigos abrem; protocolo de rede `/14`;
+  - **falta:** pesca, erupções e pragas não respeitam a reserva; árvores renascidas podem ser cortadas; não jogado em duas máquinas reais.
 - **Arqueologia de campo com o drone (28/12/2026; bateria completa com a arte real: 883 passaram, nenhuma falha; geração dos mapas intocada):**
   - `fieldwork.rs` e `game/fieldwork.rs`: Shift+X perto de uma ruína v9 manda o drone lê-la faixa por faixa; ele anota terra fofa, baús e relicários que ainda estão no chão, lendo os blocos de verdade; ver `docs/ARQUEOLOGIA_DE_CAMPO.md`;
   - o Mk I lê o térreo e do Mk II em diante também o porão; mapear gasta o dobro da bateria e pode ser retomado;

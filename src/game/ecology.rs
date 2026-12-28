@@ -239,6 +239,7 @@ impl Game {
         }
         let mut news = vec![format!("Passaram {years:.0} anos neste mundo desde a sua partida.")];
         // First, for it may bring back a kind that is counted below.
+        let kept = self.reserve_news(left);
         let green = self.restoration_news(left);
         let trees = self.progress.memory.stumps.iter().filter(|s| s.key.0 == planet && !s.grown && (clock - s.clock) / YEAR_S >= PIONEER_YEARS).count();
         if trees > 0 {
@@ -283,6 +284,7 @@ impl Game {
         news.extend(self.station_news(left));
         news.extend(self.atlas_news(left));
         news.extend(green);
+        news.extend(kept);
         self.chronicle(format!("Retorno. {}", news.join(" ")));
         news
     }

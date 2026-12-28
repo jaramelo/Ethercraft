@@ -308,11 +308,12 @@ fn strike(game: &mut Game, mob: MobId, damage: f64, push: DVec3, stun: f64) -> (
             game.fell_enemy(i)
         }
         MobId::Animal(id) => match game.biosphere.animals.iter().position(|a| a.spawn.id == id && a.motion.remote.is_none() && !a.motion.dead()) {
+            Some(i) if game.animal_spared(i) => (0, 0),
             Some(i) => (game.wound_animal(i, damage, push), 0),
             None => (0, 0),
         },
         MobId::Creature(key) => {
-            let i = game.exo.creatures.iter().position(|c| c.key == key && c.remote.is_none());
+            let i = game.exo.creatures.iter().position(|c| c.key == key && c.remote.is_none()).filter(|i| !game.creature_spared(*i));
             i.and_then(|i| game.exo.hurt(i, damage, push)).map_or((0, 0), |dead| (game.fell_creature(&dead), 0))
         }
     }

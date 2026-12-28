@@ -1686,6 +1686,7 @@ impl HudUi {
                     super::vesper_ui::show(ui, game);
                     super::fieldwork_ui::show(ui, game);
                     self.atlas.show(ui, game);
+                    super::reserve_ui::show(ui, game);
                     super::restoration_ui::show(ui, game);
                     super::plague_ui::show(ui, game);
                     super::feral_ui::show(ui, game);

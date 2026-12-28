@@ -791,6 +791,7 @@ impl Session {
         save.progress.memory.stumps = game.progress.memory.stumps.clone();
         save.progress.memory.works = game.progress.memory.works.clone();
         save.progress.memory.instruments = game.progress.memory.instruments.clone();
+        save.progress.memory.reserves = game.progress.memory.reserves.clone();
         save.progress.memory.plots = game.progress.memory.plots.clone();
         save.progress.memory.genetics.refuges = game.progress.memory.genetics.refuges.clone();
         save.progress.years = game.progress.years;

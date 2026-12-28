@@ -27,7 +27,7 @@ impl Game {
         // player placed (or put back) has a delta record, so
         // place-and-mine can never farm elements.
         let mut records = std::collections::HashMap::new();
-        let natural: Vec<bool> = cells
+        let mut natural: Vec<bool> = cells
             .iter()
             .map(|(cell, _)| {
                 let [x, y, z] = cell.xyz.map(usize::from);
@@ -41,6 +41,9 @@ impl Game {
                 })
             })
             .collect();
+        if !self.spare(chunks.grid, &mut cells, &mut natural) {
+            return false;
+        }
         let edits: Vec<_> = cells.iter().map(|(c, _)| (c.chunk, c.xyz, Voxel::AIR)).collect();
         if !chunks.edit_many(&edits).is_ok_and(|written| written > 0) {
             return false;
@@ -238,11 +241,12 @@ impl Game {
     /// Writes `place` into `cell` and spends one of the selected stack.
     /// Agents call this directly with the slot already selected.
     pub fn commit_place(&mut self, chunks: &mut ChunkStreamer, cell: Cell, place: Voxel) -> bool {
-        if !self.may_set_instrument(place.id) || !self.may_set_plot(place.id) || !matches!(chunks.edit(cell.chunk, cell.xyz, place), Ok(true)) {
+        if !self.may_set_instrument(place.id) || !self.may_set_plot(place.id) || !self.may_set_reserve(place.id) || !matches!(chunks.edit(cell.chunk, cell.xyz, place), Ok(true)) {
             return false;
         }
         self.set_instrument(cell, place.id);
         self.set_plot(cell, place.id);
+        self.set_reserve(cell, place.id);
         self.sounds.push(crate::audio::Sfx::Place(crate::audio::mix::surface_of(place.id)));
         if place.id == crate::voxel::block::CROP {
             self.plant_crop(cell);

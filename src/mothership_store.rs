@@ -323,6 +323,8 @@ pub fn apply_carried(game: &mut Game, save: &MothershipSave) {
     game.progress.memory.feral.truncate(crate::game::feral::MAX_STUDIES);
     game.progress.memory.groves.retain(crate::memorial::Grove::valid);
     game.progress.memory.groves.truncate(crate::memorial::MAX_GROVES);
+    game.progress.memory.reserves.retain(crate::reserve::Reserve::valid);
+    game.progress.memory.reserves.truncate(crate::reserve::MAX_RESERVES);
     game.progress.memory.digs.retain(crate::fieldwork::Dig::valid);
     game.progress.memory.digs.truncate(crate::fieldwork::MAX_DIGS);
     game.progress.memory.atlas.retain(crate::game::atlas::Place::valid);

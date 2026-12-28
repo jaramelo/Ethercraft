@@ -210,15 +210,17 @@ pub struct Care {
     pub reach: f64,
     /// Years of growth it is ahead of the wild land.
     pub years: f64,
+    /// How far the wildlife is above that of the wild land, 0 to 1.
+    pub full: f64,
 }
 
 /// The land that the stations look after, given up to date.
 pub fn care(plots: &[(Plot, DVec3)]) -> Vec<Care> {
     let mut out = Vec::new();
     for (i, (p, a)) in plots.iter().enumerate().filter(|(_, (p, _))| p.plants > 0.0) {
-        out.push(Care { a: *a, b: *a, reach: p.reach_m(), years: CARE_YEARS * p.plants });
+        out.push(Care { a: *a, b: *a, reach: p.reach_m(), years: CARE_YEARS * p.plants, full: 0.0 });
         for (q, b) in plots[i + 1..].iter().filter(|(q, b)| p.plants.min(q.plants) >= SHELTER && a.distance(*b) < LINK_M) {
-            out.push(Care { a: *a, b: *b, reach: CORRIDOR_M, years: CARE_YEARS * p.plants.min(q.plants) });
+            out.push(Care { a: *a, b: *b, reach: CORRIDOR_M, years: CARE_YEARS * p.plants.min(q.plants), full: 0.0 });
         }
     }
     out
@@ -226,15 +228,21 @@ pub fn care(plots: &[(Plot, DVec3)]) -> Vec<Care> {
 
 /// Years of growth that care gives a place.
 pub fn head_start(care: &[Care], at: DVec3) -> f64 {
-    care.iter()
-        .filter(|c| {
-            let at = at.normalize() * c.a.length();
-            let along = c.b - c.a;
-            let t = if along == DVec3::ZERO { 0.0 } else { ((at - c.a).dot(along) / along.length_squared()).clamp(0.0, 1.0) };
-            at.distance(c.a + along * t) < c.reach
-        })
-        .map(|c| c.years)
-        .fold(0.0, f64::max)
+    care.iter().filter(|c| c.covers(at)).map(|c| c.years).fold(0.0, f64::max)
+}
+
+/// How far the wildlife of a place is above that of the wild land.
+pub fn fullness(care: &[Care], at: DVec3) -> f64 {
+    care.iter().filter(|c| c.full > 0.0 && c.covers(at)).map(|c| c.full).fold(0.0, f64::max)
+}
+
+impl Care {
+    fn covers(&self, at: DVec3) -> bool {
+        let at = at.normalize() * self.a.length();
+        let along = self.b - self.a;
+        let t = if along == DVec3::ZERO { 0.0 } else { ((at - self.a).dot(along) / along.length_squared()).clamp(0.0, 1.0) };
+        at.distance(self.a + along * t) < self.reach
+    }
 }
 
 #[cfg(test)]

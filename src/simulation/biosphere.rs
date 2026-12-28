@@ -14,7 +14,7 @@ use crate::{
         succession,
         species::{self, FaunaSpecies},
     },
-    restoration::Care,
+    restoration::{self, Care},
     voxel::{interaction::Cell, streamer::ChunkStreamer},
 };
 use super::hunt::{self, Act, Seen};
@@ -567,7 +567,9 @@ impl Biosphere {
             let distance = animal.position.distance(player);
             // A threat lingers after the player backs away, preventing jitter
             // between flight and grazing at the detection radius.
-            let felt = distance * self.ease;
+            // Those who never saw a hunter let people come close.
+            let trust = 1.0 + 2.0 * restoration::fullness(&self.tended, animal.position);
+            let felt = distance * self.ease * trust;
             if felt < 14.0 {
                 animal.motion.alert = (animal.motion.alert - step).max(4.0);
             } else {
@@ -980,7 +982,9 @@ pub fn discover(planet: &Planet, center: Site, when: When, thinned: &Thinned, te
                     continue;
                 }
                 let hash = spatial_seed(planet.seed, 0x4641_554e_4153, key.0, key.1, key.2);
-                if hash % 3 == 0 {
+                // One site in three is empty, but for land long at peace.
+                let spare = hash % 3 == 0;
+                if spare && tended.iter().all(|c| c.full <= 0.0) {
                     continue;
                 }
                 let site = (DVec3::new(key.0 as f64, key.1 as f64, key.2 as f64)
@@ -997,6 +1001,9 @@ pub fn discover(planet: &Planet, center: Site, when: When, thinned: &Thinned, te
                 if (owner.x as i64, owner.y as i64, owner.z as i64) != key
                     || home.distance(anchor) > 125.0
                 {
+                    continue;
+                }
+                if spare && unit_float(crate::core::seed::mix64(hash ^ 0x5045_4143_45)) >= restoration::fullness(tended, home) {
                     continue;
                 }
                 let biome = generator.biome_at(Vec3d::new(home.x, home.y, home.z));
@@ -1425,6 +1432,27 @@ mod tests {
         let after = discover(&planet, c, When::default(), &thinned, &[], &[]);
         assert!(after.iter().all(|s| s.species.id != gone.id));
         assert!(after.iter().any(|s| s.water.is_none()), "the others are still there");
+    }
+
+    #[test]
+    fn a_reserve_fills_the_empty_sites_and_moves_nobody() {
+        let (mut wild, mut kept, mut half) = (0, 0, 0);
+        for seed in 0..60 {
+            let planet = Planet::generate(seed, 0);
+            let r = PlanetGenerator::new(planet.seed).surface_radius(Vec3d::new(1.0, 0.0, 0.0), planet.radius_m);
+            let c = ((r / SITE).floor() as i64, 0, 0);
+            let see = |full| {
+                let care = Care { a: DVec3::X * r, b: DVec3::X * r, reach: 400.0, years: 0.0, full };
+                discover(&planet, c, When::default(), &Thinned::new(), &[care], &[])
+            };
+            let (none, all) = (see(0.0), see(1.0));
+            assert_eq!(none, discover(&planet, c, When::default(), &Thinned::new(), &[], &[]));
+            // Past the limit only the closest ones are kept.
+            assert!(all.len() == MAX_ANIMALS || none.iter().all(|s| all.contains(s)), "the animals of before stay");
+            (wild, kept, half) = (wild + none.len(), kept + all.len(), half + see(0.5).len());
+        }
+        assert!(wild > 50 && half > wild && kept > half, "{wild} {half} {kept}");
+        eprintln!("[RESERVA] {wild} animais, {half} na metade, {kept} cheia");
     }
 
     #[test]

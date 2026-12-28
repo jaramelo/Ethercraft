@@ -221,7 +221,7 @@ mod tests {
         for year in [0.0, 300.0, 5000.0] {
             assert_eq!(succession::over(&[f.scar], &[], near, year).map(|s| s.1), Some(Stage::Bare));
         }
-        let kept = [Care { a: near, b: near, reach: 100.0, years: 40.0 }];
+        let kept = [Care { a: near, b: near, reach: 100.0, years: 40.0, full: 0.0 }];
         assert!(succession::over(&[f.scar], &kept, near, 10.0).is_none());
         assert!(succession::over(&[f.scar], &[], (at + side * WIDEST_M).normalize() * R, 10.0).is_none());
         assert!(f.share(near) > 0.6 && f.share((at + side * WIDEST_M).normalize() * R) == 0.0);

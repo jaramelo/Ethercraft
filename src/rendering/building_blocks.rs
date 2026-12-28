@@ -33,6 +33,8 @@ pub const SEISMOGRAPH: u16 = 1174;
 pub const WEATHER_STATION: u16 = 1175;
 /// Mends soil, woods and wildlife around it (see `restoration`).
 pub const RESTORATION: u16 = 1176;
+/// Marks land where nobody hunts or digs (see `reserve`).
+pub const RESERVE_MARK: u16 = 1177;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
@@ -60,6 +62,7 @@ pub enum Style {
     Seismograph,
     WeatherStation,
     Restoration,
+    ReserveMark,
 }
 
 /// The sixteen dyes, with the mineral that serves as each pigment.
@@ -187,6 +190,7 @@ pub fn defs() -> &'static [Def] {
         push("Sismógrafo".into(), rgb([224, 206, 170]), Style::Seismograph, "Ciência");
         push("Estação ambiental".into(), rgb([206, 220, 226]), Style::WeatherStation, "Ciência");
         push("Estação de restauração".into(), rgb([150, 190, 120]), Style::Restoration, "Ciência");
+        push("Marco de reserva".into(), rgb([196, 160, 96]), Style::ReserveMark, "Ciência");
         out
     })
 }
@@ -253,6 +257,7 @@ pub fn family(id: u16) -> Option<crate::crafting::Family> {
         Style::Metal | Style::Grate | Style::Seismograph | Style::WeatherStation | Style::Restoration => F::Metal,
         Style::Lamp => F::Carbon,
         Style::Suspicious | Style::DisplayCase => F::Sediment,
+        Style::ReserveMark => F::Organic,
         Style::Composter | Style::Hive | Style::MushroomBed | Style::Hydroponic | Style::Artisan | Style::Painting | Style::Banner => F::Organic,
     })
 }
@@ -293,7 +298,7 @@ pub fn material(id: u16) -> Option<MaterialDef> {
         Style::Composter | Style::Hive | Style::MushroomBed => (1.5, 0.85, 0.0, 0.0),
         Style::Hydroponic => (2.0, 0.40, 0.0, 0.0),
         Style::Seismograph | Style::WeatherStation | Style::Restoration => (2.5, 0.45, 0.2, 0.0),
-        Style::Artisan => (2.0, 0.75, 0.0, 0.0),
+        Style::Artisan | Style::ReserveMark => (2.0, 0.75, 0.0, 0.0),
         Style::Painting | Style::Banner => (0.8, 0.90, 0.0, 0.0),
         Style::Suspicious => (1.0, 0.95, 0.0, 0.0),
         Style::DisplayCase => (3.0, 0.15, 0.0, 0.0),
@@ -555,6 +560,13 @@ fn pixel(d: &Def, x: i32, y: i32, h: &dyn Fn(i32, i32, u64) -> f32) -> (f32, u8)
             let slot = y >= 12 && x.rem_euclid(4) == 1;
             (if window && sprout { 1.25 } else if window { 0.24 } else if slot { 0.35 } else { 0.72 + n * 0.06 }, 255)
         }
+        Style::ReserveMark => {
+            // A pale paw burnt into a framed board.
+            let frame = x <= 1 || x >= 14 || y <= 1 || y >= 14;
+            let round = |cx: i32, cy: i32, r: i32| (x - cx).pow(2) + (y - cy).pow(2) <= r;
+            let paw = round(8, 10, 7) || round(4, 7, 2) || round(7, 4, 2) || round(10, 4, 2) || round(12, 7, 2);
+            (if frame { 0.42 } else if paw { 1.3 } else { 0.66 + n * 0.08 - if y % 5 == 0 { 0.1 } else { 0.0 } }, 255)
+        }
         Style::WeatherStation => {
             // Louvred white box, a dark dial and a thin red mark.
             let (dx, dy) = (x - 8, y - 5);
@@ -695,6 +707,7 @@ pub fn recipes() -> &'static [crate::crafting::Recipe] {
         add(SEISMOGRAPH, 1, vec![exact(crate::tools::IRON_INGOT, 2), exact(crate::tools::COPPER_INGOT, 2), exact(crate::voxel::block::PLANKS, 2)]);
         add(WEATHER_STATION, 1, vec![exact(crate::tools::IRON_INGOT, 1), exact(crate::voxel::block::GLASS, 2), exact(crate::tools::COPPER_INGOT, 1)]);
         add(RESTORATION, 1, vec![exact(crate::tools::IRON_INGOT, 2), exact(crate::tools::COPPER_INGOT, 1), exact(crate::voxel::block::GLASS, 2), exact(crate::voxel::block::PLANKS, 2)]);
+        add(RESERVE_MARK, 1, vec![exact(crate::voxel::block::PLANKS, 4), exact(crate::tools::IRON_INGOT, 1)]);
         add(COMPOSTER, 1, vec![exact(crate::voxel::block::PLANKS, 5)]);
         add(hive + 2, 1, vec![exact(crate::tools::IRON_INGOT, 1), exact(crate::voxel::block::GLASS, 2), exact(crate::tools::WATER, 1)]);
         out.extend(art);
@@ -733,6 +746,7 @@ mod tests {
         assert_eq!(style(SEISMOGRAPH), Some(Style::Seismograph));
         assert_eq!(style(WEATHER_STATION), Some(Style::WeatherStation));
         assert_eq!(style(RESTORATION), Some(Style::Restoration));
+        assert_eq!(style(RESERVE_MARK), Some(Style::ReserveMark));
         assert_eq!((id_of("Tábuas de espiralheira"), id_of("Tábuas de palafita")), (Some(OWN_PLANKS_FIRST), Some(SEISMOGRAPH - 1)));
         assert!(last_id() < FIRST_ID + 200, "fits the reserved range");
     }

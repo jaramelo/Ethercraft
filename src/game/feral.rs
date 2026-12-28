@@ -356,7 +356,7 @@ mod tests {
         let wild = sum(&g.read_place(at).unwrap().numbers);
         assert!((held - wild).abs() > wild * 0.05, "{held} {wild}");
         g.refresh_fields();
-        g.restoration.care = vec![crate::restoration::Care { a: at, b: at, reach: 120.0, years: 40.0 }].into();
+        g.restoration.care = vec![crate::restoration::Care { a: at, b: at, reach: 120.0, years: 40.0, full: 0.0 }].into();
         look(&mut g);
         assert!(crop_plants(&g, &f).is_empty() && g.field_at(at).is_none());
     }

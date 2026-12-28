@@ -597,6 +597,9 @@ impl Game {
     }
 
     pub(super) fn wound_life(&mut self, i: usize, damage: f64) {
+        if self.creature_spared(i) {
+            return self.hunt_refused(self.exo.creatures[i].center());
+        }
         let eye = self.eye_position();
         let at = self.exo.creatures[i].center();
         let up = at.normalize();

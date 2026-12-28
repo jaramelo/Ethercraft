@@ -91,6 +91,7 @@ mod fieldwork_ui;
 mod memorial_ui;
 mod strata_ui;
 mod atlas_ui;
+mod reserve_ui;
 mod restoration_ui;
 mod vesper_ui;
 mod sensors_ui;

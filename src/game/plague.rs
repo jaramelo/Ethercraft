@@ -457,7 +457,7 @@ mod tests {
         crate::universe::succession::grow_back(&mut left_over, &g.plague.scars, &[], g.world_year());
         assert!(count(&left_over) * 4 < count(&props) * 3, "{} of {}", count(&left_over), count(&props));
         // A place that restoration looks after does not feel it.
-        g.restoration.care = vec![crate::restoration::Care { a: sick, b: sick, reach: 50.0, years: 40.0 }].into();
+        g.restoration.care = vec![crate::restoration::Care { a: sick, b: sick, reach: 50.0, years: 40.0, full: 0.0 }].into();
         assert!(g.scar_at(sick).is_none() && g.blight(sick) == 1.0);
     }
 }

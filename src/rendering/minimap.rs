@@ -223,6 +223,7 @@ impl Minimap {
                             let d = p.normalize() * position.length() - position;
                             egui::vec2((d.dot(east) * scale) as f32, (-d.dot(north) * scale) as f32)
                         };
+                        super::reserve_ui::marks(&painter, rect, game, scale as f32, spot);
                         super::restoration_ui::marks(&painter, rect, game, scale as f32, spot);
                         super::plague_ui::marks(&painter, rect, game, scale as f32, spot);
                         super::feral_ui::marks(&painter, rect, game, scale as f32, spot);

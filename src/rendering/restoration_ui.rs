@@ -53,7 +53,7 @@ pub(super) fn show(ui: &mut egui::Ui, game: &Game) {
 /// `spot` turns a place into an offset from the middle of the map.
 pub(super) fn marks(painter: &egui::Painter, rect: egui::Rect, game: &Game, scale: f32, spot: impl Fn(DVec3) -> egui::Vec2) {
     let painter = painter.with_clip_rect(rect);
-    for c in game.restoration.care.iter() {
+    for c in game.restoration.care.iter().filter(|c| c.years > 0.0) {
         let (a, b) = (rect.center() + spot(c.a), rect.center() + spot(c.b));
         if c.a == c.b {
             painter.circle_stroke(a, c.reach as f32 * scale, egui::Stroke::new(1.5_f32, GREEN));

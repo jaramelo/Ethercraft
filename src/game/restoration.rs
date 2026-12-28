@@ -384,6 +384,7 @@ impl Game {
         }
         let mut care = restoration::care(&all);
         care.extend(self.grove_care());
+        care.extend(self.reserve_care());
         if care[..] != self.restoration.care[..] {
             self.restoration.care = care.into();
         }

@@ -82,6 +82,10 @@ impl Game {
                     return true;
                 }
                 self.attack_cooldown = 0.45;
+                if self.animal_spared(index) {
+                    self.hunt_refused(self.biosphere.animals[index].position);
+                    return true;
+                }
                 // Weapon damage, a 50% critical while falling (Minecraft's
                 // jump-crit), knockback away from the astronaut and a red
                 // flash. Health is stored in tenths in `animal_hits`.

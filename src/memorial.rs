@@ -257,7 +257,7 @@ impl Grove {
     /// The land it keeps, as a restoration station does.
     pub fn care(&self, clock: f64) -> Option<Care> {
         let years = CARE_YEARS * self.grown(clock);
-        (years > 0.0).then_some(Care { a: self.at, b: self.at, reach: self.reach(clock), years })
+        (years > 0.0).then_some(Care { a: self.at, b: self.at, reach: self.reach(clock), years, full: 0.0 })
     }
 
     pub fn stand(&self, clock: f64) -> Stand {

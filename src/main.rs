@@ -28,6 +28,7 @@ mod inventory;
 mod items;
 mod lineage;
 mod plague;
+mod reserve;
 mod restoration;
 mod scouting;
 mod sensors;
