@@ -47,8 +47,8 @@ fn tool_icon(id: u16) -> Option<egui::ColorImage> {
 
 /// Rod, fish and fertiliser, drawn on the same 24x24 grid as the tools.
 fn field_icon(id: u16) -> Option<egui::ColorImage> {
-    use crate::comfort::{BIOFUNGICIDE, CORE_DRILL, FERTILIZER, FISH, FORK, GRILLED_FISH, MODULE_ANALYSIS, MODULE_SCOUTING, MODULE_SOCIAL, MODULE_UPKEEP, ROD};
-    if !(ROD..=CORE_DRILL).contains(&id) {
+    use crate::comfort::{BIOFUNGICIDE, BIO_COMPASS, CORE_DRILL, FERTILIZER, FISH, FORK, GRILLED_FISH, MODULE_ANALYSIS, MODULE_SCOUTING, MODULE_SOCIAL, MODULE_UPKEEP, ROD};
+    if !(ROD..=BIO_COMPASS).contains(&id) {
         return None;
     }
     let mut image = egui::ColorImage::new([ICON_SIZE; 2], egui::Color32::TRANSPARENT);
@@ -94,6 +94,20 @@ fn field_icon(id: u16) -> Option<egui::ColorImage> {
                         Some(if u.abs() == 2.0 { [150, 166, 180] } else { [[150, 104, 62], [70, 62, 60], [196, 176, 128], [172, 78, 56]][((v + 7.0) as usize / 2) % 4] })
                     } else {
                         ((6.0..9.0).contains(&v) && u.abs() <= 3.0 && (v < 8.0 || u as i32 % 2 == 0)).then_some([236, 196, 92])
+                    }
+                }
+                // A dial with a leaf for a needle.
+                BIO_COMPASS => {
+                    let r = u.hypot(v);
+                    let leaf = (u + v).abs() < 3.0 && (u - v).abs() < 11.0;
+                    if r > 9.0 {
+                        None
+                    } else if r > 7.0 {
+                        Some([196, 156, 84])
+                    } else if leaf {
+                        Some(if u > v { [112, 206, 96] } else { [206, 92, 74] })
+                    } else {
+                        Some([28, 44, 48])
                     }
                 }
                 // A flask with a green brew.

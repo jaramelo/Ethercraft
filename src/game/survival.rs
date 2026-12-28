@@ -15,6 +15,9 @@ impl Game {
         if stack.count > 0 && stack.id == crate::comfort::CORE_DRILL {
             return self.use_core_drill();
         }
+        if stack.count > 0 && stack.id == crate::comfort::BIO_COMPASS {
+            return self.turn_compass();
+        }
         if let Some(done) = self.use_biofungicide() {
             return done;
         }

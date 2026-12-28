@@ -54,6 +54,11 @@ impl Game {
         Some((names[(turn / 45.0).round() as usize % 8], days))
     }
 
+    /// Migrating animals walk within sight.
+    pub(super) fn herds_moving(&self) -> bool {
+        self.biosphere.animals.iter().any(|a| a.active && !a.motion.dead() && a.spawn.water.is_none() && foodweb::migrates(&a.spawn.species) && a.position.distance(self.astronaut) < 70.0)
+    }
+
     /// Vesper points out a patch and a passage the first time each is met.
     pub(super) fn notice_changes(&mut self) {
         if self.mode != Mode::Foot || !self.environment.living || self.creative_flying {
@@ -76,8 +81,7 @@ impl Game {
                 self.vesper.announce("scar", Mood::Info, format!("Passou {} por aqui {when}. Agora é {}. {hint}", scar.upset.label(), stage.label()));
             }
         }
-        let moving = self.biosphere.animals.iter().any(|a| a.active && !a.motion.dead() && a.spawn.water.is_none() && foodweb::migrates(&a.spawn.species) && a.position.distance(self.astronaut) < 70.0);
-        if !moving {
+        if !self.herds_moving() {
             return;
         }
         let Some((toward, days)) = self.passage() else { return };

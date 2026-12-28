@@ -26,11 +26,57 @@ struct Request {
     seed: u64,
     radius: f64,
     center: DVec3,
+    /// Metres across the picture.
+    width: f64,
+}
+
+/// A finished picture of the land.
+pub(super) struct Survey {
+    pub seed: u64,
+    pub center: DVec3,
+    pub width: f64,
+    pub image: egui::ColorImage,
+    /// Ground radius at the centre.
+    ground: f64,
+}
+
+/// Draws the land from above on a thread of its own.
+pub(super) struct Surveyor {
+    input: mpsc::SyncSender<Request>,
+    output: mpsc::Receiver<Survey>,
+}
+
+impl Surveyor {
+    pub fn new(name: &str) -> Self {
+        let (input, requests) = mpsc::sync_channel::<Request>(1);
+        let (done, output) = mpsc::sync_channel(1);
+        std::thread::Builder::new()
+            .name(name.into())
+            .spawn(move || {
+                crate::core::threads::lower_current_priority();
+                while let Ok(r) = requests.recv() {
+                    let (image, ground) = survey(&r);
+                    if done.send(Survey { seed: r.seed, center: r.center, width: r.width, image, ground }).is_err() {
+                        break;
+                    }
+                }
+            })
+            .expect("map worker");
+        Self { input, output }
+    }
+
+    /// False while it is busy.
+    pub fn ask(&self, seed: u64, radius: f64, center: DVec3, width: f64) -> bool {
+        self.input.try_send(Request { seed, radius, center, width }).is_ok()
+    }
+
+    pub fn answer(&self) -> Option<Survey> {
+        self.output.try_recv().ok()
+    }
 }
 
 pub struct Minimap {
-    input: mpsc::SyncSender<Request>,
-    output: mpsc::Receiver<(u64, egui::ColorImage, DVec3, f64)>,
+    surveyor: Surveyor,
     requested: Option<(u64, DVec3)>,
     texture: Option<egui::TextureHandle>,
     center: DVec3,
@@ -44,13 +90,15 @@ fn survey(request: &Request) -> (egui::ColorImage, f64) {
     let up = request.center.normalize();
     let (east, north) = local_axes(up);
     let half = PIXELS as f64 * 0.5;
+    let step = request.width / PIXELS as f64;
+    let relief = (0.09 * METERS_PER_PIXEL / step) as f32;
     let mut heights = vec![0.0_f64; PIXELS * PIXELS];
     let mut pixels = Vec::with_capacity(PIXELS * PIXELS);
     for y in 0..PIXELS {
         for x in 0..PIXELS {
             let p = request.center
-                + east * ((x as f64 + 0.5 - half) * METERS_PER_PIXEL)
-                + north * ((half - y as f64 - 0.5) * METERS_PER_PIXEL);
+                + east * ((x as f64 + 0.5 - half) * step)
+                + north * ((half - y as f64 - 0.5) * step);
             let d = p.normalize();
             let column = generator.column(Vec3d::new(d.x, d.y, d.z), request.radius);
             let ground = column.ground();
@@ -58,7 +106,7 @@ fn survey(request: &Request) -> (egui::ColorImage, f64) {
             let shade = if x > 0 && y > 0 {
                 let west = heights[y * PIXELS + x - 1];
                 let above = heights[(y - 1) * PIXELS + x];
-                (1.0 + ((ground - west) + (ground - above)) as f32 * 0.09).clamp(0.55, 1.35)
+                (1.0 + ((ground - west) + (ground - above)) as f32 * relief).clamp(0.55, 1.35)
             } else {
                 1.0
             };
@@ -86,23 +134,8 @@ fn survey(request: &Request) -> (egui::ColorImage, f64) {
 
 impl Minimap {
     pub fn new() -> Self {
-        let (input, requests) = mpsc::sync_channel::<Request>(1);
-        let (done, output) = mpsc::sync_channel(1);
-        std::thread::Builder::new()
-            .name("minimap".into())
-            .spawn(move || {
-                crate::core::threads::lower_current_priority();
-                while let Ok(request) = requests.recv() {
-                    let (image, ground) = survey(&request);
-                    if done.send((request.seed, image, request.center, ground)).is_err() {
-                        break;
-                    }
-                }
-            })
-            .expect("minimap worker");
         Self {
-            input,
-            output,
+            surveyor: Surveyor::new("minimap"),
             requested: None,
             texture: None,
             center: DVec3::ZERO,
@@ -133,18 +166,11 @@ impl Minimap {
             .requested
             .map_or(true, |(s, at)| s != seed || at.distance(position) > 24.0);
         if stale
-            && self
-                .input
-                .try_send(Request {
-                    seed,
-                    radius: game.planet.radius_m,
-                    center: position,
-                })
-                .is_ok()
+            && self.surveyor.ask(seed, game.planet.radius_m, position, PIXELS as f64 * METERS_PER_PIXEL)
         {
             self.requested = Some((seed, position));
         }
-        if let Some((_, image, center, ground)) = self.output.try_recv().ok().filter(|done| done.0 == seed) {
+        if let Some(Survey { image, center, ground, .. }) = self.surveyor.answer().filter(|done| done.seed == seed) {
             self.ground = Some(ground);
             self.center = center;
             self.texture = Some(ctx.load_texture("minimap", image, egui::TextureOptions::NEAREST));
@@ -200,6 +226,7 @@ impl Minimap {
                         super::restoration_ui::marks(&painter, rect, game, scale as f32, spot);
                         super::plague_ui::marks(&painter, rect, game, scale as f32, spot);
                         super::strata_ui::marks(&painter, rect, game, spot);
+                        super::atlas_ui::marks(&painter, rect, game, spot);
                         super::sensors_ui::marks(&painter, rect, game, spot);
                         for t in &game.exo.titans {
                             for p in t.trail(game.planet.radius_m) {
@@ -239,7 +266,7 @@ impl Minimap {
     }
 }
 
-fn arrow(painter: &egui::Painter, at: egui::Pos2, heading: f32, size: f32, color: egui::Color32) {
+pub(super) fn arrow(painter: &egui::Painter, at: egui::Pos2, heading: f32, size: f32, color: egui::Color32) {
     let (sin, cos) = heading.sin_cos();
     let point = |x: f32, y: f32| at + egui::vec2(x * cos - y * sin, x * sin + y * cos) * size;
     painter.add(egui::Shape::convex_polygon(

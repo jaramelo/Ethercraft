@@ -61,7 +61,7 @@ fn place(c: &Colony) -> PlaceId {
 
 impl Game {
     /// Share of the colony alive after the player's hunt.
-    fn nest_left(&self, c: &Colony) -> f64 {
+    pub(super) fn nest_left(&self, c: &Colony) -> f64 {
         self.biosphere.thinned.get(&place(c)).and_then(|left| left.first()).copied().unwrap_or(1.0)
     }
 

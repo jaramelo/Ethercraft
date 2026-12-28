@@ -26,7 +26,10 @@ pub const BIOFUNGICIDE: u16 = 982;
 /// Brings up a column of the ground and its history (see `game::strata`).
 pub const CORE_DRILL: u16 = 983;
 
-pub const GOODS: [(u16, &str, &str); 13] = [
+/// Follows the smell of living things (see `game::atlas`).
+pub const BIO_COMPASS: u16 = 984;
+
+pub const GOODS: [(u16, &str, &str); 14] = [
     (SLEEPING_BAG, "Saco de dormir", "Sobrevivência"),
     (RECALL_FLARE, "Sinalizador de retorno", "Sobrevivência"),
     (ROD, "Vara de pesca", "Ferramentas"),
@@ -40,14 +43,15 @@ pub const GOODS: [(u16, &str, &str); 13] = [
     (MODULE_SOCIAL, "Módulo social da Vesper", "Companheira"),
     (BIOFUNGICIDE, "Biofungicida", "Agricultura"),
     (CORE_DRILL, "Sonda de testemunhos", "Ferramentas"),
+    (BIO_COMPASS, "Bússola biológica", "Ferramentas"),
 ];
 
 pub fn is_comfort(id: u16) -> bool {
-    matches!(id, SLEEPING_BAG | RECALL_FLARE | ROD..=CORE_DRILL)
+    matches!(id, SLEEPING_BAG | RECALL_FLARE | ROD..=BIO_COMPASS)
 }
 
 pub fn family(id: u16) -> Option<Family> {
-    is_comfort(id).then_some(if matches!(id, RECALL_FLARE | FORK..=MODULE_SOCIAL | CORE_DRILL) { Family::Metal } else { Family::Organic })
+    is_comfort(id).then_some(if matches!(id, RECALL_FLARE | FORK..=MODULE_SOCIAL | CORE_DRILL | BIO_COMPASS) { Family::Metal } else { Family::Organic })
 }
 
 pub fn recipes() -> &'static [Recipe] {
@@ -64,8 +68,10 @@ pub fn recipes() -> &'static [Recipe] {
             Recipe { result: id, amount: 1, tier: 1, ingredients: Box::leak(parts.into_boxed_slice()) }
         };
         let cure = vec![exact(FERTILIZER, 1), exact(crate::items::HARVEST_BASE, 4), exact(crate::voxel::block::GLASS, 1)];
+        let nose = vec![exact(crate::fabrication::COPPER_COIL, 1), exact(crate::items::HARVEST_BASE, 3), exact(crate::voxel::block::GLASS, 1)];
         let drill = vec![exact(crate::tools::IRON_INGOT, 3), exact(crate::items::HARVEST_BASE + 3, 1), exact(crate::voxel::block::GLASS, 1)];
         vec![
+            Recipe { result: BIO_COMPASS, amount: 1, tier: 1, ingredients: Box::leak(nose.into_boxed_slice()) },
             Recipe { result: CORE_DRILL, amount: 1, tier: 1, ingredients: Box::leak(drill.into_boxed_slice()) },
             Recipe { result: BIOFUNGICIDE, amount: 2, tier: 1, ingredients: Box::leak(cure.into_boxed_slice()) },
             module(MODULE_SCOUTING, [(FORK, 1), (crate::fabrication::COPPER_COIL, 2)]),

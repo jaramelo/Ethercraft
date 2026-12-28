@@ -142,6 +142,9 @@ pub struct Memory {
     /// Cores drilled out of the ground (see `strata`).
     #[serde(default)]
     pub cores: Vec<crate::strata::Core>,
+    /// Remarkable places reached, and how they were (see `game::atlas`).
+    #[serde(default)]
+    pub atlas: Vec<crate::game::atlas::Place>,
     /// Places Vesper remembers (see `scouting`).
     #[serde(default)]
     pub scenes: Vec<crate::scouting::Scene>,

@@ -28,6 +28,7 @@ pub mod resonance;
 pub mod terragarden;
 pub mod plague;
 pub mod strata;
+pub mod atlas;
 pub mod livestorm;
 pub mod restoration;
 pub mod scouting;
@@ -344,6 +345,8 @@ pub struct Game {
     pub sensors: sensors::Network,
     pub plague: plague::Watch,
     pub drill: strata::Drill,
+    pub atlas: atlas::Atlas,
+    pub compass: atlas::Compass,
     pub storms: livestorm::Storms,
     pub restoration: restoration::Nursery,
     pub scout: scouting::Scout,
@@ -571,6 +574,8 @@ impl Game {
             sensors: Default::default(),
             plague: Default::default(),
             drill: Default::default(),
+            atlas: Default::default(),
+            compass: Default::default(),
             storms: Default::default(),
             restoration: Default::default(),
             scout: Default::default(),

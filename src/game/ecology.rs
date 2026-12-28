@@ -278,6 +278,7 @@ impl Game {
         news.extend(self.organ_news(left));
         news.extend(self.garden_news(left));
         news.extend(self.station_news(left));
+        news.extend(self.atlas_news(left));
         news.extend(green);
         self.chronicle(format!("Retorno. {}", news.join(" ")));
         news

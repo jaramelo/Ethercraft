@@ -60,7 +60,7 @@ pub const fn max_stack(id: u16) -> u16 {
     if crate::tools::tool(id).is_some()
         || matches!(
             id,
-            crate::codices::RELIC_GOPHER_TABLET | crate::codices::RELIC_ENOCH_ASTROLABE | crate::tools::ORE_DETECTOR | crate::comfort::ROD | crate::comfort::FORK..=crate::comfort::MODULE_SOCIAL | crate::comfort::CORE_DRILL
+            crate::codices::RELIC_GOPHER_TABLET | crate::codices::RELIC_ENOCH_ASTROLABE | crate::tools::ORE_DETECTOR | crate::comfort::ROD | crate::comfort::FORK..=crate::comfort::MODULE_SOCIAL | crate::comfort::CORE_DRILL | crate::comfort::BIO_COMPASS
                 | crate::tools::DRONE_FIRST..=crate::tools::DRONE_LAST
         )
     {
@@ -382,6 +382,7 @@ pub fn tooltip(stack: crate::inventory::Stack) -> String {
         }
         crate::comfort::BIOFUNGICIDE => text.push_str("\nUso (botão direito) sobre terra doente: para uma praga das plantas que se espalha. Antes é preciso estudar a praga, colhendo 5 plantas na borda doente.\nPragas grandes pedem até 4 doses."),
         crate::comfort::CORE_DRILL => text.push_str("\nUso (botão direito): fique 6 s parado sobre terra natural. A sonda tira uma coluna de 60 m e lê o que já aconteceu ali: incêndios, pragas, cinza, ruínas próximas.\nMostra vazios e minérios, prevê o próximo evento e, com três furos a pelo menos 250 m um do outro, acha a origem das camadas. Gasta 8% da bateria."),
+        crate::comfort::BIO_COMPASS => text.push_str("\nNa mão, aponta para a fonte de um cheiro: colônias a até 1,8 km, animais a 120 m (também debaixo da terra), gigantes a 4 km ou plantas doentes a 1,2 km. A chuva reduz o alcance à metade.\nUso (botão direito): troca o que ela procura."),
         crate::comfort::RECALL_FLARE => text.push_str("
 Uso (botão direito) debaixo da terra: fique parado 2 s e suba à superfície logo acima.
 Reutilizável; gasta 20% da bateria do traje."),

@@ -1,4 +1,11 @@
 # STATUS (23/12/2026)
+- **Atlas vivo e bússola biológica (28/12/2026; bateria completa com a arte real: 855 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - `game/atlas.rs` e `rendering/atlas_ui.rs`: os lugares visitados ficam num mapa com o estado em que estavam e a estimativa de hoje, tirada das regras de cada sistema; ver `docs/ATLAS.md`;
+  - voltar e conferir uma mudança vale XP e entra na crônica; o retorno de uma viagem diz o que deve ter mudado;
+  - Bússola biológica (item 984): aponta para colônias, animais, gigantes ou plantas doentes; a chuva atrapalha;
+  - `minimap.rs` divide com o atlas o desenho do relevo em segundo plano;
+  - saves antigos abrem; protocolo de rede igual (`/12`);
+  - **falta:** o atlas não é dividido entre amigos; de outros mundos só mostra quantos lugares há; a dica da bússola encosta no chat em telas de 1280 px; FPS não medido em GPU real.
 - **Jardins de terraformação abandonados (28/12/2026; worldgen v18, a dos universos novos; bateria completa com a arte real: 851 passaram, só a v8 de `frozen_terrain` falha, como antes; v0 a v17 intocadas):**
   - `universe/terragarden.rs` e `game/terragarden.rs`: jardins com torres, estufas e oito canteiros, deixados no meio por causa da guerra, do solo doente ou do frio; ver `docs/JARDINS_V18.md`;
   - o núcleo conta por que pararam e retoma o projeto do ponto em que estava, pela rede de restauração que já existia; completo, indica o próximo jardim;

@@ -517,7 +517,7 @@ impl Game {
     }
 
     /// Everything that moves: a key, its middle and its name.
-    fn living(&self, tells_foes: bool) -> Vec<(u64, DVec3, String)> {
+    pub(super) fn living(&self, tells_foes: bool) -> Vec<(u64, DVec3, String)> {
         let middle = |feet: DVec3, size: f64| feet + feet.normalize_or_zero() * size * 0.5;
         let fauna = self.biosphere.animals.iter().filter(|a| a.active && !a.motion.dead()).map(|a| (a.spawn.id, middle(a.position, a.spawn.species.size_m), a.spawn.species.name.clone()));
         let exo = self.exo.creatures.iter().map(|c| (c.key, middle(c.position, c.size), crate::universe::exobio::get(c.id).name.to_owned()));

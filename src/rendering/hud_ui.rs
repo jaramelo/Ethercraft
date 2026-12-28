@@ -27,6 +27,7 @@ pub enum HudCommand {
 /// egui context + winit bridge + wgpu renderer for the dock HUD.
 pub struct HudUi {
     minimap: super::minimap::Minimap,
+    atlas: super::atlas_ui::AtlasView,
     ctx: egui::Context,
     state: egui_winit::State,
     renderer: egui_wgpu::Renderer,
@@ -703,6 +704,7 @@ impl HudUi {
         let renderer = egui_wgpu::Renderer::new(device, format, None, 1);
         Self {
             minimap: super::minimap::Minimap::new(),
+            atlas: super::atlas_ui::AtlasView::new(),
             ctx,
             state,
             renderer,
@@ -1682,6 +1684,7 @@ impl HudUi {
                         });
                     }
                     super::vesper_ui::show(ui, game);
+                    self.atlas.show(ui, game);
                     super::restoration_ui::show(ui, game);
                     super::plague_ui::show(ui, game);
                     super::strata_ui::show(ui, game);
@@ -2238,7 +2241,7 @@ impl HudUi {
                         });
                     });
             }
-            if let Some(hint) = game.scout_hint().or_else(|| game.ore_detector_hint()).or_else(|| game.fork_hint()).or_else(|| game.drill_hint()) {
+            if let Some(hint) = game.scout_hint().or_else(|| game.ore_detector_hint()).or_else(|| game.fork_hint()).or_else(|| game.drill_hint()).or_else(|| game.compass_hint()) {
                 // Over the hotbar: the top belongs to Vesper.
                 egui::Area::new(egui::Id::new("ore_detector"))
                     .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -182.0])
