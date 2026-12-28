@@ -130,6 +130,11 @@ pub struct Memory {
     /// Magnetic mountains felt, and what their needles grew.
     #[serde(default)]
     pub surveys: Vec<crate::game::lodestone::Survey>,
+    /// Forests taken by a parasite, and up to when each chunk was.
+    #[serde(default)]
+    pub grips: Vec<crate::game::strangler::Grip>,
+    #[serde(default)]
+    pub taken: Vec<crate::game::petrify::Crust>,
     /// Land that the rain turned to stone, and up to when.
     #[serde(default)]
     pub crusts: Vec<crate::game::petrify::Crust>,

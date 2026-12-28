@@ -32,6 +32,7 @@ impl Game {
         changed += self.tick_hill(dt, chunks);
         changed += self.tick_petrify(dt, chunks);
         changed += self.tick_lodestone(dt, chunks);
+        changed += self.tick_strangler(dt, chunks);
         self.tick_echo(dt, chunks);
         self.tick_sensors(dt, chunks);
         self.tick_scout(dt, chunks);

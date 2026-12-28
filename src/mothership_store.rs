@@ -331,6 +331,10 @@ pub fn apply_carried(game: &mut Game, save: &MothershipSave) {
     game.progress.memory.dossiers.truncate(crate::fieldlab::MAX_DOSSIERS);
     game.progress.memory.crusts.retain(|c| c.year.is_finite());
     game.progress.memory.crusts.truncate(crate::game::petrify::MAX_CRUSTS);
+    game.progress.memory.grips.retain(crate::game::strangler::Grip::valid);
+    game.progress.memory.grips.truncate(crate::game::strangler::MAX_GRIPS);
+    game.progress.memory.taken.retain(|c| c.year.is_finite());
+    game.progress.memory.taken.truncate(crate::game::strangler::MAX_TAKEN);
     game.progress.memory.surveys.retain(crate::game::lodestone::Survey::valid);
     game.progress.memory.surveys.truncate(crate::game::lodestone::MAX_SURVEYS);
     game.progress.memory.annals.retain(crate::game::tell::Annal::valid);

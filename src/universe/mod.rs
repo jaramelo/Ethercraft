@@ -49,6 +49,7 @@ pub mod ruins_v9;
 pub mod seed_world;
 pub mod species;
 pub mod quakes;
+pub mod strangler;
 pub mod succession;
 pub mod star_system;
 pub mod taxonomy;

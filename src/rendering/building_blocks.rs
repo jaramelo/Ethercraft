@@ -42,6 +42,10 @@ pub const PETRIFIED_WOOD: u16 = 1179;
 pub const PETRIFIED_LEAVES: u16 = 1180;
 /// The rock of `universe::lodestone`.
 pub const MAGNETITE: u16 = 1181;
+/// The parasite of `universe::strangler`.
+pub const PARASITE_LEAVES: u16 = 1182;
+pub const HOLLOW_TRUNK: u16 = 1183;
+pub const MOTHER_ROOT: u16 = 1184;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
@@ -74,6 +78,9 @@ pub enum Style {
     StoneWood,
     StoneLeaves,
     Magnetite,
+    ParasiteLeaves,
+    HollowTrunk,
+    MotherRoot,
 }
 
 /// The sixteen dyes, with the mineral that serves as each pigment.
@@ -206,6 +213,9 @@ pub fn defs() -> &'static [Def] {
         push("Madeira petrificada".into(), rgb([128, 112, 102]), Style::StoneWood, "Rochas");
         push("Folhas petrificadas".into(), rgb([214, 204, 182]), Style::StoneLeaves, "Rochas");
         push("Magnetita".into(), rgb([70, 72, 88]), Style::Magnetite, "Rochas");
+        push("Folhas de dona-da-mata".into(), rgb([198, 62, 78]), Style::ParasiteLeaves, "Agricultura");
+        push("Tronco oco".into(), rgb([146, 122, 98]), Style::HollowTrunk, "Construção · Madeira");
+        push("Raiz-mãe".into(), rgb([236, 116, 74]), Style::MotherRoot, "Agricultura");
         out
     })
 }
@@ -273,7 +283,7 @@ pub fn family(id: u16) -> Option<crate::crafting::Family> {
         Style::Lamp => F::Carbon,
         Style::Suspicious | Style::DisplayCase | Style::Plaque => F::Sediment,
         Style::StoneWood | Style::StoneLeaves | Style::Magnetite => F::Rock,
-        Style::ReserveMark => F::Organic,
+        Style::ReserveMark | Style::ParasiteLeaves | Style::HollowTrunk | Style::MotherRoot => F::Organic,
         Style::Composter | Style::Hive | Style::MushroomBed | Style::Hydroponic | Style::Artisan | Style::Painting | Style::Banner => F::Organic,
     })
 }
@@ -322,6 +332,9 @@ pub fn material(id: u16) -> Option<MaterialDef> {
         Style::StoneWood => (4.0, 0.45, 0.0, 0.0),
         Style::StoneLeaves => (1.2, 0.8, 0.0, 0.0),
         Style::Magnetite => (5.0, 0.32, 0.75, 0.0),
+        Style::ParasiteLeaves => (0.3, 0.9, 0.0, 0.0),
+        Style::HollowTrunk => (1.2, 0.85, 0.0, 0.0),
+        Style::MotherRoot => (6.0, 0.5, 0.0, 0.7),
     };
     let hardness = id.checked_sub(OWN_PLANKS_FIRST).and_then(|k| crate::orchard::WOODS.get(usize::from(k))).map_or(hardness, |w| w.hardness);
     Some(MaterialDef {
@@ -586,6 +599,24 @@ fn pixel(d: &Def, x: i32, y: i32, h: &dyn Fn(i32, i32, u64) -> f32) -> (f32, u8)
             let vein = (x + y * 2 + (h(x / 3, y / 3, 42) * 4.0) as i32).rem_euclid(13) == 0;
             (if vein { 1.45 } else { 0.70 + grain * 0.42 + n * 0.08 }, 255)
         }
+        Style::ParasiteLeaves => {
+            // Narrow leaves in tufts, with small pale flowers.
+            let (a, b) = ((x + y).rem_euclid(5), (x - y).rem_euclid(5));
+            let flower = h(x / 2, y / 2, 61) > 0.92;
+            (if flower { 1.55 } else if a == 0 || b == 0 { 0.62 } else { 0.86 + n * 0.3 }, 255)
+        }
+        Style::HollowTrunk => {
+            // Dry fibres with holes where the parasite went in.
+            let grain = h(x, y / 6, 62);
+            let hole = (x - 5).pow(2) + (y - 6).pow(2) <= 4 || (x - 11).pow(2) + (y - 11).pow(2) <= 3;
+            (if hole { 0.22 } else { 0.68 + grain * 0.4 + n * 0.08 }, 255)
+        }
+        Style::MotherRoot => {
+            // Thick veins that shine around a dark middle.
+            let r = (x - 8).pow(2) + (y - 8).pow(2);
+            let vein = (x - 8).abs() == (y - 8).abs() || x == 8 || y == 8;
+            (if r <= 5 { 0.35 } else if vein { 1.5 } else { 0.72 + n * 0.2 }, 255)
+        }
         Style::Magnetite => {
             // Plates of dark crystal with bright edges, like the octahedra it
             // grows in.
@@ -756,6 +787,7 @@ pub fn recipes() -> &'static [crate::crafting::Recipe] {
         add(RESTORATION, 1, vec![exact(crate::tools::IRON_INGOT, 2), exact(crate::tools::COPPER_INGOT, 1), exact(crate::voxel::block::GLASS, 2), exact(crate::voxel::block::PLANKS, 2)]);
         add(super::spring_blocks::TRAVERTINE, 1, vec![exact(PETRIFIED_LEAVES, 4)]);
         add(crate::tools::IRON_LUMP, 1, vec![exact(MAGNETITE, 2)]);
+        add(crate::voxel::block::PLANKS, 1, vec![exact(HOLLOW_TRUNK, 1)]);
         add(RESERVE_MARK, 1, vec![exact(crate::voxel::block::PLANKS, 4), exact(crate::tools::IRON_INGOT, 1)]);
         add(COMPOSTER, 1, vec![exact(crate::voxel::block::PLANKS, 5)]);
         add(hive + 2, 1, vec![exact(crate::tools::IRON_INGOT, 1), exact(crate::voxel::block::GLASS, 2), exact(crate::tools::WATER, 1)]);
@@ -799,6 +831,7 @@ mod tests {
         assert_eq!(style(PLAQUE), Some(Style::Plaque));
         assert_eq!((style(PETRIFIED_WOOD), style(PETRIFIED_LEAVES)), (Some(Style::StoneWood), Some(Style::StoneLeaves)));
         assert_eq!(style(MAGNETITE), Some(Style::Magnetite));
+        assert_eq!([PARASITE_LEAVES, HOLLOW_TRUNK, MOTHER_ROOT].map(style), [Some(Style::ParasiteLeaves), Some(Style::HollowTrunk), Some(Style::MotherRoot)]);
         assert_eq!((id_of("Tábuas de espiralheira"), id_of("Tábuas de palafita")), (Some(OWN_PLANKS_FIRST), Some(SEISMOGRAPH - 1)));
         assert!(last_id() < FIRST_ID + 200, "fits the reserved range");
     }
@@ -812,7 +845,7 @@ mod tests {
             let pixels = art(material(id).unwrap().texture_index).expect("texture");
             assert_eq!(pixels.len(), (super::super::blocks_textures::TEX_SIZE * super::super::blocks_textures::TEX_SIZE * 4) as usize);
             // Suspicious earth and old plaques are only found, never made.
-            assert!(matches!(id, SUSPICIOUS | PLAQUE | PETRIFIED_WOOD | PETRIFIED_LEAVES | MAGNETITE) || recipes().iter().any(|r| r.result == id), "{} has a recipe", item.name);
+            assert!(matches!(id, SUSPICIOUS | PLAQUE | PETRIFIED_WOOD | PETRIFIED_LEAVES | MAGNETITE | PARASITE_LEAVES | HOLLOW_TRUNK | MOTHER_ROOT) || recipes().iter().any(|r| r.result == id), "{} has a recipe", item.name);
         }
         for r in recipes() {
             for i in r.ingredients {

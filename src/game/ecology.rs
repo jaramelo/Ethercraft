@@ -284,6 +284,7 @@ impl Game {
         news.extend(self.hill_news(left));
         news.extend(self.stone_news(left));
         news.extend(self.lode_news(left));
+        news.extend(self.woods_news(left));
         news.extend(self.station_news(left));
         news.extend(self.atlas_news(left));
         news.extend(self.lab_news(left));

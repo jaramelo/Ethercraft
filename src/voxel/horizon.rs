@@ -274,6 +274,13 @@ fn woods(cells: &mut [Column], base: i64, generator: &PlanetGenerator, radius: f
     }
 }
 
+/// Trunks and crowns, also those that years turned to something else: taken
+/// for ground, a crown would be a slab with walls down to the soil.
+fn of_a_tree(id: u16) -> bool {
+    use crate::rendering::building_blocks::{HOLLOW_TRUNK, PARASITE_LEAVES, PETRIFIED_LEAVES, PETRIFIED_WOOD};
+    matches!(id, BARK | FOLIAGE | HOLLOW_TRUNK | PARASITE_LEAVES | PETRIFIED_LEAVES | PETRIFIED_WOOD)
+}
+
 /// What players built or raised above the ground, on top of the samples.
 /// shortcut: blocks taken away do not show from afar, sample the edited column itself if pits and felled woods matter.
 pub fn apply_edits(s: &mut Samples, key: Key, planet: u64, edited: &[ChunkPos], store: &DeltaStore) {
@@ -293,7 +300,7 @@ pub fn apply_edits(s: &mut Samples, key: Key, planet: u64, edited: &[ChunkPos], 
         }
         let Ok(edits) = store.load(planet, *pos) else { continue };
         for (index, voxel) in edits {
-            if !voxel.is_solid() || matches!(voxel.id, BARK | FOLIAGE | super::block::CROP) {
+            if !voxel.is_solid() || voxel.id == super::block::CROP || of_a_tree(voxel.id) {
                 continue;
             }
             let index = usize::from(index);
@@ -685,6 +692,13 @@ mod tests {
         let ground = at.length().round();
         let peak = at.normalize() * (ground.max(high(&plain)) + 60.5);
         let (pos, xyz) = grid.cell(peak);
+        // A crown changed by the years is still a crown, not ground.
+        let before = high(&plain);
+        for id in [crate::rendering::building_blocks::PARASITE_LEAVES, crate::rendering::building_blocks::PETRIFIED_LEAVES] {
+            store.edit_many(planet.seed, pos, &[(xyz, Voxel { id, orientation: 0, state_data: 0 })]).unwrap();
+            apply_edits(&mut s, key, planet.seed, &store.list(planet.seed).unwrap(), &store);
+            assert_eq!(high(&mesh(&s, key, grid, &registry, origin)), before);
+        }
         store.edit_many(planet.seed, pos, &[(xyz, Voxel { id: super::super::block::GLASS, orientation: 0, state_data: 0 })]).unwrap();
         apply_edits(&mut s, key, planet.seed, &store.list(planet.seed).unwrap(), &store);
         assert!(Key::over(pos).any(|k| k == key));

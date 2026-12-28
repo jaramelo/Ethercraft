@@ -1,4 +1,12 @@
 # STATUS (23/12/2026)
+- **Dona-da-mata, um superparasita vegetal (28/12/2026; bateria completa com a arte real: 929 passaram, nenhuma falha; geração dos mapas intocada):**
+  - `universe/strangler.rs` e `game/strangler.rs`: em florestas dos mundos v20 um parasita avança de uma raiz-mãe por décadas; ver `docs/DONA_DA_MATA.md`;
+  - depois de 20 anos as árvores vivem dele: cortar a raiz cedo salva a mata, cortar tarde a derruba, e uma nova cresce em 30 anos;
+  - colmeias rendem mais entre as flores dele; matá-lo tarde tira comida dos animais da região;
+  - blocos novos: folhas de dona-da-mata (1182), tronco oco (1183) e raiz-mãe (1184); criativo: `/tp parasita`;
+  - corrigido junto (`voxel/horizon.rs`): copas mudadas pelo parasita ou pela chuva de pedra viravam paredões no horizonte;
+  - saves antigos abrem; protocolo de rede `/18`; universos v19 e anteriores não mudam;
+  - **falta:** o horizonte mostra a mata original até o terreno carregar; colmeias e fome dos animais só conferidas em teste; não jogado em duas máquinas reais; não medido em GPU real.
 - **Montanhas magnéticas, worldgen v20 (28/12/2026; bateria completa com a arte real: 924 passaram, nenhuma falha; terrenos v0 a v19 intocados):**
   - `universe/lodestone.rs`: uma agulha grande de magnetita (bloco 1181) e umas 40 em volta, com veios de ferro; só em universos novos; ver `docs/MONTANHAS_MAGNETICAS_V20.md`;
   - `game/lodestone.rs`: a bússola se desvia em até 520 m, e três leituras dela marcam a fonte no mapa; o detector de minério enxerga menos ali;

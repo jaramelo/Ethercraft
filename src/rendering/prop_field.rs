@@ -31,6 +31,8 @@ pub struct PropRequest {
     pub shine: f64,
     /// Land that crops of old laboratories hold.
     pub fields: std::sync::Arc<[crate::universe::feral::Field]>,
+    /// A forest held by a parasite, and when its root was cut.
+    pub held: Option<(crate::universe::strangler::Region, Option<f64>)>,
     /// Plants of the ship's garden that went back to the ground.
     pub stands: std::sync::Arc<[crate::memorial::Stand]>,
     /// Land that restoration stations look after, and what they planted.
@@ -128,6 +130,7 @@ impl PropField {
                     crate::universe::heavens::flower(&mut props, request.planet, request.bloom);
                     crate::universe::feral::overrun(&mut props, &request.fields, &request.tended);
                     crate::universe::petrify::smother(&mut props, request.planet, request.radius, anchor, request.year);
+                    crate::universe::strangler::shade(&mut props, request.held, request.year);
                     crate::universe::livestorm::light(&mut props, request.shine);
                     let grid = crate::voxel::cubesphere::Grid::new(request.radius);
                     // Every object, solid rocks included, sits on the real

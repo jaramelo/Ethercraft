@@ -41,10 +41,11 @@ pub enum Kind {
     Hill,
     Stone,
     Lode,
+    Woods,
 }
 
 impl Kind {
-    pub const ALL: [Self; 13] = [Self::Cave, Self::Nest, Self::Organ, Self::Garden, Self::Clearing, Self::Works, Self::Wonder, Self::Spring, Self::Route, Self::Crop, Self::Hill, Self::Stone, Self::Lode];
+    pub const ALL: [Self; 14] = [Self::Cave, Self::Nest, Self::Organ, Self::Garden, Self::Clearing, Self::Works, Self::Wonder, Self::Spring, Self::Route, Self::Crop, Self::Hill, Self::Stone, Self::Lode, Self::Woods];
 
     pub const fn label(self) -> &'static str {
         match self {
@@ -61,6 +62,7 @@ impl Kind {
             Self::Hill => "Colinas de ruínas",
             Self::Stone => "Matas de pedra",
             Self::Lode => "Montanhas magnéticas",
+            Self::Woods => "Donas-da-mata",
         }
     }
 }
@@ -196,6 +198,17 @@ impl Game {
                 let green = plot.map_or_else(|| g.wild(year).count_ones(), |q| (q.at(year * YEAR_S).plants * f64::from(terragarden::BEDS) + 1e-6) as u32);
                 Some((green, format!("{green} de {} canteiros verdes", terragarden::BEDS)))
             }
+            Kind::Woods => {
+                use crate::universe::strangler::{self, Tree};
+                let r = strangler::at(&self.generator, radius, at)?;
+                let cut = self.progress.memory.grips.iter().find(|g| g.planet == planet && g.hash == r.hash).and_then(|g| g.cut);
+                Some(match r.tree(r.center, year, cut) {
+                    Tree::Bare => (1000, "raiz cortada, troncos secos de pé".into()),
+                    Tree::Fallen => (1001, "raiz cortada, clareira".into()),
+                    Tree::Recovered | Tree::Returned => (1002, "mata livre de novo".into()),
+                    _ => ((r.reach(year) / 10.0) as u32, format!("parasita em {:.0} m; {:.0}% vive dele", r.reach(year), r.held_share(year) * 100.0)),
+                })
+            }
             Kind::Lode => {
                 let l = lodestone::at(&self.generator, radius, at)?;
                 Some((l.turns(year).rem_euclid(2) as u32, format!("a bússola aponta {}", if l.draws(year) { "para ela" } else { "para longe dela" })))
@@ -266,6 +279,10 @@ impl Game {
         }
         if let Some(g) = self.yard.as_ref().map(|y| y.at).filter(|g| g.base.distance(me) < WALKED_M) {
             out.push(page(Kind::Garden, g.hash, g.base, "Jardim abandonado".into()));
+        }
+        if let Some(r) = self.strangling.region.filter(|r| r.age(me, year) >= 0.0) {
+            let up = r.center.normalize();
+            out.push(page(Kind::Woods, r.hash, up * self.generator.surface_radius(to_core(up), radius), "Dona-da-mata".into()));
         }
         if let Some(l) = self.magnetism.lode.as_ref().filter(|l| l.base.distance(me) < 60.0) {
             out.push(page(Kind::Lode, l.hash, l.base, "Montanha magnética".into()));

@@ -32,6 +32,7 @@ pub mod plague;
 pub mod feral;
 pub mod fieldwork;
 pub mod memorial;
+pub mod strangler;
 pub mod strata;
 pub mod atlas;
 pub mod livestorm;
@@ -362,6 +363,7 @@ pub struct Game {
     pub warden: reserve::Warden,
     pub digs: tell::Digs,
     pub magnetism: lodestone::Magnetism,
+    pub strangling: strangler::Strangling,
     pub petrifying: petrify::Petrifying,
     pub lab: fieldlab::Lab,
     pub restoration: restoration::Nursery,
@@ -599,6 +601,7 @@ impl Game {
             warden: Default::default(),
             digs: Default::default(),
             magnetism: Default::default(),
+            strangling: Default::default(),
             petrifying: Default::default(),
             lab: Default::default(),
             restoration: Default::default(),

@@ -143,6 +143,7 @@ impl Viewport {
                 tended: game.restoration.care.clone(),
                 sick: game.unwell(),
                 fields: game.feral.fields.clone(),
+                held: game.held_woods(),
                 stands: game.groves.stands.clone(),
                 greens: game.restoration.greens.clone(),
             });
