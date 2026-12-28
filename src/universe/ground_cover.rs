@@ -95,7 +95,7 @@ pub fn discover_with(memo: &mut Memo, seed: u64, radius: f64, anchor: DVec3) -> 
                 let read = || {
                     let surface = generator.surface_radius(core, radius);
                     let home = d * surface;
-                    if grid.owner(home) != face || super::resonance::claims(&generator, radius, home) || super::terragarden::claims(&generator, radius, home) {
+                    if grid.owner(home) != face || super::resonance::claims(&generator, radius, home) || super::terragarden::claims(&generator, radius, home) || super::tell::claims(&generator, radius, home) {
                         return None;
                     }
                     Some(Ground {

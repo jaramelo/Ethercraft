@@ -157,7 +157,8 @@ impl Game {
         let (planet, year) = (self.planet.seed, self.world_year());
         let up = at.normalize();
         let floor = chunks.ground_below(up, at.length(), &self.generator, self.planet.radius_m);
-        if self.natural(chunks, up * (floor - 0.1)).is_none() {
+        let hill = self.hill_under(up * (floor + 0.5));
+        if hill.is_none() && self.natural(chunks, up * (floor - 0.1)).is_none() {
             self.chat.print("Aqui o chão foi feito por alguém, e a sonda não lê nada. Procure terra natural.");
             return;
         }
@@ -178,14 +179,14 @@ impl Game {
                 self.progress.xp += NEW_LAYER_XP;
             }
         }
-        self.tell_core(&core, deep);
+        self.tell_core(&core, deep, hill);
         if strata::sources(&self.progress.memory.cores, planet).len() > before {
             self.tell_sources();
         }
     }
 
-    fn tell_core(&mut self, core: &Core, deep: bool) {
-        let mut parts = Vec::new();
+    fn tell_core(&mut self, core: &Core, deep: bool, hill: Option<String>) {
+        let mut parts: Vec<String> = hill.into_iter().collect();
         if let Some((_, from, tall)) = core.depths().find(|(id, _, tall)| *id == 0 && *tall >= 2) {
             parts.push(format!("há um vazio de {tall} m a {from} m de profundidade"));
         }

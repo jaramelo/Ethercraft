@@ -35,6 +35,8 @@ pub const WEATHER_STATION: u16 = 1175;
 pub const RESTORATION: u16 = 1176;
 /// Marks land where nobody hunts or digs (see `reserve`).
 pub const RESERVE_MARK: u16 = 1177;
+/// Tells of the people who lived in one layer of a hill (see `universe::tell`).
+pub const PLAQUE: u16 = 1178;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
@@ -63,6 +65,7 @@ pub enum Style {
     WeatherStation,
     Restoration,
     ReserveMark,
+    Plaque,
 }
 
 /// The sixteen dyes, with the mineral that serves as each pigment.
@@ -191,6 +194,7 @@ pub fn defs() -> &'static [Def] {
         push("Estação ambiental".into(), rgb([206, 220, 226]), Style::WeatherStation, "Ciência");
         push("Estação de restauração".into(), rgb([150, 190, 120]), Style::Restoration, "Ciência");
         push("Marco de reserva".into(), rgb([196, 160, 96]), Style::ReserveMark, "Ciência");
+        push("Placa de época".into(), rgb([150, 118, 70]), Style::Plaque, "Arqueologia");
         out
     })
 }
@@ -256,7 +260,7 @@ pub fn family(id: u16) -> Option<crate::crafting::Family> {
         Style::Textile | Style::Planks => F::Organic,
         Style::Metal | Style::Grate | Style::Seismograph | Style::WeatherStation | Style::Restoration => F::Metal,
         Style::Lamp => F::Carbon,
-        Style::Suspicious | Style::DisplayCase => F::Sediment,
+        Style::Suspicious | Style::DisplayCase | Style::Plaque => F::Sediment,
         Style::ReserveMark => F::Organic,
         Style::Composter | Style::Hive | Style::MushroomBed | Style::Hydroponic | Style::Artisan | Style::Painting | Style::Banner => F::Organic,
     })
@@ -302,6 +306,7 @@ pub fn material(id: u16) -> Option<MaterialDef> {
         Style::Painting | Style::Banner => (0.8, 0.90, 0.0, 0.0),
         Style::Suspicious => (1.0, 0.95, 0.0, 0.0),
         Style::DisplayCase => (3.0, 0.15, 0.0, 0.0),
+        Style::Plaque => (6.0, 0.35, 0.6, 0.0),
     };
     let hardness = id.checked_sub(OWN_PLANKS_FIRST).and_then(|k| crate::orchard::WOODS.get(usize::from(k))).map_or(hardness, |w| w.hardness);
     Some(MaterialDef {
@@ -560,6 +565,13 @@ fn pixel(d: &Def, x: i32, y: i32, h: &dyn Fn(i32, i32, u64) -> f32) -> (f32, u8)
             let slot = y >= 12 && x.rem_euclid(4) == 1;
             (if window && sprout { 1.25 } else if window { 0.24 } else if slot { 0.35 } else { 0.72 + n * 0.06 }, 255)
         }
+        Style::Plaque => {
+            // Worn bronze: a rim, a sign on top and four lines of writing.
+            let rim = x == 0 || x == 15 || y == 0 || y == 15;
+            let sign = (3..=5).contains(&y) && (6..=9).contains(&x) && (y == 4 || x == 7 || x == 8);
+            let text = y >= 7 && y <= 13 && y % 2 == 1 && (2..=13).contains(&x) && (x * 7 + y * 5) % 11 != 0;
+            (if rim { 0.55 } else if sign { 1.45 } else if text { 0.40 } else { 0.92 + n * 0.12 }, 255)
+        }
         Style::ReserveMark => {
             // A pale paw burnt into a framed board.
             let frame = x <= 1 || x >= 14 || y <= 1 || y >= 14;
@@ -747,6 +759,7 @@ mod tests {
         assert_eq!(style(WEATHER_STATION), Some(Style::WeatherStation));
         assert_eq!(style(RESTORATION), Some(Style::Restoration));
         assert_eq!(style(RESERVE_MARK), Some(Style::ReserveMark));
+        assert_eq!(style(PLAQUE), Some(Style::Plaque));
         assert_eq!((id_of("Tábuas de espiralheira"), id_of("Tábuas de palafita")), (Some(OWN_PLANKS_FIRST), Some(SEISMOGRAPH - 1)));
         assert!(last_id() < FIRST_ID + 200, "fits the reserved range");
     }
@@ -759,8 +772,8 @@ mod tests {
             assert!(crate::items::is_placeable(id), "{}", item.name);
             let pixels = art(material(id).unwrap().texture_index).expect("texture");
             assert_eq!(pixels.len(), (super::super::blocks_textures::TEX_SIZE * super::super::blocks_textures::TEX_SIZE * 4) as usize);
-            // Suspicious earth is only found in ruins, never made.
-            assert!(id == SUSPICIOUS || recipes().iter().any(|r| r.result == id), "{} has a recipe", item.name);
+            // Suspicious earth and old plaques are only found, never made.
+            assert!(matches!(id, SUSPICIOUS | PLAQUE) || recipes().iter().any(|r| r.result == id), "{} has a recipe", item.name);
         }
         for r in recipes() {
             for i in r.ingredients {

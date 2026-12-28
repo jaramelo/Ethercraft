@@ -329,6 +329,8 @@ pub fn apply_carried(game: &mut Game, save: &MothershipSave) {
     game.progress.memory.digs.truncate(crate::fieldwork::MAX_DIGS);
     game.progress.memory.dossiers.retain(crate::fieldlab::Dossier::valid);
     game.progress.memory.dossiers.truncate(crate::fieldlab::MAX_DOSSIERS);
+    game.progress.memory.annals.retain(crate::game::tell::Annal::valid);
+    game.progress.memory.annals.truncate(crate::game::tell::MAX_ANNALS);
     game.progress.memory.atlas.retain(crate::game::atlas::Place::valid);
     game.progress.memory.atlas.truncate(crate::game::atlas::MAX_PLACES);
     game.progress.vesper_modules.retain(|id| crate::game::scouting::Module::of(*id).is_some());

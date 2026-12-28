@@ -209,7 +209,7 @@ impl Game {
     pub fn visit_garden(&mut self) -> String {
         let radius = self.planet.radius_m;
         let Some(g) = terragarden::closest(&self.generator, radius, self.astronaut) else {
-            return "Nenhum jardim abandonado neste mundo (só em universos v18, em mundos rochosos com ar).".into();
+            return "Nenhum jardim abandonado neste mundo (só em universos v18 ou mais novos, em mundos rochosos com ar).".into();
         };
         let up = g.world(DVec3::new(30.0, 0.0, 0.0)).normalize();
         self.astronaut = up * (self.generator.surface_radius(to_core(up), radius) + 2.0);

@@ -10,7 +10,7 @@ use crate::{
     universe::{
         builders, formations, foodweb, landmarks_v9, megaslots, resonance,
         succession::{self, Stage, Upset},
-        terragarden,
+        tell, terragarden,
         underworld::Community,
     },
     vesper::Mood,
@@ -38,10 +38,11 @@ pub enum Kind {
     Spring,
     Route,
     Crop,
+    Hill,
 }
 
 impl Kind {
-    pub const ALL: [Self; 10] = [Self::Cave, Self::Nest, Self::Organ, Self::Garden, Self::Clearing, Self::Works, Self::Wonder, Self::Spring, Self::Route, Self::Crop];
+    pub const ALL: [Self; 11] = [Self::Cave, Self::Nest, Self::Organ, Self::Garden, Self::Clearing, Self::Works, Self::Wonder, Self::Spring, Self::Route, Self::Crop, Self::Hill];
 
     pub const fn label(self) -> &'static str {
         match self {
@@ -55,6 +56,7 @@ impl Kind {
             Self::Spring => "Fontes",
             Self::Route => "Rotas de migração",
             Self::Crop => "Cultivos fugidos",
+            Self::Hill => "Colinas de ruínas",
         }
     }
 }
@@ -190,6 +192,17 @@ impl Game {
                 let green = plot.map_or_else(|| g.wild(year).count_ones(), |q| (q.at(year * YEAR_S).plants * f64::from(terragarden::BEDS) + 1e-6) as u32);
                 Some((green, format!("{green} de {} canteiros verdes", terragarden::BEDS)))
             }
+            Kind::Hill => {
+                let t = tell::near(&self.generator, radius, at, 200.0).into_iter().find(|t| t.hash == p.key)?;
+                let known = self.progress.memory.annals.iter().find(|a| a.planet == planet && a.hash == p.key);
+                let (read, stage) = known.map_or((0, 0), |a| (a.read.count_ones(), u32::from(a.stage(year))));
+                let state = match stage {
+                    0 => format!("{read} de {} placas lidas", t.layers().len()),
+                    1 => "posto de estudo com um cômodo".into(),
+                    _ => "posto de estudo com três cômodos".into(),
+                };
+                Some((stage << 4 | read, state))
+            }
             Kind::Clearing => {
                 let s = succession::near(planet, radius, at, 0.0).into_iter().find(|s| s.hash == p.key)?;
                 let stage = s.stage(year);
@@ -240,6 +253,10 @@ impl Game {
         }
         if let Some(g) = self.yard.as_ref().map(|y| y.at).filter(|g| g.base.distance(me) < WALKED_M) {
             out.push(page(Kind::Garden, g.hash, g.base, "Jardim abandonado".into()));
+        }
+        for t in tell::near(&self.generator, radius, me, WALKED_M) {
+            let at = t.position(crate::voxel::cubesphere::Grid::new(radius), (0, 0, tell::RISE));
+            out.push(page(Kind::Hill, t.hash, at, "Colina de ruínas".into()));
         }
         if self.environment.living {
             let open = succession::near(planet, radius, me, 0.0).into_iter().find(|s| s.covers(me) && s.stage(year) != Stage::Mature);

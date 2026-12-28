@@ -25,6 +25,7 @@ mod genetics;
 pub mod herd;
 pub mod echo;
 pub mod resonance;
+pub mod tell;
 pub mod terragarden;
 pub mod plague;
 pub mod feral;
@@ -357,6 +358,7 @@ pub struct Game {
     pub compass: atlas::Compass,
     pub storms: livestorm::Storms,
     pub warden: reserve::Warden,
+    pub digs: tell::Digs,
     pub lab: fieldlab::Lab,
     pub restoration: restoration::Nursery,
     pub scout: scouting::Scout,
@@ -591,6 +593,7 @@ impl Game {
             compass: Default::default(),
             storms: Default::default(),
             warden: Default::default(),
+            digs: Default::default(),
             lab: Default::default(),
             restoration: Default::default(),
             scout: Default::default(),

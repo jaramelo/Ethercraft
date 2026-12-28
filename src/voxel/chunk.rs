@@ -164,6 +164,8 @@ impl ChunkData {
         crate::universe::resonance::stamp(&mut chunk, pos, generator, radius_m);
         // v18 abandoned gardens; a seed check elsewhere.
         crate::universe::terragarden::stamp(&mut chunk, pos, generator, radius_m);
+        // v19 hills made of cities; a seed check elsewhere.
+        crate::universe::tell::stamp(&mut chunk, pos, generator, radius_m);
         for (y, row) in owned.iter().enumerate() {
             for (x, cell) in row.iter().enumerate() {
                 if !cell {

@@ -1,4 +1,11 @@
 # STATUS (23/12/2026)
+- **Colinas de ruínas, worldgen v19 (28/12/2026; bateria completa com a arte real: 910 passaram, nenhuma falha; terrenos v0 a v18 intocados):**
+  - `universe/tell.rs`: de três a cinco cidades, uma construída sobre a outra, com época, fim e camada de entulho próprios; só em universos novos; ver `docs/COLINAS_V19.md`;
+  - `game/tell.rs`: a Placa de época (bloco 1178) conta quem morou ali e por que acabou; a descida de cada camada está sob pedregulho; baús em todas e relíquia na mais funda;
+  - lida a história inteira, 25 anos depois alguém conserta um cômodo do alto, e aos 60 são três; o que o jogador construiu fica;
+  - aparece na ficha de campo, no atlas, na sonda de testemunhos, na crônica e nas notícias da volta; criativo: `/tp colina`;
+  - saves antigos abrem; protocolo de rede `/15`; v18 e v19 congeladas em `frozen_terrain.rs`;
+  - **falta:** as placas lidas não são divididas entre amigos; ninguém aparece trabalhando no posto; o drone de arqueologia não faz a planta da colina; não medido em GPU real.
 - **Laboratório portátil (28/12/2026; bateria completa com a arte real: 901 passaram, nenhuma falha; geração dos mapas intocada):**
   - `fieldlab.rs` e `game/fieldlab.rs`: o item 986 analisa o que está na mira (rocha, planta, inseto, tecido animal, líquido ou ar) com os números que o próprio mundo já usa; ver `docs/LABORATORIO_PORTATIL.md`;
   - cada leitura paga naquele mundo: mais elementos da rocha, mais colheita, colmeias mais rápidas, bicho que deixa chegar perto, eletrólise e oxigênio mais baratos;

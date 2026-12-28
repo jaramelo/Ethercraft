@@ -58,6 +58,7 @@ impl Game {
                 self.tend_refuge();
                 self.find_organ();
                 self.find_garden();
+                self.find_hill();
                 self.teach_echo();
             }
             let ctx = self.audio_context();

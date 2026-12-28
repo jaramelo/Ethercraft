@@ -27,13 +27,13 @@ fn terrain(version: u8) -> u64 {
 /// Index = version. 0 to 12 were checked against the release of 2026-12-22.
 /// Never update a value to make this pass: a mismatch means old saves would
 /// open on different land.
-const FROZEN: [u64; 19] = [
+const FROZEN: [u64; 20] = [
     0xe55c1d97752b62b0, 0xe55c1d97752b62b0, 0x15a91acdea9f1856, 0x4a422073e41d677,
     0xd81600ccaa64ea85, 0x2786903e31999682, 0x2786903e31999682, 0x8134845a70fd0891,
     0x7c63662f0bb734eb, 0x34bc7e05212e7a7f, 0xa6ea2067ce0ce54f, 0xc9de80c89872b15b,
     0x32b234def1738b8a, 0x5a18c5080679a500, 0x2ae3f029fcbd1f8b,
     0xadbc8104a8d0ea79, 0x7f6cdc5029d040, 0x314de4c26bd709ab,
-    0x1afea8568d7ce938,
+    0x1afea8568d7ce938, 0xa5b12db105724d17,
 ];
 
 #[test]
@@ -140,4 +140,40 @@ fn v18_gardens_keep_their_voxels() {
     }
     println!("GARDEN {h:#x}");
     assert_eq!(h, 0x6c4dc7fdfc6f97dd);
+}
+
+/// Hills made of cities are what v19 added: one of each depth, from the top
+/// to the founders.
+#[test]
+fn v19_hills_keep_their_voxels() {
+    use super::tell::{self, Tell, RISE};
+    let mut h = 0x7E44_u64;
+    let mut left = vec![3, 4, 5];
+    let worlds = (0..).flat_map(|s| StarSystem::generate_version(mix64(s ^ 0x5445), 19, true).planets).filter(|p| p.landable());
+    for world in worlds {
+        let generator = PlanetGenerator::new(world.seed);
+        let grid = Grid::new(world.radius_m);
+        for t in tell::near(&generator, world.radius_m, glam::DVec3::X, 9000.0) {
+            let depth = t.layers().len();
+            let Some(i) = left.iter().position(|n| *n == depth) else { continue };
+            left.swap_remove(i);
+            let mut chunks: Vec<_> = [-20, 0, 20]
+                .into_iter()
+                .flat_map(|x| [-20, 0, 20].map(|y| (x, y)))
+                .flat_map(|(x, y)| [RISE + 3, Tell::floor_of(depth - 1)].map(|z| t.cell(grid, (x, y, z)).chunk))
+                .collect();
+            chunks.sort_by_key(|p| (p.x, p.y, p.z));
+            chunks.dedup();
+            for pos in chunks {
+                for v in ChunkData::generate(pos, &generator, world.radius_m).voxels() {
+                    h = mix64(h ^ (u64::from(v.id) << 16) ^ (u64::from(v.orientation) << 8) ^ u64::from(v.state_data));
+                }
+            }
+        }
+        if left.is_empty() {
+            break;
+        }
+    }
+    println!("HILL {h:#x}");
+    assert_eq!(h, 0xbb1c3baf435edbab);
 }

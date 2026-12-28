@@ -127,6 +127,9 @@ pub struct Memory {
     /// Beds of abandoned gardens as last laid (see `game::terragarden`).
     #[serde(default)]
     pub gardens: Vec<crate::game::terragarden::Tended>,
+    /// Hills of ruins whose plaques were read (see `game::tell`).
+    #[serde(default)]
+    pub annals: Vec<crate::game::tell::Annal>,
     /// Breeds made by choosing parents (see `lineage`).
     #[serde(default)]
     pub breeds: Vec<crate::lineage::Breed>,
