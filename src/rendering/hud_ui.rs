@@ -2317,16 +2317,19 @@ impl HudUi {
             if show_crosshair {
                 if game.swimming {
                     egui::Area::new(egui::Id::new("swim_controls"))
-                        .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -125.0])
-                        .show(ctx, |ui| {
+                        .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -136.0])
+                        .show(ctx, |ui| egui::Frame::none().fill(egui::Color32::from_black_alpha(150)).inner_margin(egui::Margin::symmetric(8.0, 4.0)).rounding(4.0).show(ui, |ui| {
                             let key = |k: &str| match game.keymap.now(k).as_str() {
                                 "Space" => "Espaço".to_string(),
                                 "ShiftLeft" => "Shift".to_string(),
                                 "ControlLeft" => "Ctrl".to_string(),
                                 other => other.to_string(),
                             };
+                            if let Some(bath) = game.bath_reading() {
+                                ui.label(bath);
+                            }
                             ui.small(format!("Nado: {} + {} acelera · {} sobe · {} desce", key("ControlLeft"), key("W"), key("Space"), key("ShiftLeft")));
-                        });
+                        }));
                 }
                 let ready = game.attack_readiness();
                 if ready < 1.0 {

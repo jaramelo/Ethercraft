@@ -36,7 +36,28 @@ pub const CUTTING_CASE: u16 = 985;
 /// Reads rock, plants, insects, tissue, liquids and air (see `game::fieldlab`).
 pub const PORTABLE_LAB: u16 = 986;
 
-pub const GOODS: [(u16, &str, &str); 16] = [
+/// Takes a liquid of another world home, and what is in it then (see
+/// `game::brine`).
+pub const FLASK: u16 = 987;
+pub const FLASK_METHANE: u16 = 988;
+pub const FLASK_NITROGEN: u16 = 989;
+pub const FLASK_AMMONIA: u16 = 990;
+pub const FLASK_ACID: u16 = 991;
+pub const FLASK_SULFUR: u16 = 992;
+
+/// The full flask of a liquid; none where another vessel is needed.
+pub fn flask_of(liquid: u16) -> Option<u16> {
+    Some(match liquid {
+        271 => FLASK_METHANE,
+        272 => FLASK_NITROGEN,
+        274 => FLASK_ACID,
+        276 => FLASK_SULFUR,
+        277 => FLASK_AMMONIA,
+        _ => return None,
+    })
+}
+
+pub const GOODS: [(u16, &str, &str); 22] = [
     (SLEEPING_BAG, "Saco de dormir", "Sobrevivência"),
     (RECALL_FLARE, "Sinalizador de retorno", "Sobrevivência"),
     (ROD, "Vara de pesca", "Ferramentas"),
@@ -53,14 +74,20 @@ pub const GOODS: [(u16, &str, &str); 16] = [
     (BIO_COMPASS, "Bússola biológica", "Ferramentas"),
     (CUTTING_CASE, "Estojo de mudas", "Ferramentas"),
     (PORTABLE_LAB, "Laboratório portátil", "Ferramentas"),
+    (FLASK, "Frasco amostrador", "Ferramentas"),
+    (FLASK_METHANE, "Frasco de metano", "Recursos"),
+    (FLASK_NITROGEN, "Frasco de nitrogênio", "Recursos"),
+    (FLASK_AMMONIA, "Frasco de amônia", "Recursos"),
+    (FLASK_ACID, "Frasco de ácido", "Recursos"),
+    (FLASK_SULFUR, "Frasco de enxofre", "Recursos"),
 ];
 
 pub fn is_comfort(id: u16) -> bool {
-    matches!(id, SLEEPING_BAG | RECALL_FLARE | ROD..=PORTABLE_LAB)
+    matches!(id, SLEEPING_BAG | RECALL_FLARE | ROD..=FLASK_SULFUR)
 }
 
 pub fn family(id: u16) -> Option<Family> {
-    is_comfort(id).then_some(if matches!(id, RECALL_FLARE | FORK..=MODULE_SOCIAL | CORE_DRILL | BIO_COMPASS | PORTABLE_LAB) { Family::Metal } else { Family::Organic })
+    is_comfort(id).then_some(if matches!(id, RECALL_FLARE | FORK..=MODULE_SOCIAL | CORE_DRILL | BIO_COMPASS | PORTABLE_LAB..=FLASK_SULFUR) { Family::Metal } else { Family::Organic })
 }
 
 pub fn recipes() -> &'static [Recipe] {
@@ -81,7 +108,13 @@ pub fn recipes() -> &'static [Recipe] {
         let drill = vec![exact(crate::tools::IRON_INGOT, 3), exact(crate::items::HARVEST_BASE + 3, 1), exact(crate::voxel::block::GLASS, 1)];
         let case = vec![exact(crate::voxel::block::PLANKS, 2), exact(crate::items::HARVEST_BASE, 2), exact(crate::voxel::block::GLASS, 1)];
         let lab = vec![exact(crate::fabrication::SPECTRO_SENSOR, 1), exact(crate::fabrication::CIRCUIT_BOARD, 1), exact(crate::voxel::block::GLASS, 2), exact(crate::tools::IRON_INGOT, 1)];
+        let flask = vec![exact(crate::voxel::block::GLASS, 2), exact(crate::tools::IRON_INGOT, 1)];
+        let feed = vec![exact(FLASK_AMMONIA, 1), exact(crate::items::HARVEST_BASE, 1)];
         vec![
+            Recipe { result: FLASK, amount: 3, tier: 1, ingredients: Box::leak(flask.into_boxed_slice()) },
+            Recipe { result: FERTILIZER, amount: 4, tier: 1, ingredients: Box::leak(feed.into_boxed_slice()) },
+            Recipe { result: crate::fabrication::SULFURIC_ACID, amount: 1, tier: 1, ingredients: Box::leak(vec![exact(FLASK_ACID, 1)].into_boxed_slice()) },
+            Recipe { result: crate::fabrication::el::S, amount: 2, tier: 1, ingredients: Box::leak(vec![exact(FLASK_SULFUR, 1)].into_boxed_slice()) },
             Recipe { result: PORTABLE_LAB, amount: 1, tier: 1, ingredients: Box::leak(lab.into_boxed_slice()) },
             Recipe { result: CUTTING_CASE, amount: 1, tier: 1, ingredients: Box::leak(case.into_boxed_slice()) },
             Recipe { result: BIO_COMPASS, amount: 1, tier: 1, ingredients: Box::leak(nose.into_boxed_slice()) },

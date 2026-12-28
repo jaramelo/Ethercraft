@@ -65,6 +65,7 @@ mod recall;
 pub mod relativity;
 mod succession;
 pub mod bot;
+pub mod brine;
 mod builders;
 pub mod drone;
 pub mod marks;
@@ -256,6 +257,9 @@ pub struct Game {
     /// In-game QA bot (`/bot on`). Runtime only; never saved.
     pub bot: Option<bot::Bot>,
     pub swimming: bool,
+    /// What the torso is in.
+    pub torso_liquid: Option<u16>,
+    pub brine: brine::Brine,
     pub thermal_bath: bool,
     pub eye_liquid: Option<u16>,
     pub guard_timer: f64,
@@ -522,6 +526,8 @@ impl Game {
             bot: None,
             geoscan_timer: 0.0,
             swimming: false,
+            torso_liquid: None,
+            brine: Default::default(),
             thermal_bath: false,
             eye_liquid: None,
             guard_timer: 0.0,
@@ -1665,6 +1671,7 @@ impl Game {
             self.feedback_bursts.push((self.astronaut + up * 0.7, [0.55, 0.72, 0.95]));
         }
         self.swimming = torso.is_some();
+        self.torso_liquid = torso.map(|v| v.id);
         if self.swimming && eye.is_none() {
             let up = self.astronaut.normalize_or_zero();
             let flat = self.foot_velocity - up * self.foot_velocity.dot(up);

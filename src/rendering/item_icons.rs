@@ -48,7 +48,7 @@ fn tool_icon(id: u16) -> Option<egui::ColorImage> {
 /// Rod, fish and fertiliser, drawn on the same 24x24 grid as the tools.
 fn field_icon(id: u16) -> Option<egui::ColorImage> {
     use crate::comfort::{BIOFUNGICIDE, BIO_COMPASS, CORE_DRILL, CUTTING_CASE, FERTILIZER, FISH, FORK, GRILLED_FISH, MODULE_ANALYSIS, MODULE_SCOUTING, MODULE_SOCIAL, MODULE_UPKEEP, PORTABLE_LAB, ROD};
-    if !(ROD..=PORTABLE_LAB).contains(&id) {
+    if !(ROD..=crate::comfort::FLASK_SULFUR).contains(&id) {
         return None;
     }
     let mut image = egui::ColorImage::new([ICON_SIZE; 2], egui::Color32::TRANSPARENT);
@@ -150,6 +150,17 @@ fn field_icon(id: u16) -> Option<egui::ColorImage> {
                         Some(if (u as i32 * 3 + v as i32 * 5).rem_euclid(7) == 0 { [206, 246, 150] } else { [104, 190, 84] })
                     } else {
                         (neck || flask).then_some([196, 222, 230])
+                    }
+                }
+                // A steel bottle with a window that shows what is inside.
+                crate::comfort::FLASK..=crate::comfort::FLASK_SULFUR => {
+                    let fill = [[40, 48, 56], [172, 132, 74], [190, 222, 250], [186, 224, 204], [186, 214, 60], [240, 168, 40]][usize::from(id - crate::comfort::FLASK)];
+                    if (-9.0..-6.0).contains(&v) && u.abs() <= 2.0 {
+                        Some([72, 84, 98])
+                    } else if (-6.0..=8.0).contains(&v) && u.abs() <= 5.0 {
+                        Some(if u.abs() <= 2.0 && (-3.0..=5.0).contains(&v) { fill } else if u <= -4.0 { [206, 216, 224] } else { [146, 158, 170] })
+                    } else {
+                        None
                     }
                 }
                 MODULE_SCOUTING..=MODULE_SOCIAL => {

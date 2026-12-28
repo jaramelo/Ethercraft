@@ -268,6 +268,12 @@ struct Output { @builtin(position) position: vec4<f32>, @location(0) clip: vec2<
         let fog_rgb = vec3(air.axis_e.w,air.axis_u.w,air.axis_n.w);
         let band = 1.0-smoothstep(-0.02,0.14,vertical);
         color = mix(color,fog_rgb,band);
+        // Under a liquid: as thick as the fog on the terrain, along the way
+        // up to the surface.
+        if air.stellar.w > 1.0 {
+            let path = (air.stellar.w-1.0)/max(vertical,0.05);
+            color = mix(fog_rgb,color,exp(-0.035*path));
+        }
     }
     return vec4(color,1.0);
 }

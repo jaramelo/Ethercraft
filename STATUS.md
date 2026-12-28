@@ -1,4 +1,12 @@
 # STATUS (23/12/2026)
+- **Líquidos exóticos com física própria (28/12/2026; bateria completa com a arte real: 937 passaram, nenhuma falha; geração dos mapas intocada):**
+  - `universe/liquid.rs`: densidade, viscosidade e temperatura de cada líquido; ver `docs/LIQUIDOS_EXOTICOS.md`;
+  - `game/brine.rs`: no metano, no nitrogênio e na amônia o corpo afunda e o frio gasta bateria; na salmoura, no ácido, no enxofre e na lava ele boia; a água não mudou;
+  - objetos caídos boiam ou afundam conforme o líquido; ácido gasta a ferramenta na mão;
+  - Frasco amostrador (987) e cinco frascos cheios (988 a 992): combustível, adubo, ácido, enxofre, e nitrogênio que endurece lava; criativo: `/tp mar`;
+  - corrigido junto (`viewport_frame.rs`, `atmosphere.wgsl`, defeito antigo, também na água): debaixo do líquido o céu aparecia limpo, com nuvens; agora some na cor do líquido conforme a profundidade;
+  - vale para universos antigos; saves antigos abrem; protocolo de rede `/19`;
+  - **falta:** animais e veículos ainda tratam todo líquido como água; na partida automática a subida foi forçada pela cena (com a tecla, só em teste); poças só conferidas em teste; não jogado em duas máquinas reais; não medido em GPU real.
 - **Dona-da-mata, um superparasita vegetal (28/12/2026; bateria completa com a arte real: 929 passaram, nenhuma falha; geração dos mapas intocada):**
   - `universe/strangler.rs` e `game/strangler.rs`: em florestas dos mundos v20 um parasita avança de uma raiz-mãe por décadas; ver `docs/DONA_DA_MATA.md`;
   - depois de 20 anos as árvores vivem dele: cortar a raiz cedo salva a mata, cortar tarde a derruba, e uma nova cresce em 30 anos;

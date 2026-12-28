@@ -241,6 +241,11 @@ pub fn discover(generator: &PlanetGenerator, radius: f64, near: DVec3) -> Vec<Fo
 impl Formation {
     /// Override only inside the local shape. Brine has a thermal state byte;
     /// nearby geology never claims that a spring guarantees precious metal.
+    /// The liquid that fills it, if it is a pool of one.
+    pub fn liquid(&self) -> Option<u16> {
+        (self.prismatic && !self.dry).then(|| self.kind.palette().fluid)
+    }
+
     pub fn voxel(self, p: DVec3) -> Option<Voxel> {
         let up = self.center.normalize();
         let delta = p - self.center;

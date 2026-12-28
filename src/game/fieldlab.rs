@@ -454,7 +454,9 @@ impl Game {
             }
             Matter::Water => {
                 let l = liquid::get(s.id as u16)?;
-                Some(if l.dps > 0.0 { format!("Perigoso: tira {:.0} de vida por segundo sem proteção.", l.dps) } else { "Não machuca quem entra.".into() })
+                let n = liquid::nature(l.id);
+                let harm = if l.dps > 0.0 { format!("Perigoso: tira {:.0} de vida por segundo sem proteção.", l.dps) } else { "Não machuca quem entra.".into() };
+                Some(format!("{:.0} kg/m³, {}. {harm}", n.density_kg_m3, n.describe()))
             }
             Matter::Air => Some(planet_rules::air_verdict(&self.planet).into()),
             _ => None,

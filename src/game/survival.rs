@@ -24,6 +24,9 @@ impl Game {
         if stack.count > 0 && stack.id == crate::comfort::PORTABLE_LAB {
             return self.use_portable_lab();
         }
+        if stack.count > 0 && matches!(stack.id, crate::comfort::FLASK | crate::comfort::FLASK_NITROGEN) {
+            return self.use_flask();
+        }
         if let Some(done) = self.use_biofungicide() {
             return done;
         }

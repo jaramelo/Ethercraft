@@ -320,6 +320,20 @@ impl Viewport {
             crate::simulation::environment::Weather::ElectricStorm => 0.8,
             crate::simulation::environment::Weather::IonStorm => 0.35,
         };
+        // A diver sees the liquid first and the sky through what is above.
+        let underwater = game.eye_liquid.and_then(crate::universe::liquid::get);
+        let murk = |daylight: f32| underwater.map(|l| l.rgb.map(|c| c * (0.15 + daylight * 0.6)));
+        let sunk = underwater.map_or(0.0, |liquid| {
+            // The surface hides as much from below as it does from above, here
+            // in metres of the fog of the shader.
+            let film = -(1.0 - f64::from(liquid.alpha).min(0.95)).ln() / 0.035;
+            let up = game.position().normalize();
+            game.generator
+                .column(crate::core::math::Vec3d::new(up.x, up.y, up.z), game.planet.radius_m)
+                .liquid()
+                .map_or(1.0, |(_, level)| (level - game.eye_position().length()).clamp(0.2, 500.0))
+                + film
+        }) as f32;
         self.sky.update(
             &self.queue,
             crate::rendering::sky::SkyFrame {
@@ -365,9 +379,10 @@ impl Viewport {
                 // The horizon fades into the terrain fog colour so fully
                 // fogged distant silhouettes disappear into the sky.
                 fog: {
-                    let c = profile.fog_color(daylight, elevation, weather_opacity);
+                    let c = murk(daylight).unwrap_or_else(|| profile.fog_color(daylight, elevation, weather_opacity));
                     let on = !orbit && game.mode != Mode::Mothership;
-                    [c[0], c[1], c[2], if on { 1.0 } else { 0.0 }]
+                    // Above one, the rest is the metres of liquid overhead.
+                    [c[0], c[1], c[2], if on { 1.0 + sunk } else { 0.0 }]
                 },
                 basis: if orbit {
                     (DVec3::X, DVec3::Y, DVec3::Z)
@@ -409,9 +424,8 @@ impl Viewport {
         );
         let mut camera_data = mvp.to_vec();
         let mut sky = profile.fog_color(daylight, elevation, weather_opacity);
-        let underwater = game.eye_liquid.and_then(crate::universe::liquid::get);
-        if let Some(liquid) = underwater {
-            sky = liquid.rgb.map(|c| c * (0.15 + daylight * 0.6));
+        if let Some(murk) = murk(daylight) {
+            sky = murk;
         }
         // What the clouds carry shows in the dark.
         if game.storms.cargo == Some(crate::universe::livestorm::Cargo::Glow) && game.mode != Mode::Mothership {
@@ -975,7 +989,7 @@ impl Viewport {
                         self.horizon.draw(&mut pass, &horizon_seen);
                     }
                     self.sky.draw(&mut pass);
-                    if game.graphics.clouds { self.clouds.draw(&mut pass); }
+                    if game.graphics.clouds && underwater.is_none() { self.clouds.draw(&mut pass); }
                     pass.set_bind_group(0, &self.camera_bind_group, &[]);
                     pass.set_viewport(0.0, 0.0, wide, high, 0.0, 0.5);
                 }

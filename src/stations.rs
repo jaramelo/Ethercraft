@@ -42,6 +42,7 @@ pub fn burn_seconds(id: u16) -> f64 {
     match id {
         tools::RTG_CELL => 120.0,
         tools::COAL_LUMP => 60.0,
+        crate::comfort::FLASK_METHANE => 90.0,
         130 | crate::voxel::block::PLANKS => 15.0,
         _ if crate::orchard::heartwood(id).is_some() => crate::orchard::heartwood(id).map_or(0.0, |w| w.burn_s),
         _ if family_of(id) == Some(Family::Carbon) => 20.0,
