@@ -43,7 +43,7 @@ pub fn at(planet: u64, biome: u16, kind: PropKind, p: DVec3, hash: u64) -> u64 {
     mix64(region ^ (niche.clamp(0.0, 0.999) * NICHES) as u64 ^ 0x5350_4543).max(1)
 }
 
-fn rgb565(h: f64, s: f64, v: f64) -> u16 {
+pub(super) fn rgb565(h: f64, s: f64, v: f64) -> u16 {
     let c = |k: f64| {
         let t = ((h + k).rem_euclid(1.0) * 6.0 - 3.0).abs() - 1.0;
         v * (1.0 - s + s * t.clamp(0.0, 1.0))

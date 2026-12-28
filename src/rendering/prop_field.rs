@@ -29,6 +29,8 @@ pub struct PropRequest {
     /// What living storms left: newcomers, and the share that shines.
     pub sown: std::sync::Arc<[crate::universe::livestorm::Sown]>,
     pub shine: f64,
+    /// Land that crops of old laboratories hold.
+    pub fields: std::sync::Arc<[crate::universe::feral::Field]>,
     /// Land that restoration stations look after, and what they planted.
     pub tended: std::sync::Arc<[crate::restoration::Care]>,
     /// Land that a disease crosses.
@@ -121,6 +123,7 @@ impl PropField {
                     props.extend(crate::game::restoration::sward(request.planet, request.radius, &request.greens, anchor, &props));
                     crate::universe::livestorm::sow(&mut props, request.planet, &request.sown);
                     crate::universe::heavens::flower(&mut props, request.planet, request.bloom);
+                    crate::universe::feral::overrun(&mut props, &request.fields, &request.tended);
                     crate::universe::livestorm::light(&mut props, request.shine);
                     let grid = crate::voxel::cubesphere::Grid::new(request.radius);
                     // Every object, solid rocks included, sits on the real

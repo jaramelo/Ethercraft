@@ -139,6 +139,9 @@ pub struct Memory {
     /// Sick land, spores and what is known of them (see `plague`).
     #[serde(default)]
     pub plague: crate::plague::Archive,
+    /// Crops of old laboratories studied and contained (see `game::feral`).
+    #[serde(default)]
+    pub feral: Vec<crate::game::feral::Study>,
     /// Cores drilled out of the ground (see `strata`).
     #[serde(default)]
     pub cores: Vec<crate::strata::Core>,

@@ -141,7 +141,8 @@ impl Viewport {
                 sown: game.storms.sown.clone(),
                 shine: game.storms.glow,
                 tended: game.restoration.care.clone(),
-                sick: game.plague.scars.clone(),
+                sick: game.unwell(),
+                fields: game.feral.fields.clone(),
                 greens: game.restoration.greens.clone(),
             });
         }

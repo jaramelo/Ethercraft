@@ -45,7 +45,7 @@ impl Game {
     pub fn cover_version(&self) -> usize {
         // Each year is a new state of the patches that grow back.
         let year = self.world_year() as usize;
-        self.harvested.len().wrapping_add((self.cover_epoch as usize).wrapping_mul(1_000_003)).wrapping_add(year.wrapping_mul(7_368_787)).wrapping_add(self.restoration.stamp.wrapping_mul(15_485_863)).wrapping_add(self.plague.stamp.wrapping_mul(49_979_687)).wrapping_add(self.bloom_stamp().wrapping_mul(32_452_843)).wrapping_add(self.storm_stamp().wrapping_mul(67_867_967))
+        self.harvested.len().wrapping_add((self.cover_epoch as usize).wrapping_mul(1_000_003)).wrapping_add(year.wrapping_mul(7_368_787)).wrapping_add(self.restoration.stamp.wrapping_mul(15_485_863)).wrapping_add(self.plague.stamp.wrapping_mul(49_979_687)).wrapping_add(self.feral.stamp.wrapping_mul(86_028_121)).wrapping_add(self.bloom_stamp().wrapping_mul(32_452_843)).wrapping_add(self.storm_stamp().wrapping_mul(67_867_967))
     }
 }
 

@@ -37,10 +37,11 @@ pub enum Kind {
     Wonder,
     Spring,
     Route,
+    Crop,
 }
 
 impl Kind {
-    pub const ALL: [Self; 9] = [Self::Cave, Self::Nest, Self::Organ, Self::Garden, Self::Clearing, Self::Works, Self::Wonder, Self::Spring, Self::Route];
+    pub const ALL: [Self; 10] = [Self::Cave, Self::Nest, Self::Organ, Self::Garden, Self::Clearing, Self::Works, Self::Wonder, Self::Spring, Self::Route, Self::Crop];
 
     pub const fn label(self) -> &'static str {
         match self {
@@ -53,6 +54,7 @@ impl Kind {
             Self::Wonder => "Maravilhas",
             Self::Spring => "Fontes",
             Self::Route => "Rotas de migração",
+            Self::Crop => "Cultivos fugidos",
         }
     }
 }
@@ -198,6 +200,12 @@ impl Game {
                 let on = known.unwrap_or_else(|| crate::automata::Works::wild(planet, p.key)).at(year * YEAR_S).powered();
                 Some((u32::from(on), if on { "máquinas ligadas" } else { "tudo apagado" }.into()))
             }
+            Kind::Crop => {
+                let crop = crate::universe::feral::Crop::of(planet, p.key)?;
+                let known = self.progress.memory.works.iter().find(|w| w.planet == planet && w.site == p.key).copied();
+                let reach = crop.reach(&known.unwrap_or_else(|| crate::automata::Works::wild(planet, p.key)).at(year * YEAR_S));
+                Some(((reach / 20.0).ceil() as u32, if reach > 0.0 { format!("{reach:.0} m tomados em volta") } else { "contido".into() }))
+            }
             // The season turns too often to be news.
             Kind::Route => {
                 let today = self.ecology_day();
@@ -243,6 +251,9 @@ impl Game {
                     _ => "Clareira de praga",
                 };
                 out.push(page(Kind::Clearing, s.hash, s.center.normalize() * me.length(), name.into()));
+            }
+            if let Some(f) = self.field_at(me).filter(|_| plants > 90) {
+                out.push(page(Kind::Crop, f.crop.site, f.scar.center, f.crop.name()));
             }
             if self.herds_moving() && self.passage().is_some() {
                 // Close to a known crossing it is the same way.

@@ -82,7 +82,15 @@ impl Game {
             self.plague.scars = scars.into();
             self.plague.stamp += 1;
         }
-        self.biosphere.sick = self.plague.scars.clone();
+        self.biosphere.sick = self.unwell();
+    }
+
+    /// Land that a disease or an escaped crop holds.
+    pub fn unwell(&self) -> Arc<[Scar]> {
+        if self.feral.scars.is_empty() {
+            return self.plague.scars.clone();
+        }
+        self.plague.scars.iter().chain(self.feral.scars.iter()).copied().collect()
     }
 
     pub(super) fn tick_plague(&mut self, dt: f64) {

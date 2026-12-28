@@ -27,6 +27,7 @@ pub mod echo;
 pub mod resonance;
 pub mod terragarden;
 pub mod plague;
+pub mod feral;
 pub mod strata;
 pub mod atlas;
 pub mod livestorm;
@@ -344,6 +345,7 @@ pub struct Game {
     pub echo: echo::Echo,
     pub sensors: sensors::Network,
     pub plague: plague::Watch,
+    pub feral: feral::Escapes,
     pub drill: strata::Drill,
     pub atlas: atlas::Atlas,
     pub compass: atlas::Compass,
@@ -573,6 +575,7 @@ impl Game {
             echo: Default::default(),
             sensors: Default::default(),
             plague: Default::default(),
+            feral: Default::default(),
             drill: Default::default(),
             atlas: Default::default(),
             compass: Default::default(),
@@ -926,6 +929,7 @@ impl Game {
             return false;
         }
         self.storm_harvest(&prop);
+        self.feral_harvest(&prop);
         self.take_prop(&prop);
         self.progress.xp += 1;
         if !self.inventory.creative {

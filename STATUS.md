@@ -1,4 +1,12 @@
 # STATUS (23/12/2026)
+- **Cultivos fugidos de laboratório (28/12/2026; bateria completa com a arte real: 864 passaram, nenhuma falha; geração dos mapas intocada):**
+  - `universe/feral.rs` e `game/feral.rs`: metade das instalações antigas (ruínas grandes e cidades) dos mundos vivos v14 ou mais novos criou uma planta própria. Com energia, os drones a seguram; quando o núcleo apaga, ela foge e avança por até 240 anos, de 420 a 950 m; ver `docs/CULTIVOS_FUGIDOS.md`;
+  - o avanço sai dos anos sem energia que `automata::Works` já guardava; o campo troca as plantas baixas do lugar e muda os animais (três tipos: cereal, mineradora e lampião);
+  - 5 amostras dizem para que ela foi feita, e a colheita passa a render algo; a ordem nova "Conter o cultivo", no núcleo, faz os drones a arrancarem em até 30 anos; terras restauradas resistem;
+  - aparece no minimapa, no atlas, na página Expedição, no núcleo, nas notícias da volta e na crônica; criativo: `/tp cultivo`;
+  - saves antigos abrem; protocolo de rede `/13`;
+  - **atenção:** universos v14 a v18 já existentes também passam a ter esses campos em volta de ruínas. Nenhum bloco muda, só as plantas baixas e os animais;
+  - **falta:** plantações do jogador e árvores em blocos não são afetadas; os drones não aparecem cortando; não testado entre dois computadores; FPS não medido em GPU real.
 - **Mesmo terreno no Linux e no Windows (28/12/2026; bateria completa com a arte real: 857 passaram, nenhuma falha; terreno do Windows intocado):**
   - a v8 de `frozen_terrain` falhava no Linux desde que o teste existe. Causa: `f64::hypot` chama a biblioteca C, e a do Linux arredonda o último bit de outro jeito; a conta simples `sqrt(a² + b²)` dá exatamente o valor congelado;
   - `core/math.rs` ganhou `same_hypot`, usado em tudo que decide blocos na geração. No Windows continua a mesma chamada de sempre, então nenhum mundo de lá muda; nos outros sistemas vale a conta simples;

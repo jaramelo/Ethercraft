@@ -7,6 +7,7 @@ pub mod resonance;
 pub mod caves;
 pub mod arbor;
 pub mod exobio;
+pub mod feral;
 pub mod exobio_body;
 pub mod exobio_table;
 pub mod megaslots;

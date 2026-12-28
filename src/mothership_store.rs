@@ -319,6 +319,8 @@ pub fn apply_carried(game: &mut Game, save: &MothershipSave) {
     game.progress.memory.scenes.retain(crate::scouting::Scene::valid);
     game.progress.memory.cores.retain(crate::strata::Core::valid);
     game.progress.memory.cores.truncate(crate::strata::MAX_CORES);
+    game.progress.memory.feral.retain(crate::game::feral::Study::valid);
+    game.progress.memory.feral.truncate(crate::game::feral::MAX_STUDIES);
     game.progress.memory.atlas.retain(crate::game::atlas::Place::valid);
     game.progress.memory.atlas.truncate(crate::game::atlas::MAX_PLACES);
     game.progress.vesper_modules.retain(|id| crate::game::scouting::Module::of(*id).is_some());

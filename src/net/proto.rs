@@ -17,7 +17,7 @@ pub const HOST: PlayerId = 0;
 /// Everybody but the sender.
 pub const ALL: PlayerId = 255;
 /// Players of different builds would decode each other's messages wrongly.
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/12");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/13");
 pub const MAX_PLAYERS: usize = 16;
 /// A profile carries a whole hull; nothing else comes close.
 pub const MAX_MESSAGE: usize = 16 << 20;

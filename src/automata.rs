@@ -12,6 +12,10 @@ pub const STORE: f64 = 24.0;
 /// Time to finish one item, and to rebuild a whole site.
 const ITEM_S: f64 = 240.0;
 const REBUILD_S: f64 = 3600.0;
+/// Years without power until an escaped crop holds all the land it can, and
+/// how many of them the drones cut back in one (see `universe::feral`).
+pub const FULL_YEARS: f64 = 240.0;
+const CUT_BACK: f64 = 8.0;
 /// Installations the player can hold; the note of one is never dropped.
 pub const MAX_WORKS: usize = 256;
 
@@ -20,16 +24,19 @@ pub enum Order {
     Fabricate,
     Restore,
     Guard,
+    /// Cut back the crop that got away.
+    Contain,
 }
 
 impl Order {
-    pub const ALL: [Self; 3] = [Self::Fabricate, Self::Restore, Self::Guard];
+    pub const ALL: [Self; 4] = [Self::Fabricate, Self::Restore, Self::Guard, Self::Contain];
 
     pub const fn label(self) -> &'static str {
         match self {
             Self::Fabricate => "Fabricar",
             Self::Restore => "Restaurar",
             Self::Guard => "Vigiar",
+            Self::Contain => "Conter o cultivo",
         }
     }
 
@@ -38,13 +45,14 @@ impl Order {
             Self::Fabricate => "Os drones enchem o depósito com o que esta instalação sabe fazer.",
             Self::Restore => "Os drones reerguem paredes e telhados caídos. Gasta o dobro de energia.",
             Self::Guard => "Os drones atacam criaturas hostis perto do núcleo. Gasta metade da energia.",
+            Self::Contain => "Os drones arrancam o cultivo fugido, da borda para dentro, até não sobrar nada.",
         }
     }
 
     /// Years of charge spent per year.
     pub const fn burn(self) -> f64 {
         match self {
-            Self::Fabricate => 1.0,
+            Self::Fabricate | Self::Contain => 1.0,
             Self::Restore => 2.0,
             Self::Guard => 0.5,
         }
@@ -66,6 +74,9 @@ pub struct Works {
     /// Years without power so far: what the frozen banks went through.
     #[serde(default)]
     pub dark: f64,
+    /// Part of those years that was undone for the escaped crop.
+    #[serde(default)]
+    pub cut: f64,
 }
 
 impl Works {
@@ -84,11 +95,22 @@ impl Works {
             mended: 0.0,
             order: if roll(0x4f52_4445) < 0.7 { Order::Fabricate } else { Order::Guard },
             dark: if charge > 0.0 { 0.0 } else { 30.0 + 500.0 * roll(0x434f_4c44) },
+            cut: 0.0,
         }
     }
 
     pub fn powered(&self) -> bool {
         self.charge > 0.0
+    }
+
+    /// Years of growth of a crop that only the power held back.
+    pub fn grown(&self) -> f64 {
+        (self.dark - self.cut).clamp(0.0, FULL_YEARS)
+    }
+
+    /// Years until the drones are done with it, if they have the energy.
+    pub fn containment_years(&self) -> f64 {
+        self.grown() / CUT_BACK
     }
 
     /// Years left under the present order.
@@ -106,6 +128,7 @@ impl Works {
         match self.order {
             Order::Fabricate => now.goods = (self.goods + ran / ITEM_S).min(STORE),
             Order::Restore => now.mended = (self.mended + ran / REBUILD_S).min(1.0),
+            Order::Contain => now.cut = self.dark - (self.grown() - ran / YEAR_S * CUT_BACK).max(0.0),
             Order::Guard => {}
         }
         now
@@ -127,7 +150,7 @@ impl Works {
     }
 
     pub fn valid(&self) -> bool {
-        self.clock.is_finite() && (0.0..=MAX_CHARGE).contains(&self.charge) && (0.0..=STORE).contains(&self.goods) && (0.0..=1.0).contains(&self.mended) && self.dark.is_finite() && self.dark >= 0.0
+        self.clock.is_finite() && (0.0..=MAX_CHARGE).contains(&self.charge) && (0.0..=STORE).contains(&self.goods) && (0.0..=1.0).contains(&self.mended) && self.dark.is_finite() && self.dark >= 0.0 && (0.0..=self.dark).contains(&self.cut)
     }
 }
 
@@ -136,7 +159,7 @@ mod tests {
     use super::*;
 
     fn note(order: Order, charge: f64) -> Works {
-        Works { planet: 1, site: 2, clock: 50.0, charge, goods: 0.0, mended: 0.0, order, dark: 0.0 }
+        Works { planet: 1, site: 2, clock: 50.0, charge, goods: 0.0, mended: 0.0, order, dark: 0.0, cut: 0.0 }
     }
 
     #[test]
@@ -155,12 +178,12 @@ mod tests {
     #[test]
     fn looking_more_often_changes_nothing() {
         for order in Order::ALL {
-            let w = note(order, 20.0);
+            let w = Works { dark: 90.0, ..note(order, 20.0) };
             for end in [900.0, 5.0e5, 9.0 * YEAR_S, 60.0 * YEAR_S] {
                 let once = w.at(50.0 + end);
                 let often = (1..=64).fold(w, |w, i| w.at(50.0 + end * f64::from(i) / 64.0));
                 assert_eq!(once.powered(), often.powered());
-                assert!((once.charge - often.charge).abs() < 1e-6 && (once.goods - often.goods).abs() < 1e-6 && (once.mended - often.mended).abs() < 1e-6);
+                assert!((once.charge - often.charge).abs() < 1e-6 && (once.grown() - often.grown()).abs() < 1e-6 && (once.goods - often.goods).abs() < 1e-6 && (once.mended - often.mended).abs() < 1e-6);
             }
         }
         let w = note(Order::Fabricate, 5.0);
@@ -186,7 +209,22 @@ mod tests {
         late.feed();
         assert!((late.at(late.clock + 20.0 * YEAR_S).dark - 15.0).abs() < 1e-6);
         let old: Works = ron::from_str("(planet: 1, site: 2, clock: 0.0, charge: 0.0, goods: 0.0, mended: 0.0, order: Guard)").unwrap();
-        assert_eq!(old.dark, 0.0, "older saves open");
+        assert_eq!((old.dark, old.cut), (0.0, 0.0), "older saves open");
+    }
+
+    #[test]
+    fn containment_undoes_centuries_in_decades_and_the_dark_brings_them_back() {
+        let lost = Works { dark: 500.0, ..note(Order::Contain, 60.0) };
+        assert_eq!((lost.grown(), lost.containment_years()), (FULL_YEARS, 30.0));
+        let half = lost.at(50.0 + 15.0 * YEAR_S);
+        assert!((half.grown() - 120.0).abs() < 1e-6 && half.valid());
+        let clean = lost.at(50.0 + 31.0 * YEAR_S);
+        assert!(clean.grown() == 0.0 && clean.powered() && clean.valid());
+        // Another order only holds the line; without power it comes back.
+        let held = Works { order: Order::Guard, ..half }.at(half.clock + 20.0 * YEAR_S);
+        assert!((held.grown() - 120.0).abs() < 1e-6);
+        let again = lost.at(50.0 + 100.0 * YEAR_S);
+        assert!((again.grown() - 40.0).abs() < 1e-6 && again.valid());
     }
 
     #[test]

@@ -21,11 +21,12 @@ impl Game {
     pub fn scar_at(&self, at: DVec3) -> Option<(Scar, Stage)> {
         let mut scars = succession::near(self.planet.seed, self.planet.radius_m, at, 0.0);
         scars.extend_from_slice(&self.plague.scars);
+        scars.extend_from_slice(&self.feral.scars);
         succession::over(&scars, &self.restoration.care, at, self.world_year()).filter(|_| self.environment.living)
     }
 
     /// Enough plants grow here for a patch to show.
-    fn verdant(&self, at: DVec3) -> bool {
+    pub(super) fn verdant(&self, at: DVec3) -> bool {
         use crate::universe::{ground_cover, props::PropKind};
         let ground = at.normalize() * self.generator.surface_radius(to_core(at.normalize()), self.planet.radius_m);
         let cover = ground_cover::discover(self.planet.seed, self.planet.radius_m, ground);
@@ -64,7 +65,8 @@ impl Game {
         if self.mode != Mode::Foot || !self.environment.living || self.creative_flying {
             return;
         }
-        if let Some((scar, stage)) = self.scar_at(self.astronaut) {
+        // An escaped crop is told about by `tick_feral`.
+        if let Some((scar, stage)) = self.scar_at(self.astronaut).filter(|s| !s.0.upset.lasts()) {
             let plants = self.nearby_props.iter().filter(|p| p.kind != crate::universe::props::PropKind::Boulder).count();
             // A front is told about by `tick_plague`.
             let front = stage == Stage::Bare && matches!(scar.upset, Upset::Rust | Upset::Wilt | Upset::Rot);

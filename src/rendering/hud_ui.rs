@@ -1687,6 +1687,7 @@ impl HudUi {
                     self.atlas.show(ui, game);
                     super::restoration_ui::show(ui, game);
                     super::plague_ui::show(ui, game);
+                    super::feral_ui::show(ui, game);
                     super::strata_ui::show(ui, game);
                     super::sensors_ui::show(ui, game);
                     super::herd_ui::show(ui, game);
@@ -1767,7 +1768,10 @@ impl HudUi {
                                 let color = if r.verdict() == "íntegro" { egui::Color32::from_rgb(130, 220, 150) } else { AMBER };
                                 ui.colored_label(color, format!("Ecossistema {} · estabilidade {:.0}% · biomassa {:.0}% · diversidade {:.0}%", r.verdict(), r.stability * 100.0, r.biomass * 100.0, r.diversity * 100.0));
                             }
-                            if let Some((scar, stage)) = game.scar_at(p) {
+                            if let Some(f) = game.field_at(p) {
+                                ui.small(format!("Cultivo fugido: {}, {}.", f.crop.name(), f.crop.design.label()));
+                            }
+                            if let Some((scar, stage)) = game.scar_at(p).filter(|s| !s.0.upset.lasts()) {
                                 ui.small(format!("Sucessão: {}, {} há {:.0} ano(s).", stage.label(), scar.upset.label(), scar.since_at(p, game.world_year()).unwrap_or(0.0)));
                             }
                             if let Some((toward, days)) = game.passage() {
@@ -2817,7 +2821,11 @@ fn core_window(ctx: &egui::Context, game: &mut Game) {
                 return;
             }
             bank_section(ui, game, state.dark, state.powered());
-            for order in Order::ALL {
+            let crop = game.core_crop();
+            if let Some(s) = &crop {
+                super::feral_ui::core_section(ui, s);
+            }
+            for order in Order::ALL.into_iter().filter(|o| *o != Order::Contain || crop.is_some()) {
                 if ui.add_enabled(state.powered(), egui::RadioButton::new(state.order == order, order.label())).clicked() {
                     game.order_core(order);
                 }

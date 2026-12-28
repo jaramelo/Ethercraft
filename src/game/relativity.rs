@@ -318,7 +318,7 @@ mod tests {
     }
 
     fn work(planet: u64, now: f64, years: f64) -> Works {
-        Works { planet, site: 7, clock: now * YEAR_S, charge: years, goods: 0.0, mended: 0.0, order: Order::Fabricate, dark: 0.0 }
+        Works { planet, site: 7, clock: now * YEAR_S, charge: years, goods: 0.0, mended: 0.0, order: Order::Fabricate, dark: 0.0, cut: 0.0 }
     }
 
     fn jump(g: &mut Game, to: GalaxyCell) {

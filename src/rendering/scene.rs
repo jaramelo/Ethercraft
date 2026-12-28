@@ -2678,6 +2678,7 @@ fn add_installation(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: (DVec3, 
         crate::automata::Order::Fabricate => [1.0, 0.72, 0.28],
         crate::automata::Order::Restore => [0.35, 0.95, 0.62],
         crate::automata::Order::Guard => [0.40, 0.72, 1.0],
+        crate::automata::Order::Contain => [0.86, 0.46, 0.80],
     };
     let mut model = |at: DVec3, front: DVec3, parts: &[Part]| {
         let up = at.normalize();

@@ -40,7 +40,8 @@ impl Reading {
             diversity: spread / (numbers.len().max(2) as f64).ln(),
             biomass: mass(&numbers) / mass(&natural).max(1e-9),
             stability: steady as f64 / numbers.len().max(1) as f64,
-            stage: state.1,
+            // A crop that stays is not land growing back.
+            stage: if state.0.lasts() { Stage::Mature } else { state.1 },
             web,
             numbers,
             key,
@@ -271,6 +272,7 @@ impl Game {
         news.extend(self.cave_news(left));
         news.extend(self.scar_news(left));
         news.extend(self.plague_news(left));
+        news.extend(self.feral_news(left));
         news.extend(self.core_news(left));
         news.extend(self.storm_news(left));
         news.extend(self.nest_news(left));

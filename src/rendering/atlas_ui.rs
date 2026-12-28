@@ -26,6 +26,7 @@ fn color(kind: Kind) -> Color32 {
         Kind::Wonder => [226, 130, 206],
         Kind::Spring => [92, 226, 206],
         Kind::Route => [236, 236, 226],
+        Kind::Crop => [220, 116, 204],
     };
     Color32::from_rgb(r, g, b)
 }

@@ -176,6 +176,11 @@ impl Found {
 
 /// The closest site with an installation within `reach_m` of a point.
 pub fn nearest(generator: &PlanetGenerator, radius: f64, near: DVec3, reach_m: f64) -> Option<Found> {
+    within(generator, radius, near, reach_m).into_iter().min_by(|a, b| a.at.distance_squared(near).total_cmp(&b.at.distance_squared(near)))
+}
+
+/// Every site with an installation within `reach_m` of a point.
+pub fn within(generator: &PlanetGenerator, radius: f64, near: DVec3, reach_m: f64) -> Vec<Found> {
     use structures_v10::SiteKind;
     let ruins = ruins_v9::sites_within(generator, radius, near, reach_m)
         .into_iter()
@@ -185,7 +190,7 @@ pub fn nearest(generator: &PlanetGenerator, radius: f64, near: DVec3, reach_m: f
         .into_iter()
         .filter(|s| matches!(s.kind, SiteKind::City | SiteKind::Unique))
         .map(|s| Found { key: s.hash, at: s.center, place: Place::City(s) });
-    ruins.chain(cities).filter(|f| f.at.distance(near) <= reach_m).min_by(|a, b| a.at.distance_squared(near).total_cmp(&b.at.distance_squared(near)))
+    ruins.chain(cities).filter(|f| f.at.distance(near) <= reach_m).collect()
 }
 
 #[cfg(test)]

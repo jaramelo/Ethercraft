@@ -333,7 +333,7 @@ mod tests {
     fn a_report_is_dated_when_it_happened_and_told_once() {
         let planet = Planet::generate(72, 0);
         let mut memory = Memory::default();
-        let work = |charge: f64| Works { planet: planet.seed, site: 9, clock: 2.0 * YEAR_S, charge, goods: 0.0, mended: 0.0, order: Order::Fabricate, dark: 0.0 };
+        let work = |charge: f64| Works { planet: planet.seed, site: 9, clock: 2.0 * YEAR_S, charge, goods: 0.0, mended: 0.0, order: Order::Fabricate, dark: 0.0, cut: 0.0 };
         memory.works.push(work(30.0));
         assert!(reports(&memory, &planet, 2.0, 31.0).is_empty());
         let told = reports(&memory, &planet, 2.0, 100.0);

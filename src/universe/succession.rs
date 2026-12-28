@@ -2,7 +2,7 @@
 //! burns, sickens or is flattened by the wind, and grows back in stages over
 //! the decades. The old trees and the ground itself never change. Nothing is
 //! stored: a place and a year always give the same answer.
-use super::{climate_v10, foodweb::{self, Web}, props::{Prop, PropKind, SOLID_PROP}, species::{BodyPlan, Diet, FaunaSpecies}, v10::{frame, own_cell, unit}};
+use super::{climate_v10, feral::Design, foodweb::{self, Web}, props::{Prop, PropKind, SOLID_PROP}, species::{BodyPlan, Diet, FaunaSpecies}, v10::{frame, own_cell, unit}};
 use crate::{core::seed::{mix64, unit_float}, restoration::{self, Care}};
 use glam::DVec3;
 use std::f64::consts::TAU;
@@ -21,6 +21,8 @@ pub enum Upset {
     Rust,
     Wilt,
     Rot,
+    /// Crops that left an old laboratory and stay (see `feral`).
+    Escaped(Design),
 }
 
 impl Upset {
@@ -32,6 +34,7 @@ impl Upset {
             Self::Rust => "uma praga dos capins",
             Self::Wilt => "uma praga das flores e dos arbustos",
             Self::Rot => "uma praga que mata toda planta baixa",
+            Self::Escaped(_) => "um cultivo fugido de laboratório",
         }
     }
 
@@ -40,8 +43,15 @@ impl Upset {
         match self {
             Self::Rust => matches!(kind, PropKind::Grass | PropKind::Reeds),
             Self::Wilt => matches!(kind, PropKind::Flower | PropKind::Fern | PropKind::Shrub),
+            // It takes their place; the ground is never bare.
+            Self::Escaped(_) => false,
             _ => true,
         }
+    }
+
+    /// Holds its land for as long as it stands, instead of growing over.
+    pub const fn lasts(self) -> bool {
+        matches!(self, Self::Escaped(_))
     }
 
     /// How much an animal feels it, from 0 to 1.
@@ -133,6 +143,12 @@ impl Scar {
         Self { hash, center, upset, reach, spread: Some(spread) }
     }
 
+    /// One that is always as on its first day, for what does not grow over.
+    pub fn lasting(hash: u64, center: DVec3, upset: Upset, reach: f64) -> Self {
+        debug_assert!(upset.lasts());
+        Self { hash, center, upset, reach, spread: None }
+    }
+
     /// Can it touch the ground within `reach` of a place?
     pub fn touches(&self, at: DVec3, reach: f64) -> bool {
         self.center.distance(at) < self.reach + reach
@@ -152,7 +168,7 @@ impl Scar {
 
     /// Years between two strikes; none for what comes only once.
     pub fn every(&self) -> Option<f64> {
-        self.spread.is_none().then(|| self.period())
+        (self.spread.is_none() && !self.upset.lasts()).then(|| self.period())
     }
 
     fn period(&self) -> f64 {
@@ -161,6 +177,9 @@ impl Scar {
 
     /// Years since it was last struck.
     pub fn since(&self, year: f64) -> f64 {
+        if self.upset.lasts() {
+            return 0.0;
+        }
         let period = self.period();
         (year / period + unit(self.hash, 6)).rem_euclid(1.0) * period
     }
@@ -175,7 +194,7 @@ impl Scar {
     }
 
     /// From 0 in the middle to 1 at the ragged edge; none outside.
-    fn depth(&self, at: DVec3) -> Option<f64> {
+    pub fn depth(&self, at: DVec3) -> Option<f64> {
         let d = at.normalize() * self.center.length() - self.center;
         let far = d.length();
         if far > self.reach {
@@ -251,9 +270,24 @@ pub fn grow_back(props: &mut Vec<Prop>, scars: &[Scar], tended: &[Care], year: f
     });
 }
 
+/// What a field of one escaped crop does for an animal: 1 is no change.
+fn grazed(design: Design, a: &FaunaSpecies) -> f64 {
+    let grazes = a.size_m < 2.5 && matches!(a.body, BodyPlan::Grazer | BodyPlan::Hopper);
+    match design {
+        Design::Grain if foodweb::hunts(a) => 1.1,
+        Design::Grain => if grazes { 1.7 } else { 0.45 },
+        Design::Lamp => if a.body == BodyPlan::Glider { 1.6 } else { 0.45 },
+        Design::Metal if a.diet == Diet::Detritivore => 0.6,
+        Design::Metal => 0.2,
+    }
+}
+
 /// What the stage leaves for each kind of a web, on top of `left`.
 pub fn shares(web: &Web, (upset, stage): State, left: &[f64]) -> Vec<f64> {
     web.animals.iter().enumerate().map(|(i, a)| {
+        if let (Upset::Escaped(design), Stage::Bare) = (upset, stage) {
+            return left.get(i).copied().unwrap_or(1.0) * grazed(design, a);
+        }
         let feeds = match stage {
             Stage::Mature => 1.0,
             Stage::Bare if a.diet == Diet::Detritivore => 0.7,
