@@ -271,8 +271,22 @@ impl Game {
         news.extend(self.nest_news(left));
         news.extend(self.refuge_news(left));
         news.extend(self.organ_news(left));
+        news.extend(self.station_news(left));
         self.chronicle(format!("Retorno. {}", news.join(" ")));
         news
+    }
+
+    /// The same reading for any place of this planet.
+    pub(super) fn read_place(&self, at: DVec3) -> Option<Reading> {
+        let planet = self.planet.seed;
+        let biome = self.generator.biome_at(to_core(at));
+        if !crate::universe::formation::v14(planet) || !crate::universe::species::inhabited(planet, biome) {
+            return None;
+        }
+        let place = ecomemory::place(biome.surface_id(), at);
+        let left = self.biosphere.thinned.get(&place).cloned().unwrap_or_default();
+        let stage = self.scar_at(at).map_or(Stage::Mature, |s| s.1);
+        Some(Reading::new((planet, place, self.ecology_day(), left, stage), biome, at))
     }
 
     /// Reading of the region around the player, worked out again only when

@@ -2,7 +2,7 @@
 //! the other players; commands act on the game.
 use crate::{builder::Op, game::Game, voxel::block::Voxel};
 
-pub const COMMANDS: [&str; 43] = [
+pub const COMMANDS: [&str; 44] = [
     "/help",
     "/give",
     "/peso",
@@ -19,6 +19,7 @@ pub const COMMANDS: [&str; 43] = [
     "/anos",
     "/biosfera",
     "/dna",
+    "/tremor",
     "/velocidade",
     "/hotbar",
     "/limpar_inimigos",
@@ -55,7 +56,7 @@ const MAX_LOG: usize = 100;
 const HELP_GROUPS: [(&str, &[&str]); 5] = [
     ("Mundo e jornada", &[
         "/help", "/clear", "/seed", "/coords", "/bioma", "/time", "/clima", "/regra",
-        "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/filo", "/anos", "/biosfera", "/dna", "/velocidade", "/hotbar",
+        "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/filo", "/anos", "/biosfera", "/dna", "/tremor", "/velocidade", "/hotbar",
     ]),
     ("Com amigos", &["/ir", "/expulsar"]),
     ("Itens e mochila", &["/give", "/peso"]),
@@ -374,6 +375,13 @@ fn execute(game: &mut Game, line: &str) -> String {
         "/filo" => game.phylum_command(rest),
         "/biosfera" => creative_only(game).unwrap_or_else(|| game.stock_dome()),
         "/dna" => creative_only(game).unwrap_or_else(|| game.read_all_strands()),
+        "/tremor" => creative_only(game).unwrap_or_else(|| match rest {
+            "" => game.force_quake(5.5),
+            _ => match rest.replace(',', ".").parse::<f64>() {
+                Ok(m) if (3.0..=6.6).contains(&m) => game.force_quake(m),
+                _ => "Use: /tremor 3..6.6 (magnitude)".into(),
+            },
+        }),
         "/anos" => {
             if let Some(no) = creative_only(game) {
                 return no;

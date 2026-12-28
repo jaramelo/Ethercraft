@@ -286,6 +286,22 @@ impl Environment {
         Some((self.sky(next + 0.5, position, base_temperature).0, next - self.time_s))
     }
 
+    /// Sky of one place shift by shift from the present one: when it starts,
+    /// the weather and the extreme event. Empty while something holds it.
+    pub fn forecast(&self, position: [f64; 3], shifts: u32, air_k: impl Fn(f64) -> f64) -> Vec<(f64, Weather, Option<crate::universe::climate_v10::Extreme>)> {
+        if self.weather_lock.is_some() || self.time_frozen {
+            return Vec::new();
+        }
+        let first = (self.time_s / 120.0).floor();
+        (0..=shifts)
+            .map(|k| {
+                let start = (first + f64::from(k)) * 120.0;
+                let (weather, extreme) = self.sky(start + 0.5, position, air_k(start + 0.5));
+                (start, weather, extreme)
+            })
+            .collect()
+    }
+
     pub fn tick(
         &mut self,
         dt: f64,

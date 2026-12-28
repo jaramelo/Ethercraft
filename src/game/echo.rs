@@ -205,7 +205,7 @@ impl Game {
         }
     }
 
-    fn cave_depth(&self) -> f64 {
+    pub(super) fn cave_depth(&self) -> f64 {
         self.generator.surface_radius(to_core(self.astronaut.normalize()), self.planet.radius_m) - self.astronaut.length()
     }
 }

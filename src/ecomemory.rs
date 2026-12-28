@@ -127,6 +127,9 @@ pub struct Memory {
     /// Breeds made by choosing parents (see `lineage`).
     #[serde(default)]
     pub breeds: Vec<crate::lineage::Breed>,
+    /// Seismographs and weather stations left on the ground (see `sensors`).
+    #[serde(default)]
+    pub instruments: Vec<crate::sensors::Instrument>,
     /// Years lived aboard, against `Progress::years` outside.
     #[serde(default)]
     pub ship_years: f64,

@@ -1,4 +1,10 @@
 # STATUS (23/12/2026)
+- **Sismógrafos, estações ambientais e terremotos (28/12/2026; bateria completa com a arte real: só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - `universe/quakes.rs`: terremotos nas falhas e tremores de magma nos 3 dias antes de cada erupção, tirados da semente e do dia, em mundos v10 ou mais novos; o chão não muda; ver `docs/SENSORES.md`;
+  - `sensors.rs` e `game/sensors.rs`: blocos Sismógrafo (1174) e Estação ambiental (1175); três sismógrafos em triângulo acham epicentros, vulcões, ninhos de vermes e rotas de gigantes; a estação prevê o tempo e registra o que atinge a mata, até durante as viagens;
+  - tremor forte derruba pedras em cavernas (agachar protege) e a Vesper avisa antes se houver sismógrafo; painel Rede de sensores em Expedição e marcas no minimapa; criativo: `/tremor`;
+  - saves antigos abrem; protocolo de rede `/8`;
+  - **falta:** o terremoto não abre fissuras nem derruba construções; as criaturas terrestres não reagem a ele, só os bandos de aves; FPS não medido em GPU real.
 - **Cavernas acústicas (28/12/2026; bateria completa com as texturas e os sons reais: 754 passaram, 1 falhou, a v8 em `frozen_terrain`, que já falhava no Linux; geração dos mapas intocada):**
   - `src/acoustics.rs`: raios de som que ricocheteiam nos voxels de verdade, tamanho e notas de uma sala; ver `docs/ECO.md`;
   - `game/echo.rs`: o diapasão batido sob um teto desenha a caverna; na nota da sala o eco vai de 24 a 95 m, contorna curvas, aponta o maior espaço escondido e mostra criaturas com o nome;

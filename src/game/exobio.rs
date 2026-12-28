@@ -242,7 +242,7 @@ impl Game {
             player: s.player,
             seed: self.planet.seed,
             open: self.environment.living && !s.night && !s.storm && self.planet.atmosphere().surface_pressure_pa > 20_000.0,
-            noises: std::iter::once((s.player, s.noise)).chain(self.exo.prey.iter().map(|p| (p.at, p.vibration * crate::simulation::exobio::CARRY_M))).collect(),
+            noises: std::iter::once((s.player, s.noise)).chain(self.exo.prey.iter().map(|p| (p.at, p.vibration * crate::simulation::exobio::CARRY_M))).chain(self.sensors.shakes().then_some((s.player, 250.0))).collect(),
         };
         self.flocks.tick(dt, &sky, |p| self.generator.surface_radius(to_core(p), radius).max(sea));
     }

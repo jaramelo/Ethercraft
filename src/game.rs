@@ -25,6 +25,7 @@ mod genetics;
 pub mod herd;
 pub mod echo;
 pub mod resonance;
+pub mod sensors;
 mod automata;
 pub mod ecology;
 mod underworld;
@@ -326,6 +327,7 @@ pub struct Game {
     pub(crate) organ: Option<resonance::Organ>,
     pub fork: resonance::Fork,
     pub echo: echo::Echo,
+    pub sensors: sensors::Network,
     /// Growth owed to crops and hives after a trip (runtime only).
     growth_debt: std::collections::HashMap<crate::stations::StationKey, f64>,
     pub horizon: horizon::Horizon,
@@ -542,6 +544,7 @@ impl Game {
             organ: None,
             fork: Default::default(),
             echo: Default::default(),
+            sensors: Default::default(),
             growth_debt: Default::default(),
             horizon: Default::default(),
             producers: Default::default(),

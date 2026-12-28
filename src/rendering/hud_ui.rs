@@ -1668,6 +1668,7 @@ impl HudUi {
                             game.environment.set_day_fraction(phase,game.astronaut.to_array());
                         }
                     }
+                    super::sensors_ui::show(ui, game);
                     super::herd_ui::show(ui, game);
                     super::dome_ui::show(ui, game);
                     if let Some((c, numbers, year)) = game.cave_reading() {

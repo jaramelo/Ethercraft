@@ -100,7 +100,7 @@ impl Game {
     }
 
     /// "↗ a 12 m, 5 m abaixo".
-    pub(super) fn bearing_text(&self, at: DVec3) -> String {
+    pub(crate) fn bearing_text(&self, at: DVec3) -> String {
         let line = self.bearing_line("", at);
         line.replacen("  ", " ", 1)
     }

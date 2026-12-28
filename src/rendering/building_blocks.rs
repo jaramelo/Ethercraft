@@ -28,6 +28,9 @@ pub const DISPLAY_CASE: u16 = 1160;
 pub const COMPOSTER: u16 = 1161;
 /// Planks of the twelve heartwoods (`orchard::WOODS`).
 pub const OWN_PLANKS_FIRST: u16 = 1162;
+/// Instruments left on the ground (see `game::sensors`).
+pub const SEISMOGRAPH: u16 = 1174;
+pub const WEATHER_STATION: u16 = 1175;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
@@ -52,6 +55,8 @@ pub enum Style {
     Suspicious,
     DisplayCase,
     Composter,
+    Seismograph,
+    WeatherStation,
 }
 
 /// The sixteen dyes, with the mineral that serves as each pigment.
@@ -176,6 +181,8 @@ pub fn defs() -> &'static [Def] {
         for wood in &crate::orchard::WOODS {
             push(format!("Tábuas de {}", wood.name), rgb(wood.color), Style::Planks, "Construção · Madeira");
         }
+        push("Sismógrafo".into(), rgb([224, 206, 170]), Style::Seismograph, "Ciência");
+        push("Estação ambiental".into(), rgb([206, 220, 226]), Style::WeatherStation, "Ciência");
         out
     })
 }
@@ -239,7 +246,7 @@ pub fn family(id: u16) -> Option<crate::crafting::Family> {
         Style::Polished | Style::Bricks | Style::Tiles | Style::Rubble => F::Rock,
         Style::Concrete | Style::Ceramic | Style::Glass => F::Sediment,
         Style::Textile | Style::Planks => F::Organic,
-        Style::Metal | Style::Grate => F::Metal,
+        Style::Metal | Style::Grate | Style::Seismograph | Style::WeatherStation => F::Metal,
         Style::Lamp => F::Carbon,
         Style::Suspicious | Style::DisplayCase => F::Sediment,
         Style::Composter | Style::Hive | Style::MushroomBed | Style::Hydroponic | Style::Artisan | Style::Painting | Style::Banner => F::Organic,
@@ -281,6 +288,7 @@ pub fn material(id: u16) -> Option<MaterialDef> {
         Style::Grate => (5.0, 0.40, 0.9, 0.0),
         Style::Composter | Style::Hive | Style::MushroomBed => (1.5, 0.85, 0.0, 0.0),
         Style::Hydroponic => (2.0, 0.40, 0.0, 0.0),
+        Style::Seismograph | Style::WeatherStation => (2.5, 0.45, 0.2, 0.0),
         Style::Artisan => (2.0, 0.75, 0.0, 0.0),
         Style::Painting | Style::Banner => (0.8, 0.90, 0.0, 0.0),
         Style::Suspicious => (1.0, 0.95, 0.0, 0.0),
@@ -525,6 +533,23 @@ fn pixel(d: &Def, x: i32, y: i32, h: &dyn Fn(i32, i32, u64) -> f32) -> (f32, u8)
             let gap = !post && y.rem_euclid(5) == 4;
             (if gap { 0.30 + h(x, y, 17) * 0.35 } else if post { 0.78 } else { 1.05 + n * 0.12 }, 255)
         }
+        Style::Seismograph => {
+            // A drum of pale paper with the line of the last tremor.
+            let paper = (2..=13).contains(&x) && (3..=11).contains(&y);
+            let pen = |x: i32| 7 + [0, 0, 1, -1, 0, 3, -3, 2, -1, 0, 0, 0][(x - 2).clamp(0, 11) as usize];
+            let (from, to) = (pen(x - 1), pen(x));
+            let line = (from.min(to)..=from.max(to)).contains(&y);
+            let shade = if paper && line { 0.18 } else if paper { 1.05 } else if y >= 13 { 0.28 } else { 0.42 + n * 0.06 };
+            (shade, 255)
+        }
+        Style::WeatherStation => {
+            // Louvred white box, a dark dial and a thin red mark.
+            let (dx, dy) = (x - 8, y - 5);
+            let dial = dx * dx + dy * dy <= 10;
+            let hand = dial && dx == dy && dx >= 0;
+            let louvre = y >= 10 && y.rem_euclid(2) == 0;
+            (if hand { 1.2 } else if dial { 0.35 } else if louvre { 0.60 } else { 1.0 + n * 0.05 }, 255)
+        }
         Style::MushroomBed => {
             // Dark substrate with little red and pale caps.
             let cap = h(x / 3, y / 3, 13);
@@ -654,6 +679,8 @@ pub fn recipes() -> &'static [crate::crafting::Recipe] {
         let hive = id_of("Colmeia").unwrap_or(0);
         add(hive, 1, vec![exact(crate::voxel::block::PLANKS, 6), any_of(Family::Organic, 2)]);
         add(hive + 1, 1, vec![exact(28, 4), exact(crate::tools::MUSHROOM, 1)]);
+        add(SEISMOGRAPH, 1, vec![exact(crate::tools::IRON_INGOT, 2), exact(crate::tools::COPPER_INGOT, 2), exact(crate::voxel::block::PLANKS, 2)]);
+        add(WEATHER_STATION, 1, vec![exact(crate::tools::IRON_INGOT, 1), exact(crate::voxel::block::GLASS, 2), exact(crate::tools::COPPER_INGOT, 1)]);
         add(COMPOSTER, 1, vec![exact(crate::voxel::block::PLANKS, 5)]);
         add(hive + 2, 1, vec![exact(crate::tools::IRON_INGOT, 1), exact(crate::voxel::block::GLASS, 2), exact(crate::tools::WATER, 1)]);
         out.extend(art);
@@ -689,7 +716,9 @@ mod tests {
         assert_eq!(style(SUSPICIOUS), Some(Style::Suspicious));
         assert_eq!(style(DISPLAY_CASE), Some(Style::DisplayCase));
         assert_eq!(style(COMPOSTER), Some(Style::Composter));
-        assert_eq!((id_of("Tábuas de espiralheira"), id_of("Tábuas de palafita")), (Some(OWN_PLANKS_FIRST), Some(last_id())));
+        assert_eq!(style(SEISMOGRAPH), Some(Style::Seismograph));
+        assert_eq!(style(WEATHER_STATION), Some(Style::WeatherStation));
+        assert_eq!((id_of("Tábuas de espiralheira"), id_of("Tábuas de palafita")), (Some(OWN_PLANKS_FIRST), Some(SEISMOGRAPH - 1)));
         assert!(last_id() < FIRST_ID + 200, "fits the reserved range");
     }
 

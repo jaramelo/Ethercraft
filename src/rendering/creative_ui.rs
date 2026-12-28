@@ -142,6 +142,7 @@ fn place(item: &ItemDef) -> (usize, &'static str) {
             let lineage = crate::universe::food_plants::seed_slot(id).map_or(0, |s| usize::from(s) % 6);
             (FARM, TABS[FARM].shelves[1 + lineage])
         }
+        "Ciência" => (MACHINES, "Estações de trabalho"),
         "Agricultura" | "Vegetação" => (FARM, "Mudas e canteiros"),
         "Coleta" => (MATERIALS, "Coleta de campo"),
         "Recursos" => (MATERIALS, "Recursos brutos"),

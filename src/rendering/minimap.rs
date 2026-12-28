@@ -193,11 +193,12 @@ impl Minimap {
                         // Giants and the footsteps of their migration route.
                         let scale = PANEL as f64 / (PIXELS as f64 * METERS_PER_PIXEL);
                         let violet = egui::Color32::from_rgb(196, 150, 235);
+                        let spot = |p: DVec3| {
+                            let d = p.normalize() * position.length() - position;
+                            egui::vec2((d.dot(east) * scale) as f32, (-d.dot(north) * scale) as f32)
+                        };
+                        super::sensors_ui::marks(&painter, rect, game, spot);
                         for t in &game.exo.titans {
-                            let spot = |p: DVec3| {
-                                let d = p.normalize() * position.length() - position;
-                                egui::vec2((d.dot(east) * scale) as f32, (-d.dot(north) * scale) as f32)
-                            };
                             for p in t.trail(game.planet.radius_m) {
                                 painter.circle_filled(rect.center() + spot(p), 1.5, violet.gamma_multiply(0.7));
                             }

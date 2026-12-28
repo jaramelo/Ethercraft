@@ -17,7 +17,7 @@ pub const HOST: PlayerId = 0;
 /// Everybody but the sender.
 pub const ALL: PlayerId = 255;
 /// Players of different builds would decode each other's messages wrongly.
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/7");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/8");
 pub const MAX_PLAYERS: usize = 16;
 /// A profile carries a whole hull; nothing else comes close.
 pub const MAX_MESSAGE: usize = 16 << 20;
@@ -67,6 +67,8 @@ pub enum Key {
     Stump(StationKey),
     /// Planet and site of an installation.
     Works(u64, u64),
+    /// An instrument left on the ground.
+    Sensor(StationKey),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -80,6 +82,7 @@ pub enum Row {
     Fauna(crate::ecomemory::Patch),
     Stump(crate::ecomemory::Stump),
     Works(crate::automata::Works),
+    Sensor(crate::sensors::Instrument),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -274,7 +277,7 @@ impl Msg {
 }
 
 fn row((k, row): &(Key, Option<Row>)) -> bool {
-    let (Key::Station(at) | Key::Crop(at) | Key::Producer(at) | Key::Stump(at)) = k else {
+    let (Key::Station(at) | Key::Crop(at) | Key::Producer(at) | Key::Stump(at) | Key::Sensor(at)) = k else {
         return match (k, row) {
             (_, None) | (Key::Harvest(_), Some(Row::Harvest)) => true,
             (Key::Tame(planet, id), Some(Row::Tame(t))) => {
@@ -291,6 +294,7 @@ fn row((k, row): &(Key, Option<Row>)) -> bool {
             (_, None) => true,
             (Key::Station(_), Some(Row::Station(s))) => s.valid(),
             (Key::Crop(_) | Key::Producer(_), Some(Row::Clock(t))) => t.is_finite(),
+            (Key::Sensor(at), Some(Row::Sensor(i))) => i.key == *at && i.valid(),
             (Key::Stump(at), Some(Row::Stump(s))) => s.key == *at && s.clock.is_finite() && s.lineage.is_none_or(|l| usize::from(l) < crate::universe::arbor::ARBORS.len()),
             _ => false,
         }
