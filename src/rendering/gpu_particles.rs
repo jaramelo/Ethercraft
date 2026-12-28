@@ -11,7 +11,7 @@ pub struct GpuParticles {
     ambient_accumulator: f32,
     firefly_accumulator: f32,
     /// Pollen, falling leaves, embers, breath.
-    life_accumulators: [f32; 4],
+    life_accumulators: [f32; 5],
     weather_accumulator: f32,
     weather_salt: u64,
     /// Scene brightness applied to block fragments.
@@ -257,7 +257,7 @@ impl GpuParticles {
             weather_accumulator: 0.0,
             weather_salt: 0,
             firefly_accumulator: 0.0,
-            life_accumulators: [0.0; 4],
+            life_accumulators: [0.0; 5],
             light: 1.0,
         }
     }
@@ -379,6 +379,8 @@ impl GpuParticles {
         cargo: Option<crate::universe::livestorm::Cargo>,
         // The rain carries lime and falls white.
         lime: bool,
+        // Wind of the tide, metres a second: rain falls aslant in it.
+        wind: [f32; 3],
         sheltered: &dyn Fn([f32; 3]) -> bool,
     ) {
         use crate::simulation::environment::Weather as W;
@@ -396,6 +398,10 @@ impl GpuParticles {
             W::IonStorm => (8.0, 240.0, [0.8, 0.25, 0.4], [0.45, 1.0, 0.55], 5.0),
             W::Clear | W::Fog => return,
         };
+        let mut fall: [f32; 3] = fall;
+        if kind < 6.5 {
+            (fall[0], fall[2]) = (fall[0] + wind[0] * 0.6, fall[2] + wind[2] * 0.6);
+        }
         self.weather_accumulator = (self.weather_accumulator + dt * rate).min(64.0);
         while self.weather_accumulator >= 1.0 {
             self.weather_accumulator -= 1.0;
@@ -477,6 +483,27 @@ impl GpuParticles {
                 6.0 + u(48) * 4.0,
                 0.0, 0.0, 0.0,
                 9.0,
+                tint[0], tint[1], tint[2], 1.0,
+            ]);
+        }
+    }
+
+    /// Kind 7: seeds and dust that a strong wind carries past the eye.
+    /// `wind` is in metres a second, render-local.
+    pub fn emit_gust(&mut self, queue: &wgpu::Queue, eye: [f32; 3], dt: f32, seed: u64, rate: f32, wind: [f32; 3], tint: [f32; 3]) {
+        const LIFE_S: f32 = 3.0;
+        for _ in 0..self.due(4, rate, dt) {
+            let h = self.roll(seed, 0x4755_5354);
+            let u = |s: u32| ((h >> s) & 65535) as f32 / 65535.0;
+            let pace = 0.8 + u(48) * 0.5;
+            // Starts upwind, so that it crosses the view half way through.
+            self.push(queue, [
+                eye[0] + (u(0) - 0.5) * 26.0 - wind[0] * pace * LIFE_S * 0.5,
+                eye[1] + (u(16) - 0.35) * 7.0,
+                eye[2] + (u(32) - 0.5) * 26.0 - wind[2] * pace * LIFE_S * 0.5,
+                LIFE_S,
+                wind[0] * pace, -0.15, wind[2] * pace,
+                7.0,
                 tint[0], tint[1], tint[2], 1.0,
             ]);
         }

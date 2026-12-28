@@ -18,6 +18,7 @@ use crate::{
     voxel::{interaction::Cell, streamer::ChunkStreamer},
 };
 use super::hunt::{self, Act, Seen};
+use crate::universe::airtide;
 use glam::DVec3;
 use crate::ecomemory::{self, Thinned};
 use std::sync::{mpsc, Arc};
@@ -311,6 +312,10 @@ pub struct Biosphere {
     pub sick: Arc<[succession::Scar]>,
     /// How far the player is heard, metres.
     pub noise: f64,
+    /// The wind over the player, which carries the smell (see `airtide`).
+    pub wind: DVec3,
+    /// Somebody noticed the player only because of the wind.
+    pub winded: bool,
     /// How much farther than it is the player seems to the animals.
     pub ease: f64,
     /// Kinds the player studied: he knows how to come close.
@@ -361,6 +366,8 @@ impl Biosphere {
             tended: Arc::new([]),
             sick: Arc::new([]),
             noise: 0.0,
+            wind: DVec3::ZERO,
+            winded: false,
             ease: 1.0,
             studied: Vec::new(),
             tremor: false,
@@ -573,8 +580,11 @@ impl Biosphere {
             // Those who never saw a hunter let people come close.
             let trust = 1.0 + 2.0 * restoration::fullness(&self.tended, animal.position);
             let known = if self.studied.contains(&species.id) { crate::game::fieldlab::KNOWN_EASE } else { 1.0 };
-            let felt = distance * self.ease * trust * known;
+            // Downwind of the player the smell arrives first; in water it does not.
+            let smell = if animal.spawn.water.is_some() { 1.0 } else { airtide::scent(self.wind, animal.position - player) };
+            let felt = distance * self.ease * trust * known / smell;
             if felt < 14.0 {
+                self.winded |= felt * smell > 16.0;
                 animal.motion.alert = (animal.motion.alert - step).max(4.0);
             } else {
                 animal.motion.alert = (animal.motion.alert - step).max(0.0);
@@ -626,6 +636,9 @@ impl Biosphere {
                     if count > 1 && trek.is_some() {
                         // Onwards first, together second.
                         wander + (sum / f64::from(count) - animal.position) * 0.35
+                    } else if count > 1 && self.wind.length() >= airtide::STRONG {
+                        // A strong wind draws them close together.
+                        wander * 0.12 + sum / f64::from(count) * 0.88
                     } else if count > 1 {
                         wander * 0.35 + sum / f64::from(count) * 0.65
                     } else {
@@ -1547,6 +1560,28 @@ mod tests {
             alt > 2.0 && bio.animals[0].motion.airborne > 0.5,
             "alt={alt}"
         );
+    }
+
+    #[test]
+    fn the_wind_takes_the_smell_of_the_player_to_the_herd() {
+        let (planet, generator, stream, home) = level_ground();
+        let biome = crate::universe::biome::Biome::from_surface_id(161).unwrap();
+        let kind = (0..400).flat_map(|s| (0..5).map(move |n| species::fauna(s, biome, n))).find(|s| behavior(s) == Behavior::Herd && s.body != species::BodyPlan::Glider).unwrap();
+        let side = home.normalize().any_orthonormal_vector();
+        let notices = |wind: DVec3| {
+            let mut bio = Biosphere::new(&planet);
+            bio.wind = wind;
+            bio.animals.push(Animal {
+                position: home, heading: 0.0, active: true, motion: Motion::default(),
+                spawn: Spawn { id: 9, home, species: kind.clone(), phase: 1.2, water: None },
+            });
+            // Eighteen metres away: too far to be noticed in still air.
+            (0..4).for_each(|t| bio.tick(0.08, home + side * 18.0, f64::from(t) * 0.08, 1.0, &generator, planet.radius_m, 32.0, &stream));
+            (bio.animals[0].motion.alert > 0.0, bio.winded)
+        };
+        assert_eq!(notices(DVec3::ZERO), (false, false));
+        assert_eq!(notices(-side), (true, true), "it blows from the player to the animal");
+        assert_eq!(notices(side), (false, false));
     }
 
     #[test]

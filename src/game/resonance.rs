@@ -93,7 +93,7 @@ impl Game {
             Weather::Fog => 0.12,
             Weather::DustStorm | Weather::ElectricStorm | Weather::CryoBlizzard | Weather::IonStorm => 1.0,
             _ if self.environment.extreme.is_some() => 1.0,
-            _ => 0.45 * calm,
+            _ => f64::max(0.45 * calm, self.air.wind.length().min(1.0)),
         }
     }
 

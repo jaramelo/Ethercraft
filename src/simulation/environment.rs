@@ -1,6 +1,6 @@
 //! Deterministic local weather and suit resource budget (gameplay model,
 //! not a fluid-dynamic atmosphere or a calibrated radiation transport model).
-use crate::universe::twilight;
+use crate::universe::{airtide, twilight};
 use crate::core::seed::{mix64, unit_float};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -168,10 +168,13 @@ impl Environment {
     /// Planet-space sunlight. All renderers and the daylight budget use this
     /// same direction; the seed gives the planet a stable axial tilt.
     pub fn sun_direction(&self) -> glam::DVec3 {
+        self.sun_then(self.time_s)
+    }
+    fn sun_then(&self, time_s: f64) -> glam::DVec3 {
         if twilight::locked(self.seed) {
-            return twilight::star_at(self.seed, self.time_s / self.day_period_s());
+            return twilight::star_at(self.seed, time_s / self.day_period_s());
         }
-        let phase = self.time_s / self.day_period_s() * std::f64::consts::TAU;
+        let phase = time_s / self.day_period_s() * std::f64::consts::TAU;
         let tilt = self.tilt();
         glam::DVec3::new(
             phase.cos(),
@@ -217,13 +220,45 @@ impl Environment {
 
     /// Direction and apparent radius of the brightest moon, seen from a place.
     pub fn moon_at(&self, position: [f64; 3]) -> Option<(glam::DVec3, f64)> {
-        let day = self.time_s / self.day_period_s().max(1.0);
+        self.moon_then(position, self.time_s)
+    }
+    fn moon_then(&self, position: [f64; 3], time_s: f64) -> Option<(glam::DVec3, f64)> {
+        let day = time_s / self.day_period_s().max(1.0);
         let (angle, size) = crate::universe::heavens::moon(self.seed, (self.moon, self.giant), day, self.noon_at(position))?;
-        let sun = self.sun_direction();
+        let sun = self.sun_then(time_s);
         let (sin, cos) = self.tilt().sin_cos();
         let axis = glam::DVec3::X.cross(glam::DVec3::new(0.0, sin, cos));
         // Its path leans a little from the sun's: it only covers it on the day.
         Some(((sun * angle.cos() + axis.cross(sun) * angle.sin() + axis * angle.sin() * 0.09).normalize(), size))
+    }
+
+    /// Tide of the air over a place at any hour (see `airtide`).
+    pub fn air_tide(&self, at: glam::DVec3, time_s: f64) -> airtide::Tide {
+        use crate::universe::{heavens, space_v10};
+        if self.airless || !crate::universe::formation::v10(self.seed) {
+            return Default::default();
+        }
+        let answer = airtide::answer(self.seed);
+        let mut pulls = [(glam::DVec3::X, 0.0); 2];
+        // Where the star never moves it raises no tide.
+        if !space_v10::is_rogue(self.seed) && !twilight::locked(self.seed) {
+            pulls[0] = (self.sun_then(time_s), airtide::STAR * answer);
+        }
+        if let Some((to, size)) = self.moon_then(at.to_array(), time_s).filter(|_| self.giant) {
+            // It is close for one whole day: the pull swells and ebbs with it.
+            let hour = (time_s / self.day_period_s()).rem_euclid(1.0) * std::f64::consts::PI;
+            pulls[1] = (to, airtide::swollen(1.0 + (size / heavens::GIANT_RAD - 1.0) * hour.sin().powi(2)) * answer);
+        }
+        airtide::tide(at, &pulls)
+    }
+
+    /// All the wind over a place: the tide and the steady wind of the belt.
+    pub fn wind_at(&self, at: glam::DVec3, time_s: f64) -> glam::DVec3 {
+        if self.airless || !crate::universe::formation::v10(self.seed) {
+            return glam::DVec3::ZERO;
+        }
+        let steady = crate::universe::climate_v10::wind(self.seed, at, time_s / self.day_period_s().max(1.0));
+        self.air_tide(at, time_s).wind + steady * 0.2
     }
 
     fn tilt(&self) -> f64 {

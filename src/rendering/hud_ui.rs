@@ -1678,6 +1678,13 @@ impl HudUi {
                             game.environment.set_day_fraction(phase,game.astronaut.to_array());
                         }
                     }
+                    if !game.air.lines.is_empty() {
+                        egui::CollapsingHeader::new("Maré do ar").default_open(true).show(ui, |ui| {
+                            for line in &game.air.lines {
+                                ui.label(line);
+                            }
+                        });
+                    }
                     if let Some(lines) = game.twilight_reading() {
                         egui::CollapsingHeader::new("Crepúsculo eterno").default_open(true).show(ui, |ui| {
                             for line in lines {

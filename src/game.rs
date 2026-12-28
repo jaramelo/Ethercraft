@@ -61,6 +61,7 @@ mod survival;
 mod waypoints;
 mod world_edit;
 mod cozy;
+mod airtide;
 mod heavens;
 mod recall;
 pub mod relativity;
@@ -336,6 +337,8 @@ pub struct Game {
     eco_timer: f64,
     /// The ship's antenna: messages from other stars (see `relativity`).
     pub radio: relativity::Radio,
+    /// Pressure and wind here (see `airtide`).
+    pub air: airtide::Air,
     /// Eclipses, falling stones and flowers (see `heavens`).
     pub heavens: heavens::Heavens,
     stump_timer: f64,
@@ -584,6 +587,7 @@ impl Game {
             crop_timer: 0.0,
             eco_timer: 0.0,
             radio: Default::default(),
+            air: Default::default(),
             heavens: Default::default(),
             stump_timer: 0.0,
             stump_turn: 0,

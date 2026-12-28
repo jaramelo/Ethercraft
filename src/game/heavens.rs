@@ -293,7 +293,8 @@ impl Game {
                     hours.clone().find(|t| full(t) && ((t - noon + 0.5).rem_euclid(1.0) - 0.42).abs() < 0.08).or_else(|| hours.clone().find(full)).unwrap_or(d)
                 })
             }
-            _ => return "Use: /ceu eclipse | meteoros | lua | florada".into(),
+            "vento" => self.day_of_wind(),
+            _ => return "Use: /ceu eclipse | meteoros | lua | florada | vento".into(),
         };
         let Some(to) = to.filter(|t| *t > day) else { return "Isso não acontece no céu deste mundo.".into() };
         self.environment.time_s = to * self.environment.day_period_s();

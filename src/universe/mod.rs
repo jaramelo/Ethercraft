@@ -27,6 +27,7 @@ pub mod galaxy;
 pub mod geochemistry;
 pub mod geology;
 pub mod ground_cover;
+pub mod airtide;
 pub mod heavens;
 pub mod hulk;
 pub mod hydrology;

@@ -659,6 +659,8 @@ impl Viewport {
                 1.0 / fps.max(20.0) as f32,
                 game.planet.seed,
             );
+            let blowing = game.air.felt();
+            let sails = [blowing.dot(self.basis.0) as f32 * 8.0, 0.0, blowing.dot(self.basis.2) as f32 * 8.0];
             if game.eye_liquid.is_none() {
                 let (center, covered) = self.rain_shelter;
                 let (origin, (east, up, north)) = (self.origin, self.basis);
@@ -678,6 +680,7 @@ impl Viewport {
                     game.environment.weather,
                     game.storms.cargo,
                     game.petrifying.raining,
+                    sails,
                     &sheltered,
                 );
             }
@@ -736,6 +739,8 @@ impl Viewport {
                 if calm || !living { mote_rate } else { 0.0 },
                 mote_tint,
             );
+            let gust = (blowing.length() - 0.4).max(0.0) as f32;
+            self.gpu_particles.emit_gust(&self.queue, eye.to_array(), dt, seed, if calm { gust * 90.0 } else { 0.0 }, sails, mote_tint);
             // Leaves let go only from real foliage overhead (not roofs).
             let (center, _) = self.rain_shelter;
             let canopy: Vec<([f32; 3], [f32; 3])> = self
@@ -753,7 +758,7 @@ impl Viewport {
                     (to_local(world), self.petals.filter(|_| i % 3 != 0).unwrap_or(colors[usize::from(*leaf) % colors.len()].1))
                 })
                 .collect();
-            let wind = if calm { 1.0 } else { 2.5 };
+            let wind = if calm { 1.0 + gust * 3.0 } else { 2.5 };
             self.gpu_particles.emit_leaves(
                 &self.queue,
                 dt,

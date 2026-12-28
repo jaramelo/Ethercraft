@@ -87,7 +87,7 @@ impl Game {
         let roofed = (2..24).any(|h| at(spot + up * f64::from(h)).is_solid());
         let rain = self.environment.weather == crate::simulation::environment::Weather::Rain;
         let tide = if self.giant_moon() { 0.55 } else { 1.0 };
-        let slow = if roofed { 2.0 } else if rain { 0.8 } else { 1.0 } * tide;
+        let slow = if roofed { 2.0 } else if rain { 0.8 } else { 1.0 } * tide * if self.air.falling() { 0.65 } else { 1.0 };
         let mut line = Line { at: spot, wait: 0.0, bite: 0.0, rich, slow, casts: self.environment.time_s.to_bits() };
         line.rest();
         self.splash(spot, 0.5);

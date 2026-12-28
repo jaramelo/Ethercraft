@@ -188,6 +188,8 @@ pub struct Senses {
     pub peaceful: bool,
     pub night: bool,
     pub storm: bool,
+    /// Wind that carries the smell of the astronaut.
+    pub wind: DVec3,
     /// Metal standing near the astronaut: it takes an electric blow for them.
     pub rod: Option<DVec3>,
     pub gravity: f64,
@@ -763,7 +765,7 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
             }
         }
         State::Idle => {
-            let smell = match p.act {
+            let smell = crate::universe::airtide::scent(s.wind, c.position - s.player) * match p.act {
                 Act::Shock => 0.6 + s.charge,
                 // Apexes come to drilling, a charged suit and storms.
                 _ if p.tier() == LifeScaleTier::ApexCreature => 0.8 + s.vibration * 0.12 + s.charge * 0.2 + if s.storm { 0.4 } else { 0.0 },
@@ -1178,7 +1180,7 @@ mod tests {
 
     const R: f64 = 500_000.0;
     fn senses(player: DVec3) -> Senses {
-        Senses { player, eye: player + DVec3::Y * 1.6, look: DVec3::X, vibration: 1.0, noise: CARRY_M, crouched: false, charge: 1.0, peaceful: false, night: false, storm: false, rod: None, gravity: 32.0 }
+        Senses { player, eye: player + DVec3::Y * 1.6, look: DVec3::X, vibration: 1.0, noise: CARRY_M, crouched: false, charge: 1.0, peaceful: false, night: false, storm: false, wind: DVec3::ZERO, rod: None, gravity: 32.0 }
     }
     fn context() -> ExobiologySpawnContext {
         ExobiologySpawnContext { gravity_g: 1.0, temp_k: 290.0, pressure_atm: 1.0, radiation_msv_h: 0.0, war_ruin_density: 0.4, seismic_activity: 0.4, living: true, known: exobio::COUNT, place: Place { lush: true, ..Default::default() } }

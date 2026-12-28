@@ -12,7 +12,7 @@ pub const ECLIPSE_HALF: f64 = 0.08;
 /// Apparent radius of the brightest moon, in radians; a giant one is larger.
 const MOON_RAD: f64 = 0.030;
 /// And of a gas giant seen from one of its moons.
-const GIANT_RAD: f64 = 0.17;
+pub const GIANT_RAD: f64 = 0.17;
 /// Shower: moments of a day when stones may fall, and the regions they pick.
 const MOMENTS: i64 = 90;
 const REGION_M: f64 = 1000.0;

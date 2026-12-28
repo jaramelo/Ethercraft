@@ -421,14 +421,17 @@ impl Game {
         if self.environment.airless {
             first += ", sem ar";
         } else {
-            let (to, up) = (climate_v10::wind(seed, at, day), at.normalize());
+            let (to, up) = (self.environment.wind_at(at, now), at.normalize());
             let (east, north) = crate::universe::v10::frame(up);
             // Winds are named after where they come from.
             let from = (-to.dot(east)).atan2(-to.dot(north)).to_degrees().rem_euclid(360.0);
             const POINTS: [&str; 8] = ["norte", "nordeste", "leste", "sudeste", "sul", "sudoeste", "oeste", "noroeste"];
-            first += &format!(", {:.2} atm, vento do {}", air.surface_pressure_pa / 101_325.0, POINTS[(from / 45.0).round() as usize % 8]).replace('.', ",");
+            first += &format!(", {:.2} atm, vento do {}", air.surface_pressure_pa / 101_325.0 * (1.0 + self.environment.air_tide(at, now).press), POINTS[(from / 45.0).round() as usize % 8]).replace('.', ",");
         }
         lines.push(first);
+        if let Some((when, wind)) = self.next_wind(at, now, super::airtide::AHEAD_DAYS).filter(|_| !self.environment.airless) {
+            lines.push(format!("Maré do ar: vento forte em {}, para {}", minutes(when - now), crate::universe::airtide::point(at, wind)));
+        }
         let sky = self.environment.forecast(at.to_array(), (FORESIGHT_DAYS * period / SHIFT_S) as u32, |t| self.air_at(at, t / period));
         let mut next = None;
         if let Some((_, mut last, _)) = sky.first().copied() {
@@ -511,7 +514,7 @@ pub(crate) fn metres(m: f64) -> String {
     if m < 1000.0 { format!("{:.0} m", (m / 10.0).round() * 10.0) } else { format!("{:.1} km", m / 1000.0).replace('.', ",") }
 }
 
-fn minutes(s: f64) -> String {
+pub(super) fn minutes(s: f64) -> String {
     if s < 90.0 { format!("{:.0} s", s.max(1.0)) } else { format!("{:.0} min", s / 60.0) }
 }
 

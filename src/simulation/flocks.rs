@@ -1,6 +1,6 @@
 //! Flocks that cross the sky: a wedge passing high, or a cloud of small birds
 //! wheeling low. Scenery only: never saved, sent to other players or hit.
-use crate::{core::seed::mix64, universe::v10::{frame, unit}};
+use crate::{core::seed::mix64, universe::{airtide::STRONG, v10::{frame, unit}}};
 use glam::DVec3;
 
 const MAX_FLOCKS: usize = 3;
@@ -40,6 +40,10 @@ pub struct Sky {
     /// A strong magnetic source close by: birds that steer by the field
     /// end up wheeling over it.
     pub pole: Option<DVec3>,
+    /// Wind of the tide: travellers ride it.
+    pub wind: DVec3,
+    /// The pressure falls: insects keep low, and small birds after them.
+    pub low: bool,
 }
 
 #[derive(Default)]
@@ -56,7 +60,8 @@ impl Flocks {
         if self.wait <= 0.0 && sky.open && self.flocks.len() < MAX_FLOCKS {
             self.count += 1;
             let hash = mix64(sky.seed ^ self.count.wrapping_mul(0x4249_5244));
-            self.wait = 12.0 + unit(hash, 1) * 25.0;
+            let rush = if sky.wind.length() >= STRONG { 0.5 } else { 1.0 };
+            self.wait = (12.0 + unit(hash, 1) * 25.0) * rush;
             self.flocks.push(Flock::new(hash, sky, &floor));
         }
         for f in &mut self.flocks {
@@ -72,7 +77,11 @@ impl Flock {
         let (east, north) = frame(up);
         let wedge = unit(hash, 2) < 0.45;
         let a = unit(hash, 3) * std::f64::consts::TAU;
-        let away = east * a.cos() + north * a.sin();
+        let mut away = east * a.cos() + north * a.sin();
+        let ridden = wedge && sky.wind.length() >= STRONG;
+        if ridden {
+            away = -(sky.wind - up * sky.wind.dot(up)).normalize_or(-away);
+        }
         let side = up.cross(away);
         let from = sky.player + away * if wedge { 280.0 } else { 170.0 };
         let home = sky.pole.unwrap_or(sky.player + away * 55.0 + side * (unit(hash, 4) - 0.5) * 80.0);
@@ -117,7 +126,7 @@ impl Flock {
             Some(at) => Some((at, 4.0)),
             None => self.scare.map(|(at, left)| (at, left - dt)).filter(|s| s.1 > 0.0),
         };
-        let height = if self.wedge { 58.0 } else { 27.0 + (self.age * 0.21).sin() * 7.0 };
+        let height = if self.wedge { 58.0 } else { let (level, sweep) = if sky.low { (14.0, 3.0) } else { (27.0, 7.0) }; level + (self.age * 0.21).sin() * sweep };
         let (east, north) = frame(up);
         let goal = if sky.open {
             let a = self.age * 0.16;
@@ -168,7 +177,7 @@ impl Flock {
             };
             let wish = (wish + apart * 3.0).clamp_length(7.0, top);
             b.velocity += (wish - b.velocity) * (1.0 - (-dt * 2.6).exp());
-            b.at += b.velocity * dt;
+            b.at += (b.velocity + if self.wedge { sky.wind * 5.0 } else { DVec3::ZERO }) * dt;
             // Climbing takes strokes; going down they glide.
             let effort = (1.0 + b.velocity.dot(up) * 0.16).clamp(0.25, 1.9);
             b.beat += dt * effort * if self.wedge { 7.0 } else { 15.0 };
@@ -183,7 +192,7 @@ mod tests {
 
     fn sky(open: bool, noise: f64) -> Sky {
         let player = DVec3::Y * R;
-        Sky { player, seed: 7, open, noises: if noise > 0.0 { vec![(player, noise)] } else { vec![] }, pole: None }
+        Sky { player, seed: 7, open, noises: if noise > 0.0 { vec![(player, noise)] } else { vec![] }, pole: None, wind: DVec3::ZERO, low: false }
     }
     fn flock(wedge: bool) -> Flock {
         (0..99).map(|i| Flock::new(mix64(i), &sky(true, 0.0), &|_| R)).find(|f| f.wedge == wedge).unwrap()
@@ -210,6 +219,23 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn travellers_ride_the_wind_and_small_birds_come_down_with_the_pressure() {
+        let gale = Sky { wind: DVec3::X * 0.9, ..sky(true, 0.0) };
+        let mut f = (0..99).map(|i| Flock::new(mix64(i), &gale, &|_| R)).find(|f| f.wedge).unwrap();
+        assert!(f.birds[0].velocity.normalize().x > 0.7 && f.birds[0].at.x < 0.0, "comes from upwind");
+        let from = f.birds[0].at.x;
+        (0..60 * 10).for_each(|_| f.tick(1.0 / 60.0, &gale, &|_| R));
+        assert!(f.birds[0].at.x - from > 120.0);
+        let level = |low: bool| {
+            let mut f = flock(false);
+            let sky = Sky { low, ..sky(true, 0.0) };
+            (0..60 * 25).for_each(|_| f.tick(1.0 / 60.0, &sky, &|_| R));
+            f.birds.iter().map(|b| b.at.length() - R).sum::<f64>() / f.birds.len() as f64
+        };
+        assert!(level(true) + 6.0 < level(false), "{} {}", level(true), level(false));
     }
 
     #[test]

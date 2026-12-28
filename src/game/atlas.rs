@@ -8,7 +8,7 @@ use crate::{
     ecomemory::{PlaceId, YEAR_S},
     simulation::environment::Weather,
     universe::{
-        builders, formations, foodweb, landmarks_v9, megaslots, resonance,
+        airtide, builders, formations, foodweb, landmarks_v9, megaslots, resonance,
         succession::{self, Stage, Upset},
         lodestone, petrify, tell, terragarden,
         underworld::Community,
@@ -462,7 +462,7 @@ impl Game {
         self.compass.round = 0.5;
         let me = self.astronaut;
         let reach = self.compass.scent.reach() * carried(self.environment.weather);
-        self.compass.trail = self.sources(reach).into_iter().filter(|s| s.0.distance(me) < reach).min_by(|a, b| a.0.distance_squared(me).total_cmp(&b.0.distance_squared(me)));
+        self.compass.trail = self.sources(reach * 1.9).into_iter().filter(|s| s.0.distance(me) < reach * airtide::scent(self.air.felt(), me - s.0)).min_by(|a, b| a.0.distance_squared(me).total_cmp(&b.0.distance_squared(me)));
     }
 
     /// Everything that gives off the smell the compass is set to.

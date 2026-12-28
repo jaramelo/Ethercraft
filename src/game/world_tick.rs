@@ -47,6 +47,7 @@ impl Game {
         self.tick_livestorm(dt);
         self.tick_atlas(dt);
         self.tick_compass(dt);
+        self.tick_airtide(dt);
         changed += self.tick_heavens(dt, chunks);
         self.tick_reserves(dt, chunks);
         changed += self.tick_restoration(dt, chunks);

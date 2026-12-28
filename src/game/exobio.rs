@@ -116,6 +116,7 @@ impl Game {
             peaceful: self.mode != Mode::Foot || self.inventory.creative && !self.creative_mobs,
             night: self.environment.daylight < 0.15,
             storm: matches!(self.environment.weather, W::ElectricStorm | W::IonStorm | W::DustStorm | W::CryoBlizzard),
+            wind: self.air.felt(),
             rod: None,
             gravity: self.player_gravity(),
         }
@@ -156,7 +157,7 @@ impl Game {
         if std::env::var_os("AETHER_VISUAL_CLEAR").is_none() {
             // Deep down it is always the same hour, whatever the sky does.
             let sheltered = underground && crate::universe::formation::v14(self.planet.seed);
-            let hour = Senses { night: s.night && !sheltered, storm: s.storm && !sheltered, ..s };
+            let hour = Senses { night: s.night && !sheltered, storm: s.storm && !sheltered, wind: if underground { DVec3::ZERO } else { s.wind }, ..s };
             exo.populate(dt, self.planet.seed, radius, &hour, underground, if sheltered { &HOLLOW } else { &OPEN }, |d| {
                 let level = s.player.length() + 2.0;
                 let from = if sheltered {
@@ -244,6 +245,8 @@ impl Game {
             open: self.environment.living && !s.night && !s.storm && self.planet.atmosphere().surface_pressure_pa > 20_000.0,
             noises: std::iter::once((s.player, s.noise)).chain(self.exo.prey.iter().map(|p| (p.at, p.vibration * crate::simulation::exobio::CARRY_M))).chain(self.sensors.shakes().then_some((s.player, 250.0))).collect(),
             pole: self.magnetism.lode.as_ref().map(|l| l.base).filter(|b| b.distance(s.player) < 220.0).or_else(|| self.ark_roost()),
+            wind: self.air.wind,
+            low: self.air.falling(),
         };
         self.flocks.tick(dt, &sky, |p| self.generator.surface_radius(to_core(p), radius).max(sea));
     }
@@ -255,7 +258,7 @@ impl Game {
         }
         let s = self.senses();
         let (generator, radius) = (&self.generator, self.planet.radius_m);
-        let open = self.environment.living && !s.night && !s.storm && self.planet.atmosphere().surface_pressure_pa > 20_000.0;
+        let open = self.environment.living && !s.night && !s.storm && self.planet.atmosphere().surface_pressure_pa > 20_000.0 && !self.air.strong();
         self.flutter.tick(dt, s.player, self.planet.seed, open, |p| {
             let up = p.normalize();
             let bed = stream.ground_below(up, p.length() + 2.0, generator, radius);

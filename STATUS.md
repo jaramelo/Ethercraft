@@ -1,4 +1,10 @@
 # STATUS (23/12/2026)
+- **Marés do ar (28/12/2026; bateria completa com a arte real: 951 passaram, nenhuma falha; terreno, saves e rede iguais):**
+  - `universe/airtide.rs` e `game/airtide.rs`: a estrela e o gigante gasoso puxam o ar; a pressão sobe e desce duas vezes por dia e o vento sopra nas viradas; ver `docs/MARES_DO_AR.md`;
+  - o vento leva o cheiro do jogador até os animais, junta as manadas, carrega as aves em V e recolhe os insetos; pressão em queda faz os peixes morderem antes;
+  - montanhas de basalto, som, chuva, folhas e bússola biológica seguem o mesmo vento;
+  - previsão na página Expedição e nas estações ambientais; criativo: `/ceu vento`;
+  - **falta:** a relva não segue o vento da maré; só luas têm vento forte; não medido em GPU real.
 - **Arcas caídas, worldgen v21 (28/12/2026; bateria completa com a arte real: 944 passaram, nenhuma falha; terrenos v0 a v20 intocados):**
   - `universe/hulk.rs`: nave-semente de uns 115 m partida em duas, com mata na nave central, porão de fungos que brilham, ponte e núcleo de cultivo; só em mundos vivos de universos novos; ver `docs/ARCAS_V21.md`;
   - `game/hulk.rs`: a mata cresce com as décadas e sai do casco; uma Célula de radioisótopo no núcleo acelera quatro vezes; sem o núcleo ela seca em 12 anos, e devolvê-lo a faz rebrotar;

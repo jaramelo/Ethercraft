@@ -38,6 +38,7 @@ impl Game {
                 }),
             airless: self.environment.airless,
             weather: self.environment.weather,
+            gust: self.air.wind.length().min(1.2) as f32,
             aboard: self.mode == Mode::Mothership,
             flying: self.mode == Mode::Ship,
             combat: foot && self.enemies.near(self.astronaut),
