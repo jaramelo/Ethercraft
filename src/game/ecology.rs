@@ -273,6 +273,7 @@ impl Game {
         news.extend(self.scar_news(left));
         news.extend(self.plague_news(left));
         news.extend(self.feral_news(left));
+        news.extend(self.grove_news(left));
         news.extend(self.core_news(left));
         news.extend(self.storm_news(left));
         news.extend(self.nest_news(left));

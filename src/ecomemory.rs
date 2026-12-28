@@ -142,6 +142,9 @@ pub struct Memory {
     /// Crops of old laboratories studied and contained (see `game::feral`).
     #[serde(default)]
     pub feral: Vec<crate::game::feral::Study>,
+    /// Plants of the ship's garden set in the ground (see `memorial`).
+    #[serde(default)]
+    pub groves: Vec<crate::memorial::Grove>,
     /// Cores drilled out of the ground (see `strata`).
     #[serde(default)]
     pub cores: Vec<crate::strata::Core>,

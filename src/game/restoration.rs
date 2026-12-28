@@ -382,7 +382,8 @@ impl Game {
             self.restoration.greens = greens.into();
             self.restoration.stamp += 1;
         }
-        let care = restoration::care(&all);
+        let mut care = restoration::care(&all);
+        care.extend(self.grove_care());
         if care[..] != self.restoration.care[..] {
             self.restoration.care = care.into();
         }

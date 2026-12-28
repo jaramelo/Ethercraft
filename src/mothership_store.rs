@@ -321,12 +321,15 @@ pub fn apply_carried(game: &mut Game, save: &MothershipSave) {
     game.progress.memory.cores.truncate(crate::strata::MAX_CORES);
     game.progress.memory.feral.retain(crate::game::feral::Study::valid);
     game.progress.memory.feral.truncate(crate::game::feral::MAX_STUDIES);
+    game.progress.memory.groves.retain(crate::memorial::Grove::valid);
+    game.progress.memory.groves.truncate(crate::memorial::MAX_GROVES);
     game.progress.memory.atlas.retain(crate::game::atlas::Place::valid);
     game.progress.memory.atlas.truncate(crate::game::atlas::MAX_PLACES);
     game.progress.vesper_modules.retain(|id| crate::game::scouting::Module::of(*id).is_some());
     game.progress.vesper_modules.truncate(crate::game::scouting::MODULE_SLOTS);
     game.depot = save.depot.clone();
     game.ship_systems = save.ship_systems.clone();
+    game.ship_systems.garden.sanitize();
     game.drone = save.drone.clone().sanitized();
     game.crops = save
         .crops

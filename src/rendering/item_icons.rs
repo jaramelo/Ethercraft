@@ -47,8 +47,8 @@ fn tool_icon(id: u16) -> Option<egui::ColorImage> {
 
 /// Rod, fish and fertiliser, drawn on the same 24x24 grid as the tools.
 fn field_icon(id: u16) -> Option<egui::ColorImage> {
-    use crate::comfort::{BIOFUNGICIDE, BIO_COMPASS, CORE_DRILL, FERTILIZER, FISH, FORK, GRILLED_FISH, MODULE_ANALYSIS, MODULE_SCOUTING, MODULE_SOCIAL, MODULE_UPKEEP, ROD};
-    if !(ROD..=BIO_COMPASS).contains(&id) {
+    use crate::comfort::{BIOFUNGICIDE, BIO_COMPASS, CORE_DRILL, CUTTING_CASE, FERTILIZER, FISH, FORK, GRILLED_FISH, MODULE_ANALYSIS, MODULE_SCOUTING, MODULE_SOCIAL, MODULE_UPKEEP, ROD};
+    if !(ROD..=CUTTING_CASE).contains(&id) {
         return None;
     }
     let mut image = egui::ColorImage::new([ICON_SIZE; 2], egui::Color32::TRANSPARENT);
@@ -108,6 +108,20 @@ fn field_icon(id: u16) -> Option<egui::ColorImage> {
                         Some(if u > v { [112, 206, 96] } else { [206, 92, 74] })
                     } else {
                         Some([28, 44, 48])
+                    }
+                }
+                // A glass box with a sprout in earth.
+                CUTTING_CASE => {
+                    if u.abs() > 8.0 || !(-9.0..=8.0).contains(&v) {
+                        None
+                    } else if u.abs() == 8.0 || v == -9.0 || v == 8.0 {
+                        Some([138, 94, 52])
+                    } else if v >= 4.0 {
+                        Some([92, 62, 40])
+                    } else if u == 0.0 && v >= -4.0 || (u.abs() + v + 1.0).abs() < 1.0 && u.abs() <= 4.0 || v == -5.0 && u.abs() <= 1.0 {
+                        Some([112, 206, 96])
+                    } else {
+                        Some([186, 220, 226])
                     }
                 }
                 // A flask with a green brew.

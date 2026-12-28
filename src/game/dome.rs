@@ -15,6 +15,7 @@ impl Game {
     pub(super) fn tick_dome(&mut self, dt: f64) {
         let aboard = self.mode == Mode::Mothership;
         self.ship_systems.dome.pass(dt / vivarium::CYCLE_S, aboard);
+        self.age_garden(dt / vivarium::CYCLE_S);
         self.work_dome();
     }
 
@@ -52,6 +53,7 @@ impl Game {
     /// Life goes on behind the glass while the crew sleeps.
     pub(crate) fn age_dome(&mut self, years: f64) {
         self.ship_systems.dome.pass(years, true);
+        self.age_garden(years);
     }
 
     /// The creature within reach of the needle.

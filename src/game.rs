@@ -28,6 +28,7 @@ pub mod resonance;
 pub mod terragarden;
 pub mod plague;
 pub mod feral;
+pub mod memorial;
 pub mod strata;
 pub mod atlas;
 pub mod livestorm;
@@ -346,6 +347,7 @@ pub struct Game {
     pub sensors: sensors::Network,
     pub plague: plague::Watch,
     pub feral: feral::Escapes,
+    pub groves: memorial::Groves,
     pub drill: strata::Drill,
     pub atlas: atlas::Atlas,
     pub compass: atlas::Compass,
@@ -576,6 +578,7 @@ impl Game {
             sensors: Default::default(),
             plague: Default::default(),
             feral: Default::default(),
+            groves: Default::default(),
             drill: Default::default(),
             atlas: Default::default(),
             compass: Default::default(),
@@ -1377,6 +1380,9 @@ impl Game {
     pub const HULL_BOARDING_REACH_M: f64 = 50.0;
 
     pub fn interact(&mut self) -> bool {
+        if self.tend_deck() {
+            return true;
+        }
         match self.mode {
             Mode::Mothership if self.altitude() > 120.0 => self.begin_transfer(true),
             Mode::Mothership => {

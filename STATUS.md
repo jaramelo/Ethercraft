@@ -1,4 +1,12 @@
 # STATUS (23/12/2026)
+- **Jardim memorial e museu das expedições (28/12/2026; bateria completa com a arte real: 875 passaram, nenhuma falha; geração dos mapas intocada):**
+  - `memorial.rs` e `game/memorial.rs`: o Estojo de mudas (item 985) colhe capins, juncos, samambaias e flores com o lugar de origem; doze canteiros na sala de popa da Lázaro-09 os cultivam, cada um com sua placa; ver `docs/JARDIM_MEMORIAL.md`;
+  - as plantas crescem com os anos de bordo, morrem em 6 anos sem energia e, adultas, devolvem um pouco da água do núcleo e dão mudas enraizadas;
+  - a muda enraizada vira um bosque em terra firme: 60 m em 12 anos, com a terra cuidada como a de uma estação de restauração; a Vesper conta na volta;
+  - seis expositores na outra sala de popa mostram testemunhos, achados, genomas, raças, cultivos e viagens, lidos dos registros que o save já guardava;
+  - F junto de um canteiro ou expositor cuida dele em vez de desembarcar; no resto da nave nada muda;
+  - saves antigos abrem; protocolo de rede igual (`/13`); criativo: `/jardim`;
+  - **falta:** jardim e bosques não são divididos entre amigos; árvores e fungos não dão muda; não medido em GPU real.
 - **Cultivos fugidos de laboratório (28/12/2026; bateria completa com a arte real: 864 passaram, nenhuma falha; geração dos mapas intocada):**
   - `universe/feral.rs` e `game/feral.rs`: metade das instalações antigas (ruínas grandes e cidades) dos mundos vivos v14 ou mais novos criou uma planta própria. Com energia, os drones a seguram; quando o núcleo apaga, ela foge e avança por até 240 anos, de 420 a 950 m; ver `docs/CULTIVOS_FUGIDOS.md`;
   - o avanço sai dos anos sem energia que `automata::Works` já guardava; o campo troca as plantas baixas do lugar e muda os animais (três tipos: cereal, mineradora e lampião);

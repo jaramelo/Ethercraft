@@ -87,6 +87,7 @@ pub mod sky_v10;
 mod herd_ui;
 mod plague_ui;
 mod feral_ui;
+mod memorial_ui;
 mod strata_ui;
 mod atlas_ui;
 mod restoration_ui;

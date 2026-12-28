@@ -31,6 +31,8 @@ pub struct PropRequest {
     pub shine: f64,
     /// Land that crops of old laboratories hold.
     pub fields: std::sync::Arc<[crate::universe::feral::Field]>,
+    /// Plants of the ship's garden that went back to the ground.
+    pub stands: std::sync::Arc<[crate::memorial::Stand]>,
     /// Land that restoration stations look after, and what they planted.
     pub tended: std::sync::Arc<[crate::restoration::Care]>,
     /// Land that a disease crosses.
@@ -122,6 +124,7 @@ impl PropField {
                     crate::universe::succession::grow_back(&mut props, &scars, &request.tended, request.year);
                     props.extend(crate::game::restoration::sward(request.planet, request.radius, &request.greens, anchor, &props));
                     crate::universe::livestorm::sow(&mut props, request.planet, &request.sown);
+                    crate::memorial::settle(&mut props, &request.stands);
                     crate::universe::heavens::flower(&mut props, request.planet, request.bloom);
                     crate::universe::feral::overrun(&mut props, &request.fields, &request.tended);
                     crate::universe::livestorm::light(&mut props, request.shine);

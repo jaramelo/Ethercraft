@@ -2,6 +2,9 @@
 //! Não tem colisão e ocupa só o que a planta da nave deixa livre.
 use crate::vivarium::{Climate, SECTORS};
 use super::scene::Mesh;
+use crate::core::seed::mix64;
+use crate::memorial::{bed_at, case_at, Leaf, BEDS, CASES};
+use crate::universe::cover_species::Genes;
 use crate::voxel::ship_grid::ShipGrid;
 use glam::Vec3;
 
@@ -474,7 +477,27 @@ pub struct Trophies {
     pub infirmary: bool,
     /// Climates behind the glass, and whether the lamps are lit.
     pub dome: Option<([Climate; SECTORS], bool)>,
+    /// Plants of the memorial garden, by bed.
+    pub garden: Vec<Option<Plant>>,
+    /// Pieces in each museum case, and the rocks of the newest cores.
+    pub cases: [usize; CASES],
+    pub cores: Vec<Vec<(u16, u16)>>,
+    /// Lamps of the aft rooms.
+    pub lit: bool,
 }
+
+/// A plant of the garden as it looks now, in steps: each one rebuilds the hull.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Plant {
+    species: u64,
+    leaf: Leaf,
+    genes: Genes,
+    /// Eighths of its full size, and of its health.
+    grown: u8,
+    vigor: u8,
+}
+
+const CORES_SHOWN: usize = 4;
 
 /// Centre of a biosphere sector on the deck, ship metres.
 pub fn sector_at(i: usize) -> [f32; 2] {
@@ -494,6 +517,20 @@ impl Trophies {
                 let dome = &game.ship_systems.dome;
                 dome.installed.then(|| (std::array::from_fn(|i| dome.sectors[i].climate), game.ship_systems.powered()))
             },
+            garden: game.ship_systems.garden.beds.iter().map(|b| b.as_ref().map(|b| Plant {
+                species: b.plant.species,
+                leaf: b.plant.leaf,
+                genes: b.plant.genes(),
+                grown: (b.grown() * 8.0) as u8,
+                vigor: (b.vigor * 8.0).ceil() as u8,
+            })).collect(),
+            cases: {
+                let m = &game.progress.memory;
+                let crops = m.feral.iter().filter(|s| s.samples >= crate::game::feral::SAMPLES).count();
+                [m.cores.len(), game.progress.museum.len(), m.genetics.genomes.len(), m.breeds.len(), crops, m.time.voyages.len()]
+            },
+            cores: game.progress.memory.cores.iter().rev().take(CORES_SHOWN).map(|c| c.rocks.clone()).collect(),
+            lit: game.ship_systems.powered(),
         }
     }
 }
@@ -539,6 +576,8 @@ fn trophies(art: &mut Art, floor: f32, t: &Trophies) {
             art.boxy([x + 1.01, floor + 0.42, z], [0.03, 0.2, 0.7], if lit { SCREEN } else { GRAPHITE });
         }
     }
+    garden(art, floor, t);
+    museum(art, floor, t);
     if t.infirmary {
         art.boxy([15.4, floor + 0.45, 15.0], [1.5, 0.5, 2.6], STEEL);
         art.boxy([15.4, floor + 0.78, 15.0], [1.4, 0.18, 2.5], WHITE);
@@ -546,6 +585,178 @@ fn trophies(art: &mut Art, floor: f32, t: &Trophies) {
         art.boxy([16.6, floor + 1.9, 15.0], [0.10, 0.9, 1.4], SCREEN);
         art.boxy([16.54, floor + 1.9, 15.0], [0.03, 0.5, 0.16], [0.9, 0.25, 0.22]);
         art.boxy([16.54, floor + 1.9, 15.0], [0.03, 0.16, 0.5], [0.9, 0.25, 0.22]);
+    }
+}
+
+/// Shoots around the first plant of a bed: offsets and size.
+const TUFTS: [[f32; 3]; 6] = [[-0.42, 0.45, 0.85], [0.40, -0.48, 0.9], [0.44, 0.42, 0.75], [-0.40, -0.44, 0.8], [0.05, 0.62, 0.7], [-0.05, -0.64, 0.75]];
+
+/// A strip that leans from `foot` to `tip`, thinner towards the end.
+fn blade(art: &mut Art, foot: Vec3, tip: Vec3, width: f32, color: [f32; 3]) {
+    let side = Vec3::new(-(tip.z - foot.z), 0.0, tip.x - foot.x).normalize_or(Vec3::X) * width * 0.5;
+    let middle = foot.lerp(tip, 0.55) + Vec3::Y * foot.distance(tip) * 0.14;
+    let place = art.place;
+    art.mesh.quad([foot - side * 0.7, foot + side * 0.7, middle + side, middle - side].map(place), color.map(|c| c * 0.72));
+    art.mesh.triangle([middle - side, middle + side, tip].map(place), color);
+}
+
+/// The species as it is in the wild: its height, colour, arch and shape.
+fn plant(art: &mut Art, at: Vec3, p: &Plant, share: f32, tuft: u64) {
+    let spin = |k: u64| mix64(p.species ^ k ^ tuft << 32) as f32 / u64::MAX as f32;
+    let health = f32::from(p.vigor) / 8.0;
+    let size = (0.22 + 0.78 * f32::from(p.grown) / 8.0) * share;
+    let g = &p.genes;
+    let green = [f32::from(g.tint >> 11) / 31.0, f32::from(g.tint >> 5 & 63) / 63.0, f32::from(g.tint & 31) / 31.0];
+    const DRY: [f32; 3] = [0.34, 0.25, 0.14];
+    let shine = 1.0 + 0.5 * g.glow * health;
+    let leaf: [f32; 3] = std::array::from_fn(|i| ((green[i] * health + DRY[i] * (1.0 - health)) * shine).min(1.0));
+    // Dying plants bow.
+    let tall = g.height_m * size * (0.55 + 0.45 * health);
+    let lean = (0.12 + g.arch + 0.5 * (1.0 - health)) * tall;
+    let (count, width) = match p.leaf {
+        Leaf::Grass => (22, 0.035),
+        Leaf::Reeds => (14, 0.05),
+        Leaf::Fern => (9, 0.09),
+        Leaf::Flower => (7, 0.03),
+    };
+    for k in 0..count {
+        let turn = (k as f32 + spin(k) * 0.8) * 2.4;
+        let out = Vec3::new(turn.cos(), 0.0, turn.sin());
+        let foot = at + out * (0.08 + 0.26 * spin(k + 40)) * g.width_m;
+        let own = 0.7 + 0.3 * spin(k + 80);
+        let reach = if p.leaf == Leaf::Fern { lean + 0.45 * tall } else { lean };
+        let tip = foot + out * reach * own + Vec3::Y * tall * own;
+        blade(art, foot, tip, width * (0.6 + 0.4 * size), leaf);
+        match p.leaf {
+            // Leaflets on both sides of each frond.
+            Leaf::Fern => for step in 1..6 {
+                let t = step as f32 / 6.0;
+                let spine = foot.lerp(tip, t) + Vec3::Y * tall * 0.14 * (1.0 - (2.0 * t - 1.0).powi(2));
+                let side = Vec3::new(-out.z, 0.0, out.x) * tall * 0.24 * (1.0 - t * 0.7);
+                for s in [side, -side] {
+                    blade(art, spine, spine + s + out * 0.03, width * 0.7, leaf.map(|c| c * (0.85 + 0.15 * t)));
+                }
+            },
+            Leaf::Flower if p.grown >= 5 => {
+                let hue = mix64(p.species) as f32 / u64::MAX as f32;
+                let petal: [f32; 3] = std::array::from_fn(|i| {
+                    let bright = 0.62 + 0.38 * (std::f32::consts::TAU * (hue + i as f32 / 3.0)).cos();
+                    bright * health + DRY[i] * (1.0 - health)
+                });
+                for q in 0..6 {
+                    let a = q as f32 / 6.0 * std::f32::consts::TAU;
+                    blade(art, tip, tip + Vec3::new(a.cos() * 0.09, 0.03, a.sin() * 0.09), 0.06, petal);
+                }
+                art.boxy([tip.x, tip.y + 0.01, tip.z], [0.045, 0.04, 0.045], [0.95, 0.78, 0.25]);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Twelve beds, each with a lamp and a plate; empty ones wait.
+fn garden(art: &mut Art, floor: f32, t: &Trophies) {
+    for i in 0..BEDS {
+        let [x, z] = bed_at(i);
+        let plant_here = t.garden.get(i).and_then(Option::as_ref);
+        art.boxy([x, floor + 0.24, z], [1.7, 0.48, 1.9], STEEL);
+        art.boxy([x, floor + 0.50, z], [1.5, 0.06, 1.7], [0.21, 0.14, 0.09]);
+        // The plate faces the aisle between the two rows.
+        let aisle = if i % 2 == 0 { -1.0 } else { 1.0 };
+        let brass = if plant_here.is_some() { [0.80, 0.62, 0.28] } else { GRAPHITE };
+        art.boxy([x + aisle * 0.88, floor + 0.36, z], [0.05, 0.20, 0.8], brass);
+        if plant_here.is_some() {
+            for line in 0..3 {
+                art.boxy([x + aisle * 0.91, floor + 0.42 - line as f32 * 0.06, z], [0.012, 0.018, 0.62 - line as f32 * 0.14], GRAPHITE);
+            }
+        }
+        art.boxy([x, floor + 3.0, z], [0.36, 0.10, 1.5], GRAPHITE);
+        art.boxy([x, floor + 4.9, z], [0.05, 3.7, 0.05], GRAPHITE);
+        art.boxy([x, floor + 2.94, z], [0.28, 0.03, 1.4], if t.lit && plant_here.is_some() { [1.0, 0.86, 0.92] } else { GRAPHITE });
+        if let Some(p) = plant_here {
+            // The cutting takes the middle; its shoots fill the bed as it grows.
+            let tufts = 1 + usize::from(p.grown) * TUFTS.len() / 8;
+            for (k, [dx, dz, size]) in std::iter::once([0.0, 0.0, 1.0]).chain(TUFTS).take(tufts).enumerate() {
+                plant(art, Vec3::new(x + dx, floor + 0.53, z + dz), p, size, k as u64);
+            }
+        }
+    }
+}
+
+/// Six glass cases; what is inside is counted from the real records.
+fn museum(art: &mut Art, floor: f32, t: &Trophies) {
+    for (i, &count) in t.cases.iter().enumerate() {
+        let [x, z] = case_at(i);
+        art.boxy([x, floor + 0.45, z], [1.5, 0.9, 1.5], GRAPHITE);
+        art.boxy([x, floor + 0.92, z], [1.6, 0.05, 1.6], STEEL);
+        for (dx, dz) in [(-0.76, -0.76), (0.76, -0.76), (-0.76, 0.76), (0.76, 0.76)] {
+            art.boxy([x + dx, floor + 1.70, z + dz], [0.04, 1.5, 0.04], STEEL);
+        }
+        art.boxy([x, floor + 2.48, z], [1.6, 0.07, 1.6], STEEL);
+        art.boxy([x, floor + 2.43, z], [1.1, 0.03, 1.1], if t.lit && count > 0 { [0.92, 0.95, 1.0] } else { GRAPHITE });
+        for side in [-1.0_f32, 1.0] {
+            art.boxy([x, floor + 0.72, z + side * 0.77], [0.9, 0.16, 0.03], if count > 0 { [0.80, 0.62, 0.28] } else { STEEL });
+        }
+        let base = floor + 0.95;
+        if i == 0 {
+            for (k, rocks) in t.cores.iter().enumerate() {
+                let metres: u32 = rocks.iter().map(|r| u32::from(r.1)).sum();
+                let mut top = base + 1.3;
+                for (id, m) in rocks {
+                    let tall = 1.3 * f32::from(*m) / metres.max(1) as f32;
+                    if *id != 0 {
+                        art.boxy([x - 0.48 + k as f32 * 0.32, top - tall * 0.5, z], [0.20, tall, 0.20], super::scene::voxel_color(*id));
+                    }
+                    top -= tall;
+                }
+            }
+            continue;
+        }
+        for k in 0..count.min(9) {
+            let (px, pz) = (x - 0.46 + (k % 3) as f32 * 0.46, z - 0.46 + (k / 3) as f32 * 0.46);
+            piece(art, i, k, Vec3::new(px, base, pz));
+        }
+    }
+}
+
+fn piece(art: &mut Art, case: usize, k: usize, at: Vec3) {
+    let tone = 0.8 + 0.2 * (k * 7 % 5) as f32 / 4.0;
+    let mut part = |d: [f32; 3], size: [f32; 3], c: [f32; 3]| art.boxy([at.x + d[0], at.y + d[1], at.z + d[2]], size, c.map(|v| v * tone));
+    match case {
+        // Clay: a pot on a stand.
+        1 => {
+            part([0.0, 0.05, 0.0], [0.26, 0.10, 0.26], STEEL);
+            part([0.0, 0.22, 0.0], [0.20, 0.24, 0.20], [0.70, 0.42, 0.26]);
+            part([0.0, 0.38, 0.0], [0.12, 0.08, 0.12], [0.58, 0.32, 0.20]);
+        }
+        // The two strands of a genome.
+        2 => for step in 0..9 {
+            let (y, a) = (0.06 + step as f32 * 0.075, step as f32 * 0.7);
+            for s in [-1.0_f32, 1.0] {
+                part([a.cos() * 0.09 * s, y, a.sin() * 0.09 * s], [0.05, 0.05, 0.05], if s > 0.0 { SCREEN } else { AMBER });
+            }
+        },
+        // A small animal in metal.
+        3 => {
+            part([0.0, 0.18, 0.0], [0.26, 0.13, 0.12], [0.80, 0.62, 0.28]);
+            part([0.17, 0.28, 0.0], [0.10, 0.10, 0.09], [0.80, 0.62, 0.28]);
+            for (dx, dz) in [(-0.10, -0.04), (0.10, -0.04), (-0.10, 0.04), (0.10, 0.04)] {
+                part([dx, 0.06, dz], [0.03, 0.12, 0.03], [0.80, 0.62, 0.28]);
+            }
+        }
+        // A sealed jar with a stalk of the crop.
+        4 => {
+            part([0.0, 0.04, 0.0], [0.24, 0.08, 0.24], STEEL);
+            part([0.0, 0.24, 0.0], [0.03, 0.34, 0.03], [0.70, 0.30, 0.62]);
+            part([0.0, 0.42, 0.0], [0.10, 0.12, 0.10], [0.86, 0.45, 0.80]);
+            part([0.0, 0.54, 0.0], [0.24, 0.05, 0.24], STEEL);
+        }
+        // One star on a rod for each trip.
+        _ => {
+            part([0.0, 0.03, 0.0], [0.16, 0.06, 0.16], STEEL);
+            part([0.0, 0.25, 0.0], [0.02, 0.40, 0.02], STEEL);
+            part([0.0, 0.50, 0.0], [0.13, 0.13, 0.13], [1.0, 0.86, 0.52]);
+        }
     }
 }
 

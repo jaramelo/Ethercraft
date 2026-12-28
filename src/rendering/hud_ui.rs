@@ -1688,6 +1688,7 @@ impl HudUi {
                     super::restoration_ui::show(ui, game);
                     super::plague_ui::show(ui, game);
                     super::feral_ui::show(ui, game);
+                    super::memorial_ui::show(ui, game);
                     super::strata_ui::show(ui, game);
                     super::sensors_ui::show(ui, game);
                     super::herd_ui::show(ui, game);
@@ -2155,6 +2156,17 @@ impl HudUi {
             if !game.inventory_open && !game.hud_hidden && game.transfer.is_none() {
                 objective_line(ctx, game, if ship_box { 96.0 } else { 14.0 });
             }
+            if let Some(text) = game.deck_prompt().filter(|_| !game.journal_open && !game.inventory_open && !game.navigation.panel_open() && game.transfer.is_none()) {
+                egui::Area::new(egui::Id::new("deck_prompt"))
+                    .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -148.0])
+                    .interactable(false)
+                    .show(ctx, |ui| {
+                        ui.set_max_width(720.0);
+                        egui::Frame::none().fill(egui::Color32::from_rgba_unmultiplied(8, 16, 24, 210)).rounding(6.0).inner_margin(8.0).show(ui, |ui| {
+                            ui.vertical_centered(|ui| ui.label(game.keymap.prompt(&text)));
+                        });
+                    });
+            }
             if game.mode == Mode::Foot && !game.inventory_open {
                 if game.telemetry_needed() {
                     suit_telemetry(ctx, game);
@@ -2245,7 +2257,7 @@ impl HudUi {
                         });
                     });
             }
-            if let Some(hint) = game.scout_hint().or_else(|| game.ore_detector_hint()).or_else(|| game.fork_hint()).or_else(|| game.drill_hint()).or_else(|| game.compass_hint()) {
+            if let Some(hint) = game.scout_hint().or_else(|| game.ore_detector_hint()).or_else(|| game.fork_hint()).or_else(|| game.drill_hint()).or_else(|| game.compass_hint()).or_else(|| game.cutting_hint()) {
                 // Over the hotbar: the top belongs to Vesper.
                 egui::Area::new(egui::Id::new("ore_detector"))
                     .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -182.0])

@@ -18,6 +18,9 @@ impl Game {
         if stack.count > 0 && stack.id == crate::comfort::BIO_COMPASS {
             return self.turn_compass();
         }
+        if stack.count > 0 && stack.id == crate::comfort::CUTTING_CASE {
+            return self.use_cutting_case();
+        }
         if let Some(done) = self.use_biofungicide() {
             return done;
         }
