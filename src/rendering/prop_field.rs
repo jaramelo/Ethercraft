@@ -19,6 +19,9 @@ pub struct PropRequest {
     pub year: f64,
     /// Share of the plants in flower.
     pub bloom: f64,
+    /// What living storms left: newcomers, and the share that shines.
+    pub sown: std::sync::Arc<[crate::universe::livestorm::Sown]>,
+    pub shine: f64,
     /// Land that restoration stations look after, and what they planted.
     pub tended: std::sync::Arc<[crate::restoration::Care]>,
     /// Land that a disease crosses.
@@ -80,7 +83,9 @@ impl PropField {
                     scars.extend(request.sick.iter().filter(|s| s.touches(anchor, 150.0)));
                     crate::universe::succession::grow_back(&mut props, &scars, &request.tended, request.year);
                     props.extend(crate::game::restoration::sward(request.planet, request.radius, &request.greens, anchor, &props));
+                    crate::universe::livestorm::sow(&mut props, request.planet, &request.sown);
                     crate::universe::heavens::flower(&mut props, request.planet, request.bloom);
+                    crate::universe::livestorm::light(&mut props, request.shine);
                     let grid = crate::voxel::cubesphere::Grid::new(request.radius);
                     // Every object, solid rocks included, sits on the real
                     // voxel surface; unsupported ones (floating over a dig or

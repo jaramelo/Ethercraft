@@ -376,7 +376,7 @@ impl Game {
     }
 
     /// Mean air of a place, as `Environment` takes it.
-    fn air_at(&self, at: DVec3, day: f64) -> f64 {
+    pub(super) fn air_at(&self, at: DVec3, day: f64) -> f64 {
         climate_v10::ambient_k(self.planet.seed, self.planet.atmosphere().surface_temperature_k, at, self.planet.radius_m, day)
     }
 
@@ -446,6 +446,10 @@ impl Game {
                 let when = when - now;
                 lines.push(if when <= 0.0 { format!("Alerta: {} agora", e.label().to_lowercase()) } else { format!("Alerta: {} em {}", e.label().to_lowercase(), minutes(when)) });
             }
+        }
+        let alive = sky.iter().find_map(|s| Some((s.0 - now, crate::universe::livestorm::cargo(seed, at, s.0 + 0.5, (s.1, s.2))?)));
+        if let Some((left, cargo)) = alive {
+            lines.push(if left <= 0.0 { format!("Nas nuvens: {} agora", cargo.label()) } else { format!("Nas nuvens: {} em {}", cargo.label(), minutes(left)) });
         }
         if let Some(r) = self.read_place(at) {
             let kinds = r.numbers.iter().filter(|n| **n > 0.0).count();

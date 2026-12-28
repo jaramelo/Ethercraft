@@ -5,7 +5,7 @@ use crate::{
     comfort::CORE_DRILL,
     sensors::found_key,
     strata::{self, Core, Layer, Source, Trace, DEPTH, MAX_CORES},
-    universe::{formation, landmarks::Impact, planet_class, quakes::Region, resonance, ruins_v9, succession},
+    universe::{formation, landmarks::Impact, livestorm, planet_class, quakes::Region, resonance, ruins_v9, succession},
     vesper::Mood,
     voxel::{block::Voxel, chunk::ChunkData},
 };
@@ -129,6 +129,10 @@ impl Game {
             all.extend(scars.iter().filter(|s| !s.covers(at)).take(BLOWN).filter_map(|s| Layer::blown(s, at, year)));
             all.extend(scars.iter().chain(self.plague.scars.iter()).filter_map(|s| Layer::struck(s, at, year)));
         }
+        for b in livestorm::beds(seed, radius, at, 0.0) {
+            let (since, every) = b.since(year);
+            all.push(Layer { trace: Trace::Pollen, key: b.hash, cm: 1.2, years: Some(since), every: Some(every), far: None, name: String::new() });
+        }
         let volcanoes = Region::around(seed, radius, at).volcanoes;
         all.extend(volcanoes.iter().filter_map(|v| Layer::drifted(Trace::Ash, v.hash, v.center, at, v.kind.label().into())));
         for f in resonance::near(&self.generator, radius, at, DUST_M).iter().filter(|f| f.kind == resonance::Kind::Organ) {
@@ -230,7 +234,7 @@ impl Game {
                 let Some(when) = l.strikes(c.year, from.max(c.year), to) else { continue };
                 if self.awakened_ruins.insert(found_key(planet, l.key ^ when.round().to_bits())) {
                     self.progress.xp += FORESEEN_XP;
-                    told.push(format!("O {} que o testemunho {} previa aconteceu há {:.0} ano(s).", l.trace.event(), c.number, to - when));
+                    told.push(format!("O testemunho {} acertou: {} há {:.0} ano(s).", c.number, l.trace.event(), to - when));
                 }
             }
         }
@@ -320,13 +324,13 @@ mod tests {
             assert_eq!(ChunkData::generate(pos, &g.generator, g.planet.radius_m).get(x.into(), y.into(), z.into()).id, id, "{from} m");
         }
         // The forecast comes true on the day it said.
-        let l = core.layers.iter().find(|l| l.every.is_some() && l.far.is_none()).expect("no dated layer").clone();
+        let l = core.layers.iter().find(|l| l.every.is_some() && l.far.is_none() && l.trace != Trace::Pollen).expect("no dated layer").clone();
         let left = g.world_clock();
         let next = l.next(core.year, core.year).unwrap();
         assert!(g.core_news(left).is_empty());
         g.progress.years += next + 0.5;
         let xp = g.progress.xp;
-        assert!(g.core_news(left).join(" ").contains("previa"));
+        assert!(g.core_news(left).join(" ").contains("acertou"));
         assert!(g.progress.xp > xp && g.core_news(left).is_empty(), "once");
         let (scar, stage) = g.scar_at(home).expect("struck");
         assert!(scar.since(g.world_year()) < 1.0, "{stage:?}");

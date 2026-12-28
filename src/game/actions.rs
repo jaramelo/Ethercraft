@@ -69,6 +69,7 @@ impl Game {
                         self.inventory.add_block(prop.yields);
                     }
                     self.touch_plant(&prop);
+                    self.storm_harvest(&prop);
                     self.take_prop(&prop);
                     self.progress.xp += 1;
                     self.sounds.push(Sfx::Dug(mix::surface_of(prop.yields)));

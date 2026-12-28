@@ -358,6 +358,11 @@ impl Environment {
         (weather, extreme)
     }
 
+    /// The natural sky of a place at any time, whatever `/clima` holds.
+    pub fn sky_at(&self, time_s: f64, position: [f64; 3], base_temperature: f64) -> (Weather, Option<crate::universe::climate_v10::Extreme>) {
+        self.sky(time_s, position, base_temperature)
+    }
+
     /// The weather that comes after this one, and in how many seconds.
     /// None while something holds the sky or the clock.
     pub fn next_weather(&self, position: [f64; 3], base_temperature: f64) -> Option<(Weather, f64)> {

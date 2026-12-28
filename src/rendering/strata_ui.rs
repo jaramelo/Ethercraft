@@ -23,6 +23,7 @@ fn color(trace: Trace) -> Color32 {
         Trace::Ash => [150, 150, 158],
         Trace::Dust => [120, 104, 150],
         Trace::Glass => [92, 214, 186],
+        Trace::Pollen => [244, 200, 60],
         Trace::Human => [214, 92, 66],
     };
     Color32::from_rgb(r, g, b)

@@ -1,4 +1,10 @@
 # STATUS (23/12/2026)
+- **Tempestades vivas (28/12/2026; bateria completa com a arte real: 840 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - `universe/livestorm.rs` e `game/livestorm.rs`: algumas chuvas de mundos vivos brilham à noite e deixam as plantas acesas por um dia, e outras trazem sementes de um lugar real do planeta, cujas espécies brotam por 4 dias; ver `docs/TEMPESTADES_VIVAS.md`;
+  - grandes tempestades, a cada 70 a 200 anos, trocam até 70% da vegetação baixa de um trecho por décadas; a Vesper conta na volta e a sonda de testemunhos lê o pólen e prevê a próxima;
+  - plantas acesas dão Esporo luminoso, sementes de lavoura caem perto do jogador, e a estação ambiental avisa antes; criativo: `/clima brilho` e `/clima sementes`;
+  - saves e protocolo de rede (`/11`) não mudam;
+  - **falta:** os animais não mudam de dieta por causa das plantas novas; árvores em blocos não mudam; som não ouvido por ninguém; FPS não medido em GPU real.
 - **Sonda de testemunhos (28/12/2026; bateria completa com a arte real: 833 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
   - `strata.rs` e `game/strata.rs`: a Sonda (item 983) tira uma coluna de 60 m do chão de verdade, com rochas, minérios e vazios, e lê as camadas deixadas por incêndios, pragas, vendavais, vulcões, montanhas de basalto, o grande impacto e ruínas; ver `docs/TESTEMUNHOS.md`;
   - as camadas com data preveem o próximo evento, que acontece mesmo no ano previsto; a Vesper confirma na volta de uma viagem;

@@ -91,7 +91,7 @@ struct Output { @builtin(position) clip: vec4<f32>, @location(0) uv: vec2<f32>, 
     // params.right.w is the scene brightness, so fragments do not glow at night.
     // Fireflies carry their own light, so darkness must not dim them.
     // Only fireflies (kind 4) carry their own light; weather is lit by the scene.
-    let self_lit = (p.velocity.w > 3.5 && p.velocity.w < 4.5) || p.velocity.w > 10.5;
+    let self_lit = (p.velocity.w > 3.5 && p.velocity.w < 4.5) || p.velocity.w > 10.5 || p.tint.w > 1.5;
     out.tint = select(p.tint.rgb * params.right.w, p.tint.rgb, self_lit);
     out.kind = p.velocity.w;
     return out;

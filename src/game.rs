@@ -27,6 +27,7 @@ pub mod echo;
 pub mod resonance;
 pub mod plague;
 pub mod strata;
+pub mod livestorm;
 pub mod restoration;
 pub mod scouting;
 pub mod sensors;
@@ -341,6 +342,7 @@ pub struct Game {
     pub sensors: sensors::Network,
     pub plague: plague::Watch,
     pub drill: strata::Drill,
+    pub storms: livestorm::Storms,
     pub restoration: restoration::Nursery,
     pub scout: scouting::Scout,
     /// Part of a locked world the astronaut was last told about.
@@ -566,6 +568,7 @@ impl Game {
             sensors: Default::default(),
             plague: Default::default(),
             drill: Default::default(),
+            storms: Default::default(),
             restoration: Default::default(),
             scout: Default::default(),
             twilight_zone: None,
@@ -914,6 +917,7 @@ impl Game {
         if stored == 0 {
             return false;
         }
+        self.storm_harvest(&prop);
         self.take_prop(&prop);
         self.progress.xp += 1;
         if !self.inventory.creative {

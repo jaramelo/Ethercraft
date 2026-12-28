@@ -29,6 +29,8 @@ pub enum Trace {
     Dust,
     /// Drops of glass from the great impact.
     Glass,
+    /// Pollen of plants from another part of the planet.
+    Pollen,
     /// Brick, slag and plastic.
     Human,
 }
@@ -50,6 +52,7 @@ impl Trace {
             Self::Ash => "Cinza vulcânica",
             Self::Dust => "Poeira fina de basalto",
             Self::Glass => "Gotas de vidro de um grande impacto",
+            Self::Pollen => "Pólen de plantas de longe",
             Self::Human => "Tijolo, escória e plástico",
         }
     }
@@ -59,6 +62,7 @@ impl Trace {
         match self {
             Self::Charcoal => "incêndio",
             Self::Debris => "vendaval",
+            Self::Pollen => "grande chuva de sementes",
             Self::Dust => "entupimento da montanha oca",
             _ => "praga",
         }

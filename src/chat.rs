@@ -330,6 +330,11 @@ fn execute(game: &mut Game, line: &str) -> String {
                 return no;
             }
             use crate::simulation::environment::Weather as W;
+            match rest {
+                "brilho" => return game.force_storm(crate::universe::livestorm::Cargo::Glow),
+                "sementes" => return game.force_storm(crate::universe::livestorm::Cargo::Seeds),
+                _ => game.storms.forced = None,
+            }
             let lock = match rest {
                 "limpo" => Some(W::Clear),
                 "chuva" => Some(W::Rain),
@@ -344,7 +349,7 @@ fn execute(game: &mut Game, line: &str) -> String {
                 "ions" | "íons" => Some(W::IonStorm),
                 "auto" => None,
                 _ => {
-                    return "Use: /clima limpo | chuva | neblina | tempestade | neve | geada | poeira | cinzas | acida | metano | ions | auto".into()
+                    return "Use: /clima limpo | chuva | neblina | tempestade | neve | geada | poeira | cinzas | acida | metano | ions | brilho | sementes | auto".into()
                 }
             };
             game.environment.weather_lock = lock;

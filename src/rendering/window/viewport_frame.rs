@@ -413,6 +413,13 @@ impl Viewport {
         if let Some(liquid) = underwater {
             sky = liquid.rgb.map(|c| c * (0.15 + daylight * 0.6));
         }
+        // What the clouds carry shows in the dark.
+        if game.storms.cargo == Some(crate::universe::livestorm::Cargo::Glow) && game.mode != Mode::Mothership {
+            let night = (1.0 - daylight).clamp(0.0, 1.0);
+            for (c, lit) in sky.iter_mut().zip([0.012, 0.075, 0.070]) {
+                *c += lit * night;
+            }
+        }
         let density = game.planet.air_density_ratio(game.altitude().max(0.0));
         // Haze per metre. Storms close in, but a world's permanent weather
         // (acid rain on acid basins, ash on volcanic worlds) must still let
@@ -655,6 +662,7 @@ impl Viewport {
                     1.0 / fps.max(20.0) as f32,
                     game.planet.seed,
                     game.environment.weather,
+                    game.storms.cargo,
                     &sheltered,
                 );
             }

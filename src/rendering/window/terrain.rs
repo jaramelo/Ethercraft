@@ -125,6 +125,8 @@ impl Viewport {
                 cover_version: game.cover_version(),
                 year: game.world_year(),
                 bloom: game.bloom_share(),
+                sown: game.storms.sown.clone(),
+                shine: game.storms.glow,
                 tended: game.restoration.care.clone(),
                 sick: game.plague.scars.clone(),
                 greens: game.restoration.greens.clone(),
