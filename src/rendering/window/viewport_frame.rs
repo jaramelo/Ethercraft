@@ -291,25 +291,16 @@ impl Viewport {
             game.environment.time_s as f32,
         );
         let world_sun = game.environment.sun_direction();
-        let has_moon = {
-            let planets = game.navigation.planets();
-            planets
-                .iter()
-                .position(|p| p.seed == game.planet.seed)
-                .is_some_and(|i| planets.iter().any(|m| m.moon_of == Some(i)))
-        };
-        let eclipse = crate::rendering::sky_v10::eclipse_light(
-            game.planet.seed,
-            has_moon,
-            game.environment.time_s / game.environment.day_period_s().max(1.0),
-        );
+        let has_moon = game.has_moon();
+        let noon = game.environment.noon_at(game.position().to_array());
+        let eclipse = crate::universe::heavens::eclipse(game.planet.seed, has_moon, game.local_day(), noon) as f32;
         let elevation = game.environment.sun_elevation(game.position().to_array()) as f32;
         // Endless dawn: the sky glow lights the ground, not only the low sun.
         let daylight = if crate::universe::twilight::locked(game.planet.seed) {
             crate::universe::twilight::daylight(f64::from(elevation)) as f32
         } else {
             elevation.max(0.0)
-        };
+        } * eclipse;
         self.gpu_particles.light = 0.3 + 0.7 * daylight;
         let sun_dir = DVec3::new(
             world_sun.dot(self.basis.0),
@@ -364,7 +355,10 @@ impl Viewport {
                     game.planet.seed,
                     world_sun,
                     self.basis,
-                    game.environment.time_s / game.environment.day_period_s().max(1.0),
+                    game.local_day(),
+                    game.environment.moon_at(game.position().to_array()),
+                    game.is_moon(),
+                    eclipse,
                 ),
                 // The mothership parks 250 km up: black sky with stars.
                 space: orbit || game.mode == Mode::Mothership,
@@ -804,6 +798,11 @@ impl Viewport {
                 let v = right * (-a.cos() * 1.5) + forward * 0.6;
                 self.gpu_particles.emit_fragment(&self.queue, to_l(p), to_l(v), 0.16 + i as f32 * 0.008, [0.92, 0.94, 1.0]);
             }
+        }
+        for (position, life) in game.heavens.fire.drain(..) {
+            let d = position - self.origin;
+            let at = [d.dot(self.basis.0) as f32, d.dot(self.basis.1) as f32, d.dot(self.basis.2) as f32];
+            self.gpu_particles.emit_fireball(&self.queue, at, life);
         }
         for (position, color) in game.feedback_bursts.drain(..) {
             let delta = position - self.origin;

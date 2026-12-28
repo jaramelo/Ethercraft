@@ -313,6 +313,8 @@ pub struct Biosphere {
     pub ease: f64,
     /// The first wave of an earthquake is under their feet.
     pub tremor: bool,
+    /// A blow heard once, and how far it scares.
+    pub bang: Option<(DVec3, f64)>,
 }
 impl Biosphere {
     pub fn new(planet: &Planet) -> Self {
@@ -353,6 +355,7 @@ impl Biosphere {
             noise: 0.0,
             ease: 1.0,
             tremor: false,
+            bang: None,
         }
     }
     #[allow(clippy::too_many_arguments)]
@@ -444,7 +447,7 @@ impl Biosphere {
         }
         self.before = self.animals.iter().map(|a| (a.position, a.heading, a.motion.phase)).collect();
         let mut bites = 0.0;
-        let noises: Vec<(DVec3, f64)> = std::iter::once((player, self.noise / self.ease)).chain(self.prey.iter().map(|p| (p.at, p.vibration * super::exobio::CARRY_M))).collect();
+        let noises: Vec<(DVec3, f64)> = std::iter::once((player, self.noise / self.ease)).chain(self.prey.iter().map(|p| (p.at, p.vibration * super::exobio::CARRY_M))).chain(self.bang.take()).collect();
         let neighbours: Vec<_> = self
             .animals
             .iter()

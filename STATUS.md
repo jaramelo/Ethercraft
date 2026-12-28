@@ -1,4 +1,12 @@
 # STATUS (23/12/2026)
+- **O céu que governa a vida (28/12/2026; bateria completa com a arte real: 822 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - `universe/heavens.rs` e `game/heavens.rs`: eclipses ao meio-dia de cada lugar, vistos das luas quando o gigante gasoso cobre o Sol; a sombra (também a dos anéis) esfria, solta criaturas noturnas e para a lavoura; ver `docs/CEU_VIVO.md`;
+  - antes o calendário do Dossiê anunciava eclipse, lua gigante e chuva de meteoros que quase nunca apareciam: só gigantes gasosos têm luas, e neles não se pousa;
+  - chuva de meteoros com quedas de verdade, crateras com minério de fora, animais assustados e construções poupadas;
+  - floradas por estação ou pela lua, com flores no chão, colheita em dobro e colmeias que trabalham sem lavoura; peixes mordem mais com a lua gigante;
+  - o vapor da respiração não cobre mais a tela no frio; criativo: `/ceu eclipse|meteoros|lua|florada`;
+  - saves e protocolo de rede (`/10`) não mudam;
+  - **falta:** o mar não tem maré; a sombra dos anéis não segue as estações; o planeta inicial não tem lua; som não ouvido por ninguém; FPS não medido em GPU real.
 - **Memória relativística do universo (28/12/2026; bateria completa com a arte real: 814 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
   - `relativity.rs` e `game/relativity.rs`: três velocidades de cruzeiro (0,60, 0,92 e 0,99 c, a última com 60% da energia) e ida e volta à mesma estrela por 10 a 200 anos; ver `docs/MEMORIA_RELATIVISTICA.md`;
   - instalações, estações ambientais e de restauração transmitem à velocidade da luz: a notícia chega com a data em que saiu, nunca antes do tempo;

@@ -800,7 +800,8 @@ impl Game {
         (slab || v == made(mid)).then_some(v)
     }
 
-    fn dent(&self, chunks: &ChunkStreamer, at: DVec3, radius: f64, depth: f64, cache: Option<u64>, ores: [u16; 3]) -> Vec<(crate::voxel::chunk::ChunkPos, [u8; 3], Voxel)> {
+    /// The hole of a blow; empty where somebody built.
+    pub(super) fn dent(&self, chunks: &ChunkStreamer, at: DVec3, radius: f64, depth: f64, cache: Option<u64>, ores: [u16; 3]) -> Vec<(crate::voxel::chunk::ChunkPos, [u8; 3], Voxel)> {
         let up = at.normalize();
         let (east, north) = crate::universe::v10::frame(up);
         let grid = chunks.grid;

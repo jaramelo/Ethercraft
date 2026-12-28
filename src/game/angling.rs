@@ -86,7 +86,8 @@ impl Game {
         let rich = (0..50).all(|i| at(spot + a * f64::from(i % 5 - 2) + b * f64::from(i / 5 % 5 - 2) - up * (0.3 + f64::from(i / 25))).id == 270);
         let roofed = (2..24).any(|h| at(spot + up * f64::from(h)).is_solid());
         let rain = self.environment.weather == crate::simulation::environment::Weather::Rain;
-        let slow = if roofed { 2.0 } else if rain { 0.8 } else { 1.0 };
+        let tide = if self.giant_moon() { 0.55 } else { 1.0 };
+        let slow = if roofed { 2.0 } else if rain { 0.8 } else { 1.0 } * tide;
         let mut line = Line { at: spot, wait: 0.0, bite: 0.0, rich, slow, casts: self.environment.time_s.to_bits() };
         line.rest();
         self.splash(spot, 0.5);
@@ -151,7 +152,8 @@ impl Game {
                 (id, crate::items::definition(id).map_or_else(String::new, |d| d.name))
             }
         };
-        self.drops.spawn(id, 1, self.feet() + self.astronaut.normalize() * 0.6, DVec3::ZERO);
+        let count = if id == FISH && self.giant_moon() { 2 } else { 1 };
+        self.drops.spawn(id, count, self.feet() + self.astronaut.normalize() * 0.6, DVec3::ZERO);
         self.splash(line.at, 0.7);
         self.sounds.push(crate::audio::Sfx::Pickup);
         self.progress.xp += 3;

@@ -511,7 +511,13 @@ impl GpuParticles {
         }
     }
 
-    /// Visible breath in extreme cold: a short puff of vapour (kind 3) in
+    /// Kind 12: burning air behind a falling stone, metres wide and self-lit,
+    /// so it is seen from the horizon.
+    pub fn emit_fireball(&mut self, queue: &wgpu::Queue, at: [f32; 3], life: f32) {
+        self.push(queue, [at[0], at[1], at[2], life, 0.0, 0.0, 0.0, 12.0, 1.0, 0.62, 0.26, 1.0]);
+    }
+
+    /// Visible breath in extreme cold: a short puff of vapour (kind 3.3) in
     /// front of the helmet every couple of seconds.
     pub fn emit_breath(&mut self, queue: &wgpu::Queue, mouth: [f32; 3], forward: [f32; 3], dt: f32) {
         for _ in 0..self.due(3, 0.55, dt) {
@@ -523,7 +529,7 @@ impl GpuParticles {
                     mouth[2] + forward[2] * (0.35 + k),
                     0.9 + k,
                     forward[0] * 0.5, 0.15, forward[2] * 0.5,
-                    3.0,
+                    3.3,
                     0.92, 0.95, 1.0, 1.0,
                 ]);
             }

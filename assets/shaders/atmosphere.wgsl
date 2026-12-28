@@ -13,6 +13,7 @@ struct Atmosphere {
     sun_b: vec4<f32>, tint_b: vec4<f32>, sun_c: vec4<f32>, tint_c: vec4<f32>,
     comet_head: vec4<f32>, comet_tail: vec4<f32>, extra: vec4<f32>,
     ring_normal: vec4<f32>, ring_span: vec4<f32>,
+    moon: vec4<f32>, // direction, apparent radius (0: none)
 };
 @group(0) @binding(0) var<uniform> air: Atmosphere;
 fn sphere(p: vec3<f32>, d: vec3<f32>, r: f32) -> vec2<f32> {
@@ -116,8 +117,7 @@ fn aurora(direction: vec3<f32>, up: vec3<f32>, t: f32) -> vec3<f32> {
     let tint = mix(vec3(0.15, 0.95, 0.45), vec3(0.55, 0.25, 0.9), smoothstep(center, center + 0.22, v));
     return tint * band * fold * fold * rays * (strength - 0.35) * 1.2;
 }
-fn meteor(direction: vec3<f32>, up: vec3<f32>, t: f32) -> f32 {
-    let period = 9.0;
+fn meteor(direction: vec3<f32>, up: vec3<f32>, t: f32, period: f32) -> f32 {
     let slot = floor(t / period);
     let h1 = fract(sin(slot * 12.9898) * 43758.5453);
     let h2 = fract(sin(slot * 78.233) * 43758.5453);
@@ -142,6 +142,31 @@ fn meteor(direction: vec3<f32>, up: vec3<f32>, t: f32) -> f32 {
     let core = 1.0 - smoothstep(0.0, 0.0016, dist);
     return core * k * (1.0 - p * 0.7) * 2.2;
 }
+// The brightest moon: lit from the sun's side, dark in front of it.
+fn moon_disc(direction: vec3<f32>, sun: vec3<f32>) -> vec4<f32> {
+    let size = air.moon.w;
+    if size <= 0.0 { return vec4(0.0); }
+    let m = normalize(air.moon.xyz);
+    let c = dot(direction, m);
+    let sine = length(cross(direction, m));
+    let aa = max(fwidth(sine), 0.0002);
+    let cover = (1.0 - smoothstep(size - aa, size + aa, sine)) * step(0.0, c);
+    if cover <= 0.0 { return vec4(0.0); }
+    let across = (direction - m * c) / size;
+    let n = normalize(across - m * sqrt(max(1.0 - dot(across, across), 0.0)));
+    let lit = smoothstep(-0.05, 0.25, dot(n, sun));
+    let cell = floor(n * 6.0);
+    let seas = 0.78 + 0.22 * hash(cell + vec3(7.0));
+    var face = vec3(0.86, 0.87, 0.84) * seas;
+    if air.extra.w > 0.5 {
+        // A gas giant: bands of cloud across it.
+        let pole = normalize(cross(m, vec3(0.31, 0.92, 0.24)));
+        let y = dot(n, pole) * 9.0 + 0.25 * sin(dot(n, cross(pole, m)) * 7.0);
+        let band = 0.5 + 0.5 * sin(y) * cos(y * 0.37 + air.night_seed.w * 0.001);
+        face = mix(vec3(0.74, 0.55, 0.40), vec3(0.93, 0.86, 0.74), band);
+    }
+    return vec4(face * lit, cover);
+}
 struct Output { @builtin(position) position: vec4<f32>, @location(0) clip: vec2<f32> };
 @vertex fn vs(@builtin(vertex_index) id: u32) -> Output {
     var p = vec2(-1.0,-1.0);
@@ -156,7 +181,7 @@ struct Output { @builtin(position) position: vec4<f32>, @location(0) clip: vec2<
     let origin = air.eye_outer.xyz-air.center_radius.xyz;
     let sun = normalize(air.sun_power.xyz);
     let mu = dot(direction,sun);
-    let stars = starfield(direction);
+    var stars = starfield(direction);
     let space = air.solar.w>0.5;
     let pressure = air.horizon_pressure.w;
     let day = air.zenith_day.w;
@@ -171,18 +196,29 @@ struct Output { @builtin(position) position: vec4<f32>, @location(0) clip: vec2<
     let sun_uv = vec2(dot(direction,sun_right),dot(direction,sun_up));
     let edge = max(abs(sun_uv.x),abs(sun_uv.y));
     let aa = max(fwidth(edge),0.00001);
-    let sun_disk = (1.0-smoothstep(0.004-aa,0.004+aa,edge))*step(0.0,mu)*sun_tint*3.0;
+    let moon = moon_disc(direction, sun);
+    let sun_disk = (1.0-moon.a)*(1.0-smoothstep(0.004-aa,0.004+aa,edge))*step(0.0,mu)*sun_tint*3.0;
     let suns = companion(direction, air.sun_b, air.tint_b.rgb) + companion(direction, air.sun_c, air.tint_c.rgb);
     let ring = ring_band(origin, direction, sun, max(day, 0.15));
-    if space || pressure < 0.002 { return vec4(mix(stars+sun_disk+suns+comet(direction), ring.rgb, ring.a),1.0); }
-    let night_visibility = (1.0-smoothstep(-0.12,0.04,elevation))*(1.0-air.solar.z*0.85);
+    // Nothing shines through its dark side.
+    stars *= 1.0-moon.a;
+    if space || pressure < 0.002 { return vec4(mix(stars+sun_disk+suns+comet(direction)+moon.rgb*moon.a, ring.rgb, ring.a),1.0); }
+    let covered = smoothstep(0.6, 0.92, air.extra.y);
+    let night_visibility = max(1.0-smoothstep(-0.12,0.04,elevation), covered)*(1.0-air.solar.z*0.85);
     let airless = 1.0-smoothstep(0.002,0.03,pressure);
     let star_visibility = max(night_visibility,airless)*smoothstep(-0.03,0.12,vertical);
     let horizon_weight = pow(1.0-max(vertical,0.0),3.0);
     let sky_gradient = mix(air.zenith_day.rgb,air.horizon_pressure.rgb,horizon_weight);
     var color = sky_gradient*(sqrt(day)*0.65+dusk*0.075)*min(pressure*2.0,1.0);
     color += air.night_seed.rgb+stars*star_visibility;
-    color += vec3(0.88, 0.94, 1.0) * meteor(direction, up, air.solar.y) * star_visibility;
+    var streaks = meteor(direction, up, air.solar.y, 9.0);
+    if air.extra.z > 0.5 {
+        for (var i = 0; i < 5; i++) {
+            let k = f32(i);
+            streaks += meteor(direction, up, air.solar.y + 100.0 + k * 37.3, 1.3 + k * 0.37);
+        }
+    }
+    color += vec3(0.88, 0.94, 1.0) * streaks * star_visibility;
     color += aurora(direction, up, air.solar.y) * night_visibility * min(pressure * 4.0, 1.0) * 0.6;
     color += vec3(0.58,0.13,0.025)*dusk*pow(max(mu,0.0),6.0)*exp(-abs(vertical)*5.0)*min(pressure,1.0);
     let segment = sphere(origin,direction,air.eye_outer.w);
@@ -211,6 +247,18 @@ struct Output { @builtin(position) position: vec4<f32>, @location(0) clip: vec2<
     }
     color += sun_disk*smoothstep(-0.02,0.02,vertical)*(0.35+0.65*day);
     color += (suns*(0.35+0.65*day)+comet(direction)*star_visibility)*smoothstep(-0.02,0.02,vertical);
+    if air.extra.y > 0.0 && air.moon.w > 0.0 {
+        // The air in front of the disc lies in its shadow, and at totality
+        // the crown of the sun stands round it.
+        color *= 1.0 - 0.88*moon.a*smoothstep(0.0,0.45,air.extra.y);
+        let m = normalize(air.moon.xyz);
+        let past = acos(clamp(dot(direction,m),-1.0,1.0)) - air.moon.w;
+        let crown = exp(-max(past,0.0)/(air.moon.w*0.22))*(1.0-moon.a);
+        color += sun_tint*crown*covered*0.55*smoothstep(-0.02,0.02,vertical);
+    }
+    // By day the lit part shows through the blue.
+    let faint = mix(1.0, 0.35, clamp(day * 2.0, 0.0, 1.0));
+    color += moon.rgb * faint * moon.a * smoothstep(-0.02, 0.02, vertical);
     let weather_color = mix(air.horizon_pressure.rgb,vec3(0.25),0.5)*(day*0.35+0.008);
     color = mix(color, ring.rgb, ring.a * smoothstep(-0.02, 0.06, vertical));
     color = mix(color,weather_color,air.solar.z*0.65);

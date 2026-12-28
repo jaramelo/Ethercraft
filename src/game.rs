@@ -46,6 +46,7 @@ mod survival;
 mod waypoints;
 mod world_edit;
 mod cozy;
+mod heavens;
 mod recall;
 pub mod relativity;
 mod succession;
@@ -316,6 +317,8 @@ pub struct Game {
     eco_timer: f64,
     /// The ship's antenna: messages from other stars (see `relativity`).
     pub radio: relativity::Radio,
+    /// Eclipses, falling stones and flowers (see `heavens`).
+    pub heavens: heavens::Heavens,
     stump_timer: f64,
     stump_turn: usize,
     /// The ancient installation around the player, and its open panel.
@@ -544,6 +547,7 @@ impl Game {
             crop_timer: 0.0,
             eco_timer: 0.0,
             radio: Default::default(),
+            heavens: Default::default(),
             stump_timer: 0.0,
             stump_turn: 0,
             works: None,
@@ -896,7 +900,7 @@ impl Game {
         let Some(&prop) = self.nearest_prop() else {
             return false;
         };
-        let amount = prop.params.harvest_drop_rate.round() as u32;
+        let amount = prop.params.harvest_drop_rate.round() as u32 * self.bloom_yield(&prop);
         let mut stored = 0;
         for _ in 0..amount {
             stored += u32::from(self.inventory.add_block(prop.yields));
@@ -1633,6 +1637,7 @@ impl Game {
         });
         let bat_before = self.environment.battery;
         self.environment.refuge_k = self.nest_air();
+        (self.environment.moon, self.environment.giant) = (self.has_moon(), self.is_moon());
         let damage = self.environment.tick(
             dt,
             self.astronaut.to_array(),

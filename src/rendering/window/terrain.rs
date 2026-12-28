@@ -124,6 +124,7 @@ impl Viewport {
                 sprouts: game.sprouts(),
                 cover_version: game.cover_version(),
                 year: game.world_year(),
+                bloom: game.bloom_share(),
                 tended: game.restoration.care.clone(),
                 greens: game.restoration.greens.clone(),
             });

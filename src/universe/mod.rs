@@ -26,6 +26,7 @@ pub mod galaxy;
 pub mod geochemistry;
 pub mod geology;
 pub mod ground_cover;
+pub mod heavens;
 pub mod hydrology;
 pub mod landmarks;
 pub mod landmarks_v9;

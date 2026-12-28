@@ -1015,13 +1015,7 @@ impl HudUi {
                             ui.separator();
                             let today = (game.environment.time_s
                                 / game.environment.day_period_s().max(1.0)) as i64;
-                            let has_moon = {
-                                let planets = game.navigation.planets();
-                                planets
-                                    .iter()
-                                    .position(|p| p.seed == seed)
-                                    .is_some_and(|i| planets.iter().any(|m| m.moon_of == Some(i)))
-                            };
+                            let has_moon = game.has_moon();
                             let magnetic = crate::universe::atmosphere_v10::magnetosphere(seed) > 0.35;
                             let events = crate::universe::atlas::calendar(seed, has_moon, magnetic, today + 1, 30);
                             egui::CollapsingHeader::new("Atlas planetário · estratos, calendário e anomalia")
@@ -1049,7 +1043,10 @@ impl HudUi {
                                         ui.small("Nenhum evento previsto.");
                                     }
                                     for (day, e) in events.iter().take(8) {
-                                        ui.small(format!("D+{} · {}", day - today, e.label()));
+                                        ui.small(format!("D+{} · {}", day - today, game.sky_label(*e)));
+                                    }
+                                    for line in game.sky_reading() {
+                                        ui.small(line);
                                     }
                                     ui.separator();
                                     if let Some(c) = crate::universe::atmosphere_v10::composition(seed) {
@@ -1070,8 +1067,8 @@ impl HudUi {
                                     if let Some(e) = game.environment.extreme {
                                         ui.colored_label(AMBER, format!("Evento extremo · {}", e.label()));
                                     }
-                                    if let Some(next) = crate::universe::atlas::upcoming(seed, has_moon, magnetic, today, 30) {
-                                        ui.small(format!("Próximo evento · {next}"));
+                                    if let Some(next) = events.first() {
+                                        ui.small(format!("Próximo evento · {} em {} dia(s)", game.sky_label(next.1), next.0 - today));
                                     }
                                 });
                         }

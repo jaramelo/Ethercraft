@@ -2,7 +2,7 @@
 //! the other players; commands act on the game.
 use crate::{builder::Op, game::Game, voxel::block::Voxel};
 
-pub const COMMANDS: [&str; 44] = [
+pub const COMMANDS: [&str; 45] = [
     "/help",
     "/give",
     "/peso",
@@ -20,6 +20,7 @@ pub const COMMANDS: [&str; 44] = [
     "/biosfera",
     "/dna",
     "/tremor",
+    "/ceu",
     "/velocidade",
     "/hotbar",
     "/limpar_inimigos",
@@ -56,7 +57,7 @@ const MAX_LOG: usize = 100;
 const HELP_GROUPS: [(&str, &[&str]); 5] = [
     ("Mundo e jornada", &[
         "/help", "/clear", "/seed", "/coords", "/bioma", "/time", "/clima", "/regra",
-        "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/filo", "/anos", "/biosfera", "/dna", "/tremor", "/velocidade", "/hotbar",
+        "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/filo", "/anos", "/biosfera", "/dna", "/tremor", "/ceu", "/velocidade", "/hotbar",
     ]),
     ("Com amigos", &["/ir", "/expulsar"]),
     ("Itens e mochila", &["/give", "/peso"]),
@@ -398,6 +399,15 @@ fn execute(game: &mut Game, line: &str) -> String {
                 }
                 _ => "Use: /anos 1..500 (o mundo envelhece como se você tivesse viajado)".into(),
             }
+        }
+        "/ceu" | "/céu" => {
+            if let Some(no) = creative_only(game) {
+                return no;
+            }
+            if !game.party.peers.is_empty() {
+                return "Com amigos no mundo o calendário não pula.".into();
+            }
+            game.await_sky(rest)
         }
         "/tp" => {
             if let Some(no) = creative_only(game) {

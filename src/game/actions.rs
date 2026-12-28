@@ -65,6 +65,9 @@ impl Game {
             Some(Aim::Prop(index)) => {
                 let prop = self.nearby_props[index];
                 if self.inventory.add_block(prop.yields) {
+                    for _ in 1..self.bloom_yield(&prop) {
+                        self.inventory.add_block(prop.yields);
+                    }
                     self.take_prop(&prop);
                     self.progress.xp += 1;
                     self.sounds.push(Sfx::Dug(mix::surface_of(prop.yields)));

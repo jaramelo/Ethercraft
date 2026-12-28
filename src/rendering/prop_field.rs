@@ -17,6 +17,8 @@ pub struct PropRequest {
     pub cover_version: usize,
     /// Year of the world: how far the patches have grown back.
     pub year: f64,
+    /// Share of the plants in flower.
+    pub bloom: f64,
     /// Land that restoration stations look after, and what they planted.
     pub tended: std::sync::Arc<[crate::restoration::Care]>,
     pub greens: std::sync::Arc<[crate::game::restoration::Green]>,
@@ -75,6 +77,7 @@ impl PropField {
                     let scars = crate::universe::succession::near(request.planet, request.radius, anchor, 150.0);
                     crate::universe::succession::grow_back(&mut props, &scars, &request.tended, request.year);
                     props.extend(crate::game::restoration::sward(request.planet, request.radius, &request.greens, anchor, &props));
+                    crate::universe::heavens::flower(&mut props, request.planet, request.bloom);
                     let grid = crate::voxel::cubesphere::Grid::new(request.radius);
                     // Every object, solid rocks included, sits on the real
                     // voxel surface; unsupported ones (floating over a dig or

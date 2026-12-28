@@ -134,6 +134,13 @@ pub struct Environment {
     pub airless: bool,
     /// A biosphere exists: temperate storms bring water rain or fog, not dust.
     pub living: bool,
+    /// Another body goes round this world, or this one round a gas giant:
+    /// either can cover the sun.
+    pub moon: bool,
+    /// That body is a gas giant.
+    pub giant: bool,
+    /// The moon or the rings stand between this place and the sun.
+    pub shaded: bool,
     /// v8 planet class: selects the family climate table (`None` = legacy).
     pub climate_class: Option<u8>,
     /// Planet hazard levels 0..=5 (heat, cold, pressure, radiation,
@@ -165,7 +172,7 @@ impl Environment {
             return twilight::star_at(self.seed, self.time_s / self.day_period_s());
         }
         let phase = self.time_s / self.day_period_s() * std::f64::consts::TAU;
-        let tilt = (unit_float(mix64(self.seed ^ 0x4158_4953)) - 0.5) * 0.7;
+        let tilt = self.tilt();
         glam::DVec3::new(
             phase.cos(),
             phase.sin() * tilt.sin(),
@@ -185,7 +192,42 @@ impl Environment {
     /// tide the glow of the horizon counts, or its belt would be all night.
     pub fn daylight_at(&self, position: [f64; 3]) -> f64 {
         let sine = self.sun_elevation(position);
-        if twilight::locked(self.seed) { twilight::daylight(sine) } else { sine.max(0.0) }
+        let open = if twilight::locked(self.seed) { twilight::daylight(sine) } else { sine.max(0.0) };
+        open * self.light_at(position)
+    }
+
+    /// Sunlight left by the moon and the rings, 0..1.
+    pub fn light_at(&self, position: [f64; 3]) -> f64 {
+        use crate::universe::heavens;
+        let day = self.time_s / self.day_period_s().max(1.0);
+        heavens::eclipse(self.seed, self.moon, day, self.noon_at(position))
+            * heavens::ring(self.seed, glam::DVec3::from_array(position), self.sun_direction())
+    }
+
+    /// Fraction of the day when the sun stands highest over a place.
+    pub fn noon_at(&self, position: [f64; 3]) -> f64 {
+        if twilight::locked(self.seed) {
+            return 0.5;
+        }
+        let tilt = self.tilt();
+        let p = glam::DVec3::from_array(position);
+        let east = glam::DVec3::new(0.0, tilt.sin(), tilt.cos());
+        (p.dot(east).atan2(p.x) / std::f64::consts::TAU).rem_euclid(1.0)
+    }
+
+    /// Direction and apparent radius of the brightest moon, seen from a place.
+    pub fn moon_at(&self, position: [f64; 3]) -> Option<(glam::DVec3, f64)> {
+        let day = self.time_s / self.day_period_s().max(1.0);
+        let (angle, size) = crate::universe::heavens::moon(self.seed, (self.moon, self.giant), day, self.noon_at(position))?;
+        let sun = self.sun_direction();
+        let (sin, cos) = self.tilt().sin_cos();
+        let axis = glam::DVec3::X.cross(glam::DVec3::new(0.0, sin, cos));
+        // Its path leans a little from the sun's: it only covers it on the day.
+        Some(((sun * angle.cos() + axis.cross(sun) * angle.sin() + axis * angle.sin() * 0.09).normalize(), size))
+    }
+
+    fn tilt(&self) -> f64 {
+        (unit_float(mix64(self.seed ^ 0x4158_4953)) - 0.5) * 0.7
     }
 
     /// Time to sleep: darker than `below`; where the sun never sets, the half
@@ -194,7 +236,8 @@ impl Environment {
         if twilight::locked(self.seed) {
             return (0.25..0.75).contains(&(self.time_s / self.day_period_s()).rem_euclid(1.0));
         }
-        self.daylight < below
+        // A shadow at noon is no night.
+        self.daylight < below && !self.shaded
     }
 
     pub fn set_day_fraction(&mut self, fraction: f64, position: [f64; 3]) {
@@ -216,6 +259,9 @@ impl Environment {
             weather: Weather::Clear,
             airless: false,
             living: false,
+            moon: false,
+            giant: false,
+            shaded: false,
             climate_class: None,
             hazards: [0; 5],
             suit: Default::default(),
@@ -354,6 +400,7 @@ impl Environment {
             self.time_s += dt;
         }
         self.daylight = self.daylight_at(position);
+        self.shaded = self.light_at(position) < 0.85 && self.sun_elevation(position) > 0.0;
         (self.weather, self.extreme) = self.sky(self.time_s, position, base_temperature);
         if let Some(locked) = self.weather_lock {
             self.weather = locked;
