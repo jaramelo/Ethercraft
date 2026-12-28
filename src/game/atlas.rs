@@ -10,7 +10,7 @@ use crate::{
     universe::{
         builders, formations, foodweb, landmarks_v9, megaslots, resonance,
         succession::{self, Stage, Upset},
-        tell, terragarden,
+        petrify, tell, terragarden,
         underworld::Community,
     },
     vesper::Mood,
@@ -39,10 +39,11 @@ pub enum Kind {
     Route,
     Crop,
     Hill,
+    Stone,
 }
 
 impl Kind {
-    pub const ALL: [Self; 11] = [Self::Cave, Self::Nest, Self::Organ, Self::Garden, Self::Clearing, Self::Works, Self::Wonder, Self::Spring, Self::Route, Self::Crop, Self::Hill];
+    pub const ALL: [Self; 12] = [Self::Cave, Self::Nest, Self::Organ, Self::Garden, Self::Clearing, Self::Works, Self::Wonder, Self::Spring, Self::Route, Self::Crop, Self::Hill, Self::Stone];
 
     pub const fn label(self) -> &'static str {
         match self {
@@ -57,6 +58,7 @@ impl Kind {
             Self::Route => "Rotas de migração",
             Self::Crop => "Cultivos fugidos",
             Self::Hill => "Colinas de ruínas",
+            Self::Stone => "Matas de pedra",
         }
     }
 }
@@ -192,6 +194,11 @@ impl Game {
                 let green = plot.map_or_else(|| g.wild(year).count_ones(), |q| (q.at(year * YEAR_S).plants * f64::from(terragarden::BEDS) + 1e-6) as u32);
                 Some((green, format!("{green} de {} canteiros verdes", terragarden::BEDS)))
             }
+            Kind::Stone => {
+                let r = petrify::at(planet, radius, at)?;
+                let reach = r.reach(year);
+                Some(((reach / 10.0) as u32, format!("pedra em {reach:.0} m{}", if r.grows(year) { "" } else { ", parou de crescer" })))
+            }
             Kind::Hill => {
                 let t = tell::near(&self.generator, radius, at, 200.0).into_iter().find(|t| t.hash == p.key)?;
                 let known = self.progress.memory.annals.iter().find(|a| a.planet == planet && a.hash == p.key);
@@ -253,6 +260,10 @@ impl Game {
         }
         if let Some(g) = self.yard.as_ref().map(|y| y.at).filter(|g| g.base.distance(me) < WALKED_M) {
             out.push(page(Kind::Garden, g.hash, g.base, "Jardim abandonado".into()));
+        }
+        if let Some(r) = petrify::at(planet, radius, me).filter(|r| r.age(me, year) >= 0.0) {
+            let up = r.center.normalize();
+            out.push(page(Kind::Stone, r.hash, up * self.generator.surface_radius(to_core(up), radius), "Mata de pedra".into()));
         }
         for t in tell::near(&self.generator, radius, me, WALKED_M) {
             let at = t.position(crate::voxel::cubesphere::Grid::new(radius), (0, 0, tell::RISE));

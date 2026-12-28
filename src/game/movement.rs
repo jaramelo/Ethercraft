@@ -128,7 +128,7 @@ impl Game {
             && !self.inventory.creative
             && (self.environment.battery <= 0.0 || self.environment.hazard_gap()[crate::equipment::COLD] > 0);
         self.chill = (self.chill + if frozen && !self.exo.warm { dt } else { -2.0 * dt }).clamp(0.0, 7.0);
-        let mut speed = 4.317 * self.progress.speed_factor() * self.exo.pace_factor() * (1.0 - self.chill / 14.0);
+        let mut speed = 4.317 * self.progress.speed_factor() * self.exo.pace_factor() * self.crust_factor() * (1.0 - self.chill / 14.0);
         if self.swimming {
             speed *= 0.55;
         }

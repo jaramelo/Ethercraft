@@ -1,4 +1,11 @@
 # STATUS (23/12/2026)
+- **Chuva que petrifica (28/12/2026; bateria completa com a arte real: 916 passaram, nenhuma falha; geração dos mapas intocada):**
+  - `universe/petrify.rs` e `game/petrify.rs`: em regiões dos mundos vivos v19 a chuva cobre de pedra folhas, troncos e chão a céu aberto, e a borda avança por décadas; ver `docs/CHUVA_DE_PEDRA.md`;
+  - telhado protege, construção só ganha uma camada fina, traje na chuva fica pesado até ser lavado ou abrigado;
+  - blocos novos: madeira petrificada (1179) e folhas petrificadas (1180);
+  - aparece na Expedição, no atlas, na crônica e nas notícias da volta; criativo: `/tp pedra`;
+  - saves antigos abrem; protocolo de rede `/16`; universos v18 e anteriores não mudam;
+  - **falta:** o horizonte distante mostra a mata ainda verde até o terreno carregar; os animais não reagem à pedra; não jogado em duas máquinas reais; não medido em GPU real.
 - **Colinas de ruínas, worldgen v19 (28/12/2026; bateria completa com a arte real: 910 passaram, nenhuma falha; terrenos v0 a v18 intocados):**
   - `universe/tell.rs`: de três a cinco cidades, uma construída sobre a outra, com época, fim e camada de entulho próprios; só em universos novos; ver `docs/COLINAS_V19.md`;
   - `game/tell.rs`: a Placa de época (bloco 1178) conta quem morou ali e por que acabou; a descida de cada camada está sob pedregulho; baús em todas e relíquia na mais funda;

@@ -27,6 +27,7 @@ pub mod echo;
 pub mod resonance;
 pub mod tell;
 pub mod terragarden;
+pub mod petrify;
 pub mod plague;
 pub mod feral;
 pub mod fieldwork;
@@ -359,6 +360,7 @@ pub struct Game {
     pub storms: livestorm::Storms,
     pub warden: reserve::Warden,
     pub digs: tell::Digs,
+    pub petrifying: petrify::Petrifying,
     pub lab: fieldlab::Lab,
     pub restoration: restoration::Nursery,
     pub scout: scouting::Scout,
@@ -594,6 +596,7 @@ impl Game {
             storms: Default::default(),
             warden: Default::default(),
             digs: Default::default(),
+            petrifying: Default::default(),
             lab: Default::default(),
             restoration: Default::default(),
             scout: Default::default(),

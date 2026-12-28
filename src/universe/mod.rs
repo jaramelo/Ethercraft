@@ -36,6 +36,7 @@ pub mod liquid;
 pub mod livestorm;
 pub mod marine;
 pub mod minerals;
+pub mod petrify;
 pub mod planet;
 pub mod planet_class;
 pub mod planet_context;

@@ -377,6 +377,8 @@ impl GpuParticles {
         seed: u64,
         weather: crate::simulation::environment::Weather,
         cargo: Option<crate::universe::livestorm::Cargo>,
+        // The rain carries lime and falls white.
+        lime: bool,
         sheltered: &dyn Fn([f32; 3]) -> bool,
     ) {
         use crate::simulation::environment::Weather as W;
@@ -407,6 +409,7 @@ impl GpuParticles {
             let (kind, fall, tint, life, own) = match cargo {
                 Some(Cargo::Glow) if hash >> 48 & 3 == 0 => (kind, fall, [0.20, 0.95, 0.80], life, 2.0),
                 Some(Cargo::Seeds) if hash >> 48 & 7 == 0 => (7.0, [1.4, -1.5, 0.5], [0.93, 0.84, 0.58], 5.0, 1.0),
+                _ if lime && weather == W::Rain => (kind, fall, [0.96, 0.94, 0.88], life, 1.0),
                 _ => (kind, fall, tint, life, 1.0),
             };
             // Start upwind for drifting kinds, so the box stays filled.

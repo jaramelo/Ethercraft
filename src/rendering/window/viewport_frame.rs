@@ -663,6 +663,7 @@ impl Viewport {
                     game.planet.seed,
                     game.environment.weather,
                     game.storms.cargo,
+                    game.petrifying.raining,
                     &sheltered,
                 );
             }

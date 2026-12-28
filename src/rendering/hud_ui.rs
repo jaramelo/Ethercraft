@@ -1725,6 +1725,13 @@ impl HudUi {
                             }
                         });
                     }
+                    if let Some(lines) = game.stone_reading() {
+                        egui::CollapsingHeader::new("Chuva que petrifica").default_open(true).show(ui, |ui| {
+                            for line in lines {
+                                ui.label(line);
+                            }
+                        });
+                    }
                     if let Some(lines) = game.hill_reading() {
                         egui::CollapsingHeader::new("Colina de ruínas").default_open(true).show(ui, |ui| {
                             for line in lines {

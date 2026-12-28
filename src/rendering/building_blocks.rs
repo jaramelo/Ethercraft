@@ -37,6 +37,9 @@ pub const RESTORATION: u16 = 1176;
 pub const RESERVE_MARK: u16 = 1177;
 /// Tells of the people who lived in one layer of a hill (see `universe::tell`).
 pub const PLAQUE: u16 = 1178;
+/// What the rain of `universe::petrify` makes of a tree.
+pub const PETRIFIED_WOOD: u16 = 1179;
+pub const PETRIFIED_LEAVES: u16 = 1180;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
@@ -66,6 +69,8 @@ pub enum Style {
     Restoration,
     ReserveMark,
     Plaque,
+    StoneWood,
+    StoneLeaves,
 }
 
 /// The sixteen dyes, with the mineral that serves as each pigment.
@@ -195,6 +200,8 @@ pub fn defs() -> &'static [Def] {
         push("Estação de restauração".into(), rgb([150, 190, 120]), Style::Restoration, "Ciência");
         push("Marco de reserva".into(), rgb([196, 160, 96]), Style::ReserveMark, "Ciência");
         push("Placa de época".into(), rgb([150, 118, 70]), Style::Plaque, "Arqueologia");
+        push("Madeira petrificada".into(), rgb([128, 112, 102]), Style::StoneWood, "Rochas");
+        push("Folhas petrificadas".into(), rgb([214, 204, 182]), Style::StoneLeaves, "Rochas");
         out
     })
 }
@@ -261,6 +268,7 @@ pub fn family(id: u16) -> Option<crate::crafting::Family> {
         Style::Metal | Style::Grate | Style::Seismograph | Style::WeatherStation | Style::Restoration => F::Metal,
         Style::Lamp => F::Carbon,
         Style::Suspicious | Style::DisplayCase | Style::Plaque => F::Sediment,
+        Style::StoneWood | Style::StoneLeaves => F::Rock,
         Style::ReserveMark => F::Organic,
         Style::Composter | Style::Hive | Style::MushroomBed | Style::Hydroponic | Style::Artisan | Style::Painting | Style::Banner => F::Organic,
     })
@@ -307,6 +315,8 @@ pub fn material(id: u16) -> Option<MaterialDef> {
         Style::Suspicious => (1.0, 0.95, 0.0, 0.0),
         Style::DisplayCase => (3.0, 0.15, 0.0, 0.0),
         Style::Plaque => (6.0, 0.35, 0.6, 0.0),
+        Style::StoneWood => (4.0, 0.45, 0.0, 0.0),
+        Style::StoneLeaves => (1.2, 0.8, 0.0, 0.0),
     };
     let hardness = id.checked_sub(OWN_PLANKS_FIRST).and_then(|k| crate::orchard::WOODS.get(usize::from(k))).map_or(hardness, |w| w.hardness);
     Some(MaterialDef {
@@ -565,6 +575,18 @@ fn pixel(d: &Def, x: i32, y: i32, h: &dyn Fn(i32, i32, u64) -> f32) -> (f32, u8)
             let slot = y >= 12 && x.rem_euclid(4) == 1;
             (if window && sprout { 1.25 } else if window { 0.24 } else if slot { 0.35 } else { 0.72 + n * 0.06 }, 255)
         }
+        Style::StoneWood => {
+            // The grain of the trunk, with veins of pale quartz across it.
+            let grain = h(x, y / 5, 41);
+            let vein = (x + y * 2 + (h(x / 3, y / 3, 42) * 4.0) as i32).rem_euclid(13) == 0;
+            (if vein { 1.45 } else { 0.70 + grain * 0.42 + n * 0.08 }, 255)
+        }
+        Style::StoneLeaves => {
+            // Prints of leaves in lime: a pale rim around each, dark gaps.
+            let (a, b) = ((x + y / 4 * 2) % 5, y % 4);
+            let gap = a == 0 && b == 0 || h(x, y, 43) < 0.04;
+            (if gap { 0.78 } else if a == 2 { 0.88 } else { 0.94 + n * 0.14 }, 255)
+        }
         Style::Plaque => {
             // Worn bronze: a rim, a sign on top and four lines of writing.
             let rim = x == 0 || x == 15 || y == 0 || y == 15;
@@ -719,6 +741,7 @@ pub fn recipes() -> &'static [crate::crafting::Recipe] {
         add(SEISMOGRAPH, 1, vec![exact(crate::tools::IRON_INGOT, 2), exact(crate::tools::COPPER_INGOT, 2), exact(crate::voxel::block::PLANKS, 2)]);
         add(WEATHER_STATION, 1, vec![exact(crate::tools::IRON_INGOT, 1), exact(crate::voxel::block::GLASS, 2), exact(crate::tools::COPPER_INGOT, 1)]);
         add(RESTORATION, 1, vec![exact(crate::tools::IRON_INGOT, 2), exact(crate::tools::COPPER_INGOT, 1), exact(crate::voxel::block::GLASS, 2), exact(crate::voxel::block::PLANKS, 2)]);
+        add(super::spring_blocks::TRAVERTINE, 1, vec![exact(PETRIFIED_LEAVES, 4)]);
         add(RESERVE_MARK, 1, vec![exact(crate::voxel::block::PLANKS, 4), exact(crate::tools::IRON_INGOT, 1)]);
         add(COMPOSTER, 1, vec![exact(crate::voxel::block::PLANKS, 5)]);
         add(hive + 2, 1, vec![exact(crate::tools::IRON_INGOT, 1), exact(crate::voxel::block::GLASS, 2), exact(crate::tools::WATER, 1)]);
@@ -760,6 +783,7 @@ mod tests {
         assert_eq!(style(RESTORATION), Some(Style::Restoration));
         assert_eq!(style(RESERVE_MARK), Some(Style::ReserveMark));
         assert_eq!(style(PLAQUE), Some(Style::Plaque));
+        assert_eq!((style(PETRIFIED_WOOD), style(PETRIFIED_LEAVES)), (Some(Style::StoneWood), Some(Style::StoneLeaves)));
         assert_eq!((id_of("Tábuas de espiralheira"), id_of("Tábuas de palafita")), (Some(OWN_PLANKS_FIRST), Some(SEISMOGRAPH - 1)));
         assert!(last_id() < FIRST_ID + 200, "fits the reserved range");
     }
@@ -773,7 +797,7 @@ mod tests {
             let pixels = art(material(id).unwrap().texture_index).expect("texture");
             assert_eq!(pixels.len(), (super::super::blocks_textures::TEX_SIZE * super::super::blocks_textures::TEX_SIZE * 4) as usize);
             // Suspicious earth and old plaques are only found, never made.
-            assert!(matches!(id, SUSPICIOUS | PLAQUE) || recipes().iter().any(|r| r.result == id), "{} has a recipe", item.name);
+            assert!(matches!(id, SUSPICIOUS | PLAQUE | PETRIFIED_WOOD | PETRIFIED_LEAVES) || recipes().iter().any(|r| r.result == id), "{} has a recipe", item.name);
         }
         for r in recipes() {
             for i in r.ingredients {

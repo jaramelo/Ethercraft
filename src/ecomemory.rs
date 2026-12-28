@@ -127,6 +127,9 @@ pub struct Memory {
     /// Beds of abandoned gardens as last laid (see `game::terragarden`).
     #[serde(default)]
     pub gardens: Vec<crate::game::terragarden::Tended>,
+    /// Land that the rain turned to stone, and up to when.
+    #[serde(default)]
+    pub crusts: Vec<crate::game::petrify::Crust>,
     /// Hills of ruins whose plaques were read (see `game::tell`).
     #[serde(default)]
     pub annals: Vec<crate::game::tell::Annal>,

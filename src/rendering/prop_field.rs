@@ -127,6 +127,7 @@ impl PropField {
                     crate::memorial::settle(&mut props, &request.stands);
                     crate::universe::heavens::flower(&mut props, request.planet, request.bloom);
                     crate::universe::feral::overrun(&mut props, &request.fields, &request.tended);
+                    crate::universe::petrify::smother(&mut props, request.planet, request.radius, anchor, request.year);
                     crate::universe::livestorm::light(&mut props, request.shine);
                     let grid = crate::voxel::cubesphere::Grid::new(request.radius);
                     // Every object, solid rocks included, sits on the real

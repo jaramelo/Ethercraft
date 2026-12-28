@@ -137,6 +137,11 @@ impl Party {
         let (gap, heir) = near(false)?;
         near(true).map_or(true, |(own, _)| gap + 8.0 < own).then_some(heir)
     }
+    /// As if somebody else led here.
+    #[cfg(test)]
+    pub fn as_guest(&mut self) {
+        (self.keepers, self.passes) = (Vec::new(), true);
+    }
     /// This player brings new creatures in, and is not a guest in the area of
     /// another.
     pub fn leads(&self) -> bool {

@@ -22,6 +22,7 @@ fn color(kind: Kind) -> Color32 {
         Kind::Organ => [150, 160, 176],
         Kind::Garden => [112, 214, 128],
         Kind::Hill => [214, 166, 98],
+        Kind::Stone => [226, 220, 204],
         Kind::Clearing => [206, 196, 96],
         Kind::Works => [98, 198, 226],
         Kind::Wonder => [226, 130, 206],
