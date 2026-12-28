@@ -756,6 +756,11 @@ pub fn run(
                                 jump_world_to_new_system(&mut game, &mut chunks, &mut viewport, save_dir.as_deref(), sector);
                                 game.chat.print(note);
                             }
+                            Destination::Loop(years) => {
+                                let note = game.loop_voyage(years).unwrap_or_else(str::to_string);
+                                crate::session_save::save(&game, save_dir.as_deref(), true);
+                                game.chat.print(note);
+                            }
                         }
                         game.input = crate::game::Input::default();
                         game.inventory_open = false;
@@ -1293,6 +1298,10 @@ pub fn run(
                 }
                 for command in viewport.ui.drain_commands() {
                     match command {
+                        UiCommand::Loop(years) => {
+                            journey = Some(super::journey::Journey::new(super::journey::Destination::Loop(years)));
+                            app_state = AppState::Loading;
+                        }
                         UiCommand::JumpTo(sector) => {
                             journey = Some(super::journey::Journey::new(super::journey::Destination::System(sector)));
                             app_state = AppState::Loading;

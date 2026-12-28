@@ -18,6 +18,8 @@ use winit::event::WindowEvent;
 pub enum UiCommand {
     /// Warp the mothership to this sector and re-seed the world there.
     JumpTo(GalaxyCell),
+    /// Leave for this many years and come back to the same star.
+    Loop(f64),
 }
 
 /// egui context + winit bridge + wgpu renderer for the nav panel.
@@ -114,6 +116,7 @@ impl NavUi {
         let ctx = self.ctx.clone();
         let _save_dir = self.save_dir.clone();
         let mut jump: Option<GalaxyCell> = None;
+        let mut away: Option<f64> = None;
 
         let full_output = ctx.run(raw_input, |ctx| {
             let sector = galaxy_sector_of(&game.navigation);
@@ -303,12 +306,15 @@ impl NavUi {
                             }
                         }
                         NavTab::Galaxy => {
-                            ui.label("NAVE-MÃE · cruzeiro relativístico a 0,92 c, com hibernação:");
+                            ui.label("NAVE-MÃE · cruzeiro relativístico, com hibernação:");
                             let busy = game.transfer.is_some()
                                 || game.mode != crate::game::Mode::Mothership;
                             if busy {
                                 ui.label("Reacople o SSTO à nave-mãe antes de hibernar.");
                             }
+                            away = super::relativity_ui::cruise(ui, game, busy);
+                            let cruise = game.progress.memory.time.cruise();
+                            let powered = game.ship_systems.energy >= cruise.energy;
                             let here = game.navigation.sector();
                             let systems = game.navigation.neighbor_systems();
                             let neighbors: Vec<GalaxyCell> = systems.iter().map(|s| s.0).collect();
@@ -330,6 +336,7 @@ impl NavUi {
                                 &systems,
                                 rec,
                                 game.navigation.selected(),
+                                cruise.speed,
                             ) {
                                 game.navigation.set_selected(index);
                             }
@@ -358,10 +365,18 @@ impl NavUi {
                                     cell.z,
                                     jumps.sqrt() * crate::travel::LIGHT_YEARS_PER_CELL,
                                     jumps.sqrt() * crate::travel::LIGHT_YEARS_PER_CELL
-                                        / crate::travel::CRUISE_SPEED_C,
+                                        / cruise.speed,
                                     trail
                                 );
-                                if ui.add_enabled(!busy, egui::Button::new(label)).clicked() {
+                                let (go, listen) = ui.horizontal(|ui| {
+                                    let listen = ui.add_enabled(!busy && game.may_listen(), egui::Button::new("OUVIR"));
+                                    let listen = listen.on_hover_text("Aponta a antena da nave para este sistema: ruído da estrela e instalações antigas que ainda transmitem. Gasta 10% de energia.");
+                                    (ui.add_enabled(!busy && powered, egui::Button::new(label)), listen)
+                                }).inner;
+                                if listen.clicked() {
+                                    game.tune_in(cell);
+                                }
+                                if go.clicked() {
                                     game.navigation.set_selected(index);
                                     if let Ok(PanelAction::JumpedToSystem { sector }) =
                                         game.navigation.confirm_panel_action()
@@ -416,6 +431,9 @@ impl NavUi {
 
         if let Some(cell) = jump {
             self.commands.push(UiCommand::JumpTo(cell));
+        }
+        if let Some(years) = away {
+            self.commands.push(UiCommand::Loop(years));
         }
         let _ = full_output.platform_output;
     }

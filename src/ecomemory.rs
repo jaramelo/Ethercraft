@@ -139,6 +139,9 @@ pub struct Memory {
     /// Years lived aboard, against `Progress::years` outside.
     #[serde(default)]
     pub ship_years: f64,
+    /// Trips, worlds seen and messages heard (see `relativity`).
+    #[serde(default)]
+    pub time: crate::relativity::Archive,
 }
 
 /// What one death takes from a region: large animals are few.

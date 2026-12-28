@@ -11,3 +11,4 @@
   - **Cinco Clados Antropogênicos:** descendentes de colonos humanos geneticamente adaptados a ambientes extremos sem traje — *H. draconis* (Kobolds), *H. troglodytes* (Goblins), *H. nanus* (Gnomos), *H. volatilis* (Fadas/Silfos) e *H. therian* (Teriantropos) — vivendo em vilas pacíficas onde conversam e negociam.
   - **Catedrais em Ruínas, Templos a Baal e Relíquias Pré-Diluvianas:** catedrais Ortodoxas, Católicas Góticas e Protestantes Reformadas preservam códices legíveis e artefatos paleo-arqueológicos pré-diluvianos (Tábua de Gofer, Lâmina meteorítica de Tubal-Caim, Astrolábio de Enoque, Ânfora do Maná), enquanto zigurates da antiga seita tecnocrática de Baal-Hadad abrigam repetidores ativos da Malha Égide.
 - **Nada viaja mais rápido que a luz:** a nave-mãe cruza entre estrelas a `0,92 c` enquanto o astronauta hiberna novamente e décadas se passam no calendário.
+  Desde 28/12/2026 o jogador escolhe 0,60, 0,92 ou 0,99 c; ver `MEMORIA_RELATIVISTICA.md`.

@@ -78,7 +78,7 @@ impl Game {
     pub fn pass_years(&mut self, years: f64) {
         self.leave_planet();
         self.progress.years += years;
-        self.age_dome(crate::travel::aboard(years));
+        self.age_dome(crate::relativity::CRUISES[0].aboard(years));
         self.arrive_on_surface();
         // Those who were around then are long gone.
         self.exo.clear();

@@ -12,6 +12,8 @@ pub enum Destination {
     Visit,
     Planet(usize),
     System(GalaxyCell),
+    /// Away for this many years, and back to the same star.
+    Loop(f64),
 }
 
 pub struct Journey {
@@ -42,6 +44,7 @@ impl Journey {
             Destination::System(s) => {
                 format!("VIAGEM RELATIVÍSTICA  ·  SETOR [{}, {}, {}]", s.x, s.y, s.z)
             }
+            Destination::Loop(years) => format!("IDA E VOLTA RELATIVÍSTICA  ·  {years:.0} ANOS LÁ FORA"),
             Destination::Planet(i) => format!(
                 "TRANSFERÊNCIA INTERPLANETÁRIA  ·  {}",
                 self.label
@@ -59,13 +62,13 @@ impl Journey {
     pub fn in_transit(&self) -> bool {
         matches!(
             self.destination,
-            Destination::System(_) | Destination::Planet(_)
+            Destination::System(_) | Destination::Planet(_) | Destination::Loop(_)
         )
     }
 
     pub fn minimum_seconds(&self) -> f32 {
         match self.destination {
-            Destination::System(_) => 6.0,
+            Destination::System(_) | Destination::Loop(_) => 6.0,
             Destination::Planet(_) => 4.0,
             _ => 1.2,
         }
@@ -77,8 +80,15 @@ impl Journey {
         match self.destination {
             Destination::System(_) => match () {
                 _ if t < 0.18 => "SSTO recolhida · astronauta entra na câmara criogênica",
-                _ if t < 0.75 => "Hibernação · cruzeiro a 92% da velocidade da luz, sem atalhos",
+                _ if t < 0.75 => "Hibernação · cruzeiro abaixo da velocidade da luz, sem atalhos",
                 _ if !ready => "Despertar · frenagem e mapeamento do planeta de chegada",
+                _ => "Inserção orbital concluída · 250 km de altitude",
+            },
+            Destination::Loop(_) => match () {
+                _ if t < 0.18 => "SSTO recolhida · astronauta entra na câmara criogênica",
+                _ if t < 0.45 => "Hibernação · a nave se afasta da estrela",
+                _ if t < 0.80 => "Hibernação · meia-volta feita, a caminho de casa",
+                _ if !ready => "Despertar · frenagem e mapeamento do planeta",
                 _ => "Inserção orbital concluída · 250 km de altitude",
             },
             Destination::Planet(_) => match () {

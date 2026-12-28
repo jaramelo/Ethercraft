@@ -973,6 +973,7 @@ impl HudUi {
                                 }
                             });
                         });
+                        super::relativity_ui::dossier(ui, game);
                         let seed = game.planet.seed;
                         if crate::universe::formation::v9(seed) && crate::universe::ecology::biosphere(seed) {
                             ui.separator();

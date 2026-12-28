@@ -47,6 +47,7 @@ mod waypoints;
 mod world_edit;
 mod cozy;
 mod recall;
+pub mod relativity;
 mod succession;
 pub mod bot;
 mod builders;
@@ -313,6 +314,8 @@ pub struct Game {
     pub crops: std::collections::HashMap<crate::stations::StationKey, f64>,
     crop_timer: f64,
     eco_timer: f64,
+    /// The ship's antenna: messages from other stars (see `relativity`).
+    pub radio: relativity::Radio,
     stump_timer: f64,
     stump_turn: usize,
     /// The ancient installation around the player, and its open panel.
@@ -540,6 +543,7 @@ impl Game {
             crops: Default::default(),
             crop_timer: 0.0,
             eco_timer: 0.0,
+            radio: Default::default(),
             stump_timer: 0.0,
             stump_turn: 0,
             works: None,

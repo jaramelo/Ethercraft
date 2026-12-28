@@ -108,11 +108,6 @@ pub const LIGHT_YEARS_PER_CELL: f64 = 12.0;
 pub const CRUISE_SPEED_C: f64 = 0.92;
 pub const START_YEAR: f64 = 6700.0;
 
-/// Anos vividos a bordo numa viagem de `years` anos lá fora.
-/// Fator de Lorentz a 0,92 c: a tripulação envelhece bem menos.
-pub fn aboard(years: f64) -> f64 {
-    years * (1.0 - CRUISE_SPEED_C * CRUISE_SPEED_C).sqrt()
-}
 
 impl Game {
     /// Compatibility migration: old snapshots sometimes parked the hull on
@@ -187,6 +182,7 @@ impl Game {
         fresh.chat = std::mem::take(&mut self.chat);
         fresh.party = std::mem::take(&mut self.party);
         fresh.vesper = std::mem::take(&mut self.vesper);
+        fresh.radio = std::mem::take(&mut self.radio);
         fresh.bot = self.bot.take();
         fresh.mothership = self.mothership.take();
         fresh.park_in_orbit();
@@ -196,21 +192,19 @@ impl Game {
     /// Conta a viagem no calendário e devolve o aviso mostrado ao despertar.
     pub fn record_voyage(&mut self, sector: GalaxyCell) -> String {
         self.leave_planet();
-        let from = self.progress.last_sector;
-        let cells = (((sector.x - from[0]).pow(2)
-            + (sector.y - from[1]).pow(2)
-            + (sector.z - from[2]).pow(2)) as f64)
-            .sqrt();
-        let years = cells * LIGHT_YEARS_PER_CELL / CRUISE_SPEED_C;
-        let aboard = aboard(years);
-        self.progress.years += years;
-        self.progress.memory.ship_years += aboard;
-        self.age_dome(aboard);
+        let (from, to) = (self.progress.last_sector, [sector.x, sector.y, sector.z]);
+        // Sem energia para o cruzeiro escolhido, a nave vai no de sempre.
+        let cruise = Some(self.progress.memory.time.cruise())
+            .filter(|c| c.energy <= self.ship_systems.energy)
+            .unwrap_or(crate::relativity::CRUISES[0]);
+        self.ship_systems.energy -= cruise.energy;
+        let years = cruise.years(crate::relativity::light_years(from, to));
+        let aboard = self.cross_time(cruise, from, to, years);
         self.chronicle(format!(
             "Partida para o setor [{}, {}, {}]: {years:.0} anos lá fora, {aboard:.0} a bordo.",
             sector.x, sector.y, sector.z
         ));
-        self.progress.last_sector = [sector.x, sector.y, sector.z];
+        self.progress.last_sector = to;
         format!(
             "Despertar concluído: {years:.0} anos no calendário, {aboard:.0} a bordo. Ano {:.0}.",
             START_YEAR + self.progress.years

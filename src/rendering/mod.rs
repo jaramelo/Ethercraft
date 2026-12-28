@@ -74,6 +74,7 @@ mod pixel_art;
 mod pixel32;
 mod planet_scanner;
 mod prop_field;
+mod relativity_ui;
 pub mod rock_blocks;
 pub mod scene;
 pub mod spring_blocks;

@@ -35,6 +35,7 @@ mod navigation;
 mod net;
 mod preferences;
 mod progression;
+mod relativity;
 mod rendering;
 mod session_save;
 mod simulation;

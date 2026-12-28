@@ -1,4 +1,11 @@
 # STATUS (23/12/2026)
+- **Memória relativística do universo (28/12/2026; bateria completa com a arte real: 814 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - `relativity.rs` e `game/relativity.rs`: três velocidades de cruzeiro (0,60, 0,92 e 0,99 c, a última com 60% da energia) e ida e volta à mesma estrela por 10 a 200 anos; ver `docs/MEMORIA_RELATIVISTICA.md`;
+  - instalações, estações ambientais e de restauração transmitem à velocidade da luz: a notícia chega com a data em que saiu, nunca antes do tempo;
+  - OUVIR, em NAV, capta instalações antigas reais de sistemas vizinhos, marca o lugar e Vesper calcula se o núcleo ainda estará aceso na chegada;
+  - no Dossiê, Memória relativística (tempo por mundo e viagens) e Arquivo de vozes;
+  - saves antigos abrem; protocolo de rede igual (`/10`);
+  - **falta:** as vozes não têm som; sismógrafos não transmitem entre estrelas; ida e volta não funciona com amigos no mundo.
 - **Vesper como exploradora (28/12/2026; bateria completa com a arte real: 803 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
   - `scouting.rs` e `game/scouting.rs`: tecla O; em cavernas ela acha passagem nos blocos carregados, voa até o ponto alcançável mais longe e desenha a rocha pelo eco; ao ar livre conta os animais do alto e lê o ecossistema; ver `docs/VESPER_EXPLORADORA.md`;
   - tempestades, tremores, tiros, mineração e anomalias encurtam o alcance e fazem com que ela perca criaturas;
