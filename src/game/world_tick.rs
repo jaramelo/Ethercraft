@@ -52,6 +52,7 @@ impl Game {
         if self.mode == Mode::Foot {
             self.tick_ore_detector(dt, chunks);
             self.tick_marks(dt);
+            self.tick_survey(dt, chunks);
             self.tick_drone(dt, chunks);
             self.tick_horizon(dt);
             changed += self.light_village(chunks);

@@ -41,6 +41,7 @@ mod rendering;
 mod session_save;
 mod simulation;
 mod spawn;
+mod fieldwork;
 mod memorial;
 mod strata;
 mod ssto;

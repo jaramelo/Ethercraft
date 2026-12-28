@@ -2652,6 +2652,18 @@ fn add_drone(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: (DVec3, DVec3, 
     for side in [-1.0_f32, 1.0] {
         part([side * 0.20, 0.06, 0.0], [0.16, 0.03, 0.16], [0.24, 0.28, 0.32], 0.0);
     }
+    if game.survey.flying {
+        // The reading light: two edges that open toward the ground and the
+        // line they draw on it.
+        let light = [0.30, 0.95, 0.85];
+        for i in 0..20_u8 {
+            let k = f32::from(i);
+            for side in [-1.0_f32, 1.0] {
+                part([side * (0.05 + k * 0.075), -0.3 - k * 0.35, 0.0], [0.05, 0.36, 0.05], light, 0.9);
+            }
+        }
+        part([0.0, -7.1, 0.0], [3.0, 0.06, 0.06], light, 0.95);
+    }
     if drone.mark >= 2 {
         part([0.0, -0.10, 0.06], [0.08, 0.05, 0.08], [1.0, 0.92, 0.72], 0.98);
     }

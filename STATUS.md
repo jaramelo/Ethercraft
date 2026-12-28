@@ -1,4 +1,11 @@
 # STATUS (23/12/2026)
+- **Arqueologia de campo com o drone (28/12/2026; bateria completa com a arte real: 883 passaram, nenhuma falha; geração dos mapas intocada):**
+  - `fieldwork.rs` e `game/fieldwork.rs`: Shift+X perto de uma ruína v9 manda o drone lê-la faixa por faixa; ele anota terra fofa, baús e relicários que ainda estão no chão, lendo os blocos de verdade; ver `docs/ARQUEOLOGIA_DE_CAMPO.md`;
+  - o Mk I lê o térreo e do Mk II em diante também o porão; mapear gasta o dobro da bateria e pode ser retomado;
+  - `rendering/fieldwork_ui.rs`: planta dos dois andares na Expedição, pontos no mapa pequeno e direção do mais próximo no canto da tela;
+  - o pincel recupera e a picareta perde; achado mapeado dá uma segunda leitura de DNA; ruína sem nada no chão vira sítio documentado, na crônica e no museu da nave;
+  - saves antigos abrem; protocolo de rede igual (`/13`);
+  - **falta:** o mapa não é dividido entre amigos; ruínas v7/v8 e cidades não têm planta; não medido em GPU real.
 - **Jardim memorial e museu das expedições (28/12/2026; bateria completa com a arte real: 875 passaram, nenhuma falha; geração dos mapas intocada):**
   - `memorial.rs` e `game/memorial.rs`: o Estojo de mudas (item 985) colhe capins, juncos, samambaias e flores com o lugar de origem; doze canteiros na sala de popa da Lázaro-09 os cultivam, cada um com sua placa; ver `docs/JARDIM_MEMORIAL.md`;
   - as plantas crescem com os anos de bordo, morrem em 6 anos sem energia e, adultas, devolvem um pouco da água do núcleo e dão mudas enraizadas;

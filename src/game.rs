@@ -28,6 +28,7 @@ pub mod resonance;
 pub mod terragarden;
 pub mod plague;
 pub mod feral;
+pub mod fieldwork;
 pub mod memorial;
 pub mod strata;
 pub mod atlas;
@@ -348,6 +349,7 @@ pub struct Game {
     pub plague: plague::Watch,
     pub feral: feral::Escapes,
     pub groves: memorial::Groves,
+    pub survey: fieldwork::Survey,
     pub drill: strata::Drill,
     pub atlas: atlas::Atlas,
     pub compass: atlas::Compass,
@@ -579,6 +581,7 @@ impl Game {
             plague: Default::default(),
             feral: Default::default(),
             groves: Default::default(),
+            survey: Default::default(),
             drill: Default::default(),
             atlas: Default::default(),
             compass: Default::default(),

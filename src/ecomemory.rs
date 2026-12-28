@@ -145,6 +145,9 @@ pub struct Memory {
     /// Plants of the ship's garden set in the ground (see `memorial`).
     #[serde(default)]
     pub groves: Vec<crate::memorial::Grove>,
+    /// Excavation maps of old ruins (see `fieldwork`).
+    #[serde(default)]
+    pub digs: Vec<crate::fieldwork::Dig>,
     /// Cores drilled out of the ground (see `strata`).
     #[serde(default)]
     pub cores: Vec<crate::strata::Core>,

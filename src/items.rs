@@ -367,7 +367,7 @@ pub fn tooltip(stack: crate::inventory::Stack) -> String {
         });
     }
     match stack.id {
-        crate::tools::DRONE_FIRST..=crate::tools::DRONE_LAST => text.push_str("\nUso (botão direito): ativa o drone ou melhora o que você tem. X solta e recolhe; recarrega na nave-mãe.\nI coleta itens do chão · II ilumina · III +20 kg de carga · IV analisa minério e perigos."),
+        crate::tools::DRONE_FIRST..=crate::tools::DRONE_LAST => text.push_str("\nUso (botão direito): ativa o drone ou melhora o que você tem. X solta e recolhe; Shift+X mapeia uma ruína (o porão pede Mk II); recarrega na nave-mãe.\nI coleta itens do chão · II ilumina · III +20 kg de carga · IV analisa minério e perigos."),
         crate::tools::MEDKIT => text.push_str("\nUso (botão direito): restaura +35 de vida imediatamente."),
         crate::tools::ORE_DETECTOR => text.push_str("\nUso (botão direito): varre o terreno carregado em ~48 m e aponta o veio mais próximo no HUD (gasta 2% de bateria, recarga de 5 s).\nAgachado + botão direito: troca o minério (ferro, cobre, estanho, carvão)."),
         crate::tools::CLIMBING_GEAR => text.push_str("\nUso: mantenha o kit na mão e segure a frente contra uma parede para subir (gasta estamina; solta no topo)."),

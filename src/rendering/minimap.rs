@@ -226,6 +226,7 @@ impl Minimap {
                         super::restoration_ui::marks(&painter, rect, game, scale as f32, spot);
                         super::plague_ui::marks(&painter, rect, game, scale as f32, spot);
                         super::feral_ui::marks(&painter, rect, game, scale as f32, spot);
+                        super::fieldwork_ui::marks(&painter, rect, game, spot);
                         super::strata_ui::marks(&painter, rect, game, spot);
                         super::atlas_ui::marks(&painter, rect, game, spot);
                         super::sensors_ui::marks(&painter, rect, game, spot);

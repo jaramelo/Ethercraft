@@ -84,6 +84,7 @@ impl Game {
             return;
         }
         self.drone.out = !self.drone.out;
+        self.survey.flying = false;
         self.drone.position = DVec3::ZERO;
         self.sounds.push(crate::audio::Sfx::Click);
     }
@@ -93,12 +94,18 @@ impl Game {
             return;
         }
         if !self.inventory.creative {
-            self.drone.battery = (self.drone.battery - DRAIN_PER_S * dt).max(0.0);
+            self.drone.battery = (self.drone.battery - DRAIN_PER_S * if self.survey.flying { super::fieldwork::EFFORT } else { 1.0 } * dt).max(0.0);
             if self.drone.battery <= 0.0 {
                 self.drone.out = false;
+                self.survey.flying = false;
                 self.chat.print("Drone recolhido: bateria esgotada. Recarregue na nave-mãe.");
                 return;
             }
+        }
+        if self.fly_survey(dt, chunks) {
+            // It maps or it serves: no fetching and no reading of ore.
+            self.drone.analysis.clear();
+            return;
         }
         let up = self.astronaut.normalize_or_zero();
         let look = self.forward_direction();

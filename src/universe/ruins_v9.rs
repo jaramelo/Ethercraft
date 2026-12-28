@@ -44,6 +44,8 @@ const STOREY: i64 = 5;
 /// Basement floor and ceiling.
 const BASE_FLOOR: i64 = -9;
 const BASE_CEIL: i64 = -3;
+/// Floor cell of the ground floor and of the basement, over the site's floor.
+pub const FLOORS: [i64; 2] = [-1, BASE_FLOOR];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum Place {
@@ -263,6 +265,28 @@ impl Site {
     pub fn half_extent(&self) -> i64 {
         let l = &self.layout;
         l.curtain.map_or((l.cols.max(l.rows) * CELL) / 2 + 2, |c| c + 3)
+    }
+
+    /// Highest cell over the floor that the building reaches.
+    pub fn crown(&self) -> i64 {
+        self.top()
+    }
+
+    pub fn has_basement(&self) -> bool {
+        self.layout.basement.iter().any(Option::is_some)
+    }
+
+    /// Name of the room over cell (dx, dy) on a level of `FLOORS`.
+    pub fn room_at(&self, level: usize, dx: i64, dy: i64) -> Option<&'static str> {
+        let (ox, oy) = self.layout.origin();
+        self.layout.at(level, (dx - ox).div_euclid(CELL), (dy - oy).div_euclid(CELL)).map(|r| rooms()[r.def].name.as_str())
+    }
+
+    /// The floor of column (dx, dy) and what stands right on it, level by
+    /// level: where finds and chests are.
+    pub fn buried(&self, dx: i64, dy: i64, deep: bool) -> Vec<(i64, Voxel)> {
+        let floors = if deep { &FLOORS[..] } else { &FLOORS[..1] };
+        floors.iter().flat_map(|f| [*f, f + 1]).filter_map(|h| Some((h, self.voxel(dx, dy, h)?))).collect()
     }
 
     fn top(&self) -> i64 {

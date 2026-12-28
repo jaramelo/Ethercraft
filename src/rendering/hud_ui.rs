@@ -219,7 +219,7 @@ fn controls_window(ctx: &egui::Context, game: &mut Game) {
             ("Q · Ctrl+Q", "largar item / largar a pilha"),
             ("1–9 · roda", "escolher item da hotbar"),
             ("Z", "tamanho do bloco a colocar"),
-            ("X", "drone: soltar / recolher"),
+            ("X · Shift+X", "drone: soltar / recolher; mapear a ruína por perto"),
             ("O", "Vesper: explorar a caverna ou ver do alto / chamar de volta"),
             ("P · Shift+P", "gravar/remover marcador na bússola / apagar todos"),
         ]),
@@ -1684,6 +1684,7 @@ impl HudUi {
                         });
                     }
                     super::vesper_ui::show(ui, game);
+                    super::fieldwork_ui::show(ui, game);
                     self.atlas.show(ui, game);
                     super::restoration_ui::show(ui, game);
                     super::plague_ui::show(ui, game);
@@ -2247,13 +2248,15 @@ impl HudUi {
                         });
                 }
             }
-            if let Some(hint) = game.drone_hint() {
+            let lines: Vec<String> = [game.survey_hint(), game.drone_hint()].into_iter().flatten().collect();
+            if !lines.is_empty() {
+                let hint = lines.join("\n");
                 egui::Area::new(egui::Id::new("drone_hint"))
                     .anchor(egui::Align2::LEFT_BOTTOM, [14.0, -84.0])
                     .interactable(false)
                     .show(ctx, |ui| {
                         egui::Frame::none().fill(egui::Color32::from_rgba_unmultiplied(8, 16, 24, 210)).rounding(6.0).inner_margin(5.0).show(ui, |ui| {
-                            ui.label(egui::RichText::new(hint).small().color(egui::Color32::from_rgb(170, 210, 235)));
+                            ui.add(egui::Label::new(egui::RichText::new(hint).small().color(egui::Color32::from_rgb(170, 210, 235))).extend());
                         });
                     });
             }

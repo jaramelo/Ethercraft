@@ -393,7 +393,9 @@ impl Game {
             1 => Exhibit {
                 title: "Achados arqueológicos",
                 empty: "Vazio. O que você puser em uma vitrine aparece aqui também",
-                pieces: self.progress.museum.iter().rev().map(|id| crate::items::definition(*id).map_or_else(|| "Peça sem nome".into(), |d| d.name)).collect(),
+                pieces: self.progress.museum.iter().rev().map(|id| crate::items::definition(*id).map_or_else(|| "Peça sem nome".into(), |d| d.name)).chain(m.digs.iter().rev().filter(|d| d.done).map(|d| {
+                    format!("Sítio documentado · {}\n{}, {} de {} achado(s) recuperados", self.world_name(d.planet), d.name, d.recovered(), d.marks.len())
+                })).collect(),
             },
             2 => Exhibit {
                 title: "Vida extinta",
