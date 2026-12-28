@@ -353,6 +353,9 @@ pub fn stream_at(generator: &PlanetGenerator, radius: f64, p: DVec3) -> Option<S
     if !crate::universe::formation::v11(seed) || !super::enabled(generator) {
         return None;
     }
+    if crate::universe::twilight::parched(seed, p) || crate::universe::twilight::ice_sheet(seed, p.normalize() * radius).is_some() {
+        return None;
+    }
     let reach = nearest(&super::plan(generator, radius, p), seed, radius, p.normalize() * radius)?;
     let under = radius + reach.level - p.length();
     if reach.edge >= 0.0 || !(-1.5..reach.depth + 2.0).contains(&under) {

@@ -129,6 +129,9 @@ impl Body for Game {
         self.swimming || self.eye_liquid.is_some()
     }
     fn is_night(&self) -> bool {
+        if crate::universe::twilight::locked(self.planet.seed) {
+            return self.environment.resting_time(0.0);
+        }
         self.environment.sun_elevation(self.astronaut.to_array()) < -0.08
     }
 

@@ -201,7 +201,7 @@ pub fn standing(generator: &super::planet::PlanetGenerator, radius: f64, p: DVec
     if !super::formation::v14(seed) {
         return None;
     }
-    let kelvin = super::planet::Planet::atmosphere_from_seed(seed).surface_temperature_k;
+    let kelvin = super::planet::Planet::air_at(seed, p).surface_temperature_k;
     // 1: a tree that keeps to its stand.
     super::arbor::at(seed, kelvin, super::ecology::community(generator, radius, p).kind.is_damp(), p, 1)
 }

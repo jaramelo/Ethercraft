@@ -42,9 +42,9 @@ pub fn seed_slot(id: u16) -> Option<u8> {
 }
 
 pub fn temperature(planet: u64, radius: f64, p: glam::DVec3) -> f64 {
-    super::planet::Planet::atmosphere_from_seed(planet).surface_temperature_k
+    super::planet::Planet::air_at(planet, p).surface_temperature_k
         - (p.length() - radius).max(0.0) * 0.0045
-        - p.normalize().y.abs().powf(1.6) * 18.0
+        - super::planet::Planet::polar_chill(planet, p.normalize().y)
 }
 
 #[derive(Clone, Copy, Debug)]

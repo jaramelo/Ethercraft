@@ -1,4 +1,10 @@
 # STATUS (23/12/2026)
+- **Planetas de crepúsculo eterno (28/12/2026; bateria completa com a arte real: 776 passaram, só a v8 de `frozen_terrain` falha, como antes; worldgen v17, só universos novos):**
+  - `universe/twilight.rs`: a classe 22 passa a ficar presa à estrela pela maré, com lado do dia seco e salgado, lado da noite com mar sob o gelo e uma faixa habitável entre os dois; ver `docs/CREPUSCULO_V17.md`;
+  - Sol parado (balança 2° por dia), temperatura, vento, umidade, tempo, biomas, plantas, animais e perigos do traje conforme o lugar; `game/twilight.rs`: avisos da Vesper, XP pelas travessias, painel com a distância até a faixa; cama e saco de dormir seguem o balanço do Sol;
+  - criativo: `/tp crepusculo`, `/tp dia` e `/tp noite`; saves antigos abrem; protocolo de rede `/9`;
+  - v17 já entrou em `frozen_terrain.rs`; a v16 deu os mesmos valores de antes da mudança;
+  - **falta:** o traje comum aguenta a maior parte da borda dos lados extremos, e o gelo não racha nem derrete com o jogador; planetas de outras classes muito perto de estrelas fracas continuam girando; FPS não medido em GPU real.
 - **Sismógrafos, estações ambientais e terremotos (28/12/2026; bateria completa com a arte real: só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
   - `universe/quakes.rs`: terremotos nas falhas e tremores de magma nos 3 dias antes de cada erupção, tirados da semente e do dia, em mundos v10 ou mais novos; o chão não muda; ver `docs/SENSORES.md`;
   - `sensors.rs` e `game/sensors.rs`: blocos Sismógrafo (1174) e Estação ambiental (1175); três sismógrafos em triângulo acham epicentros, vulcões, ninhos de vermes e rotas de gigantes; a estação prevê o tempo e registra o que atinge a mata, até durante as viagens;

@@ -58,6 +58,9 @@ impl StarSystem {
                 let marker = (0xA370 + u64::from(version)) << 48;
                 for planet in &mut planets {
                     planet.seed = (planet.seed & 0x0000_ffff_ffff_ffff) | marker;
+                    if planet.moon_of.is_some() && super::twilight::locked(planet.seed) {
+                        planet.seed = (planet.seed & !(255 << 40)) | (u64::from(super::twilight::MOON_CLASS) << 40);
+                    }
                 }
             }
             if version >= super::formation::V10 {

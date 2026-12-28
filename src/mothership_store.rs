@@ -373,8 +373,7 @@ pub fn apply_carried(game: &mut Game, save: &MothershipSave) {
         game.environment.time_s = save.environment_time_s;
         game.environment.daylight = game
             .environment
-            .sun_elevation(game.astronaut.to_array())
-            .max(0.0);
+            .daylight_at(game.astronaut.to_array());
     }
     if !save.inventory.is_empty() {
         let mut slots = [crate::inventory::Stack::default(); crate::inventory::SLOT_COUNT];

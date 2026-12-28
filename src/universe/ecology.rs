@@ -86,7 +86,7 @@ pub fn sample(seed: u64, p: Vec3d) -> HabitatMask {
         let scale = if tight { scale * 0.8 } else { scale };
         (value_noise(seed, salt, p, 1.0 / scale) + 1.0) * 0.5
     };
-    let air = Planet::atmosphere_from_seed(seed);
+    let air = Planet::air_at(seed, glam::DVec3::new(p.x, p.y, p.z));
     let biome = super::planet::PlanetGenerator::new(seed).biome_at(p);
     let life = (species::life_biome(biome) || super::formation::subbiomes(seed) && biosphere(seed))
         && species::habitat(biome).supports(air.surface_temperature_k, air.surface_pressure_pa);
@@ -122,7 +122,7 @@ pub fn sample(seed: u64, p: Vec3d) -> HabitatMask {
 
 /// Whether this ground grows a continuous sward rather than bare soil.
 pub fn turf(seed: u64, p: Vec3d) -> bool {
-    let air = Planet::atmosphere_from_seed(seed);
+    let air = Planet::air_at(seed, glam::DVec3::new(p.x, p.y, p.z));
     super::formation::subbiomes(seed)
         && biosphere(seed)
         && (250.0..=325.0).contains(&air.surface_temperature_k)
@@ -143,11 +143,11 @@ pub fn scenic_surface(
     bank: bool,
     geology_surface: Option<u16>,
 ) -> u16 {
-    let air = Planet::atmosphere_from_seed(seed);
+    let air = Planet::air_at(seed, glam::DVec3::new(at_ground.x, at_ground.y, at_ground.z));
     let len = at_ground.length().max(1.0);
     let lat = (at_ground.y / len).abs();
     let local_t =
-        air.surface_temperature_k - (len - radius).max(0.0) * 0.0045 - lat.powf(1.6) * 18.0;
+        air.surface_temperature_k - (len - radius).max(0.0) * 0.0045 - Planet::polar_chill(seed, lat);
     let viable = biosphere(seed)
         && (250.0..=325.0).contains(&local_t)
         && (20_000.0..=180_000.0).contains(&air.surface_pressure_pa);
@@ -855,21 +855,30 @@ fn parent_palette(biome: Biome) -> (&'static [(SubBiome, f64)], f64) {
     }
 }
 
-fn palette_has(biome: Biome, kind: SubBiome) -> bool {
-    parent_palette(biome).0.iter().any(|entry| entry.0 == kind)
+/// The palette on planet `seed`: the belt of a locked world is woodland even
+/// where the family of its biome is barren elsewhere.
+fn palette(seed: u64, biome: Biome) -> (&'static [(SubBiome, f64)], f64) {
+    if super::twilight::fertile(seed, biome) {
+        return if biome.def().temperature < 0.45 { (COLD_FOREST, 260.0) } else { (LUSH, 150.0) };
+    }
+    parent_palette(biome)
+}
+
+fn palette_has(seed: u64, biome: Biome, kind: SubBiome) -> bool {
+    palette(seed, biome).0.iter().any(|entry| entry.0 == kind)
 }
 
 /// Regional selector. Two octaves give organic patches; a very low-frequency
 /// size field makes some regions small clearings (tens of metres) and others
 /// long belts (hundreds of metres). Clearings are carved inside the patch.
 pub fn region(seed: u64, biome: Biome, p: Vec3d) -> Region {
-    let (pool, _) = parent_palette(biome);
+    let (pool, _) = palette(seed, biome);
     let (field, _grain, clearing) = selector(seed, biome, p);
     // Small clearings: a ~42 m field opens the canopy inside any lush pool.
     if clearing > 0.86 {
-        let open = if palette_has(biome, SubBiome::Meadow) {
+        let open = if palette_has(seed, biome, SubBiome::Meadow) {
             Some(SubBiome::Meadow)
-        } else if palette_has(biome, SubBiome::DryMeadow) {
+        } else if palette_has(seed, biome, SubBiome::DryMeadow) {
             Some(SubBiome::DryMeadow)
         } else {
             None
@@ -903,7 +912,7 @@ pub fn region(seed: u64, biome: Biome, p: Vec3d) -> Region {
 /// would move through the lattice as the grain drifts, turning a 10 m walk
 /// into hundreds of cells of sampling noise.
 fn selector(seed: u64, biome: Biome, p: Vec3d) -> (f64, f64, f64) {
-    let (_, base_grain) = parent_palette(biome);
+    let (_, base_grain) = palette(seed, biome);
     let base_grain = base_grain * 3.0;
     let size = (value_noise(seed, 0x5355_425a, p, 1.0 / 2_200.0) + 1.0) * 0.5;
     // Domain warp at a fixed metric scale: patch borders meander without
@@ -1095,7 +1104,7 @@ fn classify_region(
     let scenic = super::formation::scenic(seed);
     let mut kind = region.kind;
     if wet
-        && palette_has(biome, SubBiome::Mangrove)
+        && palette_has(seed, biome, SubBiome::Mangrove)
         && (!scenic || mask.moisture > 0.72)
         && matches!(
             kind,
@@ -1104,12 +1113,12 @@ fn classify_region(
     {
         kind = SubBiome::Mangrove;
     } else if wet
-        && palette_has(biome, SubBiome::Riparian)
+        && palette_has(seed, biome, SubBiome::Riparian)
         && !kind.is_treeless()
         && (!scenic || mask.moisture > 0.34)
     {
         kind = SubBiome::Riparian;
-    } else if wet && palette_has(biome, SubBiome::Reedbed) && mask.forest < 0.40 {
+    } else if wet && palette_has(seed, biome, SubBiome::Reedbed) && mask.forest < 0.40 {
         kind = SubBiome::Reedbed;
     }
     let profile = kind.profile();
@@ -1155,13 +1164,14 @@ pub fn community(
     let core = |p: DVec3| Vec3d::new(p.x, p.y, p.z);
     let up = p.normalize();
     let column = generator.column(core(up), radius);
-    let air = Planet::atmosphere_from_seed(generator.seed());
+    let air = Planet::air_at(generator.seed(), up);
     let t = air.surface_temperature_k
         - (column.ground() - radius).max(0.0) * 0.0045
-        - up.y.abs().powf(1.6) * 18.0;
+        - Planet::polar_chill(generator.seed(), up.y);
     let viable = biosphere(generator.seed())
         && (250.0..=325.0).contains(&t)
         && (20_000.0..=180_000.0).contains(&air.surface_pressure_pa)
+        && !column.on_ice()
         && !column
             .water_level()
             .is_some_and(|level| level > column.ground());
@@ -1428,15 +1438,15 @@ mod tests {
         // Chemistry is inherited, not invented: no mangroves in a cold silicon
         // forest, no ice sheets in a jungle, no meadow inside a lava field.
         let cold = Biome::from_surface_id(160).expect("cold forest");
-        assert!(palette_has(cold, SubBiome::BorealWoodland));
-        assert!(!palette_has(cold, SubBiome::Mangrove));
-        assert!(!palette_has(cold, SubBiome::Riparian));
+        assert!(palette_has(0, cold, SubBiome::BorealWoodland));
+        assert!(!palette_has(0, cold, SubBiome::Mangrove));
+        assert!(!palette_has(0, cold, SubBiome::Riparian));
         let jungle = Biome::from_surface_id(161).expect("equatorial jungle");
-        assert!(palette_has(jungle, SubBiome::Mangrove));
-        assert!(!palette_has(jungle, SubBiome::IcePlateau));
+        assert!(palette_has(0, jungle, SubBiome::Mangrove));
+        assert!(!palette_has(0, jungle, SubBiome::IcePlateau));
         let volcanic = Biome::from_surface_id(146).expect("volcanic world");
-        assert!(palette_has(volcanic, SubBiome::SulfurCaldera));
-        assert!(!palette_has(volcanic, SubBiome::Meadow));
+        assert!(palette_has(0, volcanic, SubBiome::SulfurCaldera));
+        assert!(!palette_has(0, volcanic, SubBiome::Meadow));
     }
 
     #[test]

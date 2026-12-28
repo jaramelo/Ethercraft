@@ -295,7 +295,12 @@ impl Viewport {
             game.environment.time_s / game.environment.day_period_s().max(1.0),
         );
         let elevation = game.environment.sun_elevation(game.position().to_array()) as f32;
-        let daylight = elevation.max(0.0);
+        // Endless dawn: the sky glow lights the ground, not only the low sun.
+        let daylight = if crate::universe::twilight::locked(game.planet.seed) {
+            crate::universe::twilight::daylight(f64::from(elevation)) as f32
+        } else {
+            elevation.max(0.0)
+        };
         self.gpu_particles.light = 0.3 + 0.7 * daylight;
         let sun_dir = DVec3::new(
             world_sun.dot(self.basis.0),

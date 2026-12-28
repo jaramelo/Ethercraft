@@ -374,11 +374,15 @@ impl Game {
             self.sounds.push(crate::audio::Sfx::Cancel);
             return true;
         }
-        if self.environment.daylight >= 0.25 {
+        if !self.environment.resting_time(0.25) {
             self.vesper.announce(
                 "bed_day",
                 crate::vesper::Mood::Info,
-                "Ponto de retorno registrado neste abrigo. Volte ao anoitecer para descansar até a alvorada.",
+                if crate::universe::twilight::locked(self.planet.seed) {
+                    "Ponto de retorno registrado neste abrigo. O Sol nunca se põe aqui: volte quando ele estiver mais baixo."
+                } else {
+                    "Ponto de retorno registrado neste abrigo. Volte ao anoitecer para descansar até a alvorada."
+                },
             );
             self.sounds.push(crate::audio::Sfx::Confirm);
             return true;
@@ -395,8 +399,12 @@ impl Game {
             return true;
         }
         // Below the dawn the sleep stops at (0.18), so waking never re-arms it.
-        if self.environment.daylight >= 0.15 {
-            self.vesper.announce("bag_day", crate::vesper::Mood::Info, "Ainda é dia. Estenda o saco de dormir ao anoitecer.");
+        if !self.environment.resting_time(0.15) {
+            self.vesper.announce("bag_day", crate::vesper::Mood::Info, if crate::universe::twilight::locked(self.planet.seed) {
+                "O Sol nunca se põe aqui. Estenda o saco de dormir quando ele estiver mais baixo."
+            } else {
+                "Ainda é dia. Estenda o saco de dormir ao anoitecer."
+            });
             self.sounds.push(crate::audio::Sfx::Cancel);
             return true;
         }
@@ -412,14 +420,19 @@ impl Game {
         for _ in 0..64 {
             self.environment.time_s += step;
             advanced += step;
-            if self.environment.sun_elevation(pos) >= 0.18 {
+            let awake = if crate::universe::twilight::locked(self.planet.seed) {
+                !self.environment.resting_time(0.0)
+            } else {
+                self.environment.sun_elevation(pos) >= 0.18
+            };
+            if awake {
                 break;
             }
         }
         if advanced < step {
             self.environment.time_s += period * 0.5;
         }
-        self.environment.daylight = self.environment.sun_elevation(pos).max(0.0);
+        self.environment.daylight = self.environment.daylight_at(pos);
         self.stamina = 100.0;
         self.sprint_exhausted = false;
         self.health = (self.health + 30.0).min(100.0);

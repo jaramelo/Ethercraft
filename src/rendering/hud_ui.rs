@@ -1668,6 +1668,13 @@ impl HudUi {
                             game.environment.set_day_fraction(phase,game.astronaut.to_array());
                         }
                     }
+                    if let Some(lines) = game.twilight_reading() {
+                        egui::CollapsingHeader::new("Crepúsculo eterno").default_open(true).show(ui, |ui| {
+                            for line in lines {
+                                ui.label(line);
+                            }
+                        });
+                    }
                     super::sensors_ui::show(ui, game);
                     super::herd_ui::show(ui, game);
                     super::dome_ui::show(ui, game);

@@ -27,12 +27,12 @@ fn terrain(version: u8) -> u64 {
 /// Index = version. 0 to 12 were checked against the release of 2026-12-22.
 /// Never update a value to make this pass: a mismatch means old saves would
 /// open on different land.
-const FROZEN: [u64; 17] = [
+const FROZEN: [u64; 18] = [
     0xe55c1d97752b62b0, 0xe55c1d97752b62b0, 0x15a91acdea9f1856, 0x4a422073e41d677,
     0xd81600ccaa64ea85, 0x2786903e31999682, 0x2786903e31999682, 0x8134845a70fd0891,
     0x7c63662f0bb734eb, 0x34bc7e05212e7a7f, 0xa6ea2067ce0ce54f, 0xc9de80c89872b15b,
     0x32b234def1738b8a, 0x5a18c5080679a500, 0x2ae3f029fcbd1f8b,
-    0xadbc8104a8d0ea79, 0x7f6cdc5029d040,
+    0xadbc8104a8d0ea79, 0x7f6cdc5029d040, 0x314de4c26bd709ab,
 ];
 
 #[test]
@@ -89,4 +89,26 @@ fn v16_basalt_keeps_its_voxels() {
     }
     println!("BASALT {h:#x}");
     assert_eq!(h, 0x5508268b40ec82c1);
+}
+
+/// The planets locked by the tide are what v17 added.
+#[test]
+fn v17_twilight_keeps_its_voxels() {
+    let worlds = (0..).flat_map(|s| StarSystem::generate_version(mix64(s ^ 0x5457), 17, true).planets).filter(|p| super::twilight::locked(p.seed)).take(2);
+    let mut h = 0x7E44_u64;
+    for world in worlds {
+        let generator = PlanetGenerator::new(world.seed);
+        let star = super::twilight::star(world.seed);
+        // Belt, dried sea, frozen sea.
+        for d in [glam::DVec3::X, glam::DVec3::X + star * 0.5, glam::DVec3::X - star * 0.5] {
+            let d = d.normalize();
+            let surface = generator.surface_radius(Vec3d::new(d.x, d.y, d.z), world.radius_m);
+            let pos = Grid::new(world.radius_m).chunk(d * surface);
+            for v in ChunkData::generate(pos, &generator, world.radius_m).voxels() {
+                h = mix64(h ^ (u64::from(v.id) << 16) ^ (u64::from(v.orientation) << 8) ^ u64::from(v.state_data));
+            }
+        }
+    }
+    println!("TWILIGHT {h:#x}");
+    assert_eq!(h, 0xb80d789a648a3d9c);
 }

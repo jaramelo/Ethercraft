@@ -26,6 +26,7 @@ pub mod herd;
 pub mod echo;
 pub mod resonance;
 pub mod sensors;
+pub mod twilight;
 mod automata;
 pub mod ecology;
 mod underworld;
@@ -328,6 +329,8 @@ pub struct Game {
     pub fork: resonance::Fork,
     pub echo: echo::Echo,
     pub sensors: sensors::Network,
+    /// Part of a locked world the astronaut was last told about.
+    pub twilight_zone: Option<(u64, crate::universe::twilight::Zone)>,
     /// Growth owed to crops and hives after a trip (runtime only).
     growth_debt: std::collections::HashMap<crate::stations::StationKey, f64>,
     pub horizon: horizon::Horizon,
@@ -545,6 +548,7 @@ impl Game {
             fork: Default::default(),
             echo: Default::default(),
             sensors: Default::default(),
+            twilight_zone: None,
             growth_debt: Default::default(),
             horizon: Default::default(),
             producers: Default::default(),
@@ -1510,6 +1514,7 @@ impl Game {
             self.tick_life(dt, stream);
             self.tick_exobiology(dt, stream);
             self.tick_flocks(dt);
+            self.tick_twilight();
             self.tick_flutter(dt, stream);
             let lure = self.holding_food();
             let radius = self.planet.radius_m;

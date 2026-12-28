@@ -161,8 +161,7 @@ impl Game {
         fresh.environment.time_s = self.environment.time_s;
         fresh.environment.daylight = fresh
             .environment
-            .sun_elevation(fresh.astronaut.to_array())
-            .max(0.0);
+            .daylight_at(fresh.astronaut.to_array());
         fresh.environment.oxygen = self.environment.oxygen;
         fresh.environment.battery = self.environment.battery;
         fresh.environment.dose_msv = self.environment.dose_msv;

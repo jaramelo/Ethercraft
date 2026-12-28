@@ -411,7 +411,8 @@ impl Game {
         let air = self.planet.atmosphere();
         let seed = self.planet.seed;
         let mut lines = Vec::new();
-        let celsius = self.air_at(at, day) - 273.15 - (1.0 - self.environment.sun_elevation(at.to_array()).max(0.0)) * 35.0;
+        let night = if crate::universe::twilight::locked(seed) { 0.0 } else { (1.0 - self.environment.sun_elevation(at.to_array()).max(0.0)) * 35.0 };
+        let celsius = self.air_at(at, day) - 273.15 - night;
         let mut first = format!("Agora: {celsius:.0} °C");
         if self.environment.airless {
             first += ", sem ar";

@@ -42,6 +42,9 @@ pub fn rules(planet: &Planet) -> Vec<String> {
     let g = planet.surface_gravity_m_s2 / movement::EARTH_G;
     let oxygen = oxygen_pa(planet);
     let mut out = Vec::new();
+    if crate::universe::twilight::locked(planet.seed) {
+        out.push("Presa à estrela pela maré: um lado sempre queima, o outro sempre congela, e só a faixa entre os dois é amena.".into());
+    }
     if g < LOOSE_HOLDS_G {
         out.push("Gravidade mínima: pulo muito alto, golpes jogam longe e areia não cai.".into());
     } else if g < 0.8 {

@@ -1004,6 +1004,7 @@ pub fn discover(planet: &Planet, center: Site, when: When, thinned: &Thinned) ->
                         } else {
                             species::aquatic(planet.seed, biome, ((hash >> 8) % u64::from(crate::universe::wildlife::sea_niches(planet.seed))) as u8)
                         };
+                        let air = Planet::air_at(planet.seed, home);
                         if !species
                             .habitat
                             .supports(air.surface_temperature_k, air.surface_pressure_pa)
@@ -1058,9 +1059,9 @@ pub fn discover(planet: &Planet, center: Site, when: When, thinned: &Thinned) ->
                     niche
                 };
                 let species = species::fauna(planet.seed, biome, niche);
-                let local_temperature = air.surface_temperature_k
+                let local_temperature = Planet::air_at(planet.seed, direction).surface_temperature_k
                     - (surface - planet.radius_m).max(0.0) * 0.0045
-                    - direction.y.abs().powf(1.6) * 18.0;
+                    - Planet::polar_chill(planet.seed, direction.y);
                 let local_pressure = air.surface_pressure_pa
                     * (-(surface - planet.radius_m).max(0.0) / 8500.0).exp();
                 if !species.habitat.supports(local_temperature, local_pressure) {

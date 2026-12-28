@@ -325,7 +325,7 @@ fn resolve_site(generator: &PlanetGenerator, radius: f64, grid: Grid, face: usiz
     }
     let ground = generator.surface_radius(core, radius);
     let center = dir * ground;
-    let air = Planet::atmosphere_from_seed(seed);
+    let air = Planet::air_at(seed, dir);
     let biome = generator.biome_at(core);
     let region = super::ecology::region(seed, biome, core);
     let world = World {

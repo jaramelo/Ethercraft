@@ -47,6 +47,22 @@ impl Planet {
         Self::atmosphere_from_seed(self.seed)
     }
 
+    /// The air of the planet as it is at `at`: only worlds locked by the tide
+    /// have a mean temperature that depends on the place.
+    pub fn air_at(seed: u64, at: glam::DVec3) -> Atmosphere {
+        let mut air = Self::atmosphere_from_seed(seed);
+        if super::twilight::locked(seed) {
+            air.surface_temperature_k = super::twilight::air_k(seed, at);
+        }
+        air
+    }
+
+    /// How much colder than the mean it is at sine of latitude `y`. A world
+    /// locked by the tide has no cold poles, only a cold side.
+    pub fn polar_chill(seed: u64, y: f64) -> f64 {
+        if super::twilight::locked(seed) { 0.0 } else { y.abs().powf(1.6) * 18.0 }
+    }
+
     pub fn atmosphere_from_seed(seed: u64) -> Atmosphere {
         let class = super::planet_class::class_of(seed);
         let lerp = |a: f64, b: f64, t: f64| a + (b - a) * t;
@@ -126,8 +142,28 @@ pub struct Column {
     /// (`surface_block`, far ring, ecology) but voxels hold this ground with
     /// a quarter-block of snow on top.
     under_snow: Option<u16>,
+    /// Frozen sea of a locked world: `surface` is the top of the ice.
+    ice: Option<Shelf>,
 }
+
+/// What an ice sheet covers.
+#[derive(Clone, Copy)]
+struct Shelf {
+    bed: f64,
+    bed_id: u16,
+    thickness: f64,
+}
+
 impl Column {
+    /// Standing on the ice of a frozen sea or river.
+    pub fn on_ice(&self) -> bool {
+        self.ice.is_some()
+    }
+    /// Radius of the bed under that ice.
+    #[cfg(test)]
+    pub fn under_ice(&self) -> Option<f64> {
+        self.ice.map(|s| s.bed)
+    }
     pub fn snowy(&self) -> bool {
         self.under_snow.is_some()
     }
@@ -317,6 +353,34 @@ impl PlanetGenerator {
         } else {
             None
         };
+        let sea = water
+            .level
+            .map(|level| {
+                ocean.map_or((270, level), |(id, sea)| {
+                    if sea > level {
+                        (id, sea)
+                    } else {
+                        (270, level)
+                    }
+                })
+            })
+            .or(ocean);
+        let up = glam::DVec3::new(p.x, p.y, p.z);
+        if let Some((level, thickness)) = self.frozen_over(up, surface, sea.map(|s| s.1)) {
+            let snowy = super::twilight::drift(self.seed, up);
+            return Column {
+                bank: false,
+                surface: level,
+                surface_id: if snowy { SNOW_LAYER } else { super::twilight::SEA_ICE },
+                under_snow: snowy.then_some(super::twilight::SEA_ICE),
+                substrate,
+                province,
+                sea: None,
+                biome,
+                region,
+                ice: Some(Shelf { bed: surface, bed_id: ground_id, thickness }),
+            };
+        }
         Column {
             bank: water.bank,
             surface,
@@ -325,28 +389,33 @@ impl PlanetGenerator {
             under_snow,
             substrate,
             province,
-            sea: water
-                .level
-                .map(|level| {
-                    ocean.map_or((270, level), |(id, sea)| {
-                        if sea > level {
-                            (id, sea)
-                        } else {
-                            (270, level)
-                        }
-                    })
-                })
-                .or(ocean),
+            sea,
             biome,
             region,
+            ice: None,
         }
+    }
+
+    /// Level and thickness of the ice over water deeper than `bed`, if any.
+    fn frozen_over(&self, up: glam::DVec3, bed: f64, level: Option<f64>) -> Option<(f64, f64)> {
+        let level = level.filter(|l| *l > bed)?;
+        Some((level, super::twilight::ice_sheet(self.seed, up)?))
     }
 
     pub fn voxel_in_column(&self, p: Vec3d, radius: f64, column: &Column) -> Voxel {
         if matches!(super::planet_class::class_of(self.seed).id, 41 | 42) {
             return Voxel::AIR;
         }
-        let depth = (column.surface - p.length()).round();
+        let mut depth = (column.surface - p.length()).round();
+        let mut skin = column.under_snow.unwrap_or(column.surface_id);
+        if let Some(ice) = column.ice.filter(|_| depth > 0.0) {
+            let below = (ice.bed - p.length()).round();
+            if below <= 0.0 {
+                let id = if depth <= ice.thickness.round() { super::twilight::SEA_ICE } else { 270 };
+                return Voxel { id, orientation: 0, state_data: 0 };
+            }
+            (depth, skin) = (below, ice.bed_id);
+        }
         if depth == 0.0 && column.under_snow.is_some() && column.sea.is_none_or(|(_, level)| p.length() >= level) {
             // Thin snow: a quarter-block skin over the ground, not a snow cube.
             return Voxel { id: SNOW_LAYER, orientation: 0, state_data: 0 }.with_quarters(1);
@@ -391,7 +460,7 @@ impl PlanetGenerator {
                 2.0
             }
         {
-            column.under_snow.unwrap_or(column.surface_id)
+            skin
         } else if depth
             < if super::formation::geology(self.seed) {
                 3.5
@@ -741,6 +810,12 @@ impl PlanetGenerator {
                 }
             }
         }
+        if super::twilight::locked(self.seed) {
+            let up = glam::DVec3::new(direction.x, direction.y, direction.z).normalize() * radius_m;
+            let sea = self.sea().map(|(_, level)| radius_m + level);
+            let level = water.level.map(|l| sea.map_or(l, |s| s.max(l))).or(sea);
+            return self.frozen_over(up, bed, level).map_or(bed, |(top, _)| top);
+        }
         bed
     }
 
@@ -779,7 +854,11 @@ impl PlanetGenerator {
         }
         let class = super::planet_class::class_of(self.seed).id;
         let at = glam::DVec3::new(n.x, n.y, n.z) * radius_m;
-        radius_m + super::relief_v10::reshape(self.seed, class, at, radius_m, relief)
+        let relief = super::relief_v10::reshape(self.seed, class, at, radius_m, relief);
+        if !super::twilight::locked(self.seed) {
+            return radius_m + relief;
+        }
+        radius_m + self.sea().map_or(relief, |(_, sea)| super::twilight::dry_seas(self.seed, at / radius_m, relief, sea))
     }
 }
 

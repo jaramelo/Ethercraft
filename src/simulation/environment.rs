@@ -1,5 +1,6 @@
 //! Deterministic local weather and suit resource budget (gameplay model,
 //! not a fluid-dynamic atmosphere or a calibrated radiation transport model).
+use crate::universe::twilight;
 use crate::core::seed::{mix64, unit_float};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -43,15 +44,8 @@ impl Weather {
     }
 }
 
-/// Hazard levels 0..=5 of a world, in `equipment::HAZARDS` order (heat,
-/// cold, pressure, radiation, corrosion). Derived from the planet's real
-/// surface temperature and pressure plus its class chemistry. A Mark N suit
-/// fully protects up to level N on every hazard.
-pub fn planet_hazards(planet: &crate::universe::planet::Planet) -> [u8; 5] {
-    let air = planet.atmosphere();
-    let t = air.surface_temperature_k;
-    let atm = air.surface_pressure_pa / 101_325.0;
-    let class = planet.class().id;
+/// Heat and cold levels, 0..=5, of air at `t` kelvin.
+fn thermal_hazards(t: f64) -> [u8; 2] {
     let heat = match t {
         t if t < 330.0 => 0,
         t if t < 370.0 => 1,
@@ -68,6 +62,19 @@ pub fn planet_hazards(planet: &crate::universe::planet::Planet) -> [u8; 5] {
         t if t >= 80.0 => 4,
         _ => 5,
     };
+    [heat, cold]
+}
+
+/// Hazard levels 0..=5 of a world, in `equipment::HAZARDS` order (heat,
+/// cold, pressure, radiation, corrosion). Derived from the planet's real
+/// surface temperature and pressure plus its class chemistry. A Mark N suit
+/// fully protects up to level N on every hazard.
+pub fn planet_hazards(planet: &crate::universe::planet::Planet) -> [u8; 5] {
+    let air = planet.atmosphere();
+    let t = air.surface_temperature_k;
+    let atm = air.surface_pressure_pa / 101_325.0;
+    let class = planet.class().id;
+    let [heat, cold] = thermal_hazards(t);
     // Vacuum needs a sealed suit; thick air crushes.
     let pressure = match atm {
         a if a < 0.01 => 2,
@@ -154,6 +161,9 @@ impl Environment {
     /// Planet-space sunlight. All renderers and the daylight budget use this
     /// same direction; the seed gives the planet a stable axial tilt.
     pub fn sun_direction(&self) -> glam::DVec3 {
+        if twilight::locked(self.seed) {
+            return twilight::star_at(self.seed, self.time_s / self.day_period_s());
+        }
         let phase = self.time_s / self.day_period_s() * std::f64::consts::TAU;
         let tilt = (unit_float(mix64(self.seed ^ 0x4158_4953)) - 0.5) * 0.7;
         glam::DVec3::new(
@@ -171,12 +181,28 @@ impl Environment {
             .normalize_or_zero()
             .dot(self.sun_direction())
     }
+    /// Daylight as life and people feel it, 0..1. On a world locked by the
+    /// tide the glow of the horizon counts, or its belt would be all night.
+    pub fn daylight_at(&self, position: [f64; 3]) -> f64 {
+        let sine = self.sun_elevation(position);
+        if twilight::locked(self.seed) { twilight::daylight(sine) } else { sine.max(0.0) }
+    }
+
+    /// Time to sleep: darker than `below`; where the sun never sets, the half
+    /// of the day in which it stands lower.
+    pub fn resting_time(&self, below: f64) -> bool {
+        if twilight::locked(self.seed) {
+            return (0.25..0.75).contains(&(self.time_s / self.day_period_s()).rem_euclid(1.0));
+        }
+        self.daylight < below
+    }
+
     pub fn set_day_fraction(&mut self, fraction: f64, position: [f64; 3]) {
         if !fraction.is_finite() {
             return;
         }
         self.time_s = fraction.rem_euclid(1.0) * self.day_period_s();
-        self.daylight = self.sun_elevation(position).max(0.0);
+        self.daylight = self.daylight_at(position);
     }
     pub fn new(seed: u64) -> Self {
         Self {
@@ -208,7 +234,17 @@ impl Environment {
         let region = (position[0] / 2000.0).floor() as i64;
         let storm = unit_float(mix64(self.seed ^ epoch ^ mix64(region as u64)));
         let family = self.climate_class.and_then(v8_climate);
-        let mut weather = if let (Some((chance, table)), false) = (family, self.airless) {
+        let mut weather = if twilight::locked(self.seed) && !self.airless {
+            // Dust over the hot side, rain where both airs meet, snow behind.
+            match (twilight::zone(base_temperature), storm) {
+                (_, s) if s >= 0.45 => Weather::Clear,
+                (twilight::Zone::Night | twilight::Zone::Cold, _) => Weather::CryoBlizzard,
+                (twilight::Zone::Belt, s) if s < 0.12 => Weather::Fog,
+                (twilight::Zone::Belt, s) if s < 0.17 => Weather::ElectricStorm,
+                (twilight::Zone::Belt, _) => Weather::Rain,
+                _ => Weather::DustStorm,
+            }
+        } else if let (Some((chance, table)), false) = (family, self.airless) {
             if storm >= chance {
                 Weather::Clear
             } else {
@@ -317,13 +353,18 @@ impl Environment {
         if !self.time_frozen {
             self.time_s += dt;
         }
-        self.daylight = self.sun_elevation(position).max(0.0);
+        self.daylight = self.daylight_at(position);
         (self.weather, self.extreme) = self.sky(self.time_s, position, base_temperature);
         if let Some(locked) = self.weather_lock {
             self.weather = locked;
         }
+        let locked = twilight::locked(self.seed);
+        if locked {
+            [self.hazards[0], self.hazards[1]] = thermal_hazards(base_temperature);
+        }
         self.temperature_k = base_temperature
-            - (1.0 - self.daylight) * 35.0
+            // No nights to cool down where the sun stands still.
+            - if locked { 0.0 } else { (1.0 - self.daylight) * 35.0 }
             - match self.weather {
                 Weather::CryoBlizzard => 20.0,
                 Weather::VolatileSnow => 8.0,

@@ -44,6 +44,10 @@ pub fn surface_block(seed: u64, g: &Ground) -> Option<u16> {
     if g.under_water {
         return None;
     }
+    let sea = super::planet_class::sea_of(super::planet_class::class_of(seed).id).map_or(0.0, |s| s.1);
+    if let Some(salt) = super::twilight::salt(seed, g.dir, altitude - sea) {
+        return Some(salt);
+    }
     let planet_k = super::formation::temperature(seed).unwrap_or(280.0);
     match super::hydrology_v10::ice(seed, planet_k, g.dir, altitude) {
         super::hydrology_v10::Ice::Glacier => return Some(10),

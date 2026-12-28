@@ -116,7 +116,7 @@ fn stamp_from(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator,
         return;
     }
     let biome = generator.biome_at(Vec3d::new(center.x, center.y, center.z));
-    let atmosphere = Planet::atmosphere_from_seed(generator.seed());
+    let atmosphere = Planet::air_at(generator.seed(), center);
     if species::life_biome(biome)
         && species::flora(generator.seed(), biome, 0).habitat.supports(
             atmosphere.surface_temperature_k,
@@ -329,6 +329,7 @@ fn stamp_from(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator,
                         }
                         species.skin = if community.kind == S::DryMeadow { 2 } else { 0 };
                     }
+                    let atmosphere = Planet::air_at(generator.seed(), root);
                     if !species.habitat.supports(
                         atmosphere.surface_temperature_k,
                         atmosphere.surface_pressure_pa,
@@ -1347,7 +1348,6 @@ pub fn footprints_near(
     if !super::formation::scenic(generator.seed()) || radius <= 400.0 {
         return out;
     }
-    let atmosphere = Planet::atmosphere_from_seed(generator.seed());
     let formations = super::formations::discover(generator, radius, anchor);
     let cells = (span_m / SITE_M).ceil() as i64 + 1;
     let site = (anchor / SITE_M).floor();
@@ -1419,6 +1419,7 @@ pub fn footprints_near(
                     ) + 1.0)
                         * 1.49) as u8;
                     let sp = species::flora(generator.seed(), biome, niche.min(2));
+                    let atmosphere = Planet::air_at(generator.seed(), root);
                     if !sp.habitat.supports(
                         atmosphere.surface_temperature_k,
                         atmosphere.surface_pressure_pa,

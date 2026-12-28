@@ -346,7 +346,7 @@ impl Game {
         let here = organ(self, self.astronaut);
         let found = here.or_else(|| resonance::closest_region(self.planet.seed, radius, self.astronaut).and_then(|p| organ(self, p)));
         let Some(f) = found else {
-            return "Nenhuma montanha de basalto por perto (só em universos v16, em mundos rochosos com ar).".into();
+            return "Nenhuma montanha de basalto por perto (só em universos v16 ou mais novos, em mundos rochosos com ar).".into();
         };
         let up = f.door().normalize();
         self.astronaut = up * (self.generator.surface_radius(to_core(up), radius) + 2.0);

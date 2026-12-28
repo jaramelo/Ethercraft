@@ -345,7 +345,12 @@ pub fn column(
     let p = up * radius;
     let plan = plan(generator, radius, up * ground);
     if super::formation::v11(generator.seed()) {
-        return rivers::column(&plan, generator, radius, up, ground);
+        let mut water = rivers::column(&plan, generator, radius, up, ground);
+        if super::twilight::parched(generator.seed(), up) {
+            // The bed stays, dry.
+            water.level = None;
+        }
+        return water;
     }
     let mut apply = |distance: f64, width: f64, level: f64| {
         if distance > width + 2.5 {

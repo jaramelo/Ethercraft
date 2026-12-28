@@ -295,7 +295,11 @@ fn execute(game: &mut Game, line: &str) -> String {
                 Some(phase) => {
                     let at = game.astronaut.to_array();
                     game.environment.set_day_fraction(phase, at);
-                    "Hora alterada.".into()
+                    if crate::universe::twilight::locked(game.planet.seed) {
+                        "Hora alterada, mas o Sol deste planeta só balança no lugar.".into()
+                    } else {
+                        "Hora alterada.".into()
+                    }
                 }
                 None => "Use: /time dia | crepusculo | noite | 0..1".into(),
             }
@@ -411,6 +415,9 @@ fn execute(game: &mut Game, line: &str) -> String {
                 "clareira" => game.visit_scar(),
                 "basalto" => game.visit_organ(),
                 "colonia" => game.visit_nest(),
+                "crepusculo" | "crepúsculo" => game.visit_twilight(crate::universe::twilight::Zone::Belt),
+                "dia" => game.visit_twilight(crate::universe::twilight::Zone::Day),
+                "noite" => game.visit_twilight(crate::universe::twilight::Zone::Night),
                 "nucleo" | "núcleo" => game.visit_core(),
                 "tunel" | "túnel" => game.visit_tunnel(),
                 "cima" => {
@@ -437,7 +444,7 @@ fn execute(game: &mut Game, line: &str) -> String {
                 _ => {
                     let n: Vec<f64> = rest.split_whitespace().filter_map(|v| v.parse().ok()).collect();
                     if n.len() != 3 {
-                        return "Use: /tp nave | nucleo | caverna | clareira | colonia | basalto | maravilha | gigante [nome] | costas | tunel | cima | <frente> <direita> <cima> (metros)".into();
+                        return "Use: /tp nave | nucleo | caverna | clareira | colonia | basalto | crepusculo | dia | noite | maravilha | gigante [nome] | costas | tunel | cima | <frente> <direita> <cima> (metros)".into();
                     }
                     let flat = |v: glam::DVec3| (v - up * v.dot(up)).normalize_or_zero();
                     game.astronaut +=

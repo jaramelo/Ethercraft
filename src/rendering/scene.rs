@@ -3574,9 +3574,12 @@ fn orbital_ground_color(
         3.8,
     );
     let dryness = ((n + 0.2) * 0.9).clamp(0.0, 1.0) as f32;
-    let temp = crate::universe::planet::Planet::atmosphere_from_seed(generator.seed())
+    if crate::universe::twilight::locked(generator.seed()) && !crate::universe::species::life_biome(biome) {
+        return biome.color_rgb();
+    }
+    let temp = crate::universe::planet::Planet::air_at(generator.seed(), d)
         .surface_temperature_k
-        - d.y.abs().powf(1.6) * 18.0
+        - crate::universe::planet::Planet::polar_chill(generator.seed(), d.y)
         - elevation.max(0.0) * 0.0045;
     let ice = ((276.0 - temp) / 6.0).clamp(0.0, 1.0) as f32;
     [0, 1, 2].map(|i| {
