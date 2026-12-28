@@ -3,7 +3,7 @@
 //! the decades. The old trees and the ground itself never change. Nothing is
 //! stored: a place and a year always give the same answer.
 use super::{climate_v10, foodweb::{self, Web}, props::{Prop, PropKind, SOLID_PROP}, species::{BodyPlan, Diet}, v10::{frame, own_cell, unit}};
-use crate::core::seed::{mix64, unit_float};
+use crate::{core::seed::{mix64, unit_float}, restoration::{self, Care}};
 use glam::DVec3;
 use std::f64::consts::TAU;
 
@@ -139,17 +139,18 @@ pub fn near(planet: u64, radius: f64, at: DVec3, reach: f64) -> Vec<Scar> {
     found
 }
 
-/// The youngest scar over a place, if it still shows.
-pub fn over(scars: &[Scar], at: DVec3, year: f64) -> Option<(Scar, Stage)> {
+/// The youngest scar over a place, if it still shows. Land that is `tended`
+/// is some years ahead of its scars.
+pub fn over(scars: &[Scar], tended: &[Care], at: DVec3, year: f64) -> Option<(Scar, Stage)> {
     scars.iter()
         .filter(|s| s.covers(at))
         .min_by(|a, b| a.since(year).total_cmp(&b.since(year)))
-        .map(|s| (*s, s.stage(year)))
+        .map(|s| (*s, Stage::after(s.since(year) + restoration::head_start(tended, at))))
         .filter(|(_, stage)| *stage != Stage::Mature)
 }
 
 /// Thins the wild cover of the patches that are growing back.
-pub fn grow_back(props: &mut Vec<Prop>, scars: &[Scar], year: f64) {
+pub fn grow_back(props: &mut Vec<Prop>, scars: &[Scar], tended: &[Care], year: f64) {
     if scars.iter().all(|s| s.stage(year) == Stage::Mature) {
         return;
     }
@@ -158,7 +159,7 @@ pub fn grow_back(props: &mut Vec<Prop>, scars: &[Scar], year: f64) {
         if !plant || p.cutout == SOLID_PROP {
             return true;
         }
-        let Some((_, stage)) = over(scars, p.position, year) else { return true };
+        let Some((_, stage)) = over(scars, tended, p.position, year) else { return true };
         // With no shade above, the first plants grow tall.
         if stage == Stage::Pioneer && matches!(p.kind, PropKind::Grass | PropKind::Flower) {
             p.scale *= 1.3;
@@ -205,9 +206,9 @@ mod tests {
             let (east, north) = frame(p.normalize());
             for k in 0..60 {
                 let q = p + east * f64::from(k % 8) * 40.0 + north * f64::from(k / 8) * 40.0;
-                let wide = over(&near(PLANET, R, q, 0.0), q, 700.0);
+                let wide = over(&near(PLANET, R, q, 0.0), &[], q, 700.0);
                 let here: Vec<Scar> = near(PLANET, R, p, 500.0);
-                assert_eq!(wide, over(&here, q, 700.0));
+                assert_eq!(wide, over(&here, &[], q, 700.0));
                 all += 1;
                 fresh += usize::from(wide.is_some());
                 inside += usize::from(here.iter().any(|s| s.covers(q)));

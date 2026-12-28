@@ -14,6 +14,7 @@ use crate::{
         succession::{self, Stage},
         species::{self, FaunaSpecies},
     },
+    restoration::Care,
     voxel::{interaction::Cell, streamer::ChunkStreamer},
 };
 use super::hunt::{self, Act, Seen};
@@ -284,7 +285,7 @@ pub fn walk(animal: &mut Animal, goal: DVec3, top_speed: f64, push: DVec3, gravi
 }
 pub struct Biosphere {
     pub animals: Vec<Animal>,
-    request: mpsc::SyncSender<(Site, When, Arc<Thinned>)>,
+    request: mpsc::SyncSender<(Site, When, Arc<Thinned>, Arc<[Care]>)>,
     ready: mpsc::Receiver<((i64, i64, i64), Vec<Spawn>)>,
     center: Option<(i64, i64, i64)>,
     requested: Option<(i64, i64, i64)>,
@@ -304,23 +305,25 @@ pub struct Biosphere {
     pub year: f64,
     /// What hunting left of each kind, by region.
     pub thinned: Arc<Thinned>,
+    /// Land looked after by restoration stations.
+    pub tended: Arc<[Care]>,
     /// How far the player is heard, metres.
     pub noise: f64,
 }
 impl Biosphere {
     pub fn new(planet: &Planet) -> Self {
-        let (request, input) = mpsc::sync_channel::<(Site, When, Arc<Thinned>)>(1);
+        let (request, input) = mpsc::sync_channel::<(Site, When, Arc<Thinned>, Arc<[Care]>)>(1);
         let (output, ready) = mpsc::sync_channel(1);
         let planet = planet.clone();
         std::thread::Builder::new()
             .name("fauna-sites".into())
             .spawn(move || {
                 crate::core::threads::lower_current_priority();
-                while let Ok((mut center, mut when, mut thinned)) = input.recv() {
+                while let Ok((mut center, mut when, mut thinned, mut tended)) = input.recv() {
                     while let Ok(latest) = input.try_recv() {
-                        (center, when, thinned) = latest;
+                        (center, when, thinned, tended) = latest;
                     }
-                    if output.send((center, discover(&planet, center, when, &thinned))).is_err() {
+                    if output.send((center, discover(&planet, center, when, &thinned, &tended))).is_err() {
                         break;
                     }
                 }
@@ -342,6 +345,7 @@ impl Biosphere {
             day: 0,
             year: 0.0,
             thinned: Arc::default(),
+            tended: Arc::new([]),
             noise: 0.0,
         }
     }
@@ -381,7 +385,7 @@ impl Biosphere {
     ) {
         let p = (player / SITE).floor();
         let center = (p.x as i64, p.y as i64, p.z as i64);
-        if self.requested != Some(center) && self.request.try_send((center, When { day: self.day, year: self.year }, self.thinned.clone())).is_ok() {
+        if self.requested != Some(center) && self.request.try_send((center, When { day: self.day, year: self.year }, self.thinned.clone(), self.tended.clone())).is_ok() {
             self.requested = Some(center);
         }
         while let Ok((cell, spawns)) = self.ready.try_recv() {
@@ -933,7 +937,7 @@ fn course(a: &Animal) -> DVec3 {
     let east = reference.cross(up).normalize();
     (east * a.heading.sin() + up.cross(east) * a.heading.cos()) * a.motion.speed
 }
-pub fn discover(planet: &Planet, center: Site, when: When, thinned: &Thinned) -> Vec<Spawn> {
+pub fn discover(planet: &Planet, center: Site, when: When, thinned: &Thinned, tended: &[Care]) -> Vec<Spawn> {
     let When { day, year } = when;
     if !crate::universe::ecology::biosphere(planet.seed) {
         return Vec::new();
@@ -1044,7 +1048,7 @@ pub fn discover(planet: &Planet, center: Site, when: When, thinned: &Thinned) ->
                 let niche = if living {
                     let place = ecomemory::place(biome.surface_id(), home);
                     let left = thinned.get(&place).map_or(&[][..], Vec::as_slice);
-                    let stage = succession::over(&scars, home, year).map_or(Stage::Mature, |s| s.1);
+                    let stage = succession::over(&scars, tended, home, year).map_or(Stage::Mature, |s| s.1);
                     let here = numbers.entry((place, stage)).or_insert_with(|| {
                         let web = foodweb::Web::new(planet.seed, biome);
                         web.numbers_with(planet.seed, home, day, &succession::shares(&web, stage, left))
@@ -1373,7 +1377,7 @@ mod tests {
         for seed in 0..100 {
             let planet = Planet::generate(seed, 0);
             if !crate::universe::ecology::biosphere(planet.seed) {
-                assert!(discover(&planet, (0, 0, 0), When::default(), &Thinned::new()).is_empty());
+                assert!(discover(&planet, (0, 0, 0), When::default(), &Thinned::new(), &[]).is_empty());
                 checked += 1;
             }
         }
@@ -1387,7 +1391,7 @@ mod tests {
                 let planet = Planet::generate(seed, 0);
                 let r = PlanetGenerator::new(planet.seed).surface_radius(Vec3d::new(1.0, 0.0, 0.0), planet.radius_m);
                 let c = ((r / SITE).floor() as i64, 0, 0);
-                let all = discover(&planet, c, When::default(), &Thinned::new());
+                let all = discover(&planet, c, When::default(), &Thinned::new(), &[]);
                 let kinds: std::collections::HashSet<_> = all.iter().filter(|s| s.water.is_none()).map(|s| s.species.id).collect();
                 (kinds.len() > 1).then_some((planet, c, all))
             })
@@ -1398,7 +1402,7 @@ mod tests {
         left[niche] = 0.0;
         // Every region the animals of this place stand in.
         let thinned: Thinned = all.iter().map(|s| (ecomemory::place(gone.biome_id, s.home), left.clone())).collect();
-        let after = discover(&planet, c, When::default(), &thinned);
+        let after = discover(&planet, c, When::default(), &thinned, &[]);
         assert!(after.iter().all(|s| s.species.id != gone.id));
         assert!(after.iter().any(|s| s.water.is_none()), "the others are still there");
     }
@@ -1431,8 +1435,8 @@ mod tests {
             let generator = PlanetGenerator::new(planet.seed);
             let r = generator.surface_radius(Vec3d::new(1.0, 0.0, 0.0), planet.radius_m);
             let c = ((r / SITE).floor() as i64, 0, 0);
-            let a = discover(&planet, c, When::default(), &Thinned::new());
-            assert_eq!(a, discover(&planet, c, When::default(), &Thinned::new()));
+            let a = discover(&planet, c, When::default(), &Thinned::new(), &[]);
+            assert_eq!(a, discover(&planet, c, When::default(), &Thinned::new(), &[]));
             assert!(a.len() <= MAX_ANIMALS);
             let ids: std::collections::HashSet<_> = a.iter().map(|s| s.id).collect();
             assert_eq!(ids.len(), a.len());

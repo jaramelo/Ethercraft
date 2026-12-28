@@ -1,4 +1,11 @@
 # STATUS (23/12/2026)
+- **Rede de restauração ambiental (28/12/2026; bateria completa com a arte real: 789 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - `restoration.rs` e `game/restoration.rs`: bloco Estação de restauração (1176); com 4 adubos e 8 tipos de semente ou muda, recupera solo, plantas e animais ao longo dos anos, também durante as viagens; ver `docs/RESTAURACAO.md`;
+  - o efeito é no mundo de verdade: gramado e árvores em blocos, plantas novas no chão, clareiras que se fecham antes e espécies extintas pela caça que voltam mais cedo;
+  - estações a menos de 600 m aceleram umas às outras e formam corredores; quatro ligadas e completas formam uma reserva; em mundos sem vida com ar, uma célula de radioisótopo aquece o solo congelado;
+  - painel Restauração ambiental em Expedição, círculos no minimapa, crônica e notícias da volta; árvores também renascem sobre gramado, o que antes não acontecia;
+  - saves antigos abrem; protocolo de rede `/10`;
+  - **falta:** jardins de terraformação abandonados (pedem terreno novo, v18); num mundo sem vida a estação não traz animais nem muda o ar; FPS não medido em GPU real.
 - **Planetas de crepúsculo eterno (28/12/2026; bateria completa com a arte real: 776 passaram, só a v8 de `frozen_terrain` falha, como antes; worldgen v17, só universos novos):**
   - `universe/twilight.rs`: a classe 22 passa a ficar presa à estrela pela maré, com lado do dia seco e salgado, lado da noite com mar sob o gelo e uma faixa habitável entre os dois; ver `docs/CREPUSCULO_V17.md`;
   - Sol parado (balança 2° por dia), temperatura, vento, umidade, tempo, biomas, plantas, animais e perigos do traje conforme o lugar; `game/twilight.rs`: avisos da Vesper, XP pelas travessias, painel com a distância até a faixa; cama e saco de dormir seguem o balanço do Sol;

@@ -25,6 +25,7 @@ mod genetics;
 pub mod herd;
 pub mod echo;
 pub mod resonance;
+pub mod restoration;
 pub mod sensors;
 pub mod twilight;
 mod automata;
@@ -329,6 +330,7 @@ pub struct Game {
     pub fork: resonance::Fork,
     pub echo: echo::Echo,
     pub sensors: sensors::Network,
+    pub restoration: restoration::Nursery,
     /// Part of a locked world the astronaut was last told about.
     pub twilight_zone: Option<(u64, crate::universe::twilight::Zone)>,
     /// Growth owed to crops and hives after a trip (runtime only).
@@ -548,6 +550,7 @@ impl Game {
             fork: Default::default(),
             echo: Default::default(),
             sensors: Default::default(),
+            restoration: Default::default(),
             twilight_zone: None,
             growth_debt: Default::default(),
             horizon: Default::default(),

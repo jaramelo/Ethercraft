@@ -238,10 +238,11 @@ impl Game {
     /// Writes `place` into `cell` and spends one of the selected stack.
     /// Agents call this directly with the slot already selected.
     pub fn commit_place(&mut self, chunks: &mut ChunkStreamer, cell: Cell, place: Voxel) -> bool {
-        if !self.may_set_instrument(place.id) || !matches!(chunks.edit(cell.chunk, cell.xyz, place), Ok(true)) {
+        if !self.may_set_instrument(place.id) || !self.may_set_plot(place.id) || !matches!(chunks.edit(cell.chunk, cell.xyz, place), Ok(true)) {
             return false;
         }
         self.set_instrument(cell, place.id);
+        self.set_plot(cell, place.id);
         self.sounds.push(crate::audio::Sfx::Place(crate::audio::mix::surface_of(place.id)));
         if place.id == crate::voxel::block::CROP {
             self.plant_crop(cell);

@@ -124,6 +124,8 @@ impl Viewport {
                 sprouts: game.sprouts(),
                 cover_version: game.cover_version(),
                 year: game.world_year(),
+                tended: game.restoration.care.clone(),
+                greens: game.restoration.greens.clone(),
             });
         }
     }

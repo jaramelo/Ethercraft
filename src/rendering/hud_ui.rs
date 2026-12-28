@@ -1675,6 +1675,7 @@ impl HudUi {
                             }
                         });
                     }
+                    super::restoration_ui::show(ui, game);
                     super::sensors_ui::show(ui, game);
                     super::herd_ui::show(ui, game);
                     super::dome_ui::show(ui, game);

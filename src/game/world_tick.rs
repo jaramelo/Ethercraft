@@ -30,6 +30,7 @@ impl Game {
         changed += self.tick_organ(dt, chunks);
         self.tick_echo(dt, chunks);
         self.tick_sensors(dt, chunks);
+        changed += self.tick_restoration(dt, chunks);
         if self.party.leads() {
             changed += self.tick_eruption(dt, chunks);
             changed += self.tick_exo_ground(dt, chunks);

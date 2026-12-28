@@ -20,7 +20,7 @@ impl Game {
     /// The patch that is growing back at a place.
     pub fn scar_at(&self, at: DVec3) -> Option<(Scar, Stage)> {
         let scars = succession::near(self.planet.seed, self.planet.radius_m, at, 0.0);
-        succession::over(&scars, at, self.world_year()).filter(|_| self.environment.living)
+        succession::over(&scars, &self.restoration.care, at, self.world_year()).filter(|_| self.environment.living)
     }
 
     /// Enough plants grow here for a patch to show.

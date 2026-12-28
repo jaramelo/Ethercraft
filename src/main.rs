@@ -27,6 +27,7 @@ mod genetics;
 mod inventory;
 mod items;
 mod lineage;
+mod restoration;
 mod sensors;
 mod mothership_store;
 mod navigation;

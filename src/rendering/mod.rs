@@ -84,6 +84,7 @@ pub mod sky;
 pub mod sky_profile;
 pub mod sky_v10;
 mod herd_ui;
+mod restoration_ui;
 mod sensors_ui;
 pub mod horizon_view;
 pub mod terrain_jobs;

@@ -282,7 +282,7 @@ impl Viewport {
             if game.harvest_producer(hit.cell, hit.block, chunks) || game.fertilize(hit.cell, hit.block, chunks) {
                 return true;
             }
-            if game.read_instrument(hit.cell, hit.block) {
+            if game.read_instrument(hit.cell, hit.block) || game.use_plot(hit.cell, hit.block) {
                 return false;
             }
             if let Some(changed) = game.use_composter(hit.cell, hit.block, chunks) {

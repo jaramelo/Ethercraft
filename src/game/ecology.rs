@@ -237,6 +237,8 @@ impl Game {
             return Vec::new();
         }
         let mut news = vec![format!("Passaram {years:.0} anos neste mundo desde a sua partida.")];
+        // First, for it may bring back a kind that is counted below.
+        let green = self.restoration_news(left);
         let trees = self.progress.memory.stumps.iter().filter(|s| s.key.0 == planet && !s.grown && (clock - s.clock) / YEAR_S >= PIONEER_YEARS).count();
         if trees > 0 {
             news.push(format!("A mata voltou em {trees} ponto(s) onde você derrubou árvores."));
@@ -272,6 +274,7 @@ impl Game {
         news.extend(self.refuge_news(left));
         news.extend(self.organ_news(left));
         news.extend(self.station_news(left));
+        news.extend(green);
         self.chronicle(format!("Retorno. {}", news.join(" ")));
         news
     }
@@ -315,17 +318,17 @@ fn voxel(chunks: &ChunkStreamer, pos: ChunkPos, xyz: [u8; 3], d: [i32; 3]) -> Op
 }
 
 /// Natural ground right below.
-fn rooted(chunks: &ChunkStreamer, pos: ChunkPos, xyz: [u8; 3]) -> bool {
-    voxel(chunks, pos, xyz, [0, 0, -1]).is_some_and(|v| v.is_solid() && v.is_cube() && (Biome::from_surface_id(v.id).is_some() || crate::simulation::turf::is_soil(v.id)))
+pub(super) fn rooted(chunks: &ChunkStreamer, pos: ChunkPos, xyz: [u8; 3]) -> bool {
+    voxel(chunks, pos, xyz, [0, 0, -1]).is_some_and(|v| v.is_solid() && v.is_cube() && (Biome::from_surface_id(v.id).is_some() || crate::simulation::turf::is_soil(v.id) || crate::simulation::turf::is_grass(v.id)))
 }
 
 /// Everything a tree could reach is loaded.
-fn surrounded(chunks: &ChunkStreamer, pos: ChunkPos, xyz: [u8; 3]) -> bool {
+pub(super) fn surrounded(chunks: &ChunkStreamer, pos: ChunkPos, xyz: [u8; 3]) -> bool {
     [-14, 0, 14].into_iter().all(|a| [-14, 0, 14].into_iter().all(|b| [0, 14, 28].into_iter().all(|h| voxel(chunks, pos, xyz, [a, b, h]).is_some())))
 }
 
 /// Something the player placed stands within a few steps.
-fn built(chunks: &ChunkStreamer, planet: u64, pos: ChunkPos, xyz: [u8; 3]) -> bool {
+pub(super) fn built(chunks: &ChunkStreamer, planet: u64, pos: ChunkPos, xyz: [u8; 3]) -> bool {
     let Some(store) = &chunks.store else { return false };
     let mut edits = std::collections::HashMap::new();
     for a in -5..=5 {
@@ -335,7 +338,7 @@ fn built(chunks: &ChunkStreamer, planet: u64, pos: ChunkPos, xyz: [u8; 3]) -> bo
                 let index = crate::voxel::chunk::ChunkData::index(x[0].into(), x[1].into(), x[2].into()) as u16;
                 // An unreadable record counts as built: leave it alone.
                 let Some(made) = edits.entry(c).or_insert_with(|| store.load(planet, c).ok()) else { return true };
-                if made.get(&index).is_some_and(|v| *v != Voxel::AIR && !matches!(v.id, BARK | FOLIAGE | VINE)) {
+                if made.get(&index).is_some_and(|v| *v != Voxel::AIR && !matches!(v.id, BARK | FOLIAGE | VINE) && !crate::simulation::turf::is_grass(v.id)) {
                     return true;
                 }
             }

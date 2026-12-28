@@ -16,7 +16,7 @@ pub const YEAR_S: f64 = 365.25 * 86_400.0;
 const REGROWTH_S: f64 = 1800.0;
 /// Years before strangers of a lost kind wander in from the next region.
 pub const RECOLONIZE_YEARS: f64 = 40.0;
-const SETTLERS: f64 = 0.05;
+pub const SETTLERS: f64 = 0.05;
 const SETTLERS_PACE: f64 = 0.2;
 /// Below this share nobody is left to breed.
 const LOST: f64 = 0.03;
@@ -130,6 +130,9 @@ pub struct Memory {
     /// Seismographs and weather stations left on the ground (see `sensors`).
     #[serde(default)]
     pub instruments: Vec<crate::sensors::Instrument>,
+    /// Stations that mend the land around them (see `restoration`).
+    #[serde(default)]
+    pub plots: Vec<crate::restoration::Plot>,
     /// Years lived aboard, against `Progress::years` outside.
     #[serde(default)]
     pub ship_years: f64,

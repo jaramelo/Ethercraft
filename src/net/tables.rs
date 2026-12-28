@@ -29,6 +29,7 @@ fn same(a: &Row, b: &Row, slow: bool) -> bool {
         (Row::Stump(a), Row::Stump(b)) => a == b,
         (Row::Works(a), Row::Works(b)) => a == b,
         (Row::Sensor(a), Row::Sensor(b)) => a == b,
+        (Row::Plot(a), Row::Plot(b)) => a == b,
         (Row::Tame(a), Row::Tame(b)) => {
             a.fed == b.fed && (a.growth - b.growth).abs() < 0.1 && a.product_in < b.product_in + 1.0 && a.cooldown < b.cooldown + 1.0
         }
@@ -88,6 +89,9 @@ impl Tables {
         }
         for i in &game.progress.memory.instruments {
             check(&mut seen, &mut self.known, Key::Sensor(i.key), &news(Row::Sensor(*i)));
+        }
+        for p in &game.progress.memory.plots {
+            check(&mut seen, &mut self.known, Key::Plot(p.key), &news(Row::Plot(p.clone())));
         }
         for tame in &game.livestock {
             let key = Key::Tame(tame.planet, tame.animal.spawn.id);
@@ -213,6 +217,13 @@ impl Tables {
                 works.retain(|w| w.planet != *planet || w.site != *site);
                 if let Some(Row::Works(w)) = row.filter(|_| works.len() < crate::automata::MAX_WORKS) {
                     works.push(*w);
+                }
+            }
+            (Key::Plot(at), row) => {
+                let plots = &mut game.progress.memory.plots;
+                plots.retain(|p| p.key != *at);
+                if let Some(Row::Plot(p)) = row.filter(|_| plots.len() < crate::restoration::MAX_PLOTS) {
+                    plots.push(p.clone());
                 }
             }
             (Key::Sensor(at), row) => {
