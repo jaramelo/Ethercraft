@@ -1683,6 +1683,7 @@ impl HudUi {
                     }
                     super::vesper_ui::show(ui, game);
                     super::restoration_ui::show(ui, game);
+                    super::plague_ui::show(ui, game);
                     super::sensors_ui::show(ui, game);
                     super::herd_ui::show(ui, game);
                     super::dome_ui::show(ui, game);
@@ -1756,7 +1757,7 @@ impl HudUi {
                                 ui.colored_label(color, format!("Ecossistema {} · estabilidade {:.0}% · biomassa {:.0}% · diversidade {:.0}%", r.verdict(), r.stability * 100.0, r.biomass * 100.0, r.diversity * 100.0));
                             }
                             if let Some((scar, stage)) = game.scar_at(p) {
-                                ui.small(format!("Sucessão: {}, {} há {:.0} ano(s).", stage.label(), scar.upset.label(), scar.since(game.world_year())));
+                                ui.small(format!("Sucessão: {}, {} há {:.0} ano(s).", stage.label(), scar.upset.label(), scar.since_at(p, game.world_year()).unwrap_or(0.0)));
                             }
                             if let Some((toward, days)) = game.passage() {
                                 ui.small(format!("Manadas de passagem rumo a {toward}, por mais {days} dia(s)."));

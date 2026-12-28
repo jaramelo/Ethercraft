@@ -47,8 +47,8 @@ fn tool_icon(id: u16) -> Option<egui::ColorImage> {
 
 /// Rod, fish and fertiliser, drawn on the same 24x24 grid as the tools.
 fn field_icon(id: u16) -> Option<egui::ColorImage> {
-    use crate::comfort::{FERTILIZER, FISH, FORK, GRILLED_FISH, MODULE_ANALYSIS, MODULE_SCOUTING, MODULE_SOCIAL, MODULE_UPKEEP, ROD};
-    if !(ROD..=MODULE_SOCIAL).contains(&id) {
+    use crate::comfort::{BIOFUNGICIDE, FERTILIZER, FISH, FORK, GRILLED_FISH, MODULE_ANALYSIS, MODULE_SCOUTING, MODULE_SOCIAL, MODULE_UPKEEP, ROD};
+    if !(ROD..=BIOFUNGICIDE).contains(&id) {
         return None;
     }
     let mut image = egui::ColorImage::new([ICON_SIZE; 2], egui::Color32::TRANSPARENT);
@@ -85,6 +85,19 @@ fn field_icon(id: u16) -> Option<egui::ColorImage> {
                     let heap = v <= 7.0 && v >= -4.0 + u.abs() * 1.1;
                     let green = (u as i32 * 5 + v as i32 * 3).rem_euclid(11) == 0;
                     heap.then_some(if green { [126, 176, 78] } else { [92, 62, 40] })
+                }
+                // A flask with a green brew.
+                BIOFUNGICIDE => {
+                    let neck = u.abs() <= 2.0 && (-9.0..-2.0).contains(&v);
+                    let flask = (-2.0..=8.0).contains(&v) && u.abs() <= 3.0 + (v + 2.0) * 0.6;
+                    let inner = flask && v < 8.0 && u.abs() < 2.0 + (v + 2.0) * 0.6;
+                    if u.abs() <= 3.0 && v == -9.0 {
+                        Some([138, 94, 52])
+                    } else if inner && v >= 1.0 {
+                        Some(if (u as i32 * 3 + v as i32 * 5).rem_euclid(7) == 0 { [206, 246, 150] } else { [104, 190, 84] })
+                    } else {
+                        (neck || flask).then_some([196, 222, 230])
+                    }
                 }
                 MODULE_SCOUTING..=MODULE_SOCIAL => {
                     // The same case for all, with contacts below; the sign tells them apart.

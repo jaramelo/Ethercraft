@@ -126,6 +126,7 @@ impl Viewport {
                 year: game.world_year(),
                 bloom: game.bloom_share(),
                 tended: game.restoration.care.clone(),
+                sick: game.plague.scars.clone(),
                 greens: game.restoration.greens.clone(),
             });
         }

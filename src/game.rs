@@ -25,6 +25,7 @@ mod genetics;
 pub mod herd;
 pub mod echo;
 pub mod resonance;
+pub mod plague;
 pub mod restoration;
 pub mod scouting;
 pub mod sensors;
@@ -337,6 +338,7 @@ pub struct Game {
     pub fork: resonance::Fork,
     pub echo: echo::Echo,
     pub sensors: sensors::Network,
+    pub plague: plague::Watch,
     pub restoration: restoration::Nursery,
     pub scout: scouting::Scout,
     /// Part of a locked world the astronaut was last told about.
@@ -560,6 +562,7 @@ impl Game {
             fork: Default::default(),
             echo: Default::default(),
             sensors: Default::default(),
+            plague: Default::default(),
             restoration: Default::default(),
             scout: Default::default(),
             twilight_zone: None,

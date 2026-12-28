@@ -2,7 +2,7 @@
 //! the other players; commands act on the game.
 use crate::{builder::Op, game::Game, voxel::block::Voxel};
 
-pub const COMMANDS: [&str; 45] = [
+pub const COMMANDS: [&str; 46] = [
     "/help",
     "/give",
     "/peso",
@@ -21,6 +21,7 @@ pub const COMMANDS: [&str; 45] = [
     "/dna",
     "/tremor",
     "/ceu",
+    "/praga",
     "/velocidade",
     "/hotbar",
     "/limpar_inimigos",
@@ -57,7 +58,7 @@ const MAX_LOG: usize = 100;
 const HELP_GROUPS: [(&str, &[&str]); 5] = [
     ("Mundo e jornada", &[
         "/help", "/clear", "/seed", "/coords", "/bioma", "/time", "/clima", "/regra",
-        "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/filo", "/anos", "/biosfera", "/dna", "/tremor", "/ceu", "/velocidade", "/hotbar",
+        "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/filo", "/anos", "/biosfera", "/dna", "/tremor", "/ceu", "/praga", "/velocidade", "/hotbar",
     ]),
     ("Com amigos", &["/ir", "/expulsar"]),
     ("Itens e mochila", &["/give", "/peso"]),
@@ -408,6 +409,18 @@ fn execute(game: &mut Game, line: &str) -> String {
                 return "Com amigos no mundo o calendário não pula.".into();
             }
             game.await_sky(rest)
+        }
+        "/praga" => {
+            if let Some(no) = creative_only(game) {
+                return no;
+            }
+            match rest {
+                "" => game.force_outbreak(0.0),
+                _ => match rest.parse::<f64>() {
+                    Ok(years) if (0.0..=60.0).contains(&years) => game.force_outbreak(years),
+                    _ => "Use: /praga [0..60] (anos desde que ela chegou aqui)".into(),
+                },
+            }
         }
         "/tp" => {
             if let Some(no) = creative_only(game) {

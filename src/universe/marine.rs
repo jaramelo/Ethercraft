@@ -244,6 +244,7 @@ mod tests {
             Default::default(),
             &Default::default(),
             &[],
+            &[],
         );
         for s in spawns.iter().filter(|s| s.water.is_some()) {
             eprintln!("  {} ({})", s.species.name, s.species.taxon.class);

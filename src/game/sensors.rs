@@ -459,6 +459,13 @@ impl Game {
             for s in scars.iter().take(2) {
                 lines.push(format!("Há {:.0} ano(s), {} a {}: hoje é {}", s.since(year), s.upset.label(), metres(s.center.distance(at)), s.stage(year).label()));
             }
+            for o in self.outbreaks() {
+                if let Some(years) = self.front_due(&o, at) {
+                    lines.push(format!("{} avança para cá: chega em uns {:.0} ano(s)", o.strain.name(), years.max(1.0)));
+                } else if o.alive(year) && o.scar().covers(at) {
+                    lines.push(format!("{} já passou por aqui e segue avançando", o.strain.name()));
+                }
+            }
         }
         Report { key, at, epoch, lines, next }
     }

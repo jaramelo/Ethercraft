@@ -68,6 +68,7 @@ impl Game {
                     for _ in 1..self.bloom_yield(&prop) {
                         self.inventory.add_block(prop.yields);
                     }
+                    self.touch_plant(&prop);
                     self.take_prop(&prop);
                     self.progress.xp += 1;
                     self.sounds.push(Sfx::Dug(mix::surface_of(prop.yields)));

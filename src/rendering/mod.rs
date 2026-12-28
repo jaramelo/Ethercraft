@@ -85,6 +85,7 @@ pub mod sky;
 pub mod sky_profile;
 pub mod sky_v10;
 mod herd_ui;
+mod plague_ui;
 mod restoration_ui;
 mod vesper_ui;
 mod sensors_ui;

@@ -17,7 +17,7 @@ pub const HOST: PlayerId = 0;
 /// Everybody but the sender.
 pub const ALL: PlayerId = 255;
 /// Players of different builds would decode each other's messages wrongly.
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/10");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/11");
 pub const MAX_PLAYERS: usize = 16;
 /// A profile carries a whole hull; nothing else comes close.
 pub const MAX_MESSAGE: usize = 16 << 20;
@@ -71,6 +71,8 @@ pub enum Key {
     Sensor(StationKey),
     /// A restoration station.
     Plot(StationKey),
+    /// Planet and outbreak of a plant disease.
+    Plague(u64, u64),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -86,6 +88,7 @@ pub enum Row {
     Works(crate::automata::Works),
     Sensor(crate::sensors::Instrument),
     Plot(crate::restoration::Plot),
+    Plague(crate::plague::Outbreak),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -288,6 +291,7 @@ fn row((k, row): &(Key, Option<Row>)) -> bool {
             }
             (Key::Village(site), Some(Row::Village(v))) => v.site == *site && v.level <= 3 && v.since.is_finite() && v.thanks.is_finite(),
             (Key::Fauna(planet, place), Some(Row::Fauna(p))) => p.planet == *planet && p.place == *place && p.valid(),
+            (Key::Plague(planet, id), Some(Row::Plague(o))) => o.planet == *planet && o.key() == *id && o.valid(),
             (Key::Works(planet, site), Some(Row::Works(w))) => w.planet == *planet && w.site == *site && w.valid(),
             _ => false,
         };

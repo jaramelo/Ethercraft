@@ -27,6 +27,7 @@ mod genetics;
 mod inventory;
 mod items;
 mod lineage;
+mod plague;
 mod restoration;
 mod scouting;
 mod sensors;

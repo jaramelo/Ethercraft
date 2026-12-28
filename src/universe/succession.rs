@@ -2,7 +2,7 @@
 //! burns, sickens or is flattened by the wind, and grows back in stages over
 //! the decades. The old trees and the ground itself never change. Nothing is
 //! stored: a place and a year always give the same answer.
-use super::{climate_v10, foodweb::{self, Web}, props::{Prop, PropKind, SOLID_PROP}, species::{BodyPlan, Diet}, v10::{frame, own_cell, unit}};
+use super::{climate_v10, foodweb::{self, Web}, props::{Prop, PropKind, SOLID_PROP}, species::{BodyPlan, Diet, FaunaSpecies}, v10::{frame, own_cell, unit}};
 use crate::{core::seed::{mix64, unit_float}, restoration::{self, Care}};
 use glam::DVec3;
 use std::f64::consts::TAU;
@@ -12,11 +12,15 @@ const CELL: f64 = 1200.0;
 /// Farthest a patch reaches from its middle.
 pub const WIDEST_M: f64 = 450.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Upset {
     Fire,
     Blight,
     Gale,
+    /// Diseases that travel (see `plague`), each with its own victims.
+    Rust,
+    Wilt,
+    Rot,
 }
 
 impl Upset {
@@ -25,6 +29,30 @@ impl Upset {
             Self::Fire => "um incêndio rasteiro",
             Self::Blight => "uma praga",
             Self::Gale => "um vendaval",
+            Self::Rust => "uma praga dos capins",
+            Self::Wilt => "uma praga das flores e dos arbustos",
+            Self::Rot => "uma praga que mata toda planta baixa",
+        }
+    }
+
+    /// Does it kill this kind of plant?
+    pub const fn takes(self, kind: PropKind) -> bool {
+        match self {
+            Self::Rust => matches!(kind, PropKind::Grass | PropKind::Reeds),
+            Self::Wilt => matches!(kind, PropKind::Flower | PropKind::Fern | PropKind::Shrub),
+            _ => true,
+        }
+    }
+
+    /// How much an animal feels it, from 0 to 1.
+    fn felt_by(self, a: &FaunaSpecies) -> f64 {
+        let grazes = matches!(a.body, BodyPlan::Grazer | BodyPlan::Hopper) && a.size_m < 2.5;
+        match self {
+            // Hunters follow the prey that leaves.
+            Self::Rust | Self::Wilt if foodweb::hunts(a) => 0.5,
+            Self::Rust => if grazes { 1.0 } else { 0.25 },
+            Self::Wilt => if a.body == BodyPlan::Glider || a.size_m >= 2.5 { 1.0 } else { 0.35 },
+            _ => 1.0,
         }
     }
 }
@@ -71,16 +99,57 @@ impl Stage {
     }
 }
 
-/// One patch of land that is struck again and again.
+/// A disease on the move: it reaches farther ground later.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spread {
+    pub began: f64,
+    /// Year of the cure: the front stops there.
+    pub ended: Option<f64>,
+    /// Metres a year, and metres from the first day.
+    pub pace: f64,
+    pub seed: f64,
+}
+
+/// What is wrong with a place, for the animals.
+pub type State = (Upset, Stage);
+pub const WELL: State = (Upset::Gale, Stage::Mature);
+
+pub fn state(over: Option<(Scar, Stage)>) -> State {
+    over.map_or(WELL, |(s, stage)| (s.upset, stage))
+}
+
+/// One patch of land that is struck again and again, or sick once.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Scar {
     pub hash: u64,
     pub center: DVec3,
     pub upset: Upset,
     reach: f64,
+    spread: Option<Spread>,
 }
 
 impl Scar {
+    pub fn spreading(hash: u64, center: DVec3, upset: Upset, reach: f64, spread: Spread) -> Self {
+        Self { hash, center, upset, reach, spread: Some(spread) }
+    }
+
+    /// Can it touch the ground within `reach` of a place?
+    pub fn touches(&self, at: DVec3, reach: f64) -> bool {
+        self.center.distance(at) < self.reach + reach
+    }
+
+    /// Years since a place under it was struck, if it was.
+    pub fn since_at(&self, at: DVec3, year: f64) -> Option<f64> {
+        let far = self.depth(at)?;
+        let Some(s) = self.spread else { return Some(self.since(year)) };
+        let came = s.began + (far * self.reach - s.seed).max(0.0) / s.pace;
+        if came > year || s.ended.is_some_and(|e| came > e) {
+            return None;
+        }
+        // What is cured grows back twice as fast.
+        Some(year - came + s.ended.map_or(0.0, |e| (year - e).max(0.0)))
+    }
+
     fn period(&self) -> f64 {
         60.0 + 180.0 * unit(self.hash, 5)
     }
@@ -97,15 +166,21 @@ impl Scar {
 
     /// Inside its ragged edge?
     pub fn covers(&self, at: DVec3) -> bool {
+        self.depth(at).is_some()
+    }
+
+    /// From 0 in the middle to 1 at the ragged edge; none outside.
+    fn depth(&self, at: DVec3) -> Option<f64> {
         let d = at.normalize() * self.center.length() - self.center;
         let far = d.length();
         if far > self.reach {
-            return false;
+            return None;
         }
         let (east, north) = frame(self.center.normalize());
         let a = d.dot(east).atan2(d.dot(north));
         let phase = unit(self.hash, 7) * TAU;
-        far < self.reach * (0.80 + 0.12 * (3.0 * a + phase).sin() + 0.08 * (7.0 * a - phase).sin())
+        let edge = self.reach * (0.80 + 0.12 * (3.0 * a + phase).sin() + 0.08 * (7.0 * a - phase).sin());
+        (far < edge).then_some(far / edge)
     }
 }
 
@@ -132,7 +207,7 @@ pub fn near(planet: u64, radius: f64, at: DVec3, reach: f64) -> Vec<Scar> {
                 (_, 0) => Upset::Blight,
                 _ => Upset::Gale,
             };
-            found.push(Scar { hash: cell.hash, center: cell.center, upset, reach: 200.0 + (WIDEST_M - 200.0) * unit(cell.hash, 4) });
+            found.push(Scar { hash: cell.hash, center: cell.center, upset, reach: 200.0 + (WIDEST_M - 200.0) * unit(cell.hash, 4), spread: None });
         }
     }
     found.sort_by_key(|s| s.hash);
@@ -143,15 +218,15 @@ pub fn near(planet: u64, radius: f64, at: DVec3, reach: f64) -> Vec<Scar> {
 /// is some years ahead of its scars.
 pub fn over(scars: &[Scar], tended: &[Care], at: DVec3, year: f64) -> Option<(Scar, Stage)> {
     scars.iter()
-        .filter(|s| s.covers(at))
-        .min_by(|a, b| a.since(year).total_cmp(&b.since(year)))
-        .map(|s| (*s, Stage::after(s.since(year) + restoration::head_start(tended, at))))
+        .filter_map(|s| Some((s, s.since_at(at, year)?)))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(s, years)| (*s, Stage::after(years + restoration::head_start(tended, at))))
         .filter(|(_, stage)| *stage != Stage::Mature)
 }
 
 /// Thins the wild cover of the patches that are growing back.
 pub fn grow_back(props: &mut Vec<Prop>, scars: &[Scar], tended: &[Care], year: f64) {
-    if scars.iter().all(|s| s.stage(year) == Stage::Mature) {
+    if scars.iter().all(|s| s.spread.is_none() && s.stage(year) == Stage::Mature) {
         return;
     }
     props.retain_mut(|p| {
@@ -159,7 +234,10 @@ pub fn grow_back(props: &mut Vec<Prop>, scars: &[Scar], tended: &[Care], year: f
         if !plant || p.cutout == SOLID_PROP {
             return true;
         }
-        let Some((_, stage)) = over(scars, tended, p.position, year) else { return true };
+        let Some((scar, stage)) = over(scars, tended, p.position, year) else { return true };
+        if !scar.upset.takes(p.kind) {
+            return true;
+        }
         // With no shade above, the first plants grow tall.
         if stage == Stage::Pioneer && matches!(p.kind, PropKind::Grass | PropKind::Flower) {
             p.scale *= 1.3;
@@ -169,7 +247,7 @@ pub fn grow_back(props: &mut Vec<Prop>, scars: &[Scar], tended: &[Care], year: f
 }
 
 /// What the stage leaves for each kind of a web, on top of `left`.
-pub fn shares(web: &Web, stage: Stage, left: &[f64]) -> Vec<f64> {
+pub fn shares(web: &Web, (upset, stage): State, left: &[f64]) -> Vec<f64> {
     web.animals.iter().enumerate().map(|(i, a)| {
         let feeds = match stage {
             Stage::Mature => 1.0,
@@ -182,7 +260,7 @@ pub fn shares(web: &Web, stage: Stage, left: &[f64]) -> Vec<f64> {
             Stage::Thicket if a.body == BodyPlan::Hopper => 1.3,
             Stage::Thicket => 0.95,
         };
-        left.get(i).copied().unwrap_or(1.0) * feeds
+        left.get(i).copied().unwrap_or(1.0) * (1.0 + (feeds - 1.0) * upset.felt_by(a))
     }).collect()
 }
 
@@ -239,12 +317,16 @@ mod tests {
     fn animals_leave_the_ashes_and_graze_the_new_grass() {
         let web = Web::new(PLANET, Biome::from_surface_id(161).unwrap());
         let at = DVec3::new(3.0e6, 4.0e6, 3.0e6);
-        let total = |stage| web.numbers_with(PLANET, at, 500, &shares(&web, stage, &[])).iter().sum::<f64>();
+        let total = |stage| web.numbers_with(PLANET, at, 500, &shares(&web, (Upset::Blight, stage), &[])).iter().sum::<f64>();
         assert!(total(Stage::Bare) < 0.4 * total(Stage::Mature));
         assert!(total(Stage::Pioneer) > total(Stage::Bare) * 2.0);
         let mut left = vec![1.0; web.animals.len()];
         left[2] = 0.0;
-        assert_eq!(shares(&web, Stage::Pioneer, &left)[2], 0.0, "what is extinct stays extinct");
-        assert_eq!(shares(&web, Stage::Mature, &[]), vec![1.0; web.animals.len()]);
+        assert_eq!(shares(&web, (Upset::Blight, Stage::Pioneer), &left)[2], 0.0, "what is extinct stays extinct");
+        assert_eq!(shares(&web, WELL, &[]), vec![1.0; web.animals.len()]);
+        // A sickness of the grass empties the pastures more than the rest.
+        for (i, (rust, all)) in shares(&web, (Upset::Rust, Stage::Bare), &[]).into_iter().zip(shares(&web, (Upset::Rot, Stage::Bare), &[])).enumerate() {
+            assert!(rust >= all && rust < 1.0, "{} {rust} {all}", web.animals[i].name);
+        }
     }
 }

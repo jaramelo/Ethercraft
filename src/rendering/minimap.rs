@@ -198,6 +198,7 @@ impl Minimap {
                             egui::vec2((d.dot(east) * scale) as f32, (-d.dot(north) * scale) as f32)
                         };
                         super::restoration_ui::marks(&painter, rect, game, scale as f32, spot);
+                        super::plague_ui::marks(&painter, rect, game, scale as f32, spot);
                         super::sensors_ui::marks(&painter, rect, game, spot);
                         for t in &game.exo.titans {
                             for p in t.trail(game.planet.radius_m) {

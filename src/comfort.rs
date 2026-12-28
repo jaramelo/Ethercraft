@@ -20,7 +20,10 @@ pub const MODULE_ANALYSIS: u16 = 979;
 pub const MODULE_UPKEEP: u16 = 980;
 pub const MODULE_SOCIAL: u16 = 981;
 
-pub const GOODS: [(u16, &str, &str); 11] = [
+/// Ends an outbreak of a strain that is understood (see `game::plague`).
+pub const BIOFUNGICIDE: u16 = 982;
+
+pub const GOODS: [(u16, &str, &str); 12] = [
     (SLEEPING_BAG, "Saco de dormir", "Sobrevivência"),
     (RECALL_FLARE, "Sinalizador de retorno", "Sobrevivência"),
     (ROD, "Vara de pesca", "Ferramentas"),
@@ -32,10 +35,11 @@ pub const GOODS: [(u16, &str, &str); 11] = [
     (MODULE_ANALYSIS, "Módulo de análise da Vesper", "Companheira"),
     (MODULE_UPKEEP, "Módulo de manutenção da Vesper", "Companheira"),
     (MODULE_SOCIAL, "Módulo social da Vesper", "Companheira"),
+    (BIOFUNGICIDE, "Biofungicida", "Agricultura"),
 ];
 
 pub fn is_comfort(id: u16) -> bool {
-    matches!(id, SLEEPING_BAG | RECALL_FLARE | ROD..=MODULE_SOCIAL)
+    matches!(id, SLEEPING_BAG | RECALL_FLARE | ROD..=BIOFUNGICIDE)
 }
 
 pub fn family(id: u16) -> Option<Family> {
@@ -55,7 +59,9 @@ pub fn recipes() -> &'static [Recipe] {
             parts.extend(own.map(|(id, n)| exact(id, n)));
             Recipe { result: id, amount: 1, tier: 1, ingredients: Box::leak(parts.into_boxed_slice()) }
         };
+        let cure = vec![exact(FERTILIZER, 1), exact(crate::items::HARVEST_BASE, 4), exact(crate::voxel::block::GLASS, 1)];
         vec![
+            Recipe { result: BIOFUNGICIDE, amount: 2, tier: 1, ingredients: Box::leak(cure.into_boxed_slice()) },
             module(MODULE_SCOUTING, [(FORK, 1), (crate::fabrication::COPPER_COIL, 2)]),
             module(MODULE_ANALYSIS, [(crate::fabrication::SPECTRO_SENSOR, 1), (crate::voxel::block::GLASS, 1)]),
             module(MODULE_UPKEEP, [(crate::fabrication::ELECTRIC_MOTOR, 1), (crate::fabrication::COPPER_COIL, 1)]),

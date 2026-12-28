@@ -234,7 +234,10 @@ impl Game {
             let same = |a, b| near(a, b, 0).is_some_and(|v| v.id == voxel.id && v.orientation == voxel.orientation);
             let rows = (same(1, 0) || same(-1, 0)) != (same(0, 1) || same(0, -1));
             let bees = (-4..=4).any(|a| (-4..=4).any(|b| (-1..=2).any(|h| near(a, b, h).is_some_and(|v| v.id == crate::rendering::building_blocks::HIVE))));
-            let ash = if greenhouse || hydroponic { 1.0 } else { self.ash(crate::voxel::interaction::Cell { chunk: pos, xyz }.center(grid)) };
+            let ash = if greenhouse || hydroponic { 1.0 } else {
+                let at = crate::voxel::interaction::Cell { chunk: pos, xyz }.center(grid);
+                self.ash(at) * self.blight(at)
+            };
             // The shadow of the moon or of the rings slows what grows in the open.
             let light = if greenhouse || artificial_light { 1.0 } else { 0.25 + 0.75 * self.environment.light_at(p.to_array()) };
             let care = if rows { 1.5 } else { 1.0 } * if bees { 1.25 } else { 1.0 } * ash * light;

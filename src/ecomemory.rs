@@ -133,6 +133,9 @@ pub struct Memory {
     /// Stations that mend the land around them (see `restoration`).
     #[serde(default)]
     pub plots: Vec<crate::restoration::Plot>,
+    /// Sick land, spores and what is known of them (see `plague`).
+    #[serde(default)]
+    pub plague: crate::plague::Archive,
     /// Places Vesper remembers (see `scouting`).
     #[serde(default)]
     pub scenes: Vec<crate::scouting::Scene>,

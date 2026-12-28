@@ -380,6 +380,7 @@ pub fn tooltip(stack: crate::inventory::Stack) -> String {
             let effect = crate::game::scouting::Module::of(id).map_or("", crate::game::scouting::Module::effect);
             text.push_str(&format!("\nUso (botão direito): encaixa no corpo sintético da Vesper, que passa a ter este efeito: {effect}.\nCabem dois módulos. Eles só funcionam enquanto ela usa esse corpo; retire na página Expedição."));
         }
+        crate::comfort::BIOFUNGICIDE => text.push_str("\nUso (botão direito) sobre terra doente: para uma praga das plantas que se espalha. Antes é preciso estudar a praga, colhendo 5 plantas na borda doente.\nPragas grandes pedem até 4 doses."),
         crate::comfort::RECALL_FLARE => text.push_str("
 Uso (botão direito) debaixo da terra: fique parado 2 s e suba à superfície logo acima.
 Reutilizável; gasta 20% da bateria do traje."),

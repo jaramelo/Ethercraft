@@ -19,7 +19,8 @@ impl Game {
 
     /// The patch that is growing back at a place.
     pub fn scar_at(&self, at: DVec3) -> Option<(Scar, Stage)> {
-        let scars = succession::near(self.planet.seed, self.planet.radius_m, at, 0.0);
+        let mut scars = succession::near(self.planet.seed, self.planet.radius_m, at, 0.0);
+        scars.extend_from_slice(&self.plague.scars);
         succession::over(&scars, &self.restoration.care, at, self.world_year()).filter(|_| self.environment.living)
     }
 
@@ -60,9 +61,11 @@ impl Game {
         }
         if let Some((scar, stage)) = self.scar_at(self.astronaut) {
             let plants = self.nearby_props.iter().filter(|p| p.kind != crate::universe::props::PropKind::Boulder).count();
+            // A front is told about by `tick_plague`.
+            let front = stage == Stage::Bare && matches!(scar.upset, Upset::Rust | Upset::Wilt | Upset::Rot);
             // In a desert there is nothing to notice.
-            if plants > 90 && self.seen_changes.insert(scar.hash) {
-                let years = scar.since(self.world_year());
+            if !front && plants > 90 && self.seen_changes.insert(scar.hash) {
+                let years = scar.since_at(self.astronaut, self.world_year()).unwrap_or(0.0);
                 let when = if years < 1.0 { "há menos de um ano".into() } else { format!("há {years:.0} ano(s)") };
                 let hint = match stage {
                     Stage::Bare if scar.upset == Upset::Fire => "Quase nada vive aqui agora, mas a cinza alimenta o que você plantar.",

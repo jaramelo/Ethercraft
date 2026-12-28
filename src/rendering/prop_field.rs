@@ -21,6 +21,8 @@ pub struct PropRequest {
     pub bloom: f64,
     /// Land that restoration stations look after, and what they planted.
     pub tended: std::sync::Arc<[crate::restoration::Care]>,
+    /// Land that a disease crosses.
+    pub sick: std::sync::Arc<[crate::universe::succession::Scar]>,
     pub greens: std::sync::Arc<[crate::game::restoration::Green]>,
 }
 
@@ -74,7 +76,8 @@ impl PropField {
                         request.radius,
                         anchor,
                     ));
-                    let scars = crate::universe::succession::near(request.planet, request.radius, anchor, 150.0);
+                    let mut scars = crate::universe::succession::near(request.planet, request.radius, anchor, 150.0);
+                    scars.extend(request.sick.iter().filter(|s| s.touches(anchor, 150.0)));
                     crate::universe::succession::grow_back(&mut props, &scars, &request.tended, request.year);
                     props.extend(crate::game::restoration::sward(request.planet, request.radius, &request.greens, anchor, &props));
                     crate::universe::heavens::flower(&mut props, request.planet, request.bloom);

@@ -1,4 +1,11 @@
 # STATUS (23/12/2026)
+- **Epidemias das plantas (28/12/2026; bateria completa com a arte real: 829 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - `plague.rs` e `game/plague.rs`: as clareiras de praga soltam esporos, que o explorador leva nas botas; longe da origem eles podem começar um foco que avança de 30 a 80 m por ano, até cerca de 1,5 km; ver `docs/PRAGAS.md`;
+  - ferrugem, murcha e podridão matam plantas diferentes, tiram comida dos animais e atrasam a lavoura a céu aberto; atrás da frente a terra se recompõe por etapas;
+  - cinco amostras fazem a Vesper entender a praga; o biofungicida (item 982) contém o foco; água ou a câmara de ar limpam o traje; estações de restauração protegem;
+  - painel Pragas das plantas em Expedição, círculos no minimapa, previsão na estação ambiental, notícias da volta; criativo: `/praga`;
+  - saves antigos abrem; protocolo de rede `/11`;
+  - **falta:** as árvores em blocos não adoecem; animais e vento não levam pragas; não testado entre dois computadores; som não ouvido por ninguém; FPS não medido em GPU real.
 - **O céu que governa a vida (28/12/2026; bateria completa com a arte real: 822 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
   - `universe/heavens.rs` e `game/heavens.rs`: eclipses ao meio-dia de cada lugar, vistos das luas quando o gigante gasoso cobre o Sol; a sombra (também a dos anéis) esfria, solta criaturas noturnas e para a lavoura; ver `docs/CEU_VIVO.md`;
   - antes o calendário do Dossiê anunciava eclipse, lua gigante e chuva de meteoros que quase nunca apareciam: só gigantes gasosos têm luas, e neles não se pousa;
