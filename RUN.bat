@@ -18,6 +18,22 @@ if errorlevel 1 (
   exit /b 1
 )
 
+REM Images and sounds live in Git LFS. Without them the game opens and closes.
+findstr /m /c:"version https://git-lfs" "assets\jaramelocraft-icon.png" >nul 2>&1
+if not errorlevel 1 (
+  echo [AETHER] Faltam as imagens e os sons do jogo. Baixando com o Git LFS...
+  git lfs install --local
+  git lfs pull
+)
+findstr /m /c:"version https://git-lfs" "assets\jaramelocraft-icon.png" >nul 2>&1
+if not errorlevel 1 (
+  echo [AETHER] Nao consegui baixar as imagens e os sons.
+  echo          O ZIP do GitHub nao traz esses arquivos. Instale o Git ^(https://git-scm.com^) e use:
+  echo          git clone https://github.com/jaramelo/Ethercraft
+  pause
+  exit /b 1
+)
+
 echo [AETHER] Compilando em modo release (garante que voce esta rodando o codigo mais recente)...
 cargo build --release
 if errorlevel 1 (
