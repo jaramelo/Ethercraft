@@ -45,6 +45,8 @@ cargo build --release
 | **Boot (Main Menu)** | SISTEMAS: telemetria (HP/ST/ALT/modo/fase) + INICIALIZAR SISTEMA; CARGA LOAD: aplica `mothership.ron` ao mundo (setor salvo, casco, inventário, HP/ST); CALIBRAÇÃO: FOV vertical 55°–75° e yaw rate 0,9–3,6 rad/s com efeito imediato; BOOT: ABORTAR OPERAÇÃO decide o fim do processo normal |
 | **Pause (Esc)** | Mesmos painéis + RETORNAR AO FLUXO ATIVO / ABANDONAR PARA O MENU INICIAL |
 
+Imagens e sons ficam no Git LFS: baixe com `git clone`, não pelo ZIP do GitHub. Se faltarem, o `RUN.bat` tenta baixar sozinho, e a compilação para com um aviso em vez de abrir uma janela vazia. Se o jogo fechar por erro no Windows, uma caixa mostra o motivo, também gravado em `aether_crash.log`.
+
 O boot direto do `RUN.bat` vai para o jogo sem menu; `aether_engine --play --menu` inicia no terminal CRT ("INICIALIZAR SISTEMA" retoma a simulação). Quando nenhuma seed é informada na linha de comando, o universo nasce com uma **seed aleatória** (exibida no console ao iniciar, ex: `UNIVERSE SEED: 1794002782695168632`); informe esse número novamente para recriar o mesmo universo.
 
 O título da janela mostra o modo atual, a **fase de voo SSTO** (`Atmospheric`/`Vacuum`) e a altitude acima da superfície.

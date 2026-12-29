@@ -57,5 +57,9 @@ mod vivarium;
 mod voxel;
 
 fn main() -> std::io::Result<()> {
-    app::run()
+    let ended = app::run();
+    if let Err(e) = &ended {
+        app::boot::tell_why(&e.to_string());
+    }
+    ended
 }

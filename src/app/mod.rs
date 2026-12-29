@@ -1,6 +1,6 @@
 //! Boot orchestration for the Jaramelocraft binary.
 
-mod boot;
+pub mod boot;
 mod cli;
 mod diagnostics;
 mod launch;

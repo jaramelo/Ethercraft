@@ -1,6 +1,8 @@
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=assets/jaramelocraft.ico");
+    println!("cargo:rerun-if-changed=assets");
+    require_real_assets();
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
@@ -84,5 +86,33 @@ END
         );
     } else {
         panic!("Nao foi possivel compilar os recursos Windows. Instale o Windows SDK (rc.exe).");
+    }
+}
+
+/// A copy made without Git LFS holds little text files in place of the images
+/// and sounds. It would compile, open an empty window and close.
+fn require_real_assets() {
+    let mut folders = vec![std::path::PathBuf::from("assets")];
+    let mut missing = Vec::new();
+    while let Some(folder) = folders.pop() {
+        for path in std::fs::read_dir(&folder).into_iter().flatten().flatten().map(|e| e.path()) {
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|e| e == "png" || e == "ogg" || e == "wav") {
+                use std::io::Read;
+                let mut start = Vec::new();
+                let read = std::fs::File::open(&path).and_then(|f| f.take(23).read_to_end(&mut start));
+                if read.is_ok() && start == b"version https://git-lfs" {
+                    missing.push(path);
+                }
+            }
+        }
+    }
+    if let Some(first) = missing.first() {
+        panic!(
+            "Faltam {} imagens e sons do jogo (por exemplo, {}). Rode na pasta do jogo: git lfs install, depois git lfs pull. Se voce baixou o ZIP do GitHub, ele nao traz esses arquivos: use git clone.",
+            missing.len(),
+            first.display()
+        );
     }
 }
