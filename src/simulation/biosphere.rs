@@ -1,6 +1,6 @@
 //! Bounded, on-demand fauna. Site discovery runs below render priority on a
 //! worker; at most 24 animals are simulated locally, at 20 Hz. No planet-wide
-//! population, combat, breeding or persistent animal mutations yet.
+//! population or persistent animal mutations yet. Who eats whom: `hunt`.
 use crate::net::{party::Prey, proto::{Harm, PlayerId}};
 use crate::{
     core::{
@@ -9,16 +9,35 @@ use crate::{
     },
     universe::{
         ecology::{spawn_role, SpawnRole},
+        foodweb,
         planet::{Planet, PlanetGenerator},
+        succession,
         species::{self, FaunaSpecies},
     },
+    restoration::{self, Care},
     voxel::{interaction::Cell, streamer::ChunkStreamer},
 };
+use super::hunt::{self, Act, Seen};
+use crate::universe::airtide;
 use glam::DVec3;
-use std::sync::mpsc;
+use crate::ecomemory::{self, Thinned};
+use std::sync::{mpsc, Arc};
 const SITE: f64 = 48.0;
 const MAX_ANIMALS: usize = 24;
 const STEP_S: f64 = 0.05;
+/// Seconds a herd animal holds its way before it looks ahead again.
+const TREK_S: f64 = 2.5;
+/// Past the drawing distance (110 m) a herd walks out and the next walks in.
+const TREK_REACH_M: f64 = 114.0;
+
+type Site = (i64, i64, i64);
+
+/// Date of the living world: days for the seasons, years for the land.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct When {
+    pub day: i64,
+    pub year: f64,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Behavior {
@@ -77,6 +96,15 @@ impl Spawn {
         (self.id >> 61) == 5
     }
 
+    /// With the size, gait and coat of its own genes (see `lineage`). The
+    /// species must be the plain one.
+    pub fn dressed(mut self) -> Self {
+        if self.water.is_none() {
+            self.species = crate::lineage::Genome::wild(self.id).dress(&self.species);
+        }
+        self
+    }
+
     pub const fn maturity_scale(&self) -> f64 {
         if self.is_juvenile() {
             0.62
@@ -116,15 +144,25 @@ pub struct Motion {
     pub head_yaw: f32,
     /// Roll angle (radians) while banking in flight or swimming.
     pub bank: f32,
+    /// Eased slope under a walker: metres up per metre forward.
+    pub slope: f32,
     /// Vertical speed of walkers, m/s; 0 on the ground.
     pub fall: f64,
     /// Eased 0..: how much of its walking speed it is using.
     pub throttle: f64,
     /// Way round an obstacle, and the seconds it still holds to it.
     pub detour: (DVec3, f64),
+    /// Way of a herd in passage, where it was taken, and for how long yet.
+    pub trek: (DVec3, DVec3, f64),
     /// The simulation runs at 20 Hz: what to add to position, heading and
     /// stride so this frame draws between two steps.
     pub lag: (DVec3, f64, f64),
+    /// Seconds of satiety left, seconds of hard running, and bites taken.
+    pub full: f64,
+    pub effort: f64,
+    pub wounds: f64,
+    /// Food left on this body; a carcass lies there while it lasts.
+    pub meat: f64,
     /// Run by another player's machine.
     pub remote: Option<crate::net::track::Track>,
 }
@@ -155,6 +193,8 @@ pub fn wild_breeding(animals: &mut Vec<Animal>, seed: u64, tick: u64) {
             let mut spawn = a.spawn.clone();
             spawn.id = (5u64 << 61) | (crate::core::seed::mix64(a.spawn.id ^ tick) >> 3);
             spawn.home = a.position;
+            spawn.species = crate::lineage::kind_of(seed, &spawn.species);
+            let spawn = spawn.dressed();
             born.push(Animal { position: a.position, heading: a.heading + 1.0, active: false, motion: Motion::default(), spawn });
         }
     }
@@ -246,7 +286,7 @@ pub fn walk(animal: &mut Animal, goal: DVec3, top_speed: f64, push: DVec3, gravi
 }
 pub struct Biosphere {
     pub animals: Vec<Animal>,
-    request: mpsc::SyncSender<(i64, i64, i64)>,
+    request: mpsc::SyncSender<Request>,
     ready: mpsc::Receiver<((i64, i64, i64), Vec<Spawn>)>,
     center: Option<(i64, i64, i64)>,
     requested: Option<(i64, i64, i64)>,
@@ -260,21 +300,48 @@ pub struct Biosphere {
     /// Other players on foot here, and what these animals did to them.
     pub prey: Vec<Prey>,
     pub harm: Vec<(PlayerId, Harm)>,
+    /// Whole days gone by here: sets who is around (`foodweb`).
+    pub day: i64,
+    /// Year of the world: how far the patches have grown back.
+    pub year: f64,
+    /// What hunting left of each kind, by region.
+    pub thinned: Arc<Thinned>,
+    /// Land looked after by restoration stations.
+    pub tended: Arc<[Care]>,
+    /// Land that a disease crosses.
+    pub sick: Arc<[succession::Scar]>,
+    /// How far the player is heard, metres.
+    pub noise: f64,
+    /// The wind over the player, which carries the smell (see `airtide`).
+    pub wind: DVec3,
+    /// Somebody noticed the player only because of the wind.
+    pub winded: bool,
+    /// How much farther than it is the player seems to the animals.
+    pub ease: f64,
+    /// Kinds the player studied: he knows how to come close.
+    pub studied: Vec<u64>,
+    /// The first wave of an earthquake is under their feet.
+    pub tremor: bool,
+    /// A blow heard once, and how far it scares.
+    pub bang: Option<(DVec3, f64)>,
 }
+/// What the site finder is asked for: where, when, and the state of the land.
+type Request = (Site, When, Arc<Thinned>, Arc<[Care]>, Arc<[succession::Scar]>);
+
 impl Biosphere {
     pub fn new(planet: &Planet) -> Self {
-        let (request, input) = mpsc::sync_channel::<(i64, i64, i64)>(1);
+        let (request, input) = mpsc::sync_channel::<Request>(1);
         let (output, ready) = mpsc::sync_channel(1);
         let planet = planet.clone();
         std::thread::Builder::new()
             .name("fauna-sites".into())
             .spawn(move || {
                 crate::core::threads::lower_current_priority();
-                while let Ok(mut center) = input.recv() {
+                while let Ok((mut center, mut when, mut thinned, mut tended, mut sick)) = input.recv() {
                     while let Ok(latest) = input.try_recv() {
-                        center = latest;
+                        (center, when, thinned, tended, sick) = latest;
                     }
-                    if output.send((center, discover(&planet, center))).is_err() {
+                    if output.send((center, discover(&planet, center, when, &thinned, &tended, &sick))).is_err() {
                         break;
                     }
                 }
@@ -293,6 +360,18 @@ impl Biosphere {
             bites: 0.0,
             prey: Vec::new(),
             harm: Vec::new(),
+            day: 0,
+            year: 0.0,
+            thinned: Arc::default(),
+            tended: Arc::new([]),
+            sick: Arc::new([]),
+            noise: 0.0,
+            wind: DVec3::ZERO,
+            winded: false,
+            ease: 1.0,
+            studied: Vec::new(),
+            tremor: false,
+            bang: None,
         }
     }
     #[allow(clippy::too_many_arguments)]
@@ -331,7 +410,7 @@ impl Biosphere {
     ) {
         let p = (player / SITE).floor();
         let center = (p.x as i64, p.y as i64, p.z as i64);
-        if self.requested != Some(center) && self.request.try_send(center).is_ok() {
+        if self.requested != Some(center) && self.request.try_send((center, When { day: self.day, year: self.year }, self.thinned.clone(), self.tended.clone(), self.sick.clone())).is_ok() {
             self.requested = Some(center);
         }
         while let Ok((cell, spawns)) = self.ready.try_recv() {
@@ -342,16 +421,23 @@ impl Biosphere {
             let prey = &self.prey;
             self.animals.retain(|a| a.motion.remote.is_some() || a.position.distance(player) < 135.0 || prey.iter().any(|p| p.mine && a.position.distance(p.at) < 60.0));
             self.before.clear();
+            // Herds on the move left their sites behind: more of them only
+            // walk in from afar.
+            let settled = !self.animals.is_empty();
             for spawn in spawns {
                 if self.animals.len() >= MAX_ANIMALS {
                     break;
                 }
+                if settled && spawn.home.distance(player) < 100.0 && treks(&spawn, self.day, generator.seed()) {
+                    continue;
+                }
                 if !self.animals.iter().any(|a| a.spawn.id == spawn.id) {
+                    let spawn = spawn.dressed();
                     self.animals.push(Animal {
                         position: spawn.home,
                         heading: spawn.phase,
                         active: false,
-                        motion: Motion::default(),
+                        motion: Motion { full: spawn.phase / std::f64::consts::TAU * super::hunt::FULL_S, ..Default::default() },
                         spawn,
                     });
                 }
@@ -365,7 +451,7 @@ impl Biosphere {
         let step = if self.accumulator < 2.0 * STEP_S { STEP_S } else { self.accumulator.min(0.1) };
         self.accumulator = (self.accumulator - step).min(STEP_S * 0.99);
         // Finished death animations leave the world.
-        self.animals.retain(|a| a.motion.dying < DEATH_SECONDS);
+        self.animals.retain(|a| a.motion.dying < DEATH_SECONDS || a.motion.meat > 0.0 && a.motion.dying < super::hunt::ROT_S);
         self.breed_clock += step;
         if self.breed_clock >= 45.0 {
             self.breed_clock = 0.0;
@@ -377,6 +463,7 @@ impl Biosphere {
         }
         self.before = self.animals.iter().map(|a| (a.position, a.heading, a.motion.phase)).collect();
         let mut bites = 0.0;
+        let noises: Vec<(DVec3, f64)> = std::iter::once((player, self.noise / self.ease)).chain(self.prey.iter().map(|p| (p.at, p.vibration * super::exobio::CARRY_M))).chain(self.bang.take()).collect();
         let neighbours: Vec<_> = self
             .animals
             .iter()
@@ -389,7 +476,25 @@ impl Biosphere {
             .filter(|a| a.active && !a.motion.dead() && a.motion.alert >= 1.0)
             .map(|a| (a.spawn.species.id, a.position, a.motion.alert))
             .collect();
-        for animal in &mut self.animals {
+        // The food chain runs on land, and only where one machine keeps every
+        // animal: the others would not hear of a kill.
+        let alone = self.prey.is_empty() && self.animals.iter().all(|a| a.motion.remote.is_none());
+        let board: Vec<Seen> = self.animals.iter().map(|a| Seen {
+            id: a.spawn.id,
+            species: a.spawn.species.id,
+            body: a.spawn.species.body,
+            size: a.spawn.species.size_m * a.spawn.maturity_scale(),
+            at: a.position,
+            velocity: course(a),
+            meat: a.motion.meat,
+            dead: a.motion.dead() || a.spawn.water.is_some(),
+            eater: hunt::eats_meat(&a.spawn.species),
+        }).collect();
+        // Bites on other animals: whom, how hard (0 = a mouthful of carcass).
+        let mut mouthfuls: Vec<(usize, f64)> = Vec::new();
+        let trek = foodweb::passage(generator.seed(), player, self.day);
+        let mut gone: Vec<u64> = Vec::new();
+        for (index, animal) in self.animals.iter_mut().enumerate() {
             animal.motion.hurt = (animal.motion.hurt - step).max(0.0);
             animal.motion.strike = (animal.motion.strike - step).max(0.0);
             if animal.motion.dead() {
@@ -430,8 +535,38 @@ impl Biosphere {
             let east = reference.cross(up).normalize();
             let north = up.cross(east);
             let phase = time * 0.065 + animal.spawn.phase;
+            // A herd on the move takes its home along.
+            let trek = trek.filter(|_| animal.spawn.water.is_none() && foodweb::migrates(species)).map(|t| (t - up * t.dot(up)).normalize_or_zero());
+            if let Some(way) = trek {
+                if (animal.position - player).dot(way) > TREK_REACH_M {
+                    match relay(&animal.spawn, player, way, &self.thinned, generator, radius) {
+                        Some(next) => {
+                            animal.position = next.home;
+                            animal.heading = way.dot(east).atan2(way.dot(north));
+                            animal.motion = Motion { full: animal.motion.full, ..Default::default() };
+                            animal.spawn = next;
+                        }
+                        None => gone.push(animal.spawn.id),
+                    }
+                    continue;
+                }
+                let m = &mut animal.motion;
+                m.trek.2 -= step;
+                if m.trek.2 <= 0.0 {
+                    // Held up by something the lie of the land does not show?
+                    let held = m.trek.0 != DVec3::ZERO && animal.position.distance(m.trek.1) < 1.0;
+                    let level = species.body != species::BodyPlan::Glider;
+                    let ahead = if level { passable(animal.position, way, species.id, held, generator, radius) } else { Some(way) };
+                    m.trek = (ahead.unwrap_or_default(), animal.position, TREK_S);
+                }
+                if m.alert <= 0.0 && m.trek.0 != DVec3::ZERO {
+                    animal.spawn.home = (animal.position + m.trek.0 * 9.0).normalize() * animal.position.length();
+                }
+            }
             let roams = animal.spawn.water.is_some() || species.body == species::BodyPlan::Glider;
-            let wander = if roams {
+            let wander = if trek.is_some() && !roams {
+                animal.spawn.home
+            } else if roams {
                 animal.spawn.home + east * (phase.sin() * 9.0) + north * ((phase * 0.73).cos() * 9.0)
             } else {
                 // Walk to a spot, graze there, pick another.
@@ -442,10 +577,24 @@ impl Biosphere {
             let distance = animal.position.distance(player);
             // A threat lingers after the player backs away, preventing jitter
             // between flight and grazing at the detection radius.
-            if distance < 14.0 {
+            // Those who never saw a hunter let people come close.
+            let trust = 1.0 + 2.0 * restoration::fullness(&self.tended, animal.position);
+            let known = if self.studied.contains(&species.id) { crate::game::fieldlab::KNOWN_EASE } else { 1.0 };
+            // Downwind of the player the smell arrives first; in water it does not.
+            let smell = if animal.spawn.water.is_some() { 1.0 } else { airtide::scent(self.wind, animal.position - player) };
+            let felt = distance * self.ease * trust * known / smell;
+            if felt < 14.0 {
+                self.winded |= felt * smell > 16.0;
                 animal.motion.alert = (animal.motion.alert - step).max(4.0);
             } else {
                 animal.motion.alert = (animal.motion.alert - step).max(0.0);
+            }
+            // A noise alarms without provoking: territorial ones charge past 4.
+            if noises.iter().any(|(at, far)| at.distance(animal.position) < *far) {
+                animal.motion.alert = animal.motion.alert.max(3.5);
+            }
+            if self.tremor {
+                animal.motion.alert = animal.motion.alert.max(3.0);
             }
             // Group alarm: a startled member of the same species within
             // 20 m spreads a weaker alert, so herds bolt together. The
@@ -467,11 +616,11 @@ impl Biosphere {
                     pace = 2.2;
                     animal.position + away * 18.0
                 }
-                Behavior::Timid if distance < 18.0 || animal.motion.alert > 0.0 => {
+                Behavior::Timid if felt < 18.0 || animal.motion.alert > 0.0 => {
                     pace = 2.2;
                     animal.position + away * 16.0
                 }
-                Behavior::Herd if distance < 12.0 || animal.motion.alert > 0.0 => {
+                Behavior::Herd if felt < 12.0 || animal.motion.alert > 0.0 => {
                     pace = 1.8;
                     animal.position + away * 12.0
                 }
@@ -484,7 +633,13 @@ impl Biosphere {
                         .fold((DVec3::ZERO, 0_u32), |(sum, n), (_, _, p)| {
                             (sum + *p, n + 1)
                         });
-                    if count > 1 {
+                    if count > 1 && trek.is_some() {
+                        // Onwards first, together second.
+                        wander + (sum / f64::from(count) - animal.position) * 0.35
+                    } else if count > 1 && self.wind.length() >= airtide::STRONG {
+                        // A strong wind draws them close together.
+                        wander * 0.12 + sum / f64::from(count) * 0.88
+                    } else if count > 1 {
                         wander * 0.35 + sum / f64::from(count) * 0.65
                     } else {
                         wander
@@ -514,7 +669,8 @@ impl Biosphere {
                     } else if let Some(prey) = neighbours
                         .iter()
                         .filter(|(_, body, p)| {
-                            *body == species::BodyPlan::Hopper
+                            !alone
+                                && *body == species::BodyPlan::Hopper
                                 && p.distance(animal.position) < 28.0
                                 && p.distance(animal.position) > 1.8
                         })
@@ -578,18 +734,66 @@ impl Biosphere {
             } else {
                 daylight < 0.15
             };
+            // A journey leaves less time to sleep.
+            let nap = if trek.is_some() { 8.0 } else { 18.0 };
             let shelled = matches!(species.taxon.order, "Testudines" | "Lithotestudines");
             let tucked = shelled && animal.motion.alert > 2.0 && animal.spawn.water.is_none();
-            if tucked || (quiet && (rest_phase < 4.5 || (sleeping && rest_phase < 18.0))) {
+            if tucked || (quiet && (rest_phase < 4.5 || (sleeping && rest_phase < nap))) {
                 target = animal.position;
             }
-            let want_rest = if tucked || (quiet && sleeping && rest_phase < 18.0) {
+            let want_rest = if tucked || (quiet && sleeping && rest_phase < nap) {
                 1.0_f32
             } else {
                 0.0
             };
             animal.motion.resting +=
                 (want_rest - animal.motion.resting) * (step as f32 * 5.0).min(1.0);
+            // Food and hunters come before rest, but after the astronaut.
+            if alone && animal.spawn.water.is_none() && distance > 14.0 && animal.motion.alert <= 3.5 && animal.motion.hurt <= 0.0 {
+                let me = &board[index];
+                let near = me.size * 0.6 + 0.9;
+                animal.motion.full = (animal.motion.full - step).max(0.0);
+                if me.eater {
+                    let snap = |m: &mut Motion| m.strike <= 0.0 && { m.strike = 1.4; true };
+                    match hunt::choose(index, animal.motion.full, hunt::hunts(species), &board, up) {
+                        Act::Roam => {}
+                        Act::Stalk(goal, slow) => (target, pace) = (goal, slow),
+                        Act::Chase { prey, goal, pace: run } => {
+                            (target, pace) = (goal, run);
+                            if board[prey].at.distance(me.at) < near + board[prey].size * 0.4 && snap(&mut animal.motion) {
+                                mouthfuls.push((prey, bite_damage(species) * 2.0));
+                            }
+                            if animal.motion.effort > hunt::GIVE_UP_S {
+                                // It got away: rest before the next try.
+                                animal.motion.full = hunt::FULL_S * 0.75;
+                            }
+                        }
+                        Act::Feed(meal) => {
+                            let arrived = board[meal].at.distance(me.at) < near + 0.4;
+                            (target, pace) = (if arrived { animal.position } else { board[meal].at }, 1.2);
+                            if arrived && snap(&mut animal.motion) {
+                                mouthfuls.push((meal, 0.0));
+                                animal.motion.full = (animal.motion.full + 10.0).min(hunt::FULL_S);
+                            }
+                        }
+                        Act::Yield(ring) => (target, pace) = (ring, 1.1),
+                        Act::Guard(rival) => {
+                            (target, pace) = (rival, 1.3);
+                            snap(&mut animal.motion);
+                        }
+                    }
+                } else if matches!(species.body, species::BodyPlan::Hopper | species::BodyPlan::Grazer) {
+                    let hunters = board.iter().filter(|o| !o.dead && o.body == species::BodyPlan::Predator && o.species != me.species).map(|o| o.at);
+                    if let Some(way) = hunt::flee(me, hunters) {
+                        (target, pace) = (animal.position + way * 14.0, 2.3);
+                    }
+                }
+            }
+            animal.motion.effort = (animal.motion.effort + if pace > 1.5 { step } else { -step }).max(0.0);
+            pace *= hunt::stamina(animal.motion.effort);
+            if pace > 1.0 {
+                animal.motion.resting = (animal.motion.resting - step as f32 * 6.0).max(0.0);
+            }
             let mut delta = target - animal.position;
             // Local separation also applies to mixed species. Never include
             // the animal itself or divide by zero in overlapping spawns.
@@ -597,7 +801,8 @@ impl Biosphere {
                 let away_n = animal.position - *p;
                 let dist_n = away_n.length();
                 // Prey species bolt if a native predator stalks close to them.
-                if *body == species::BodyPlan::Predator
+                if !alone
+                    && *body == species::BodyPlan::Predator
                     && species.body == species::BodyPlan::Hopper
                     && dist_n < 12.0
                 {
@@ -643,6 +848,9 @@ impl Biosphere {
             };
             let activity = if animal.motion.alert > 0.0 || pace > 1.0 {
                 1.0
+            } else if trek.is_some() {
+                // The road is walked by day and by night.
+                0.8
             } else if species.nocturnal {
                 1.0 - daylight * 0.8
             } else {
@@ -737,12 +945,38 @@ impl Biosphere {
             let goal = if moving { flat.normalize_or_zero() } else { DVec3::ZERO };
             let top_speed = species.speed_m_s * activity * pace;
             walk(animal, goal, top_speed, knock, gravity, step, chunks.grid, &solid, &liquid);
+            let gone = (animal.position - previous).length();
+            let rise = if gone > 0.02 { ((animal.position.length() - previous.length()) / gone) as f32 } else { 0.0 };
+            // Steps come one by one: half a second evens them into a slope.
+            animal.motion.slope += (rise.clamp(-0.7, 0.7) - animal.motion.slope) * (step as f32 * 4.0).min(1.0);
             animal.record_motion(previous, step);
         }
         self.bites += bites;
+        for (index, damage) in mouthfuls {
+            let Some(a) = self.animals.get_mut(index) else { continue };
+            if damage == 0.0 {
+                a.motion.meat -= 1.0;
+            } else if !a.motion.dead() {
+                a.motion.wounds += damage;
+                a.motion.hurt = 0.4;
+                if a.motion.wounds >= max_health(&a.spawn.species) {
+                    a.motion.dying = 1e-3;
+                    a.motion.meat = hunt::meat_of(a.spawn.species.size_m);
+                }
+            }
+        }
+        self.animals.retain(|a| !gone.contains(&a.spawn.id));
     }
 }
-pub fn discover(planet: &Planet, center: (i64, i64, i64)) -> Vec<Spawn> {
+/// Ground velocity from heading and speed.
+fn course(a: &Animal) -> DVec3 {
+    let up = a.position.normalize();
+    let reference = if up.z.abs() > 0.95 { DVec3::X } else { DVec3::Z };
+    let east = reference.cross(up).normalize();
+    (east * a.heading.sin() + up.cross(east) * a.heading.cos()) * a.motion.speed
+}
+pub fn discover(planet: &Planet, center: Site, when: When, thinned: &Thinned, tended: &[Care], sick: &[succession::Scar]) -> Vec<Spawn> {
+    let When { day, year } = when;
     if !crate::universe::ecology::biosphere(planet.seed) {
         return Vec::new();
     }
@@ -751,6 +985,10 @@ pub fn discover(planet: &Planet, center: (i64, i64, i64)) -> Vec<Spawn> {
     let anchor =
         (DVec3::new(center.0 as f64, center.1 as f64, center.2 as f64) + DVec3::splat(0.5)) * SITE;
     let mut spawns = Vec::new();
+    let living = crate::universe::formation::v14(planet.seed);
+    let mut numbers = std::collections::HashMap::new();
+    let mut scars = succession::near(planet.seed, planet.radius_m, anchor, 130.0);
+    scars.extend(sick.iter().filter(|s| s.touches(anchor, 130.0)));
     for dx in -2..=2 {
         for dy in -2..=2 {
             for dz in -2..=2 {
@@ -761,7 +999,9 @@ pub fn discover(planet: &Planet, center: (i64, i64, i64)) -> Vec<Spawn> {
                     continue;
                 }
                 let hash = spatial_seed(planet.seed, 0x4641_554e_4153, key.0, key.1, key.2);
-                if hash % 3 == 0 {
+                // One site in three is empty, but for land long at peace.
+                let spare = hash % 3 == 0;
+                if spare && tended.iter().all(|c| c.full <= 0.0) {
                     continue;
                 }
                 let site = (DVec3::new(key.0 as f64, key.1 as f64, key.2 as f64)
@@ -778,6 +1018,9 @@ pub fn discover(planet: &Planet, center: (i64, i64, i64)) -> Vec<Spawn> {
                 if (owner.x as i64, owner.y as i64, owner.z as i64) != key
                     || home.distance(anchor) > 125.0
                 {
+                    continue;
+                }
+                if spare && unit_float(crate::core::seed::mix64(hash ^ 0x5045_4143_45)) >= restoration::fullness(tended, home) {
                     continue;
                 }
                 let biome = generator.biome_at(Vec3d::new(home.x, home.y, home.z));
@@ -807,8 +1050,9 @@ pub fn discover(planet: &Planet, center: (i64, i64, i64)) -> Vec<Spawn> {
                         let species = if is_lev {
                             species::leviathan(planet.seed, biome, ((hash >> 8) % 4) as u8)
                         } else {
-                            species::aquatic(planet.seed, biome, ((hash >> 8) % 4) as u8)
+                            species::aquatic(planet.seed, biome, ((hash >> 8) % u64::from(crate::universe::wildlife::sea_niches(planet.seed))) as u8)
                         };
+                        let air = Planet::air_at(planet.seed, home);
                         if !species
                             .habitat
                             .supports(air.surface_temperature_k, air.surface_pressure_pa)
@@ -836,11 +1080,7 @@ pub fn discover(planet: &Planet, center: (i64, i64, i64)) -> Vec<Spawn> {
                 if !open && !species::life_biome(biome) {
                     continue;
                 }
-                let niches = if crate::universe::formation::scenic(planet.seed) {
-                    5
-                } else {
-                    3
-                };
+                let niches = u64::from(crate::universe::wildlife::land_niches(planet.seed));
                 // v10 ecotone: near a border some animals come from the other side.
                 let biome = {
                     let side = direction.any_orthonormal_vector() * 48.0;
@@ -849,10 +1089,27 @@ pub fn discover(planet: &Planet, center: (i64, i64, i64)) -> Vec<Spawn> {
                     let pick = crate::universe::ecology_v10::ecotone_pick(planet.seed, home, biome, neighbour, hash);
                     if open || species::life_biome(pick) { pick } else { biome }
                 };
-                let species = species::fauna(planet.seed, biome, ((hash >> 8) % niches) as u8);
-                let local_temperature = air.surface_temperature_k
+                let niche = if living {
+                    let place = ecomemory::place(biome.surface_id(), home);
+                    let left = thinned.get(&place).map_or(&[][..], Vec::as_slice);
+                    let state = succession::state(succession::over(&scars, tended, home, year));
+                    let here = numbers.entry((place, state)).or_insert_with(|| {
+                        let web = foodweb::Web::new(planet.seed, biome);
+                        web.numbers_with(planet.seed, home, day, &succession::shares(&web, state, left))
+                    });
+                    let Some(niche) = foodweb::settler(here, hash) else { continue };
+                    niche
+                } else {
+                    let niche = ((hash >> 8) % niches) as u8;
+                    if ecomemory::deserted(thinned.get(&ecomemory::place(biome.surface_id(), home)), niche, hash) {
+                        continue;
+                    }
+                    niche
+                };
+                let species = species::fauna(planet.seed, biome, niche);
+                let local_temperature = Planet::air_at(planet.seed, direction).surface_temperature_k
                     - (surface - planet.radius_m).max(0.0) * 0.0045
-                    - direction.y.abs().powf(1.6) * 18.0;
+                    - Planet::polar_chill(planet.seed, direction.y);
                 let local_pressure = air.surface_pressure_pa
                     * (-(surface - planet.radius_m).max(0.0) / 8500.0).exp();
                 if !species.habitat.supports(local_temperature, local_pressure) {
@@ -873,7 +1130,9 @@ pub fn discover(planet: &Planet, center: (i64, i64, i64)) -> Vec<Spawn> {
     // approaching the same group from another direction gives the same IDs.
     let leaders = spawns.clone();
     for leader in leaders {
-        let members = group_size(&leader.species);
+        // Small hunters live in packs, in universes made since they hunt.
+        let pack = crate::universe::formation::v13(planet.seed) && leader.water.is_none() && hunt::hunts(&leader.species) && leader.species.size_m < 1.3;
+        let members = if pack { 3 } else { group_size(&leader.species) + if treks(&leader, day, planet.seed) { 3 } else { 0 } };
         let up = leader.home.normalize();
         let reference = if up.z.abs() > 0.95 {
             DVec3::X
@@ -939,6 +1198,56 @@ pub fn discover(planet: &Planet, center: (i64, i64, i64)) -> Vec<Spawn> {
     });
     spawns.truncate(MAX_ANIMALS);
     spawns
+}
+
+/// Is this animal of a kind that is crossing the country these days?
+fn treks(s: &Spawn, day: i64, planet: u64) -> bool {
+    s.water.is_none() && foodweb::migrates(&s.species) && foodweb::passage(planet, s.home, day).is_some()
+}
+
+/// The bearing nearest to `way` that walks on without a cliff or water in the
+/// next steps. A whole kind turns to the same side, so the herd stays one.
+fn passable(at: DVec3, way: DVec3, kind: u64, held: bool, generator: &PlanetGenerator, radius: f64) -> Option<DVec3> {
+    let up = at.normalize();
+    let turned = if kind & 1 == 0 { 1.0 } else { -1.0 };
+    let dry = |d: DVec3| {
+        let core = Vec3d::new(d.x, d.y, d.z);
+        let wet = generator.column(core, radius).liquid().is_some_and(|(_, level)| level > generator.surface_radius(core, radius));
+        (!wet).then(|| generator.surface_radius(core, radius))
+    };
+    let here = at.length();
+    let first = if held { 2 } else { 0 };
+    [0.0, 30.0, -30.0, 60.0, 90.0, -60.0, 120.0, 150.0_f64].into_iter().skip(first).map(|a| glam::DQuat::from_axis_angle(up, (a * turned).to_radians()) * way).find(|dir| {
+        let mut last = here;
+        [3.0, 6.0, 9.0, 13.0].into_iter().all(|far| {
+            let Some(next) = dry((at + *dir * far).normalize()) else { return false };
+            let fair = (next - last).abs() <= 3.0;
+            last = next;
+            fair
+        })
+    })
+}
+
+/// The next of a passing herd, coming in behind the player as `last` walks
+/// out ahead. None where it cannot walk, or for the share the hunt took.
+fn relay(last: &Spawn, player: DVec3, way: DVec3, thinned: &Thinned, generator: &PlanetGenerator, radius: f64) -> Option<Spawn> {
+    let id = crate::core::seed::mix64(last.id ^ 0x5452_454b) & !(7_u64 << 61) | last.id & 7 << 61;
+    let offset = last.home - player;
+    let direction = (last.home - way * (offset.dot(way) + TREK_REACH_M - 2.0)).normalize();
+    let core = Vec3d::new(direction.x, direction.y, direction.z);
+    let column = generator.column(core, radius);
+    if column.biome().surface_id() != last.species.biome_id || column.liquid().is_some_and(|(_, level)| level > column.ground()) {
+        return None;
+    }
+    let home = direction * (generator.surface_radius(core, radius) + 0.1);
+    if let Some(left) = thinned.get(&ecomemory::place(last.species.biome_id, home)) {
+        let niche = crate::mothership_store::niche_of(generator.seed(), &last.species)?;
+        if ecomemory::deserted(Some(left), niche, id) {
+            return None;
+        }
+    }
+    let species = crate::lineage::kind_of(generator.seed(), &last.species);
+    Some(Spawn { id, home, species, phase: unit_float(id) * std::f64::consts::TAU, ..last.clone() }.dressed())
 }
 
 fn group_size(species: &FaunaSpecies) -> u8 {
@@ -1112,11 +1421,55 @@ mod tests {
         for seed in 0..100 {
             let planet = Planet::generate(seed, 0);
             if !crate::universe::ecology::biosphere(planet.seed) {
-                assert!(discover(&planet, (0, 0, 0)).is_empty());
+                assert!(discover(&planet, (0, 0, 0), When::default(), &Thinned::new(), &[], &[]).is_empty());
                 checked += 1;
             }
         }
         assert!(checked > 0);
+    }
+
+    #[test]
+    fn a_kind_hunted_out_is_missing_and_its_neighbours_stay() {
+        let (planet, c, all) = (0..400)
+            .find_map(|seed| {
+                let planet = Planet::generate(seed, 0);
+                let r = PlanetGenerator::new(planet.seed).surface_radius(Vec3d::new(1.0, 0.0, 0.0), planet.radius_m);
+                let c = ((r / SITE).floor() as i64, 0, 0);
+                let all = discover(&planet, c, When::default(), &Thinned::new(), &[], &[]);
+                let kinds: std::collections::HashSet<_> = all.iter().filter(|s| s.water.is_none()).map(|s| s.species.id).collect();
+                (kinds.len() > 1).then_some((planet, c, all))
+            })
+            .expect("a place with two kinds");
+        let gone = all.iter().find(|s| s.water.is_none()).unwrap().species.clone();
+        let niche = usize::from(crate::mothership_store::niche_of(planet.seed, &gone).unwrap());
+        let mut left = vec![1.0; niche + 1];
+        left[niche] = 0.0;
+        // Every region the animals of this place stand in.
+        let thinned: Thinned = all.iter().map(|s| (ecomemory::place(gone.biome_id, s.home), left.clone())).collect();
+        let after = discover(&planet, c, When::default(), &thinned, &[], &[]);
+        assert!(after.iter().all(|s| s.species.id != gone.id));
+        assert!(after.iter().any(|s| s.water.is_none()), "the others are still there");
+    }
+
+    #[test]
+    fn a_reserve_fills_the_empty_sites_and_moves_nobody() {
+        let (mut wild, mut kept, mut half) = (0, 0, 0);
+        for seed in 0..60 {
+            let planet = Planet::generate(seed, 0);
+            let r = PlanetGenerator::new(planet.seed).surface_radius(Vec3d::new(1.0, 0.0, 0.0), planet.radius_m);
+            let c = ((r / SITE).floor() as i64, 0, 0);
+            let see = |full| {
+                let care = Care { a: DVec3::X * r, b: DVec3::X * r, reach: 400.0, years: 0.0, full };
+                discover(&planet, c, When::default(), &Thinned::new(), &[care], &[])
+            };
+            let (none, all) = (see(0.0), see(1.0));
+            assert_eq!(none, discover(&planet, c, When::default(), &Thinned::new(), &[], &[]));
+            // Past the limit only the closest ones are kept.
+            assert!(all.len() == MAX_ANIMALS || none.iter().all(|s| all.contains(s)), "the animals of before stay");
+            (wild, kept, half) = (wild + none.len(), kept + all.len(), half + see(0.5).len());
+        }
+        assert!(wild > 50 && half > wild && kept > half, "{wild} {half} {kept}");
+        eprintln!("[RESERVA] {wild} animais, {half} na metade, {kept} cheia");
     }
 
     #[test]
@@ -1147,8 +1500,8 @@ mod tests {
             let generator = PlanetGenerator::new(planet.seed);
             let r = generator.surface_radius(Vec3d::new(1.0, 0.0, 0.0), planet.radius_m);
             let c = ((r / SITE).floor() as i64, 0, 0);
-            let a = discover(&planet, c);
-            assert_eq!(a, discover(&planet, c));
+            let a = discover(&planet, c, When::default(), &Thinned::new(), &[], &[]);
+            assert_eq!(a, discover(&planet, c, When::default(), &Thinned::new(), &[], &[]));
             assert!(a.len() <= MAX_ANIMALS);
             let ids: std::collections::HashSet<_> = a.iter().map(|s| s.id).collect();
             assert_eq!(ids.len(), a.len());
@@ -1162,7 +1515,6 @@ mod tests {
 
     #[test]
     fn gliders_take_flight_and_predators_have_predator_behavior() {
-        use crate::voxel::chunk::ChunkData;
         let biome = crate::universe::biome::Biome::from_surface_id(161).unwrap();
         let pred = species::fauna(9, biome, 3);
         assert_eq!(behavior(&pred), Behavior::Predator);
@@ -1172,37 +1524,8 @@ mod tests {
             .map(|s| species::fauna(s, biome, 0))
             .find(|sp| sp.body == species::BodyPlan::Glider && !sp.nocturnal)
             .expect("glider species");
-        let planet = Planet::generate(72, 0);
-        let generator = PlanetGenerator::new(planet.seed);
-        let mut stream = ChunkStreamer::new(72, planet.seed, planet.radius_m, None);
-        let probe_dir = DVec3::new(1.0, 0.25, 0.25).normalize();
-        let ground_r = generator.surface_radius(
-            Vec3d::new(probe_dir.x, probe_dir.y, probe_dir.z),
-            planet.radius_m,
-        );
-        let (base_pos, _) = stream.grid.cell(probe_dir * (ground_r + 0.5));
-        // Seed a 3x3x3 chunk neighborhood around `base_pos` so soaring never exits loaded space.
-        for dx in -1..=1 {
-            for dy in -1..=1 {
-                for dz in -1..=1 {
-                    let c = crate::voxel::chunk::ChunkPos::new(
-                        base_pos.x + dx,
-                        base_pos.y + dy,
-                        base_pos.z + dz,
-                    );
-                    // Level ground at the height of the probe.
-                    let mut chunk = ChunkData::empty();
-                    for i in 0..32 * 32 * 32 {
-                        let (x, y, z) = (i % 32, i / 32 % 32, i / 1024);
-                        if stream.grid.chunk_point(c, x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.5).length() < ground_r {
-                            chunk.set(x, y, z, crate::voxel::block::Voxel::STEEL);
-                        }
-                    }
-                    stream.seed([(c, chunk)]);
-                }
-            }
-        }
-        let home = probe_dir * (ground_r + 0.1);
+        let (planet, generator, stream, home) = level_ground();
+        let ground_r = home.length() - 0.1;
         let mut bio = Biosphere::new(&planet);
         bio.animals.push(Animal {
             position: home,
@@ -1237,5 +1560,139 @@ mod tests {
             alt > 2.0 && bio.animals[0].motion.airborne > 0.5,
             "alt={alt}"
         );
+    }
+
+    #[test]
+    fn the_wind_takes_the_smell_of_the_player_to_the_herd() {
+        let (planet, generator, stream, home) = level_ground();
+        let biome = crate::universe::biome::Biome::from_surface_id(161).unwrap();
+        let kind = (0..400).flat_map(|s| (0..5).map(move |n| species::fauna(s, biome, n))).find(|s| behavior(s) == Behavior::Herd && s.body != species::BodyPlan::Glider).unwrap();
+        let side = home.normalize().any_orthonormal_vector();
+        let notices = |wind: DVec3| {
+            let mut bio = Biosphere::new(&planet);
+            bio.wind = wind;
+            bio.animals.push(Animal {
+                position: home, heading: 0.0, active: true, motion: Motion::default(),
+                spawn: Spawn { id: 9, home, species: kind.clone(), phase: 1.2, water: None },
+            });
+            // Eighteen metres away: too far to be noticed in still air.
+            (0..4).for_each(|t| bio.tick(0.08, home + side * 18.0, f64::from(t) * 0.08, 1.0, &generator, planet.radius_m, 32.0, &stream));
+            (bio.animals[0].motion.alert > 0.0, bio.winded)
+        };
+        assert_eq!(notices(DVec3::ZERO), (false, false));
+        assert_eq!(notices(-side), (true, true), "it blows from the player to the animal");
+        assert_eq!(notices(side), (false, false));
+    }
+
+    #[test]
+    fn a_hungry_pack_brings_prey_down_eats_it_and_the_carcass_ends() {
+        let (planet, generator, stream, home) = level_ground();
+        let biome = crate::universe::biome::Biome::from_surface_id(161).unwrap();
+        let of = |ok: &dyn Fn(&FaunaSpecies) -> bool| (0..400).flat_map(|s| (0..5).map(move |n| species::fauna(s, biome, n))).find(|s| ok(s)).expect("species");
+        let mut hunter = of(&|s| s.body == species::BodyPlan::Predator);
+        let mut hopper = of(&|s| s.body == species::BodyPlan::Hopper);
+        (hunter.size_m, hopper.size_m, hunter.speed_m_s, hopper.speed_m_s) = (0.9, 0.5, 3.0, 3.0);
+        let side = home.normalize().any_orthonormal_vector();
+        let across = home.normalize().cross(side);
+        let mut bio = Biosphere::new(&planet);
+        let mut add = |id: u64, species: &FaunaSpecies, at: DVec3| bio.animals.push(Animal {
+            position: at, heading: 0.0, active: true, motion: Motion::default(),
+            spawn: Spawn { id, home: at, species: species.clone(), phase: 1.2, water: None },
+        });
+        add(50, &hopper, home);
+        for i in 0..3 { add(i, &hunter, home + side * 9.0 + across * (i as f64 * 4.0 - 4.0)); }
+        // Seen from afar: the astronaut must not scare them.
+        let watcher = home + home.normalize() * 40.0;
+        let (mut killed, mut eaten) = (None, None);
+        for t in 0..20 * 90 {
+            bio.advance(0.05, watcher, f64::from(t) * 0.05, 1.0, &generator, planet.radius_m, 9.8, &stream);
+            let prey = bio.animals.iter().find(|a| a.spawn.id == 50);
+            if killed.is_none() && prey.is_some_and(|p| p.motion.dead()) { killed = Some(t / 20); }
+            if killed.is_some() && prey.is_none() { eaten = Some(t / 20); break; }
+        }
+        assert!(killed.is_some(), "nobody caught it");
+        assert!(eaten.is_some_and(|t| t > killed.unwrap() + 2), "killed {killed:?} eaten {eaten:?}");
+        assert!(bio.animals.iter().all(|a| a.motion.full > 0.0), "somebody of the pack went hungry");
+        assert_eq!(bio.bites, 0.0);
+    }
+
+    #[test]
+    fn a_herd_in_passage_walks_on_and_the_next_one_follows() {
+        let spot = DVec3::new(1.0, 0.25, 0.25).normalize();
+        let (planet, day) = (0..200_u64)
+            .flat_map(|s| crate::universe::star_system::StarSystem::generate_version(crate::core::seed::mix64(s), 14, true).planets)
+            .filter(|p| p.landable())
+            .find_map(|p| (100..130).find(|d| foodweb::passage(p.seed, spot, *d).is_some()).map(|d| (p, d)))
+            .expect("a world with seasons");
+        let (planet, generator, stream, home) = level_ground_on(planet);
+        let way = foodweb::passage(planet.seed, home, day).unwrap();
+        let biome = crate::universe::biome::Biome::from_surface_id(161).unwrap();
+        let mut grazer = (0..400).flat_map(|s| (0..5).map(move |n| species::fauna(s, biome, n)))
+            .find(|s| s.body == species::BodyPlan::Grazer && foodweb::migrates(s) && !s.nocturnal && behavior(s) == Behavior::Herd).unwrap();
+        grazer.biome_id = generator.biome_at(Vec3d::new(home.x, home.y, home.z)).surface_id();
+        let side = home.normalize().cross(way);
+        let mut herd = Biosphere::new(&planet);
+        let start = home - way * 12.0;
+        for i in 0..4_u64 {
+            let at = start + side * (i as f64 * 3.0);
+            herd.animals.push(Animal { position: at, heading: 0.0, active: true, motion: Motion::default(), spawn: Spawn { id: i, home: at, species: grazer.clone(), phase: 1.2, water: None } });
+        }
+        let watcher = home + home.normalize() * 40.0;
+        let middle = |b: &Biosphere| b.animals.iter().map(|a| (a.position - start).dot(way)).sum::<f64>() / b.animals.len() as f64;
+        let mut walked = [0.0; 2];
+        for (k, date) in [(0, day), (1, (100..130).find(|d| foodweb::passage(planet.seed, home, *d).is_none()).unwrap())] {
+            herd.day = date;
+            let before = middle(&herd);
+            for t in 0..20 * 25 {
+                herd.advance(0.05, watcher, f64::from(t) * 0.05, 1.0, &generator, planet.radius_m, 9.8, &stream);
+            }
+            walked[k] = middle(&herd) - before;
+        }
+        assert!(walked[0] > 10.0 && walked[1] < walked[0] * 0.5, "{walked:?}");
+        let last = Spawn { home: home + way * TREK_REACH_M, ..herd.animals[0].spawn.clone() };
+        let next = relay(&last, home, way, &Thinned::new(), &generator, planet.radius_m);
+        if let Some(next) = next {
+            assert!(next.id != last.id && ((next.home - home).dot(way) + TREK_REACH_M - 2.0).abs() < 1.0);
+        }
+        let sea = Spawn { species: FaunaSpecies { biome_id: 0, ..grazer }, ..last };
+        assert!(relay(&sea, home, way, &Thinned::new(), &generator, planet.radius_m).is_none(), "not into another biome");
+    }
+
+    /// Flat steel around a point of a planet, loaded.
+    fn level_ground() -> (Planet, PlanetGenerator, ChunkStreamer, DVec3) {
+        level_ground_on(Planet::generate(72, 0))
+    }
+    fn level_ground_on(planet: Planet) -> (Planet, PlanetGenerator, ChunkStreamer, DVec3) {
+        use crate::voxel::chunk::ChunkData;
+        let generator = PlanetGenerator::new(planet.seed);
+        let mut stream = ChunkStreamer::new(72, planet.seed, planet.radius_m, None);
+        let probe_dir = DVec3::new(1.0, 0.25, 0.25).normalize();
+        let ground_r = generator.surface_radius(
+            Vec3d::new(probe_dir.x, probe_dir.y, probe_dir.z),
+            planet.radius_m,
+        );
+        let (base_pos, _) = stream.grid.cell(probe_dir * (ground_r + 0.5));
+        // Seed a 3x3x3 chunk neighborhood around `base_pos` so soaring never exits loaded space.
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                for dz in -1..=1 {
+                    let c = crate::voxel::chunk::ChunkPos::new(
+                        base_pos.x + dx,
+                        base_pos.y + dy,
+                        base_pos.z + dz,
+                    );
+                    // Level ground at the height of the probe.
+                    let mut chunk = ChunkData::empty();
+                    for i in 0..32 * 32 * 32 {
+                        let (x, y, z) = (i % 32, i / 32 % 32, i / 1024);
+                        if stream.grid.chunk_point(c, x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.5).length() < ground_r {
+                            chunk.set(x, y, z, crate::voxel::block::Voxel::STEEL);
+                        }
+                    }
+                    stream.seed([(c, chunk)]);
+                }
+            }
+        }
+        (planet, generator, stream, probe_dir * (ground_r + 0.1))
     }
 }

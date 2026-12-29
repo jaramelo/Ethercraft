@@ -128,9 +128,9 @@ impl Game {
             && !self.inventory.creative
             && (self.environment.battery <= 0.0 || self.environment.hazard_gap()[crate::equipment::COLD] > 0);
         self.chill = (self.chill + if frozen && !self.exo.warm { dt } else { -2.0 * dt }).clamp(0.0, 7.0);
-        let mut speed = 4.317 * self.progress.speed_factor() * self.exo.pace_factor() * (1.0 - self.chill / 14.0);
+        let mut speed = 4.317 * self.progress.speed_factor() * self.exo.pace_factor() * self.crust_factor() * (1.0 - self.chill / 14.0);
         if self.swimming {
-            speed *= 0.55;
+            speed *= 0.55 * self.bath().swim().pace;
         }
         if self.crouched {
             speed *= 0.3;
@@ -387,17 +387,25 @@ impl Game {
         }
         if self.swimming {
             self.grounded = false;
+            let swim = self.bath().swim();
+            // With the head out one pushes off the surface, in any liquid.
+            let out = self.eye_liquid.is_none();
             let target = if self.input.up {
-                3.2
+                if out { swim.up.max(3.2) } else { swim.up }
             } else if self.input.down || self.input.crouch {
-                -2.8
+                swim.down
             } else if sprinting {
-                forward.dot(up) * speed
+                // The liquid helps or hinders the climb, never above it.
+                let drift = swim.idle + 0.15;
+                forward.dot(up) * speed + if out { drift.min(0.0) } else { drift }
+            } else if out {
+                // What floats stays at the surface.
+                swim.idle.min(0.0)
             } else {
-                -0.15
+                swim.idle
             };
             self.vertical_speed += (target - self.vertical_speed) * (1.0 - (-dt * 6.0).exp());
-            self.vertical_speed = self.vertical_speed.clamp(-3.2, 3.2);
+            self.vertical_speed = self.vertical_speed.clamp(-3.8, 3.8);
         }
         if climbing_wall {
             // 18 = 8 for the climb plus the 10/s regen already added above.

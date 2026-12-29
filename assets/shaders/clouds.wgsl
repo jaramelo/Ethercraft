@@ -77,7 +77,7 @@ fn vs(@builtin(vertex_index) id: u32) -> SkyVertex {
         p = vec2(-1.0, 3.0);
     }
     var out: SkyVertex;
-    out.position = vec4(p, 0.99999, 1.0);
+    out.position = vec4(p, 1.0, 1.0);
     out.ndc = p;
     return out;
 }

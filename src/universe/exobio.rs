@@ -1,5 +1,6 @@
 //! Exobiology: the 216 phyla of the three compendia (fauna, general exotics,
-//! apex) and the rule that decides which of them can live at a place.
+//! apex), the arthropods of worldgen v13, the life of air, abyss and ice of v14
+//! (docs/FILOS_V13.md, FILOS_V14.md) and the rule that decides which of them can live at a place.
 //! Lore: engineered by the Chimera Protocol, not aliens (see `anomalies`).
 use super::exobio_table::PHYLA;
 use crate::core::seed::mix64;
@@ -43,6 +44,27 @@ pub enum Plan {
     Motes,
     Ghost,
     Golem,
+    Bird,
+    Fish,
+    Squid,
+    Shrimp,
+    /// Pteropods: a soft foot and two flapping lobes.
+    Slug,
+    /// Spiders that ride the wind on silk.
+    Weaver,
+    Rotifer,
+    /// Leaves in a wheel, close to the ground.
+    Rosette,
+    /// Forked arms from one foot.
+    Coral,
+    /// Dishes one over the other.
+    Plates,
+    /// Two valves ajar.
+    Clam,
+    /// Threads over the ground, with knots.
+    Web,
+    /// A nest of earth with spires.
+    Mound,
     /// Built from real voxels by worldgen v12 (`megaslots`), never a mesh.
     Tree,
 }
@@ -61,6 +83,8 @@ pub enum Home {
     Cave,
     Sea,
     Deep,
+    /// Water of a cold place, under the ice or beside it.
+    Polar,
     Shore,
     Storm,
     Night,
@@ -174,6 +198,14 @@ pub enum Quirk {
     Fog,
     /// Blows on it charge the suit.
     Charged,
+    /// Badly hurt, it seals itself in a pupa once and mends inside.
+    Pupate,
+    /// Armoured in front: strike from behind.
+    Plated,
+    /// Short bursts of speed between long glides.
+    Glides,
+    /// Lies still through the night.
+    Sleeps,
 }
 
 /// Body features the sculptor adds (bits of [`Phylum::look`]).
@@ -194,6 +226,33 @@ pub mod look {
     pub const METAL: u32 = 8192;
     pub const ROCK: u32 = 16384;
     pub const FUR: u32 = 32768;
+    pub const ANTENNAE: u32 = 1 << 16;
+    /// Mandibles and digging forelegs.
+    pub const JAWS: u32 = 1 << 17;
+    /// Folded raptorial arms, or pincers from eight legs up.
+    pub const CLAWS: u32 = 1 << 18;
+    pub const STING: u32 = 1 << 19;
+    /// Body in rings: thorax and abdomen, or a long chain.
+    pub const RINGS: u32 = 1 << 20;
+    pub const PLUMP: u32 = 1 << 21;
+    /// Workers and soldiers of one species.
+    pub const CASTES: u32 = 1 << 22;
+    pub const SWIFT: u32 = 1 << 23;
+    /// A light on a rod, held before the mouth.
+    pub const LURE: u32 = 1 << 24;
+    /// A bladder of light gas on the back.
+    pub const SAC: u32 = 1 << 25;
+    /// Rows of raised sails.
+    pub const SAILS: u32 = 1 << 26;
+    /// Long threads trailing behind.
+    pub const STREAMERS: u32 = 1 << 27;
+    /// A wide open comb of a mouth.
+    pub const BALEEN: u32 = 1 << 28;
+    /// Of worldgen v14: the features above and the old ones fit any body; on a
+    /// serpent WING is a row of paddles and TAIL a fin.
+    pub const FITTED: u32 = 1 << 29;
+    /// Any of these marks an arthropod: thin legs, spread like a fan.
+    pub const JOINTED: u32 = ANTENNAE | JAWS | CLAWS | STING | RINGS | PLUMP | CASTES | SWIFT;
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -211,16 +270,27 @@ pub struct Phylum {
     pub yields: [u8; 3],
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Book {
-    Fauna,
-    Exotic,
-    Apex,
-}
+/// Books of the catalogue: first phylum and title.
+pub const BOOKS: [(Id, &str); 23] = [
+    (0, "Fauna"), (72, "Exóticos"), (144, "Ápices e colossos"), (216, "Artrópodes"), (254, "Vida planadora"), (292, "Abismos"), (328, "Criobiosferas"),
+    (364, "Copa-mundos"), (408, "Recifes"), (454, "Redes miceliais"), (494, "Mundo subterrâneo"), (534, "Desertos vítreos"), (576, "Salmouras"),
+    (602, "Eletrobiomas"), (634, "Noctibiomas"), (672, "Parasitas"), (704, "Holobiontes"), (742, "Superorganismos"), (782, "Metamorfoses"),
+    (820, "Mimetismo"), (862, "Migrantes"), (892, "Jardins móveis"), (922, "Legado Quimera"),
+];
+const APEX: usize = 2;
 
-/// Index into the catalogue: 0..72 fauna, 72..144 exotics, 144..216 apex.
+/// Index into the catalogue. Saves store it: append, never reorder.
 pub type Id = u16;
-pub const COUNT: usize = 216;
+pub const COUNT: usize = 972;
+/// Phyla of the three compendia, the only ones before worldgen v13.
+pub const COMPENDIA: usize = 216;
+/// Phyla known up to worldgen v13.
+pub const WITH_ARTHROPODS: usize = 254;
+
+/// How many phyla exist in the universe of `seed`.
+pub fn known(seed: u64) -> usize {
+    if super::formation::v14(seed) { COUNT } else if super::formation::v13(seed) { WITH_ARTHROPODS } else { COMPENDIA }
+}
 
 pub fn get(id: Id) -> &'static Phylum {
     &PHYLA[usize::from(id) % COUNT]
@@ -228,12 +298,12 @@ pub fn get(id: Id) -> &'static Phylum {
 pub fn find(latin: &str) -> Id {
     PHYLA.iter().position(|p| p.latin == latin).expect("phylum in the catalogue") as Id
 }
-pub const fn book(id: Id) -> Book {
-    match id / 72 {
-        0 => Book::Fauna,
-        1 => Book::Exotic,
-        _ => Book::Apex,
-    }
+/// Index into [`BOOKS`].
+pub fn book(id: Id) -> usize {
+    BOOKS.partition_point(|b| b.0 <= id) - 1
+}
+pub fn is_apex(id: Id) -> bool {
+    book(id) == APEX
 }
 /// Number printed in its compendium, 1..=72.
 pub const fn number(id: Id) -> u16 {
@@ -258,11 +328,22 @@ impl Phylum {
             self.plan,
             Plan::Jaw | Plan::Vine | Plan::Pitcher | Plan::Flower | Plan::Cactus | Plan::Mushroom | Plan::Shelf
                 | Plan::Patch | Plan::Tubes | Plan::Crystals | Plan::Fan | Plan::Veil | Plan::Tree
-        ) || matches!(self.act, Act::Snap | Act::Cushion | Act::Slick)
+                | Plan::Rosette | Plan::Coral | Plan::Plates | Plan::Web | Plan::Mound
+        ) || matches!(self.plan, Plan::Clam) && !matches!(self.act, Act::Flee) || matches!(self.act, Act::Snap | Act::Cushion | Act::Slick)
+    }
+    /// Holds its own depth between the bottom and the surface.
+    pub const fn swims(&self) -> bool {
+        matches!(self.home, Home::Sea | Home::Deep | Home::Polar)
+            && (matches!(self.plan, Plan::Fish | Plan::Squid | Plan::Shrimp | Plan::Rotifer | Plan::Slug) || matches!(self.plan, Plan::Jelly) && self.has(look::FITTED))
     }
     pub const fn flies(&self) -> bool {
-        matches!(self.plan, Plan::Flyer | Plan::Dragon | Plan::Swarm | Plan::Motes | Plan::Helix | Plan::Rings)
+        matches!(self.plan, Plan::Flyer | Plan::Dragon | Plan::Swarm | Plan::Motes | Plan::Helix | Plan::Rings | Plan::Bird | Plan::Weaver)
             || matches!((self.plan, self.home), (Plan::Jelly, Home::Sky | Home::Storm | Home::Anomaly) | (Plan::Serpent, Home::Sky))
+            || matches!(self.plan, Plan::Slug) && !self.swims()
+    }
+    /// Thin legs spread like a fan.
+    pub const fn jointed(&self) -> bool {
+        if self.has(look::FITTED) { self.has(look::RINGS | look::ANTENNAE) || matches!(self.plan, Plan::Walker(8..)) } else { self.has(look::JOINTED) }
     }
     pub fn quirk(&self) -> Option<Quirk> {
         Some(match self.latin {
@@ -285,6 +366,10 @@ impl Phylum {
             "Cushionmoss" => Quirk::Warm,
             "Sporecloud" => Quirk::Fog,
             "Fulminar" => Quirk::Charged,
+            l if l.ends_with("diapauseota") => Quirk::Pupate,
+            l if l.ends_with("cutiota") => Quirk::Plated,
+            l if l.ends_with("intermitota") => Quirk::Glides,
+            l if l.ends_with("seasonota") && !self.rooted() => Quirk::Sleeps,
             _ => return None,
         })
     }
@@ -315,6 +400,12 @@ impl Phylum {
             Some(Quirk::Warm) => return "Abrigo contra o frio",
             Some(Quirk::Fog) => return "Névoa viva: esconde o caminho",
             Some(Quirk::Charged) => return "Golpes nele carregam a bateria",
+            Some(Quirk::Pupate) if self.hostile() => return "Caça: ferido, fecha-se em pupa e se cura",
+            Some(Quirk::Pupate) => return "Ferido, fecha-se em pupa e se cura",
+            Some(Quirk::Plated) if self.hostile() => return "Caça: couraça na frente, acerte por trás",
+            Some(Quirk::Plated) => return "Couraça na frente: acerte por trás",
+            Some(Quirk::Glides) if !self.hostile() => return "Dispara e plana: espere o planeio para chegar perto",
+            Some(Quirk::Sleeps) if !self.hostile() => return "Dorme à noite: é a hora de chegar perto",
             _ => {}
         }
         match self.act {
@@ -369,6 +460,8 @@ pub struct ExobiologySpawnContext {
     pub seismic_activity: f32,
     /// The planet has a biosphere: water-and-carbon life can exist.
     pub living: bool,
+    /// Phyla of this universe (`known`).
+    pub known: usize,
     pub place: Place,
 }
 
@@ -400,7 +493,7 @@ const fn metal(z: u8) -> bool {
 /// that temperature. Apex phyla get theirs from the superphylum.
 pub fn domain(id: Id, ctx: &ExobiologySpawnContext) -> Option<u8> {
     let p = get(id);
-    if book(id) == Book::Apex {
+    if is_apex(id) {
         return Some(match (number(id) - 1) / 8 {
             0 | 2 | 6 | 7 => 0,
             1 | 3 => 1,
@@ -450,7 +543,7 @@ pub fn kingdom(id: Id) -> &'static str {
 fn fits(home: Home, c: &ExobiologySpawnContext) -> f32 {
     let p = &c.place;
     let wet = p.depth > 1.5;
-    if matches!(home, Home::Sea | Home::Deep) != wet || p.underground != matches!(home, Home::Cave) {
+    if matches!(home, Home::Sea | Home::Deep | Home::Polar) != wet || p.underground != matches!(home, Home::Cave) {
         // Anything mineral or luminous may also be found in a cave.
         let shared = p.underground && !wet && matches!(home, Home::Metal | Home::Anomaly | Home::Radiation | Home::Any);
         if !shared {
@@ -469,6 +562,7 @@ fn fits(home: Home, c: &ExobiologySpawnContext) -> f32 {
         Home::Cryo => when(c.temp_k < 180.0, 2.4),
         Home::Cave | Home::Sea => 1.0,
         Home::Deep => when(p.depth > 25.0, 1.3),
+        Home::Polar => when(c.temp_k < 278.0, 2.0),
         Home::Shore => when(p.shore, 2.5),
         Home::Storm => when(p.storm, 4.0),
         Home::Night => when(p.night, 2.0),
@@ -484,6 +578,9 @@ fn fits(home: Home, c: &ExobiologySpawnContext) -> f32 {
 
 /// Spawn weight of a phylum here; 0 = it cannot be born.
 pub fn viability(id: Id, c: &ExobiologySpawnContext) -> f32 {
+    if usize::from(id) >= c.known {
+        return 0.0;
+    }
     let p = get(id);
     if p.plan == Plan::Tree || p.tier() == LifeScaleTier::TitanMegastructure || p.act == Act::Worm {
         return 0.0; // owned by `megaslots`
@@ -547,9 +644,11 @@ pub fn profile(id: Id, domain_id: u8) -> ExobiologyEntityProfile {
     }
 }
 
-/// Individual size around the adult of its phylum: 70 % to 125 %.
+/// Individual size around the adult of its phylum: 70 % to 125 %. Three in
+/// four of a caste-forming phylum are workers, half that size.
 pub fn grown(id: Id, hash: u64) -> f64 {
-    f64::from(get(id).size) * (0.70 + super::v10::unit(mix64(hash), 0x5349_5a45) * 0.55)
+    let caste = if get(id).has(look::CASTES) && mix64(hash ^ 0x4341_5354) % 4 != 0 { 0.5 } else { 1.0 };
+    caste * f64::from(get(id).size) * (0.70 + super::v10::unit(mix64(hash), 0x5349_5a45) * 0.55)
 }
 
 #[cfg(test)]
@@ -565,6 +664,7 @@ mod tests {
             war_ruin_density: 0.3,
             seismic_activity: 0.2,
             living,
+            known: COUNT,
             place: Place { lush: living, ..Default::default() },
         }
     }
@@ -581,17 +681,32 @@ mod tests {
             assert!(number(i as Id) <= 72);
         }
         assert_eq!(get(find("Hexapodia")).yields[0], 20);
-        assert_eq!(book(find("Genesis-Chimera")), Book::Apex);
+        assert!(is_apex(find("Genesis-Chimera")) && !is_apex(find("Hexapodia")));
+        assert!(BOOKS.windows(2).all(|w| w[0].0 < w[1].0) && usize::from(BOOKS[22].0) < COUNT);
     }
 
     #[test]
     fn every_quirk_names_a_phylum_that_can_show_it() {
         use Quirk::*;
-        let with: Vec<_> = PHYLA.iter().filter_map(|p| p.quirk().map(|q| (p, q))).collect();
+        let with: Vec<_> = PHYLA[..COMPENDIA].iter().filter_map(|p| p.quirk().map(|q| (p, q))).collect();
         assert_eq!(with.len(), 24, "a name in `quirk` is misspelt");
         for (p, q) in with {
             let walks = matches!(q, Hop(..) | Phase | Dash(..) | Vanish | Hang | Hears(_) | Still | Shy | North | Sow);
             assert!(!walks || !p.rooted(), "{} cannot do that rooted", p.latin);
+        }
+    }
+
+    #[test]
+    fn older_universes_never_meet_the_arthropods() {
+        let (new, old) = (at(290.0, true), ExobiologySpawnContext { known: COMPENDIA, ..at(290.0, true) });
+        let met = |c: &ExobiologySpawnContext| (0..600u64).filter(|h| usize::from(draw(mix64(*h), c, |_| true).unwrap()) >= COMPENDIA).count();
+        assert_eq!(met(&old), 0);
+        assert!(met(&new) > 20, "{}", met(&new));
+        assert_eq!((known(0xA37C << 48), known(0xA37D << 48), known(0xA37E << 48)), (216, 254, COUNT));
+        let v13 = ExobiologySpawnContext { known: WITH_ARTHROPODS, ..at(290.0, true) };
+        assert!((0..600u64).all(|h| draw(mix64(h), &v13, |_| true).unwrap() < 254), "v13 keeps its own fauna");
+        for p in &PHYLA[COMPENDIA..WITH_ARTHROPODS] {
+            assert!(matches!(p.quirk(), Some(Quirk::Pupate | Quirk::Plated)), "{}", p.latin);
         }
     }
 

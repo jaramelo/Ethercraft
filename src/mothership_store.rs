@@ -115,6 +115,9 @@ pub struct SavedTame {
     pub product_in: f64,
     #[serde(default = "default_adult_growth")]
     pub growth: f32,
+    /// None in saves older than the genes: worked out from the id.
+    #[serde(default)]
+    pub line: Option<crate::lineage::Line>,
 }
 
 impl SavedTame {
@@ -132,6 +135,7 @@ impl SavedTame {
             cooldown: t.cooldown,
             product_in: t.product_in,
             growth: t.growth,
+            line: Some(t.line),
         })
     }
 
@@ -155,14 +159,14 @@ impl SavedTame {
         tame.cooldown = self.cooldown;
         tame.product_in = self.product_in;
         tame.growth = if self.growth.is_finite() { self.growth.clamp(0.5, 1.0) } else { 1.0 };
-        Some(tame)
+        Some(tame.with_line(self.line.unwrap_or_else(|| crate::lineage::Line::wild(self.id))))
     }
 }
 
 /// Which of a biome's species this is.
 pub fn niche_of(planet: u64, species: &crate::universe::species::FaunaSpecies) -> Option<u8> {
     let biome = crate::universe::biome::Biome::from_surface_id(species.biome_id)?;
-    (0..5).find(|n| crate::universe::species::fauna(planet, biome, *n).id == species.id)
+    (0..crate::universe::wildlife::land_niches(planet)).find(|n| crate::universe::species::fauna(planet, biome, *n).id == species.id)
 }
 
 fn default_adult_growth() -> f32 {
@@ -312,8 +316,40 @@ pub fn apply_carried(game: &mut Game, save: &MothershipSave) {
         })
         .collect();
     game.progress = save.progress.clone();
+    game.progress.memory.scenes.retain(crate::scouting::Scene::valid);
+    game.progress.memory.cores.retain(crate::strata::Core::valid);
+    game.progress.memory.cores.truncate(crate::strata::MAX_CORES);
+    game.progress.memory.feral.retain(crate::game::feral::Study::valid);
+    game.progress.memory.feral.truncate(crate::game::feral::MAX_STUDIES);
+    game.progress.memory.groves.retain(crate::memorial::Grove::valid);
+    game.progress.memory.groves.truncate(crate::memorial::MAX_GROVES);
+    game.progress.memory.reserves.retain(crate::reserve::Reserve::valid);
+    game.progress.memory.reserves.truncate(crate::reserve::MAX_RESERVES);
+    game.progress.memory.digs.retain(crate::fieldwork::Dig::valid);
+    game.progress.memory.digs.truncate(crate::fieldwork::MAX_DIGS);
+    game.progress.memory.dossiers.retain(crate::fieldlab::Dossier::valid);
+    game.progress.memory.dossiers.truncate(crate::fieldlab::MAX_DOSSIERS);
+    game.progress.memory.crusts.retain(|c| c.year.is_finite());
+    game.progress.memory.crusts.truncate(crate::game::petrify::MAX_CRUSTS);
+    game.progress.memory.arks.retain(crate::game::hulk::Ark::valid);
+    game.progress.memory.arks.truncate(crate::game::hulk::MAX_ARKS);
+    game.progress.memory.ark_rooms.retain(|r| r.grow.is_finite() && r.dry.is_finite());
+    game.progress.memory.ark_rooms.truncate(crate::game::hulk::MAX_ROOMS);
+    game.progress.memory.grips.retain(crate::game::strangler::Grip::valid);
+    game.progress.memory.grips.truncate(crate::game::strangler::MAX_GRIPS);
+    game.progress.memory.taken.retain(|c| c.year.is_finite());
+    game.progress.memory.taken.truncate(crate::game::strangler::MAX_TAKEN);
+    game.progress.memory.surveys.retain(crate::game::lodestone::Survey::valid);
+    game.progress.memory.surveys.truncate(crate::game::lodestone::MAX_SURVEYS);
+    game.progress.memory.annals.retain(crate::game::tell::Annal::valid);
+    game.progress.memory.annals.truncate(crate::game::tell::MAX_ANNALS);
+    game.progress.memory.atlas.retain(crate::game::atlas::Place::valid);
+    game.progress.memory.atlas.truncate(crate::game::atlas::MAX_PLACES);
+    game.progress.vesper_modules.retain(|id| crate::game::scouting::Module::of(*id).is_some());
+    game.progress.vesper_modules.truncate(crate::game::scouting::MODULE_SLOTS);
     game.depot = save.depot.clone();
     game.ship_systems = save.ship_systems.clone();
+    game.ship_systems.garden.sanitize();
     game.drone = save.drone.clone().sanitized();
     game.crops = save
         .crops
@@ -369,8 +405,7 @@ pub fn apply_carried(game: &mut Game, save: &MothershipSave) {
         game.environment.time_s = save.environment_time_s;
         game.environment.daylight = game
             .environment
-            .sun_elevation(game.astronaut.to_array())
-            .max(0.0);
+            .daylight_at(game.astronaut.to_array());
     }
     if !save.inventory.is_empty() {
         let mut slots = [crate::inventory::Stack::default(); crate::inventory::SLOT_COUNT];

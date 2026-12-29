@@ -43,6 +43,7 @@ fn tex_hash(p: vec2<f32>, seed: f32) -> f32 {
 
 @fragment
 fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
+    let across = cross(dpdx(input.world_pos), dpdy(input.world_pos));
     let dist = distance(input.world_pos, camera.eye_day.xyz);
     var fog = 1.0 - exp(-dist * camera.haze.w);
     if camera.axis_e.w > 0.0 {
@@ -142,7 +143,15 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let ambient = max(cabin, 0.06 + camera.eye_day.w * 0.94);
     let to_lamp = camera.exo_lamp.xyz - input.world_pos;
     let lamp = camera.exo_tint.rgb * camera.exo_lamp.w / (1.0 + dot(to_lamp, to_lamp) * 0.12) * (1.0 - camera.eye_day.w * 0.7);
-    let lit = albedo * (vec3<f32>(max(ambient, emissive)) + lamp);
+    // Outdoors the sun gives them a warm and a cool side, like the ground.
+    var day = vec3<f32>(ambient);
+    if cabin == 0.0 {
+        let n = across / max(length(across), 1e-12);
+        let facing = select(-n, n, dot(n, camera.eye_day.xyz - input.world_pos) > 0.0);
+        day = ambient * (vec3<f32>(0.78) + camera.sun_tint.rgb * camera.sun_dir.w * max(dot(facing, camera.sun_dir.xyz), 0.0) * 0.42);
+    }
+    // Living light and plasma go past white, for the halo to catch.
+    let lit = albedo * (max(day, vec3<f32>(emissive * (1.0 + smoothstep(0.7, 1.2, emissive) * 0.9))) + lamp);
     if giant {
         // Scale fog: distance washes a giant out but keeps its outline. Its
         // feet sink in the same mist as the ground they stand on.

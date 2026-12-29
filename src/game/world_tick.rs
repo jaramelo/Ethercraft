@@ -5,7 +5,7 @@ use super::*;
 impl Game {
     /// A panel is open: the single-player world waits.
     pub fn paused_by_panel(&self) -> bool {
-        self.inventory_open || self.journal_open || self.open_book.is_some() || self.navigation.panel_open()
+        self.inventory_open || self.journal_open || self.open_book.is_some() || self.core_open || self.navigation.panel_open()
     }
 
     /// Runs `steps` fixed steps. Returns the astronaut and ship before the
@@ -24,6 +24,33 @@ impl Game {
     pub fn tick_world(&mut self, dt: f64, chunks: &mut ChunkStreamer) -> bool {
         let mut changed = self.tick_crops(dt, chunks);
         changed += self.tick_producers(dt, chunks);
+        changed += self.tick_ecology(dt, chunks);
+        changed += self.tick_rebuilding(dt, chunks);
+        changed += self.tick_nest(dt, chunks);
+        changed += self.tick_organ(dt, chunks);
+        changed += self.tick_garden(dt, chunks);
+        changed += self.tick_hill(dt, chunks);
+        changed += self.tick_petrify(dt, chunks);
+        changed += self.tick_lodestone(dt, chunks);
+        changed += self.tick_strangler(dt, chunks);
+        changed += self.tick_brine(dt, chunks);
+        changed += self.tick_hulk(dt, chunks);
+        self.tick_echo(dt, chunks);
+        self.tick_sensors(dt, chunks);
+        self.tick_scout(dt, chunks);
+        self.tick_radio(dt);
+        self.tick_feral(dt);
+        self.tick_groves(dt);
+        self.tick_plague(dt);
+        self.tick_core_drill(dt, chunks);
+        self.tick_lab(dt, chunks);
+        self.tick_livestorm(dt);
+        self.tick_atlas(dt);
+        self.tick_compass(dt);
+        self.tick_airtide(dt);
+        changed += self.tick_heavens(dt, chunks);
+        self.tick_reserves(dt, chunks);
+        changed += self.tick_restoration(dt, chunks);
         if self.party.leads() {
             changed += self.tick_eruption(dt, chunks);
             changed += self.tick_exo_ground(dt, chunks);
@@ -34,6 +61,7 @@ impl Game {
         if self.mode == Mode::Foot {
             self.tick_ore_detector(dt, chunks);
             self.tick_marks(dt);
+            self.tick_survey(dt, chunks);
             self.tick_drone(dt, chunks);
             self.tick_horizon(dt);
             changed += self.light_village(chunks);

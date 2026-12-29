@@ -786,6 +786,15 @@ impl Session {
             }
         }
         save.progress.villages = game.progress.villages.clone();
+        // So do its wildlife, its forests and its calendar.
+        save.progress.memory.patches = game.progress.memory.patches.clone();
+        save.progress.memory.stumps = game.progress.memory.stumps.clone();
+        save.progress.memory.works = game.progress.memory.works.clone();
+        save.progress.memory.instruments = game.progress.memory.instruments.clone();
+        save.progress.memory.reserves = game.progress.memory.reserves.clone();
+        save.progress.memory.plots = game.progress.memory.plots.clone();
+        save.progress.memory.genetics.refuges = game.progress.memory.genetics.refuges.clone();
+        save.progress.years = game.progress.years;
         save.environment_time_s = world.environment_time_s;
         save.master_seed = world.master_seed;
         save.generation_version = world.generation_version;
@@ -1172,7 +1181,8 @@ fn pose(game: &Game) -> Pose {
         held: if held.count > 0 { held.id } else { 0 },
         suit: game.inventory.suit,
         health: game.health as f32,
-        vibration: game.senses().vibration as f32,
+        // A shot travels as a stronger tremor (see `Senses::of`).
+        vibration: (game.senses().noise / crate::simulation::exobio::CARRY_M) as f32,
         open: game.open_station,
     }
 }

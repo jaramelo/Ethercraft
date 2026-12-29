@@ -54,7 +54,8 @@ pub const CHAPTERS: [Chapter; 6] = [
 pub fn current_stage(progress: &Progress, has_star_core: bool) -> usize {
     let logs = progress.archives.len();
     let worlds = progress.ruin_planets.len();
-    let jumped = progress.years > 1.0 || progress.last_sector != [0, 0, 0];
+    let jumped = // A trip that came back to the same star is no jump.
+        progress.years - progress.memory.time.looped() > 1.0 || progress.last_sector != [0, 0, 0];
     let boss = progress.flags & FLAG_BOSS != 0;
     if logs < 1 {
         0

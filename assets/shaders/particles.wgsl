@@ -58,6 +58,8 @@ struct Output { @builtin(position) clip: vec4<f32>, @location(0) uv: vec2<f32>, 
     let p = visible[i];
     var out: Output;
     var size = select(select(0.05,0.025,p.velocity.w>0.5),0.2+(2.4-p.position.w)*0.22,p.velocity.w>2.5);
+    // Breath leaves the mouth a hand wide; steam of a spring is metres wide.
+    if p.velocity.w > 3.1 { size = 0.03+max(1.2-p.position.w,0.0)*0.07; }
     if p.velocity.w > 3.5 { size = 0.045; }
     var offset = (params.right.xyz*c.x + params.up.xyz*c.y)*size;
     if p.velocity.w > 9.5 && p.velocity.w < 10.5 {
@@ -66,6 +68,9 @@ struct Output { @builtin(position) clip: vec4<f32>, @location(0) uv: vec2<f32>, 
         let flip = 0.25 + 0.75 * abs(sin(p.position.w * 1.7));
         let r = vec2(c.x*cos(a) - c.y*sin(a), c.x*sin(a) + c.y*cos(a));
         offset = (params.right.xyz*r.x*flip + params.up.xyz*r.y)*0.075;
+    } else if p.velocity.w > 11.5 {
+        // The trail thins out as it cools.
+        offset = (params.right.xyz*c.x + params.up.xyz*c.y)*(0.8+4.2*clamp(p.position.w,0.0,1.4));
     } else if p.velocity.w > 8.5 {
         offset = (params.right.xyz*c.x + params.up.xyz*c.y)*select(0.022, 0.03, p.velocity.w > 10.5);
     } else if p.velocity.w > 4.5 && p.velocity.w < 6.5 {
@@ -86,7 +91,7 @@ struct Output { @builtin(position) clip: vec4<f32>, @location(0) uv: vec2<f32>, 
     // params.right.w is the scene brightness, so fragments do not glow at night.
     // Fireflies carry their own light, so darkness must not dim them.
     // Only fireflies (kind 4) carry their own light; weather is lit by the scene.
-    let self_lit = (p.velocity.w > 3.5 && p.velocity.w < 4.5) || p.velocity.w > 10.5;
+    let self_lit = (p.velocity.w > 3.5 && p.velocity.w < 4.5) || p.velocity.w > 10.5 || p.tint.w > 1.5;
     out.tint = select(p.tint.rgb * params.right.w, p.tint.rgb, self_lit);
     out.kind = p.velocity.w;
     return out;
@@ -107,6 +112,11 @@ struct Output { @builtin(position) clip: vec4<f32>, @location(0) uv: vec2<f32>, 
             return vec4(input.tint * rib, fade);
         }
         let glow = max(0.0, 1.0 - length(d));
+        if input.kind > 11.5 {
+            let heat = clamp(input.life,0.0,1.0);
+            let core = smoothstep(0.55,0.9,glow)*heat;
+            return vec4(mix(input.tint*vec3(1.6,heat*1.6,heat*1.6),vec3(4.0,3.4,2.4),core),min(glow*glow*heat*1.8,1.0));
+        }
         let flicker = 0.6 + 0.4 * sin(input.life * 23.0);
         return vec4(input.tint * 1.6, glow * glow * fade * flicker);
     }

@@ -141,6 +141,10 @@ impl Viewport {
                     MineOutcome::Working
                 }
             }
+            _ if game.digging_refused(chunks, hit.cell, hit.block) => {
+                self.mining = None;
+                MineOutcome::NoTarget
+            }
             _ => {
                 self.mining = Some(MiningSession {
                     cell: hit.cell,
@@ -282,6 +286,9 @@ impl Viewport {
             if game.harvest_producer(hit.cell, hit.block, chunks) || game.fertilize(hit.cell, hit.block, chunks) {
                 return true;
             }
+            if game.read_ark_log(hit.cell, hit.block) || game.use_heart(hit.cell, hit.block) || game.read_plaque(hit.cell, hit.block) || game.read_instrument(hit.cell, hit.block) || game.use_plot(hit.cell, hit.block) || game.use_reserve(hit.cell, hit.block) {
+                return false;
+            }
             if let Some(changed) = game.use_composter(hit.cell, hit.block, chunks) {
                 return changed;
             }
@@ -337,7 +344,7 @@ impl Viewport {
             return was_loot;
         }
         if let Some(hit) =
-            target.filter(|h| h.block.id == crate::voxel::block::CROP && h.block.state_data == 3)
+            target.filter(|h| h.block.id == crate::voxel::block::CROP && h.block.state_data == 3 && h.block.orientation != crate::voxel::block::SAPLING_ORIENTATION)
         {
             return game.pick_crop(hit.cell, hit.block, chunks);
         }

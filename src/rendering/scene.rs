@@ -594,6 +594,11 @@ pub fn chunk_textured_mesh(
                         // The biome's own shrub, sapling-sized.
                         params.height = 0.7;
                         params.width = 0.55;
+                        if let Some(kind) = voxel.state_data.checked_sub(1).and_then(|k| crate::universe::arbor::ARBORS.get(usize::from(k))) {
+                            let look = kind.build as u8;
+                            params.height = 0.55 + f32::from(look % 4) * 0.12;
+                            params.width = 0.40 + f32::from(look / 4) * 0.14;
+                        }
                     } else {
                         params.height = s.height * (0.3 + f32::from(voxel.state_data.min(3)) * 0.23);
                         params.base_hue = s.hue;
@@ -616,7 +621,7 @@ pub fn chunk_textured_mesh(
                         scale: 1.0,
                         kind: crate::universe::props::PropKind::Shrub,
                         params,
-                        yields: if sapling { crate::tools::SAPLING } else { s.seed_id() },
+                        yields: if sapling { crate::orchard::sapling(voxel.state_data) } else { s.seed_id() },
                         emissive: 0.0,
                     });
                 }
@@ -801,6 +806,13 @@ fn push_coarse_chunk(
     }
 }
 
+/// Sky darkness, block light and its colour, in the upper bits of the flat
+/// texture index.
+fn light_bits(light: u16) -> u32 {
+    let light = u32::from(light);
+    (15 - (light >> 12)) << 16 | (light >> 8 & 15) << 20 | (light & 255) << 24
+}
+
 /// Shared quad emission for greedy meshes (full-resolution chunks).
 #[allow(clippy::too_many_arguments)]
 fn emit_quads(
@@ -838,13 +850,10 @@ fn emit_quads(
                 basis,
             );
         }
-        // Sky darkness and block light share the upper bits of the flat index.
-        let light = u32::from(quad.light);
         let up = if axis == 2 { normal_dir } else { 0 };
         let top = super::blocks_pixel::face_layer(quad.material, up > 0);
         let texture_index = top.unwrap_or_else(|| registry.voxel_face_texture(quad.material, up))
-            | (15 - (light >> 4)) << 16
-            | (light & 15) << 20;
+            | light_bits(quad.light);
         // AO per corner: sample the three cells diagonally in front of the
         // exposed face, at the extreme cell of the greedy quad.
         // Static occlusion only: solar lighting follows the moving sun.
@@ -963,7 +972,7 @@ fn emit_slabs(
     origin: DVec3,
     basis: (DVec3, DVec3, DVec3),
     registry: &crate::rendering::blocks_registry::DynamicBlockRegistry,
-    light: &dyn Fn(i32, i32, i32) -> u8,
+    light: &dyn Fn(i32, i32, i32) -> u16,
 ) {
     let size = CHUNK_SIZE as i32;
     for (x, y, z) in
@@ -1025,7 +1034,7 @@ fn emit_slabs(
                     // neighbour, which is zero, painting a black lattice between
                     // raised slabs. The visible part of a side face sees the air
                     // cell just above the lower slab, so sample that.
-                    let shine = u32::from(
+                    let shine = light_bits(
                         if axis == 2 {
                             light(n[0], n[1], n[2])
                         } else {
@@ -1051,7 +1060,7 @@ fn emit_slabs(
                         ],
                         eu,
                         ev,
-                        layer | (15 - (shine >> 4)) << 16 | (shine & 15) << 20,
+                        layer | shine,
                         [1.0; 4],
                     );
                     if axis != 2 {
@@ -1261,111 +1270,23 @@ pub fn place_ship(
     }
 }
 
-/// Textured exterior fallback on the spherical planet, outside loaded voxels.
-pub fn far_terrain(
+/// Crystals, wonders, citadels and world-trees too far for voxels, in planet
+/// axes around `player`. The land itself is `voxel::horizon`.
+pub fn far_silhouettes(
     generator: &PlanetGenerator,
     radius_m: f64,
     player: DVec3,
-    origin: DVec3,
-    basis: (DVec3, DVec3, DVec3),
     loaded: &HashMap<ChunkPos, Arc<ChunkData>>,
     registry: &crate::rendering::blocks_registry::DynamicBlockRegistry,
 ) -> crate::voxel::vertex::TexturedMesh {
     let mut mesh = crate::voxel::vertex::TexturedMesh::default();
-    let up = player.normalize();
-    if matches!(
-        crate::universe::planet_class::class_of(generator.seed()).id,
-        41 | 42
-    ) {
+    if matches!(crate::universe::planet_class::class_of(generator.seed()).id, 41 | 42) {
         return mesh;
     }
-    let reference = if up.z.abs() > 0.95 {
-        DVec3::X
-    } else {
-        DVec3::Z
-    };
-    let east = reference.cross(up).normalize();
-    let north = up.cross(east).normalize();
-    // The ring writes no depth (voxels must win over it), so it is painted
-    // from the horizon inward.
-    // Transitional third band: 128 m columns out to 2.5 km, blending toward
-    // the analytic globe palette so the eye never sees a hard mesh seam.
-    push_macro_ring(
-        &mut mesh,
-        generator,
-        radius_m,
-        player,
-        up,
-        east,
-        north,
-        origin,
-        basis,
-        lod::FAR_RING_OUTER_M,
-        lod::GLOBE_BLEND_M,
-        lod::macro_cell_m(190.0) * 4.0,
-        loaded,
-        registry,
-    );
-    push_macro_ring(
-        &mut mesh,
-        generator,
-        radius_m,
-        player,
-        up,
-        east,
-        north,
-        origin,
-        basis,
-        lod::FAR_RING_MID_M,
-        lod::FAR_RING_OUTER_M,
-        lod::macro_cell_m(190.0),
-        loaded,
-        registry,
-    );
-    push_macro_ring(
-        &mut mesh,
-        generator,
-        radius_m,
-        player,
-        up,
-        east,
-        north,
-        origin,
-        basis,
-        0.0,
-        lod::FAR_RING_MID_M,
-        lod::macro_cell_m(1.0),
-        loaded,
-        registry,
-    );
-    let ground = mesh.indices.len();
-    push_mineral_silhouettes(&mut mesh, generator, radius_m, player, origin, basis, loaded, registry);
-    push_wonder_silhouettes(&mut mesh, generator, radius_m, player, origin, basis, loaded, registry);
-    slot_silhouettes(&mut mesh, ground, local(player, origin, basis));
+    let axes = (DVec3::X, DVec3::Y, DVec3::Z);
+    push_mineral_silhouettes(&mut mesh, generator, radius_m, player, player, axes, loaded, registry);
+    push_wonder_silhouettes(&mut mesh, generator, radius_m, player, player, axes, loaded, registry);
     mesh
-}
-
-/// Moves the silhouettes (indices from `ground` on) among the ring cells, so
-/// a nearer hill is painted over a crystal or tower behind it.
-fn slot_silhouettes(mesh: &mut crate::voxel::vertex::TexturedMesh, ground: usize, eye: Vec3) {
-    let away = |i: &u32| Vec3::from_array(mesh.vertices[*i as usize].position).distance(eye);
-    let mut tall: Vec<(f32, [u32; 3])> = mesh.indices[ground..]
-        .chunks_exact(3)
-        .map(|t| (t.iter().map(away).sum::<f32>() / 3.0, [t[0], t[1], t[2]]))
-        .collect();
-    tall.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let mut tall = tall.into_iter().peekable();
-    let mut painted = Vec::with_capacity(mesh.indices.len());
-    for cell in mesh.indices[..ground].chunks_exact(3) {
-        // The cell something stands on reaches past it and comes first.
-        let edge = cell.iter().map(away).fold(0.0, f32::max);
-        while let Some((_, t)) = tall.next_if(|(d, _)| *d > edge) {
-            painted.extend(t);
-        }
-        painted.extend(cell);
-    }
-    painted.extend(tall.flat_map(|(_, t)| t));
-    mesh.indices = painted;
 }
 
 /// Worldgen v9: wonders and citadels as low-poly frustums out to the globe
@@ -1392,7 +1313,11 @@ fn push_wonder_silhouettes(
         .into_iter()
         .flat_map(|site| site.silhouette());
     let trees = crate::universe::megaslots::silhouettes(generator, radius_m, player, 6_000.0);
-    for part in wonders.chain(citadels).chain(towers_v10).chain(trees) {
+    let nests = crate::universe::builders::silhouettes(generator, radius_m, player, 3_000.0);
+    let basalt = crate::universe::resonance::silhouettes(generator, radius_m, player, 3_000.0);
+    let gardens = crate::universe::terragarden::silhouettes(generator, radius_m, player, 3_000.0);
+    let arks = crate::universe::hulk::silhouettes(generator, radius_m, player, 3_000.0);
+    for part in wonders.chain(citadels).chain(towers_v10).chain(trees).chain(nests).chain(basalt).chain(gardens).chain(arks) {
         let mid = part.base + part.axis * (part.length * 0.5);
         if loaded.contains_key(&grid.chunk(mid)) || loaded.contains_key(&grid.chunk(part.base + part.axis * 1.5)) {
             continue;
@@ -1663,6 +1588,13 @@ fn add_vesper_bat(mesh: &mut Mesh, bat: &crate::vesper::Bat, origin: DVec3, basi
     if bat.mouth < 0.15 {
         part([0.022, 0.445, 0.162], [0.012, 0.02, 0.006], [0.97, 0.97, 0.94], 0.0);
     }
+    // Fitted modules: a small case on each hip with its own light.
+    let lights = [[0.30, 0.85, 1.0], [0.75, 0.45, 1.0], [1.0, 0.65, 0.25], [0.45, 1.0, 0.55]];
+    for (slot, light) in lights.iter().enumerate().filter(|(i, _)| bat.modules >> i & 1 == 1).map(|m| m.1).enumerate() {
+        let side = if slot == 0 { -1.0 } else { 1.0 };
+        part([side * 0.125, 0.22, 0.02], [0.035, 0.09, 0.10], [0.20, 0.21, 0.25], 0.0);
+        part([side * 0.146, 0.235, 0.02], [0.008, 0.03, 0.05], *light, 1.0);
+    }
     // Wing-arms: folded at rest, opening and gesturing while she talks.
     let open = 0.25 + bat.excited * (0.55 + 0.25 * (bat.flap * 0.6).sin());
     let membrane = [0.36, 0.23, 0.42];
@@ -1678,214 +1610,6 @@ fn add_vesper_bat(mesh: &mut Mesh, bat: &crate::vesper::Bat, origin: DVec3, basi
         mesh.creature_block(Vec3::ZERO, Vec3::new(0.28, 0.16, 0.02), membrane, 0.0, 0.0, |q| {
             local(to_world(shoulder + rot(DVec3::new(side * 0.14, -0.085, 0.0) + q.as_dvec3())), origin, basis)
         });
-    }
-}
-
-/// Exterior radius independent of coarse cell size and underground caves.
-fn macro_corner_height(
-    generator: &PlanetGenerator,
-    radius_m: f64,
-    direction: DVec3,
-    _cell_m: f64,
-) -> f64 {
-    let core = crate::core::math::Vec3d::new(direction.x, direction.y, direction.z);
-    // Underground caves must not pull the distant exterior hundreds of meters
-    // down. Caves are represented by the actual voxel mesh, not this shell.
-    generator.exterior_radius(core, radius_m)
-}
-
-/// One macro-column band of the far ring.
-#[allow(clippy::too_many_arguments)]
-fn push_macro_ring(
-    mesh: &mut crate::voxel::vertex::TexturedMesh,
-    generator: &PlanetGenerator,
-    radius_m: f64,
-    player: DVec3,
-    up: DVec3,
-    east: DVec3,
-    north: DVec3,
-    origin: DVec3,
-    basis: (DVec3, DVec3, DVec3),
-    start_m: f64,
-    end_m: f64,
-    cell_m: f64,
-    loaded: &HashMap<ChunkPos, Arc<ChunkData>>,
-    registry: &crate::rendering::blocks_registry::DynamicBlockRegistry,
-) {
-    let high = (end_m / cell_m).ceil() as i32;
-    let low = -high;
-    let count = (high - low + 1) as usize;
-    // Surface radius at every grid corner, probing the cave field so cave
-    // mouths appear as dips in the coarse band too. On hydrology worlds one
-    // column sample yields both the exterior height and the surface texture;
-    // asking for them separately ran the same expensive column three times.
-    let hydrology = crate::universe::formation::hydrology(generator.seed());
-    let mut heights = vec![0.0_f64; count * count];
-    let mut textures = hydrology.then(|| vec![0u32; count * count]);
-    let mut wet = vec![false; count * count];
-    for gi in low..=high {
-        for gj in low..=high {
-            let direction =
-                (player + east * (gi as f64 * cell_m) + north * (gj as f64 * cell_m)).normalize();
-            let index = (gi - low) as usize + (gj - low) as usize * count;
-            if let Some(textures) = textures.as_mut() {
-                let core = crate::core::math::Vec3d::new(direction.x, direction.y, direction.z);
-                let column = generator.column(core, radius_m);
-                let level = column.water_level();
-                heights[index] = level.map_or(column.ground(), |level| column.ground().max(level));
-                let liquid = column.liquid().filter(|(_, level)| column.ground() < *level);
-                wet[index] = liquid.is_some();
-                let id = liquid.map_or_else(|| column.surface_block(), |(id, _)| id);
-                textures[index] = registry.get(id).texture_index;
-            } else {
-                heights[index] = macro_corner_height(generator, radius_m, direction, cell_m);
-            }
-        }
-    }
-    let corner = |gi: i32, gj: i32| -> DVec3 {
-        let index = (gi - low) as usize + (gj - low) as usize * count;
-        let direction =
-            (player + east * (gi as f64 * cell_m) + north * (gj as f64 * cell_m)).normalize();
-        direction * heights[index]
-    };
-    // Surface color from the biome sampled at the column base, blended toward
-    // the analytic globe palette on the outermost band.
-    let column_texture = |gi: i32, gj: i32| -> u32 {
-        let index = (gi - low) as usize + (gj - low) as usize * count;
-        if let Some(textures) = &textures {
-            // The commonest of the four corners: one odd column no longer
-            // paints a whole cell.
-            let at = [index, index + 1, index + count, index + count + 1];
-            // A river narrower than a cell stays one line, not a checkerboard.
-            if let Some(i) = at.into_iter().find(|i| cell_m <= 32.0 && wet[*i]) {
-                return textures[i];
-            }
-            let four = at.map(|i| textures[i]);
-            return four.into_iter().rev().max_by_key(|t| four.iter().filter(|o| *o == t).count()).unwrap_or(four[0]);
-        }
-        // Sample the biome half a voxel below the real exterior, exactly as
-        // the voxel crust does, so far and near terrain share one material.
-        let direction = corner(gi, gj).normalize();
-        let p = direction * (heights[index] - VOXEL_SIZE_M * 0.5);
-        // The sample really is half a voxel below the exterior (the old code
-        // discarded `p` and sampled the surface itself).
-        let core = crate::core::math::Vec3d::new(p.x, p.y, p.z);
-        if let Some(id) = generator.liquid_over(core, radius_m) {
-            return registry.get(id).texture_index;
-        }
-        // Same column rule as the voxel crust (cliff rock, soil patches,
-        // scenic surfaces), so the far band matches the chunks it borders.
-        let id = generator.column(core, radius_m).surface_block();
-        registry.get(id).texture_index
-    };
-    let corner_local = |gi: i32, gj: i32| -> Vec3 {
-        let world = corner(gi, gj);
-        local(world, origin, basis)
-    };
-    let local_up = local(up, DVec3::ZERO, basis);
-    let corner_normal = |gi: i32, gj: i32| -> Vec3 {
-        let (i0, i1) = ((gi - 1).max(low), (gi + 1).min(high));
-        let (j0, j1) = ((gj - 1).max(low), (gj + 1).min(high));
-        let du = corner_local(i1, gj) - corner_local(i0, gj);
-        let dv = corner_local(gi, j1) - corner_local(gi, j0);
-        let n = du.cross(dv).normalize_or_zero();
-        if n.dot(local_up) < 0.0 {
-            -n
-        } else {
-            n
-        }
-    };
-    let grid = crate::voxel::cubesphere::Grid::new(radius_m);
-    let side = (high - low) as usize;
-    let mut drawn = vec![false; side * side];
-    for gi in low..high {
-        for gj in low..high {
-            // Square bands share grid-aligned borders at every resolution.
-            let center_dist = (gi as f64 + 0.5).abs().max((gj as f64 + 0.5).abs()) * cell_m;
-            if center_dist < start_m || center_dist >= end_m {
-                continue;
-            }
-            // Loaded voxels own their surface, including player-dug holes. A cell
-            // can span several chunks and the real ground differs from this
-            // coarse height, so sample across it and a little below.
-            let (p00, p10, p11, p01) = (
-                corner(gi, gj),
-                corner(gi + 1, gj),
-                corner(gi + 1, gj + 1),
-                corner(gi, gj + 1),
-            );
-            let owned = (0..=2).all(|ti| {
-                (0..=2).all(|tj| {
-                    let (u, v) = (f64::from(ti) * 0.5, f64::from(tj) * 0.5);
-                    let p =
-                        (p00 * (1.0 - u) + p10 * u) * (1.0 - v) + (p01 * (1.0 - u) + p11 * u) * v;
-                    [VOXEL_SIZE_M, 14.0]
-                        .iter()
-                        .all(|depth| loaded.contains_key(&grid.chunk(p - up * *depth)))
-                })
-            });
-            drawn[(gi - low) as usize + (gj - low) as usize * side] = !owned;
-        }
-    }
-    let shown = |gi: i32, gj: i32| (low..high).contains(&gi) && (low..high).contains(&gj) && drawn[(gi - low) as usize + (gj - low) as usize * side];
-    let drop = local_up * (cell_m as f32).clamp(10.0, 32.0);
-    let mut order: Vec<(i32, i32)> = (low..high).flat_map(|gi| (low..high).map(move |gj| (gi, gj))).filter(|c| shown(c.0, c.1)).collect();
-    order.sort_by_key(|(gi, gj)| -((2 * gi + 1).pow(2) + (2 * gj + 1).pow(2)));
-    for (gi, gj) in order {
-        let (a, b, c, d) = (
-            corner_local(gi, gj),
-            corner_local(gi + 1, gj),
-            corner_local(gi + 1, gj + 1),
-            corner_local(gi, gj + 1),
-        );
-        // Smooth (per-corner) normals from central differences: shared
-        // corners get identical normals, so the band reads as continuous
-        // relief instead of low-poly facets.
-        let texture = column_texture(gi, gj);
-        let start = mesh.vertices.len() as u32;
-        let size = (b - a).length().max(1.0);
-        for (point, (i, j), uv) in [
-            (a, (gi, gj), [0.0, 0.0]),
-            (b, (gi + 1, gj), [size, 0.0]),
-            (c, (gi + 1, gj + 1), [size, size]),
-            (d, (gi, gj + 1), [0.0, size]),
-        ] {
-            let normal = corner_normal(i, j);
-            mesh.vertices.push(crate::voxel::vertex::VoxelVertex {
-                position: point.to_array(),
-                normal: normal.to_array(),
-                uv,
-                texture_index: texture,
-                ao_light: 1.0,
-            });
-        }
-        // Where another resolution or the voxels take over, a skirt hangs
-        // from the edge: the two surfaces never match to the metre.
-        for (side, (from, to), next) in [
-            (0, (a, b), (gi, gj - 1)),
-            (1, (b, c), (gi + 1, gj)),
-            (2, (c, d), (gi, gj + 1)),
-            (3, (d, a), (gi - 1, gj)),
-        ] {
-            if shown(next.0, next.1) {
-                continue;
-            }
-            let first = mesh.vertices.len() as u32;
-            for (point, along, down) in [(from, 0.0, 0.0), (to, size, 0.0), (to - drop, size, drop.length()), (from - drop, 0.0, drop.length())] {
-                // Lit like the ground above, so the seam does not read as a wall.
-                let normal = mesh.vertices[start as usize + side].normal;
-                mesh.vertices.push(crate::voxel::vertex::VoxelVertex { position: point.to_array(), normal, uv: [along, down], texture_index: texture, ao_light: 1.0 });
-            }
-            mesh.indices.extend_from_slice(&[first, first + 1, first + 2, first, first + 2, first + 3]);
-        }
-        mesh.indices.extend_from_slice(&[
-            start,
-            start + 1,
-            start + 2,
-            start,
-            start + 2,
-            start + 3,
-        ]);
     }
 }
 
@@ -1974,6 +1698,7 @@ pub fn characters(game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) -> M
         add_vesper_bat(&mut mesh, &game.bat, origin, basis);
         add_drone(&mut mesh, game, origin, basis);
     }
+    add_installation(&mut mesh, game, origin, basis);
     if let Some(line) = &game.line {
         let up = line.at.normalize();
         let dip = if line.bite > 0.0 { -0.12 + (game.environment.time_s * 30.0).sin() * 0.05 } else { (game.environment.time_s * 2.0).sin() * 0.03 };
@@ -1996,7 +1721,7 @@ pub fn characters(game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) -> M
         }
     }
     for animal in &game.biosphere.animals {
-        if animal.active && animal.position.distance_squared(game.astronaut) < 110.0_f64.powi(2) {
+        if animal.active && animal.position.distance_squared(game.astronaut) < 110.0_f64.powi(2) && super::exo_models::in_view(game, animal.position, animal.spawn.maturity_scale()) {
             add_fauna(
                 &mut mesh,
                 animal,
@@ -2928,6 +2653,18 @@ fn add_drone(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: (DVec3, DVec3, 
     for side in [-1.0_f32, 1.0] {
         part([side * 0.20, 0.06, 0.0], [0.16, 0.03, 0.16], [0.24, 0.28, 0.32], 0.0);
     }
+    if game.survey.flying {
+        // The reading light: two edges that open toward the ground and the
+        // line they draw on it.
+        let light = [0.30, 0.95, 0.85];
+        for i in 0..20_u8 {
+            let k = f32::from(i);
+            for side in [-1.0_f32, 1.0] {
+                part([side * (0.05 + k * 0.075), -0.3 - k * 0.35, 0.0], [0.05, 0.36, 0.05], light, 0.9);
+            }
+        }
+        part([0.0, -7.1, 0.0], [3.0, 0.06, 0.06], light, 0.95);
+    }
     if drone.mark >= 2 {
         part([0.0, -0.10, 0.06], [0.08, 0.05, 0.08], [1.0, 0.92, 0.72], 0.98);
     }
@@ -2936,6 +2673,66 @@ fn add_drone(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: (DVec3, DVec3, 
     }
     if drone.mark >= 4 {
         part([0.0, 0.14, -0.04], [0.03, 0.14, 0.03], [0.85, 0.32, 1.0], 0.6);
+    }
+}
+
+/// The core and the working drones of an ancient installation.
+fn add_installation(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) {
+    /// Centre, size, color and glow.
+    type Part = ([f32; 3], [f32; 3], [f32; 3], f32);
+    let Some(near) = &game.works else { return };
+    let site = &near.site;
+    if site.core.distance_squared(origin) > crate::universe::installations::NEAR_M.powi(2) {
+        return;
+    }
+    let (clock, state) = (game.world_clock(), game.works_state().expect("near an installation"));
+    let lit = state.powered();
+    let tint = match state.order {
+        crate::automata::Order::Fabricate => [1.0, 0.72, 0.28],
+        crate::automata::Order::Restore => [0.35, 0.95, 0.62],
+        crate::automata::Order::Guard => [0.40, 0.72, 1.0],
+        crate::automata::Order::Contain => [0.86, 0.46, 0.80],
+    };
+    let mut model = |at: DVec3, front: DVec3, parts: &[Part]| {
+        let up = at.normalize();
+        let front = (front - up * front.dot(up)).try_normalize().unwrap_or_else(|| up.any_orthonormal_vector());
+        let right = up.cross(front);
+        for (center, size, color, glow) in parts {
+            mesh.creature_block(Vec3::from_array(*center), Vec3::from_array(*size), *color, 0.0, *glow, |p| {
+                local(at + right * f64::from(p.x) + up * f64::from(p.y) + front * f64::from(p.z), origin, basis)
+            });
+        }
+    };
+    let (shell, dark) = ([0.62, 0.60, 0.56], [0.22, 0.24, 0.27]);
+    let glow = if lit { 0.80 + 0.18 * (clock * 2.0).sin() as f32 } else { 0.0 };
+    let heart = if lit { tint } else { [0.12, 0.12, 0.14] };
+    let turn = if lit { clock * 0.5 } else { 0.0 };
+    let (a, b) = { let up = site.core.normalize(); let e = up.any_orthonormal_vector(); (e, up.cross(e)) };
+    let bar = |x: f32, z: f32| ([x, 0.0, z], [0.07, 0.86, 0.07], dark, 0.0);
+    model(site.core, a * turn.cos() + b * turn.sin(), &[
+        ([0.0; 3], [0.42, 0.42, 0.42], heart, glow),
+        ([0.0, 0.40, 0.0], [0.62, 0.10, 0.62], shell, 0.0),
+        ([0.0, -0.40, 0.0], [0.62, 0.10, 0.62], shell, 0.0),
+        bar(0.26, 0.26), bar(-0.26, 0.26), bar(0.26, -0.26), bar(-0.26, -0.26),
+    ]);
+    if !lit {
+        return;
+    }
+    for i in 0..site.drones {
+        let (at, ahead, still) = site.drone(i, clock);
+        if at.distance_squared(origin) > 140.0_f64.powi(2) {
+            continue;
+        }
+        let bob = at.normalize() * ((clock * 2.4 + i as f64).sin() * 0.04);
+        // A load hangs below while the goods are being carried.
+        let load = state.order == crate::automata::Order::Fabricate && !still && i % 2 == 0;
+        model(at + bob, ahead, &[
+            ([0.0; 3], [0.30, 0.16, 0.34], shell, 0.0),
+            ([0.0, 0.01, 0.175], [0.16, 0.07, 0.02], tint, 0.95),
+            ([-0.24, 0.06, 0.0], [0.16, 0.03, 0.20], dark, 0.0),
+            ([0.24, 0.06, 0.0], [0.16, 0.03, 0.20], dark, 0.0),
+            ([0.0, -0.14, 0.0], if load { [0.20, 0.14, 0.20] } else { [0.05, 0.10, 0.05] }, if load { [0.72, 0.42, 0.20] } else { dark }, 0.0),
+        ]);
     }
 }
 
@@ -3260,7 +3057,7 @@ fn add_fauna(
     let breath = (time * (2.1 - f64::from(m.resting) * 0.9) + animal.spawn.phase).sin() * 0.004;
     let fall = (m.dying / 0.35).min(1.0) as f32;
     // Nose up in a hop, down in a fall.
-    let pitch = Mat3::from_rotation_x((m.fall as f32 * -0.05).clamp(-0.35, 0.35));
+    let pitch = Mat3::from_rotation_x((m.fall as f32 * -0.05).clamp(-0.35, 0.35) - m.slope * 0.8);
     let roll = pitch * Mat3::from_rotation_z(fall * fall * std::f32::consts::FRAC_PI_2 + m.bank);
     let lunge = if m.strike > 1.1 {
         ((1.4 - m.strike) / 0.3 * std::f64::consts::PI).sin() * 0.35
@@ -3293,16 +3090,16 @@ fn add_fauna(
         )
     };
     // Minecraft-style damage tint: the whole body flashes red.
-    let tint = if m.hurt > 0.0 || m.dead() { 0.65 } else { 0.0 };
+    let tint = if m.hurt > 0.0 || m.dead() && m.dying < crate::simulation::biosphere::DEATH_SECONDS { 0.65 } else { 0.0 };
     let parts =
         crate::universe::animal_model::build(&s.taxon, &genome, genome.models[4], phase as f32);
     let rest = crate::universe::animal_model::build(&s.taxon, &genome, genome.models[4], 0.0);
-    let articulated = matches!(
-        genome.anatomy,
-        Anatomy::Hoofed | Anatomy::Quadruped | Anatomy::Carnivore
-    );
+    let beast = crate::universe::wildlife::find(s.taxon.genus);
+    // The new animals move their own legs; only real walkers swing from the hip.
+    let articulated = beast.map_or(matches!(genome.anatomy, Anatomy::Hoofed | Anatomy::Quadruped | Anatomy::Carnivore), |b| b.shape.legs == 4 && b.shape.leg >= 0.20);
     let leg_height =
-        [0.60, 0.48, 0.82, 0.46, 0.65][usize::from(genome.models[4] % 5)] * genome.proportions[1];
+        [0.60, 0.48, 0.82, 0.46, 0.65][usize::from(genome.models[4] % 5)];
+    let leg_height = beast.map_or(leg_height, |b| b.shape.leg) * genome.proportions[1];
     let grazing = if m.alert <= 0.0 && movement < 0.15 && m.resting < 0.2 {
         ((time * 0.45 + animal.spawn.phase).sin() * 2.0).clamp(0.0, 1.0) as f32
     } else {
@@ -3380,7 +3177,7 @@ fn add_fauna(
             let glide_lift = if is_wing { m.airborne * 0.22 } else { 0.0 };
             (
                 Vec3::new(center.x, leg_height, center.z),
-                Mat3::from_rotation_x(swing * 0.48 * movement * wing_atten + fold + glide_lift),
+                Mat3::from_rotation_x(swing * 0.48 * movement * wing_atten + fold + glide_lift + if is_wing { 0.0 } else { m.slope * 0.8 }),
             )
         } else if articulated
             && center.z > 0.38 * genome.proportions[2]
@@ -3393,7 +3190,8 @@ fn add_fauna(
         } else if articulated && center.z < -0.60 * genome.proportions[2] && !part.limb {
             (
                 Vec3::new(0.0, center.y, center.z + part.size[2] * 0.4),
-                Mat3::from_rotation_y((time as f32 * 1.8 + animal.spawn.phase as f32).sin() * 0.24),
+                Mat3::from_rotation_y((time as f32 * 1.8 + animal.spawn.phase as f32).sin() * 0.24 + m.bank * 1.3)
+                    * Mat3::from_rotation_x((m.fall as f32 * 0.09).clamp(-0.5, 0.5)),
             )
         } else {
             (center, Mat3::IDENTITY)
@@ -3798,9 +3596,12 @@ fn orbital_ground_color(
         3.8,
     );
     let dryness = ((n + 0.2) * 0.9).clamp(0.0, 1.0) as f32;
-    let temp = crate::universe::planet::Planet::atmosphere_from_seed(generator.seed())
+    if crate::universe::twilight::locked(generator.seed()) && !crate::universe::species::life_biome(biome) {
+        return biome.color_rgb();
+    }
+    let temp = crate::universe::planet::Planet::air_at(generator.seed(), d)
         .surface_temperature_k
-        - d.y.abs().powf(1.6) * 18.0
+        - crate::universe::planet::Planet::polar_chill(generator.seed(), d.y)
         - elevation.max(0.0) * 0.0045;
     let ice = ((276.0 - temp) / 6.0).clamp(0.0, 1.0) as f32;
     [0, 1, 2].map(|i| {
@@ -3914,53 +3715,6 @@ mod tests {
     }
 
     #[test]
-    fn a_near_hill_is_painted_over_a_tower_behind_it() {
-        let mut mesh = crate::voxel::vertex::TexturedMesh::default();
-        for x in [300.0, 100.0, 200.0] {
-            for k in 0..3 {
-                mesh.vertices.push(crate::voxel::vertex::VoxelVertex { position: [x + k as f32, 0.0, 0.0], normal: [0.0, 1.0, 0.0], uv: [0.0; 2], texture_index: 0, ao_light: 1.0 });
-            }
-        }
-        mesh.indices = (0..9).collect();
-        slot_silhouettes(&mut mesh, 6, Vec3::ZERO);
-        assert_eq!(mesh.indices, [0, 1, 2, 6, 7, 8, 3, 4, 5]);
-    }
-
-    #[test]
-    fn far_ring_covers_all_quadrants_with_only_short_seam_skirts() {
-        let game = Game::new(Planet::generate(12345, 0), 12345);
-        let mesh = far_terrain(
-            &game.generator,
-            game.planet.radius_m,
-            game.astronaut,
-            game.astronaut,
-            game.basis(),
-            &HashMap::new(),
-            &crate::rendering::blocks_registry::DynamicBlockRegistry::load_default(),
-        );
-        for sx in [-1.0, 1.0] {
-            for sz in [-1.0, 1.0] {
-                assert!(mesh
-                    .vertices
-                    .iter()
-                    .any(|v| v.position[0] * sx > 200.0 && v.position[2] * sz > 200.0));
-            }
-        }
-        for face in mesh.vertices.chunks_exact(4) {
-            // The upper edge must be on the actual spherical exterior; the
-            // lower one there too, or on a seam skirt of 32 m at most (a
-            // 240-meter one once stood out as a wall).
-            for (i, v) in face.iter().enumerate() {
-                let p = game.astronaut
-                    + game.basis().0 * f64::from(v.position[0])
-                    + game.basis().1 * f64::from(v.position[1])
-                    + game.basis().2 * f64::from(v.position[2]);
-                let depth = game.generator.surface_radius(Vec3d::new(p.x, p.y, p.z), game.planet.radius_m) - p.length();
-                assert!(depth > -0.01 && depth < if i < 2 { 0.01 } else { 40.0 }, "corner {i} hangs {depth:.2} m");
-            }
-        }
-    }
-    #[test]
     fn globe_and_character_have_nonempty_geometry() {
         let game = Game::new(Planet::generate(12, 0), 5);
         assert_eq!(
@@ -4013,84 +3767,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "timing probe: far ring over open sea on v9 worlds"]
-    fn probe_far_ring_over_sea() {
-        let registry = crate::rendering::blocks_registry::DynamicBlockRegistry::load_default();
-        let mut tried = 0;
-        for seed in 0..60_u64 {
-            let mut planet = Planet::generate(seed * 7919 + 3, 0);
-            planet.seed = (planet.seed & 0x0000_ffff_ffff_ffff) | 0xA379_0000_0000_0000;
-            let generator = PlanetGenerator::new(planet.seed);
-            let radius = planet.radius_m;
-            if generator.sea().is_none() {
-                continue;
-            }
-            // First sea point along a meridian.
-            let Some(dir) = (0..200).map(|k| DVec3::new((k as f64 * 0.031).cos(), (k as f64 * 0.031).sin(), 0.2).normalize())
-                .find(|d| generator.liquid_over(crate::core::math::Vec3d::new(d.x, d.y, d.z), radius).is_some()) else { continue };
-            let at = dir * radius;
-            let basis = (DVec3::X, DVec3::Y, DVec3::Z);
-            let t = std::time::Instant::now();
-            let mesh = far_terrain(&generator, radius, at, at, basis, &HashMap::new(), &registry);
-            let first = t.elapsed().as_secs_f64();
-            let t = std::time::Instant::now();
-            let _ = far_terrain(&generator, radius, at + dir.cross(DVec3::Z).normalize() * 200.0, at, basis, &HashMap::new(), &registry);
-            let second = t.elapsed().as_secs_f64();
-            eprintln!("seed {seed} r {radius:.0}: sea far ring {first:.2} s, moved 200 m {second:.2} s, {} idx", mesh.indices.len());
-            tried += 1;
-            if tried >= 6 {
-                break;
-            }
-        }
-    }
-
-    #[test]
-    #[ignore = "stress probe: far ring on many worlds, reports slow or hung builds"]
-    fn probe_far_ring_never_hangs() {
-        let registry = std::sync::Arc::new(crate::rendering::blocks_registry::DynamicBlockRegistry::load_default());
-        for seed in 0..40_u64 {
-            let mut planet = Planet::generate(seed * 7919 + 3, 0);
-            planet.seed = (planet.seed & 0x0000_ffff_ffff_ffff) | 0xA378_0000_0000_0000;
-            let game = Game::new(planet, seed);
-            let (generator_seed, radius, at, basis) = (game.planet.seed, game.planet.radius_m, game.astronaut, game.basis());
-            let registry = registry.clone();
-            let (tx, rx) = std::sync::mpsc::channel();
-            std::thread::spawn(move || {
-                let generator = PlanetGenerator::new(generator_seed);
-                let started = std::time::Instant::now();
-                let mesh = far_terrain(&generator, radius, at, at, basis, &HashMap::new(), &registry);
-                let _ = tx.send((started.elapsed().as_secs_f64(), mesh.indices.len()));
-            });
-            match rx.recv_timeout(std::time::Duration::from_secs(30)) {
-                Ok((s, n)) => eprintln!("seed {seed} planet {generator_seed:x} r {radius:.0}: {s:.2} s, {n} idx"),
-                Err(_) => panic!("far ring hung > 30 s on seed {seed} planet {generator_seed:x} at {at:?}"),
-            }
-        }
-    }
-
-    #[test]
-    fn far_ring_holds_both_lod_bands_and_stays_finite() {
-        let game = Game::new(Planet::generate(12, 0), 5);
-        let mesh = far_terrain(
-            &game.generator,
-            game.planet.radius_m,
-            game.astronaut,
-            game.astronaut,
-            game.basis(),
-            &HashMap::new(),
-            &crate::rendering::blocks_registry::DynamicBlockRegistry::load_default(),
-        );
-        assert!(!mesh.indices.is_empty(), "far ring produced no geometry");
-        assert!(mesh
-            .vertices
-            .iter()
-            .all(|v| v.position.iter().all(|c| c.is_finite())));
-        // Its reach must stay past the streamed chunk neighborhood by config.
-        use crate::voxel::lod;
-        const { assert!(lod::FAR_RING_INNER_M > 2.0 * lod::CHUNK_METERS) };
-    }
-
-    #[test]
     #[ignore = "timing probe: orbital globe build cost per worldgen version"]
     fn probe_globe_cost() {
         use crate::universe::star_system::StarSystem;
@@ -4120,7 +3796,7 @@ mod tests {
         let registry = crate::rendering::blocks_registry::DynamicBlockRegistry::load_default();
         let build = |at: DVec3| {
             let started = std::time::Instant::now();
-            let mesh = far_terrain(&game.generator, game.planet.radius_m, at, at, game.basis(), &HashMap::new(), &registry);
+            let mesh = far_silhouettes(&game.generator, game.planet.radius_m, at, &HashMap::new(), &registry);
             (mesh, started.elapsed())
         };
         let (_, warm) = build(game.astronaut);

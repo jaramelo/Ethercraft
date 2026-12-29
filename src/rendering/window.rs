@@ -32,6 +32,12 @@ use std::{
 };
 use wgpu::util::DeviceExt;
 
+/// AETHER_UNCAPPED: measure at full speed. Held at 60 FPS the video card lowers
+/// its clock and every change seems to cost the same.
+fn uncapped() -> bool {
+    std::env::var_os("AETHER_UNCAPPED").is_some()
+}
+
 mod mining;
 mod online;
 mod session;
@@ -198,7 +204,9 @@ struct Viewport {
     config: wgpu::SurfaceConfiguration,
     /// Main depth target plus the snapshot the water pass reads.
     water_depth: super::water_depth::WaterDepth,
-    bloom: super::bloom::Bloom,
+    film: super::film::Film,
+    gpu_timer: Option<super::gpu_timer::GpuTimer>,
+    rays: super::rays::Rays,
     /// Sun shadow map sampled by the terrain shader (bind group 3).
     shadow: super::shadow::Shadow,
     window: Arc<Window>,
@@ -210,12 +218,17 @@ struct Viewport {
     /// terrain pipeline.
     texture_bind_group: wgpu::BindGroup,
     terrain_pipeline: wgpu::RenderPipeline,
-    far_terrain_pipeline: wgpu::RenderPipeline,
+    horizon_pipeline: wgpu::RenderPipeline,
+    horizon: super::horizon_view::Horizon,
+    /// Chunk meshes came or went since the horizon was masked.
+    mask_dirty: bool,
     liquid_pipeline: wgpu::RenderPipeline,
     crack_pipeline: wgpu::RenderPipeline,
     cover_pipeline: wgpu::RenderPipeline,
     ground_cover: TerrainGpuMesh,
     cover_state: (u64, usize),
+    /// Frame origin the ground cover on screen was built for.
+    cover_origin: DVec3,
     crack: Option<TerrainGpuMesh>,
     crack_key: Option<(crate::voxel::interaction::Cell, u16, u8)>,
     blocks: Arc<DynamicBlockRegistry>,
@@ -228,13 +241,11 @@ struct Viewport {
     mesh_epoch: u64,
     far_pending: bool,
     visibility_end: f32,
-    far_pending_owners: std::collections::HashSet<crate::voxel::chunk::ChunkPos>,
     far_dirty: bool,
     far_updated: Instant,
     /// When the pending far-ring job was queued (watchdog).
     far_submitted: Instant,
-    /// Macro-voxel far ring (8/32 m columns) beyond the streamed chunk area.
-    farfield: TerrainGpuMesh,
+    /// Where the silhouettes were last looked for.
     far_anchor: DVec3,
     /// Mothership hull mesh; rebuilt per frame because its geometry is
     /// expressed relative to the camera origin/basis (the hull carries no
@@ -254,6 +265,8 @@ struct Viewport {
     /// Per shelter cell: height (m above the eye) and leaf colour of the
     /// canopy overhead; height 0 = no foliage. Falling leaves spawn there.
     leaf_canopy: [(f32, u8); SHELTER_SIDE * SHELTER_SIDE],
+    /// Petal colour while the trees overhead flower.
+    petals: Option<[f32; 3]>,
     /// 0 dry .. 1 soaked; rises in rain and dries slowly afterwards.
     wetness: f32,
     shelter_clock: f64,
@@ -560,6 +573,7 @@ pub fn run(
                 || game.inventory_open
                 || game.journal_open
                 || game.open_book.is_some()
+                || game.core_open
                 || game.chat.open
                 || game.controls_open
                 || game.navigation.panel_open()
@@ -574,7 +588,11 @@ pub fn run(
                 WindowEvent::CloseRequested => {
                     if !automated { crate::preferences::Preferences::capture(&game, window.fullscreen().is_some()).save(); }
                     online.quit(&mut game, &mut chunks);
-                    crate::session_save::save(&game, save_dir.as_deref(), true); target.exit();
+                    if crate::session_save::save(&game, save_dir.as_deref(), true) || automated {
+                        target.exit();
+                    } else {
+                        viewport.menu_ui.unsaved = true;
+                    }
                 },
                 WindowEvent::Resized(size) => {
                     viewport.resize(size);
@@ -590,7 +608,11 @@ pub fn run(
                 }
                 WindowEvent::MouseWheel { delta, .. } if app_state == AppState::Playing && !game.paused_by_panel() => {
                     let y = match delta { MouseScrollDelta::LineDelta(_, y) => y, MouseScrollDelta::PixelDelta(p) => p.y as f32 };
-                    game.inventory.selected = (game.inventory.selected as i32 - y.signum() as i32).rem_euclid(9) as usize;
+                    if game.tuning() {
+                        game.tune_fork(y.signum() as i32);
+                    } else {
+                        game.inventory.selected = (game.inventory.selected as i32 - y.signum() as i32).rem_euclid(9) as usize;
+                    }
                 }
                 WindowEvent::MouseInput { state, button, .. } if input::hands_free(&game, &viewport, app_state) => {
                     input::mouse_button(button, state == ElementState::Pressed, &mut game, &mut chunks, &mut viewport, save_dir.as_deref());
@@ -693,7 +715,12 @@ pub fn run(
                                 world_seed = game.navigation.galaxy_seed();
                             }
                             Destination::NewUniverse(seed) => {
-                                crate::session_save::save(&game, save_dir.as_deref(), true);
+                                if !crate::session_save::save(&game, save_dir.as_deref(), true) {
+                                    viewport.menu_ui.unsaved = true;
+                                    load.destination = Destination::Current;
+                                    load.applied = true;
+                                    return;
+                                }
                                 if let Some(root)=library_root.as_deref() {
                                     match crate::universe_library::create(root,seed) {
                                         Ok(path)=>save_dir=Some(path),
@@ -731,6 +758,11 @@ pub fn run(
                                 jump_world_to_new_system(&mut game, &mut chunks, &mut viewport, save_dir.as_deref(), sector);
                                 game.chat.print(note);
                             }
+                            Destination::Loop(years) => {
+                                let note = game.loop_voyage(years).unwrap_or_else(str::to_string);
+                                crate::session_save::save(&game, save_dir.as_deref(), true);
+                                game.chat.print(note);
+                            }
                         }
                         game.input = crate::game::Input::default();
                         game.inventory_open = false;
@@ -756,6 +788,11 @@ pub fn run(
                     game.inventory_open = true;
                 }
                 // With company the world does not wait for anybody's menus.
+                // The warning lives in the pause menu.
+                if viewport.menu_ui.unsaved && app_state == AppState::Playing {
+                    app_state = AppState::Paused;
+                    if cursor_grabbed { cursor_grabbed = false; capture_mouse(&window, false); }
+                }
                 let hands_off = app_state == AppState::Paused || game.paused_by_panel();
                 let stepping = matches!(app_state, AppState::Playing | AppState::Paused) && (live || !hands_off);
                 if live && hands_off {
@@ -822,6 +859,7 @@ pub fn run(
                     viewport.remesh(&chunks, &game);
                 }
                 let request_start = Instant::now();
+                chunks.look = game.forward_direction();
                 if !in_orbit
                     && (stepping || app_state == AppState::Loading)
                     && chunks.request(game.stream_position())
@@ -904,7 +942,7 @@ pub fn run(
                 }
                 viewport.refresh_rain_shelter(&chunks, &game, dt);
                 let t_terrain = Instant::now();
-                viewport.service_terrain(&chunks, &game);
+                viewport.service_terrain(&mut chunks, &game);
                 let t_props = Instant::now();
                 viewport.service_props(&mut game,&chunks);
                 if spike_log {
@@ -1143,9 +1181,13 @@ pub fn run(
                         MenuCommand::Quit => {
                             if !automated { crate::preferences::Preferences::capture(&game, window.fullscreen().is_some()).save(); }
                             online.quit(&mut game, &mut chunks);
-                            crate::session_save::save(&game, save_dir.as_deref(), true);
-                            target.exit();
+                            if crate::session_save::save(&game, save_dir.as_deref(), true) || automated {
+                                target.exit();
+                            } else {
+                                viewport.menu_ui.unsaved = true;
+                            }
                         },
+                        MenuCommand::QuitUnsaved => target.exit(),
                         MenuCommand::ToggleFullscreen => {
                             window.set_fullscreen(if window.fullscreen().is_some() { None } else { Some(winit::window::Fullscreen::Borderless(None)) });
                         }
@@ -1153,7 +1195,10 @@ pub fn run(
                             if let Some(root)=library_root.as_deref() {
                                 match crate::universe_library::validated(root,&path) {
                                     Ok(entry)=>{
-                                        crate::session_save::save(&game,save_dir.as_deref(),true);
+                                        if !crate::session_save::save(&game,save_dir.as_deref(),true) {
+                                            viewport.menu_ui.library_message="O universo atual não pôde ser salvo; nada foi trocado.".into();
+                                            continue;
+                                        }
                                         previous_save_dir=save_dir.clone();
                                         save_dir=Some(entry.path);
                                         journey=Some(super::journey::Journey::new(super::journey::Destination::Saved));
@@ -1255,6 +1300,10 @@ pub fn run(
                 }
                 for command in viewport.ui.drain_commands() {
                     match command {
+                        UiCommand::Loop(years) => {
+                            journey = Some(super::journey::Journey::new(super::journey::Destination::Loop(years)));
+                            app_state = AppState::Loading;
+                        }
                         UiCommand::JumpTo(sector) => {
                             journey = Some(super::journey::Journey::new(super::journey::Destination::System(sector)));
                             app_state = AppState::Loading;
@@ -1280,6 +1329,8 @@ pub fn run(
             // redrawing every loop turn. Menus and unfocused windows run at 30.
             let limit = if app_state != AppState::Playing || !(automated || window.has_focus()) {
                 30
+            } else if uncapped() {
+                0
             } else {
                 game.graphics.fps_limit
             };

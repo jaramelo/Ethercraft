@@ -340,6 +340,8 @@ impl Voxel {
             id if id >= crate::rendering::building_blocks::LAMP_FIRST
                 && id < crate::rendering::building_blocks::LAMP_FIRST + 16 => 14,
             BIOLUM_LAMP => 15,
+            crate::rendering::building_blocks::SHIP_HEART => 15,
+            crate::rendering::building_blocks::LANTERN_CAP => 9,
             HEARTWOOD_AMBER => 13,
             SIGNAL_LAMP if self.state_data & 1 == 1 => 14,
             273 => 15,
@@ -348,6 +350,27 @@ impl Voxel {
             296 => 9,
             298 => 7,
             _ => 0,
+        }
+    }
+
+    /// Colour of that light, linear, brightest channel near 1.
+    pub fn glow_rgb(self) -> [f32; 3] {
+        use crate::rendering::building_blocks::{DYES, LAMP_FIRST};
+        match self.id {
+            id if id >= LAMP_FIRST && id < LAMP_FIRST + 16 => {
+                let dye = DYES[usize::from(id - LAMP_FIRST)].1;
+                let top = f32::from(*dye.iter().max().unwrap_or(&1));
+                dye.map(|c| (f32::from(c) / top).powf(2.2))
+            }
+            BIOLUM_LAMP => [0.18, 1.0, 0.78],
+            crate::rendering::building_blocks::SHIP_HEART => [0.80, 1.0, 0.55],
+            crate::rendering::building_blocks::LANTERN_CAP => [0.20, 0.92, 1.0],
+            HEARTWOOD_AMBER => [1.0, 0.58, 0.18],
+            273 => [1.0, 0.40, 0.10],
+            276 => [1.0, 0.74, 0.20],
+            296 => [0.58, 0.42, 1.0],
+            298 => [0.50, 1.0, 0.24],
+            _ => [1.0, 0.80, 0.59],
         }
     }
 

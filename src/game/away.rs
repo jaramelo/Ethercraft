@@ -2,7 +2,7 @@
 use super::*;
 use crate::simulation::livestock;
 
-const YEAR_S: f64 = 365.25 * 86_400.0;
+use crate::ecomemory::YEAR_S;
 /// Shorter trips change nothing.
 const MIN_AWAY_S: f64 = 60.0;
 /// Growth credited at most: enough for every crop to ripen.
@@ -31,6 +31,7 @@ impl Game {
         let seed = self.planet.seed;
         if !self.progress.landed.contains(&seed) {
             self.progress.landed.push(seed);
+            self.chronicle(format!("Primeiro pouso neste mundo ({}).", self.planet.class().name));
             news = planet_rules::rules(&self.planet);
         }
         if !news.is_empty() {
@@ -61,14 +62,16 @@ impl Game {
             .collect();
         let crops = self.crops.keys().filter(|k| k.0 == seed).count();
         let births = if away >= BIRTHS_AFTER_S { livestock::births_while_away(&mut self.livestock, seed) } else { 0 };
+        let herd = self.herd_news(away / YEAR_S);
         // Stations already run during local trips; only the years were skipped.
         if away > YEAR_S {
             self.stations.run_alone(seed, planet_rules::fuel_yield(planet_rules::oxygen_pa(&self.planet)));
         }
-        let mut news = Vec::new();
+        let mut news = self.ecology_news(left);
         if crops > 0 {
             news.push(format!("Enquanto a gente viajava, {crops} canteiro(s) seguiram crescendo aqui."));
         }
+        news.extend(herd);
         if births > 0 {
             news.push(format!("E nasceram {births} filhote(s)!"));
         }

@@ -190,9 +190,10 @@ impl SkyEvent {
     }
 }
 
-/// Orbit of the brightest moon in game days, if the world has one.
-fn moon_period(seed: u64, has_moon: bool) -> Option<f64> {
-    has_moon.then(|| 3.0 + unit(seed, 0x4d4f_4f4e) * 9.0)
+/// Orbit of the brightest moon in game days, if the world has one. Far from
+/// any star no light shows it, and there is no sun for it to cover.
+pub fn moon_period(seed: u64, has_moon: bool) -> Option<f64> {
+    (has_moon && !super::space_v10::is_rogue(seed)).then(|| 3.0 + unit(seed, 0x4d4f_4f4e) * 9.0)
 }
 
 /// Whether `event` happens on integer game day `day`. This is the one rule
@@ -244,6 +245,7 @@ pub fn calendar(seed: u64, has_moon: bool, magnetic: bool, from_day: i64, days: 
     out
 }
 
+#[cfg(test)]
 /// Notice line for the next event within `lead` days, e.g. "eclipse em 3 dias".
 pub fn upcoming(seed: u64, has_moon: bool, magnetic: bool, today: i64, lead: i64) -> Option<String> {
     calendar(seed, has_moon, magnetic, today + 1, lead)

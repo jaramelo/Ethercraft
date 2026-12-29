@@ -1,6 +1,9 @@
 //! Per-frame rendering: the menu front end and the in-game frame.
 use super::*;
 
+/// Past this the curtain has nothing left to hide.
+const CURTAIN_GONE_M: f32 = 6_000.0;
+
 impl Viewport {
     /// Menus render only their own backdrop and projected hull model. Do not
     /// rebuild the hidden terrain, actors, orbital planet or weather here.
@@ -184,18 +187,15 @@ impl Viewport {
                 10_000.0,
             )
         };
-        let projection = Mat4::perspective_rh(
-            (game.fov_deg
+        let lens = (game.fov_deg
                 + if game.dynamic_fov && game.mode == Mode::Foot {
                     game.sprint_blend as f32 * 6.0
                 } else {
                     0.0
                 })
-            .to_radians(),
-            self.config.width as f32 / self.config.height as f32,
-            0.05,
-            far,
-        );
+            .to_radians();
+        let aspect = self.config.width as f32 / self.config.height as f32;
+        let projection = Mat4::perspective_rh(lens, aspect, 0.05, far);
         self.water_depth
             .set_planes(&self.queue, 0.05, far, game.eye_liquid.is_some());
         // Damage tilt: the view rolls briefly sideways when hurt.
@@ -205,7 +205,8 @@ impl Viewport {
             0.0
         };
         let view_up = Quat::from_axis_angle((target - eye).normalize_or_zero(), tilt) * Vec3::Y;
-        let mvp = (projection * Mat4::look_at_rh(eye, target, view_up)).to_cols_array();
+        let look = Mat4::look_at_rh(eye, target, view_up);
+        let mvp = (projection * look).to_cols_array();
         let on_screen = Mat4::from_cols_array(&mvp);
         self.hud_ui.name_tags = game
             .party
@@ -219,6 +220,34 @@ impl Viewport {
                 (distance < 80.0 && clip.w > 0.1).then(|| (p.name.clone(), [clip.x / clip.w, clip.y / clip.w], pose.health))
             })
             .collect();
+        // The echo is drawn over the rock: it shows what the eye cannot see.
+        let on_glass = |p: DVec3| {
+            let clip = on_screen * crate::rendering::scene::local(p, self.origin, self.basis).extend(1.0);
+            let at = [clip.x / clip.w, clip.y / clip.w];
+            (clip.w > 0.1 && at[0].abs() < 1.05 && at[1].abs() < 1.05).then_some((at, clip.w))
+        };
+        self.hud_ui.echo_walls.clear();
+        self.hud_ui.echo_life.clear();
+        if game.mode == Mode::Foot {
+            let echo = &game.echo;
+            self.hud_ui.echo_walls.extend(echo.walls.iter().filter_map(|(p, path, unseen)| {
+                let glow = echo.glow(*path);
+                (glow > 0.02).then(|| on_glass(*p)).flatten().map(|(at, far)| (at, far, glow, *unseen))
+            }));
+            self.hud_ui.echo_life.extend(echo.heard.iter().filter_map(|h| {
+                let glow = echo.glow(h.path);
+                (glow > 0.02).then(|| on_glass(h.at)).flatten().map(|(at, far)| (at, far, glow, h.name.clone()))
+            }));
+            let scout = &game.scout;
+            self.hud_ui.echo_walls.extend(scout.marks.iter().filter_map(|m| {
+                let glow = scout.mark_glow(m);
+                (glow > 0.02).then(|| on_glass(m.at)).flatten().map(|(at, far)| (at, far, glow, m.unseen))
+            }));
+            self.hud_ui.echo_life.extend(scout.life.iter().filter_map(|l| {
+                let glow = scout.life_glow(l);
+                (glow > 0.02).then(|| on_glass(l.at)).flatten().map(|(at, far)| (at, far, glow, l.name.clone()))
+            }));
+        }
         self.service_globes(game);
         if game.mode == Mode::Mothership && !orbit {
             let seed = game.planet.seed;
@@ -262,20 +291,16 @@ impl Viewport {
             game.environment.time_s as f32,
         );
         let world_sun = game.environment.sun_direction();
-        let has_moon = {
-            let planets = game.navigation.planets();
-            planets
-                .iter()
-                .position(|p| p.seed == game.planet.seed)
-                .is_some_and(|i| planets.iter().any(|m| m.moon_of == Some(i)))
-        };
-        let eclipse = crate::rendering::sky_v10::eclipse_light(
-            game.planet.seed,
-            has_moon,
-            game.environment.time_s / game.environment.day_period_s().max(1.0),
-        );
+        let has_moon = game.has_moon();
+        let noon = game.environment.noon_at(game.position().to_array());
+        let eclipse = crate::universe::heavens::eclipse(game.planet.seed, has_moon, game.local_day(), noon) as f32;
         let elevation = game.environment.sun_elevation(game.position().to_array()) as f32;
-        let daylight = elevation.max(0.0);
+        // Endless dawn: the sky glow lights the ground, not only the low sun.
+        let daylight = if crate::universe::twilight::locked(game.planet.seed) {
+            crate::universe::twilight::daylight(f64::from(elevation)) as f32
+        } else {
+            elevation.max(0.0)
+        } * eclipse;
         self.gpu_particles.light = 0.3 + 0.7 * daylight;
         let sun_dir = DVec3::new(
             world_sun.dot(self.basis.0),
@@ -295,6 +320,20 @@ impl Viewport {
             crate::simulation::environment::Weather::ElectricStorm => 0.8,
             crate::simulation::environment::Weather::IonStorm => 0.35,
         };
+        // A diver sees the liquid first and the sky through what is above.
+        let underwater = game.eye_liquid.and_then(crate::universe::liquid::get);
+        let murk = |daylight: f32| underwater.map(|l| l.rgb.map(|c| c * (0.15 + daylight * 0.6)));
+        let sunk = underwater.map_or(0.0, |liquid| {
+            // The surface hides as much from below as it does from above, here
+            // in metres of the fog of the shader.
+            let film = -(1.0 - f64::from(liquid.alpha).min(0.95)).ln() / 0.035;
+            let up = game.position().normalize();
+            game.generator
+                .column(crate::core::math::Vec3d::new(up.x, up.y, up.z), game.planet.radius_m)
+                .liquid()
+                .map_or(1.0, |(_, level)| (level - game.eye_position().length()).clamp(0.2, 500.0))
+                + film
+        }) as f32;
         self.sky.update(
             &self.queue,
             crate::rendering::sky::SkyFrame {
@@ -330,16 +369,20 @@ impl Viewport {
                     game.planet.seed,
                     world_sun,
                     self.basis,
-                    game.environment.time_s / game.environment.day_period_s().max(1.0),
+                    game.local_day(),
+                    game.environment.moon_at(game.position().to_array()),
+                    game.is_moon(),
+                    eclipse,
                 ),
                 // The mothership parks 250 km up: black sky with stars.
                 space: orbit || game.mode == Mode::Mothership,
                 // The horizon fades into the terrain fog colour so fully
                 // fogged distant silhouettes disappear into the sky.
                 fog: {
-                    let c = profile.fog_color(daylight, elevation, weather_opacity);
+                    let c = murk(daylight).unwrap_or_else(|| profile.fog_color(daylight, elevation, weather_opacity));
                     let on = !orbit && game.mode != Mode::Mothership;
-                    [c[0], c[1], c[2], if on { 1.0 } else { 0.0 }]
+                    // Above one, the rest is the metres of liquid overhead.
+                    [c[0], c[1], c[2], if on { 1.0 + sunk } else { 0.0 }]
                 },
                 basis: if orbit {
                     (DVec3::X, DVec3::Y, DVec3::Z)
@@ -381,16 +424,22 @@ impl Viewport {
         );
         let mut camera_data = mvp.to_vec();
         let mut sky = profile.fog_color(daylight, elevation, weather_opacity);
-        let underwater = game.eye_liquid.and_then(crate::universe::liquid::get);
-        if let Some(liquid) = underwater {
-            sky = liquid.rgb.map(|c| c * (0.15 + daylight * 0.6));
+        if let Some(murk) = murk(daylight) {
+            sky = murk;
+        }
+        // What the clouds carry shows in the dark.
+        if game.storms.cargo == Some(crate::universe::livestorm::Cargo::Glow) && game.mode != Mode::Mothership {
+            let night = (1.0 - daylight).clamp(0.0, 1.0);
+            for (c, lit) in sky.iter_mut().zip([0.012, 0.075, 0.070]) {
+                *c += lit * night;
+            }
         }
         let density = game.planet.air_density_ratio(game.altitude().max(0.0));
         // Haze per metre. Storms close in, but a world's permanent weather
         // (acid rain on acid basins, ash on volcanic worlds) must still let
         // the player read the landscape a few hundred metres out.
         let weather: f64 = match game.environment.weather {
-            crate::simulation::environment::Weather::Clear => 0.0006,
+            crate::simulation::environment::Weather::Clear => 0.00012,
             crate::simulation::environment::Weather::DustStorm => 0.009,
             crate::simulation::environment::Weather::AcidRain => 0.0035,
             crate::simulation::environment::Weather::CryoBlizzard => 0.012,
@@ -465,12 +514,16 @@ impl Viewport {
             // horizon as the streamer catches up. `0` means "curtain disabled"
             // (orbit/cabin), so snap to the real reach instead of easing from 0.
             let previous = self.visibility_end;
-            self.visibility_end = if previous <= 0.0 || reach < previous {
+            let frame = 1.0 / fps.max(20.0) as f32;
+            self.visibility_end = if self.horizon.covers() {
+                // Land all the way: the curtain draws back and is gone.
+                (previous.max(192.0) * (1.0 + 1.6 * frame)).min(CURTAIN_GONE_M)
+            } else if previous <= 0.0 || reach < previous {
                 reach
             } else {
-                (previous + 240.0 / fps.max(20.0) as f32).min(reach)
+                (previous + 240.0 * frame).min(reach)
             };
-            self.visibility_end
+            if self.visibility_end >= CURTAIN_GONE_M { 0.0 } else { self.visibility_end }
         } else {
             0.0
         };
@@ -547,7 +600,7 @@ impl Viewport {
         let at = scene::local(at, self.origin, self.basis);
         let t = (game.environment.time_s % 3600.0) as f32;
         let flicker = 0.86 + 0.09 * (t * 9.1).sin() + 0.05 * (t * 23.7).sin();
-        camera_data.extend([at.x, at.y, at.z, power * flicker, tint[0], tint[1], tint[2], 0.0]);
+        camera_data.extend([at.x, at.y, at.z, power * flicker, tint[0], tint[1], tint[2], self.cloud_time]);
         self.queue
             .write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&camera_data));
         let trace_prepare = trace_start.elapsed().as_secs_f64() * 1000.0;
@@ -561,10 +614,12 @@ impl Viewport {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("frame"),
             });
+        if let Some(timer) = &mut self.gpu_timer { timer.stamp(&mut encoder, 0); }
         // Sun shadows: fit the light around what the player looks at (the
         // avatar in third person), then render the nearby terrain from the sun.
         if !orbit && game.mode != Mode::Mothership && game.graphics.shadows {
-            self.shadow.update(&self.queue, target, sun_dir.as_vec3());
+            let clouds = [if game.graphics.clouds { coverage } else { 0.0 }, cloud_base];
+            self.shadow.update(&self.queue, target, sun_dir.as_vec3(), clouds);
             let grid = crate::voxel::cubesphere::Grid::new(game.planet.radius_m);
             let (origin, basis) = (self.origin, self.basis);
             let reach = crate::rendering::shadow::RADIUS_M + lod::CHUNK_METERS as f32;
@@ -580,10 +635,11 @@ impl Viewport {
             self.shadow
                 .render(&mut encoder, &self.texture_bind_group, near);
         } else {
-            self.shadow.update(&self.queue, target, Vec3::NEG_Y);
+            self.shadow.update(&self.queue, target, Vec3::NEG_Y, [0.0; 2]);
             self.shadow
                 .render(&mut encoder, &self.texture_bind_group, std::iter::empty());
         }
+        if let Some(timer) = &mut self.gpu_timer { timer.stamp(&mut encoder, 1); }
         let forward = (target - eye).normalize_or_zero();
         let right = forward.cross(Vec3::Y);
         let right = if right.length_squared() < 1e-6 {
@@ -603,6 +659,8 @@ impl Viewport {
                 1.0 / fps.max(20.0) as f32,
                 game.planet.seed,
             );
+            let blowing = game.air.felt();
+            let sails = [blowing.dot(self.basis.0) as f32 * 8.0, 0.0, blowing.dot(self.basis.2) as f32 * 8.0];
             if game.eye_liquid.is_none() {
                 let (center, covered) = self.rain_shelter;
                 let (origin, (east, up, north)) = (self.origin, self.basis);
@@ -620,6 +678,9 @@ impl Viewport {
                     1.0 / fps.max(20.0) as f32,
                     game.planet.seed,
                     game.environment.weather,
+                    game.storms.cargo,
+                    game.petrifying.raining,
+                    sails,
                     &sheltered,
                 );
             }
@@ -678,6 +739,8 @@ impl Viewport {
                 if calm || !living { mote_rate } else { 0.0 },
                 mote_tint,
             );
+            let gust = (blowing.length() - 0.4).max(0.0) as f32;
+            self.gpu_particles.emit_gust(&self.queue, eye.to_array(), dt, seed, if calm { gust * 90.0 } else { 0.0 }, sails, mote_tint);
             // Leaves let go only from real foliage overhead (not roofs).
             let (center, _) = self.rain_shelter;
             let canopy: Vec<([f32; 3], [f32; 3])> = self
@@ -692,15 +755,15 @@ impl Viewport {
                         + self.basis.2 * dz
                         + self.basis.1 * f64::from(*h);
                     let colors = &crate::universe::plant_genome::LEAF_COLORS;
-                    (to_local(world), colors[usize::from(*leaf) % colors.len()].1)
+                    (to_local(world), self.petals.filter(|_| i % 3 != 0).unwrap_or(colors[usize::from(*leaf) % colors.len()].1))
                 })
                 .collect();
-            let wind = if calm { 1.0 } else { 2.5 };
+            let wind = if calm { 1.0 + gust * 3.0 } else { 2.5 };
             self.gpu_particles.emit_leaves(
                 &self.queue,
                 dt,
                 seed,
-                (canopy.len() as f32 * 0.02 * wind).min(4.0),
+                (canopy.len() as f32 * 0.02 * wind).min(4.0) * if self.petals.is_some() { 3.0 } else { 1.0 },
                 &canopy,
             );
             // Embers on volcanic ground and under ash fall.
@@ -764,6 +827,11 @@ impl Viewport {
                 self.gpu_particles.emit_fragment(&self.queue, to_l(p), to_l(v), 0.16 + i as f32 * 0.008, [0.92, 0.94, 1.0]);
             }
         }
+        for (position, life) in game.heavens.fire.drain(..) {
+            let d = position - self.origin;
+            let at = [d.dot(self.basis.0) as f32, d.dot(self.basis.1) as f32, d.dot(self.basis.2) as f32];
+            self.gpu_particles.emit_fireball(&self.queue, at, life);
+        }
         for (position, color) in game.feedback_bursts.drain(..) {
             let delta = position - self.origin;
             let position = [
@@ -798,11 +866,16 @@ impl Viewport {
             right.to_array(),
             up.to_array(),
         );
+        let horizon_seen = if orbit || game.mode == Mode::Mothership {
+            Vec::new()
+        } else {
+            self.horizon.prepare(&self.queue, |near, far| Mat4::perspective_rh(lens, aspect, near, far), look, eye, self.origin, self.basis)
+        };
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("planet pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
+                    view: self.film.view(),
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color {
@@ -825,10 +898,13 @@ impl Viewport {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
-            self.sky.draw(&mut pass);
-            if !orbit && game.mode != Mode::Mothership && game.graphics.clouds {
-                self.clouds.draw(&mut pass);
-            }
+            // On the ground the sky comes after the terrain, below.
+            let on_ground = !orbit && game.mode != Mode::Mothership;
+            if !on_ground { self.sky.draw(&mut pass); }
+            // Voxels take the nearer half of the depth range, the horizon the
+            // farther one with its own planes: neither fights the other.
+            let (wide, high) = (self.config.width as f32, self.config.height as f32);
+            pass.set_viewport(0.0, 0.0, wide, high, 0.0, 0.5);
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.camera_bind_group, &[]);
             if orbit {
@@ -878,11 +954,6 @@ impl Viewport {
                 pass.set_bind_group(1, &self.texture_bind_group, &[]);
                 pass.set_bind_group(2, &self.shadow.empty_group, &[]);
                 pass.set_bind_group(3, &self.shadow.bind_group, &[]);
-                if show("far") {
-                    pass.set_pipeline(&self.far_terrain_pipeline);
-                    self.farfield.draw(&mut pass);
-                    pass.set_pipeline(&self.terrain_pipeline);
-                }
                 if show("terrain") {
                     let view_proj = Mat4::from_cols_array(&mvp);
                     let r0 = view_proj.row(0);
@@ -891,7 +962,10 @@ impl Viewport {
                     let r3 = view_proj.row(3);
                     let planes = [r3 + r0, r3 - r0, r3 + r1, r3 - r1, r2, r3 - r2];
                     let terrain_grid = crate::voxel::cubesphere::Grid::new(game.planet.radius_m);
+                    // Nearest first: hidden pixels fail the depth test unshaded.
+                    let mut seen: Vec<(f32, &TerrainGpuMesh)> = Vec::with_capacity(self.terrain.len());
                     for (pos, (_, _, mesh, _)) in &self.terrain {
+                        if mesh.is_empty() { continue }
                         let world_center = terrain_grid.chunk_center(*pos) - self.origin;
                         let center = Vec3::new(
                             world_center.dot(self.basis.0) as f32,
@@ -904,9 +978,25 @@ impl Viewport {
                             .iter()
                             .all(|p| p.dot(center) >= -radius * p.truncate().length())
                         {
-                            mesh.draw(&mut pass);
+                            seen.push((center.truncate().distance_squared(eye), mesh));
                         }
                     }
+                    seen.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+                    for (_, mesh) in seen {
+                        mesh.draw(&mut pass);
+                    }
+                }
+                // Marching the clouds behind the ground cost more than the ground.
+                if on_ground {
+                    pass.set_viewport(0.0, 0.0, wide, high, 0.5, 1.0);
+                    if show("far") {
+                        pass.set_pipeline(&self.horizon_pipeline);
+                        self.horizon.draw(&mut pass, &horizon_seen);
+                    }
+                    self.sky.draw(&mut pass);
+                    if game.graphics.clouds && underwater.is_none() { self.clouds.draw(&mut pass); }
+                    pass.set_bind_group(0, &self.camera_bind_group, &[]);
+                    pass.set_viewport(0.0, 0.0, wide, high, 0.0, 0.5);
                 }
                 pass.set_pipeline(&self.pipeline);
                 if show("actors") {
@@ -925,15 +1015,17 @@ impl Viewport {
                 }
             }
         }
+        if let Some(timer) = &mut self.gpu_timer { timer.stamp(&mut encoder, 2); }
         // Liquids read the opaque depth (water thickness, shore foam), and a
         // texture cannot be sampled while it is the bound attachment: snapshot
         // it, then continue the scene in a second pass that loads both targets.
         if !orbit {
-            self.water_depth.snapshot(&mut encoder);
+            let watery = self.terrain.values().any(|(_, _, _, liquid)| !liquid.is_empty());
+            self.water_depth.snapshot(&mut encoder, watery.then(|| self.film.scene()));
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("translucent pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
+                    view: self.film.view(),
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Load,
@@ -951,6 +1043,7 @@ impl Viewport {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
+            pass.set_viewport(0.0, 0.0, self.config.width as f32, self.config.height as f32, 0.0, 0.5);
             {
                 let hidden = std::env::var("AETHER_DEBUG_HIDE").unwrap_or_default();
                 let show = |layer: &str| !hidden.split(',').any(|h| h.trim() == layer);
@@ -982,11 +1075,18 @@ impl Viewport {
                 }
             }
         }
-        // Halos follow the shadows switch, so the low preset pays nothing.
-        if game.graphics.shadows {
-            let dark = 1.0 - (game.environment.daylight as f32 * 2.5).min(1.0);
-            self.bloom.draw(&self.device, &self.queue, &mut encoder, &output.texture, &view, 0.25 + 0.65 * dark);
+        if let Some(timer) = &mut self.gpu_timer { timer.stamp(&mut encoder, 3); }
+        if self.shadow.matrix.is_some() {
+            // Dense air and a low sun show the beams; a closed sky hides them.
+            let low = 1.0 - (elevation * 1.6).clamp(0.0, 1.0);
+            let strength = profile.pressure.clamp(0.0, 1.0).sqrt() * (0.9 + 0.8 * low) * (1.0 - weather_opacity * 0.8);
+            let groups = [&self.camera_bind_group, &self.water_depth.bind_group, &self.shadow.bind_group];
+            self.rays.draw(&self.device, &self.queue, &mut encoder, self.film.view(), (self.config.width, self.config.height), inv, strength, groups);
         }
+        // Halos follow the shadows switch, so the low preset pays nothing.
+        let dark = 1.0 - (game.environment.daylight as f32 * 2.5).min(1.0);
+        self.film.draw(&self.queue, &mut encoder, &view, if game.graphics.shadows { 0.25 + 0.55 * dark } else { 0.0 });
+        if let Some(timer) = &mut self.gpu_timer { timer.stamp(&mut encoder, 4); }
         // Nav overlay goes on top of the 3D pass, same encoder, LoadOp::Load.
         let trace_scene = trace_start.elapsed().as_secs_f64() * 1000.0;
         self.ui.render(
@@ -1055,7 +1155,9 @@ impl Viewport {
             None
         };
         let trace_ui = trace_start.elapsed().as_secs_f64() * 1000.0;
+        if let Some(timer) = &mut self.gpu_timer { timer.stamp(&mut encoder, 5); }
         self.queue.submit(Some(encoder.finish()));
+        if let Some(timer) = &mut self.gpu_timer { timer.submitted(); }
         let trace_submit = trace_start.elapsed().as_secs_f64() * 1000.0;
         output.present();
         if let Some((path, capture)) = capture {

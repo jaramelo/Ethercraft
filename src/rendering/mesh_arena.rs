@@ -69,23 +69,29 @@ impl TerrainGpuMesh {
             count: 0,
         }
     }
+    pub fn is_empty(&self) -> bool {
+        self.lease.is_none()
+    }
+
     pub fn draw<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>) {
+        self.draw_as(pass, 0);
+    }
+    pub fn draw_as<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, instance: u32) {
         let Some(lease) = &self.lease else { return };
         pass.set_vertex_buffer(0, lease.arena.vertices.slice(lease.vertices.clone()));
         pass.set_index_buffer(
             lease.arena.indices.slice(lease.indices.clone()),
             wgpu::IndexFormat::Uint32,
         );
-        pass.draw_indexed(0..self.count, 0, 0..1);
+        pass.draw_indexed(0..self.count, 0, instance..instance + 1);
     }
 }
 pub struct MeshArena {
     inner: Arc<Inner>,
 }
 impl MeshArena {
-    pub fn new(device: &wgpu::Device) -> Self {
-        let vb = 128 * 1024 * 1024;
-        let ib = 32 * 1024 * 1024;
+    pub fn new(device: &wgpu::Device, vertices_mb: u64, indices_mb: u64) -> Self {
+        let (vb, ib) = (vertices_mb << 20, indices_mb << 20);
         let buffer = |label, size, usage| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
@@ -110,12 +116,21 @@ impl MeshArena {
             }),
         }
     }
+    /// Vertex megabytes in use.
+    pub fn used_mb(&self) -> f64 {
+        let free: u64 = self.inner.ranges.lock().expect("mesh arena").0.free.values().sum();
+        (self.inner.vertices.size() - free) as f64 / f64::from(1 << 20)
+    }
     pub fn upload(&self, queue: &wgpu::Queue, mesh: &TexturedMesh) -> Option<TerrainGpuMesh> {
-        if mesh.indices.is_empty() {
+        self.upload_as(queue, bytemuck::cast_slice(&mesh.vertices), &mesh.indices)
+    }
+    /// Vertices of whatever layout the caller draws them with.
+    pub fn upload_as(&self, queue: &wgpu::Queue, vertices: &[u8], indices: &[u32]) -> Option<TerrainGpuMesh> {
+        if indices.is_empty() {
             return Some(TerrainGpuMesh::empty());
         }
-        let vertices: &[u8] = bytemuck::cast_slice(&mesh.vertices);
-        let indices: &[u8] = bytemuck::cast_slice(&mesh.indices);
+        let count = indices.len() as u32;
+        let indices: &[u8] = bytemuck::cast_slice(indices);
         let mut ranges = self.inner.ranges.lock().expect("mesh arena");
         let v = ranges.0.allocate(vertices.len() as u64)?;
         let Some(i) = ranges.1.allocate(indices.len() as u64) else {
@@ -131,7 +146,7 @@ impl MeshArena {
                 vertices: v,
                 indices: i,
             }),
-            count: mesh.indices.len() as u32,
+            count,
         })
     }
 }

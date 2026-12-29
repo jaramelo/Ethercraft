@@ -534,6 +534,13 @@ fn scan(
     }
 }
 
+/// What a stone from the sky is made of: never this world's own exclusive.
+pub fn fallen_ore(planet: u64, hash: u64) -> u16 {
+    let own = palette_core_of(super::planet_class::class_of(planet).id);
+    let pool: Vec<u16> = rb::EXCLUSIVE.iter().copied().chain([IRON_ORE, IRON_ORE, GOLD_ORE]).filter(|id| Some(*id) != own).collect();
+    pool[(mix64(hash ^ 0xC0BE) % pool.len() as u64) as usize]
+}
+
 /// Exclusive resource native to a class (crystal body), if any.
 fn palette_core_of(class: u8) -> Option<u16> {
     let body = palette(Kind::CrystalCluster, class, 0).body;

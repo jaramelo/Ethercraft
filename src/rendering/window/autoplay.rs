@@ -158,6 +158,7 @@ impl Autoplay {
         game.inventory_open = false;
         game.journal_open = false;
         game.open_book = None;
+        game.core_open = false;
         game.controls_open = false;
         game.first_person = true;
         if game.mode != Mode::Foot || game.transfer.is_some() {

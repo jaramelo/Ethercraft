@@ -130,7 +130,8 @@ fn place(item: &ItemDef) -> (usize, &'static str) {
             FOOD,
             match id {
                 590..=595 | 750..=785 => "Colheitas",
-                550 | 551 | 556 | 557 | 569 | 931 | crate::comfort::FISH => "Naturais e crus",
+                _ if crate::orchard::fruit_of(id).is_some() => "Colheitas",
+                550 | 551 | 556 | 557 | 569 | 931 | crate::orchard::SYRUP | crate::comfort::FISH => "Naturais e crus",
                 952..=956 => "Receitas dos povos",
                 _ if starts(&["Suco", "Chá", "Café", "Hidromel"]) => "Bebidas",
                 _ => "Pratos",
@@ -141,6 +142,7 @@ fn place(item: &ItemDef) -> (usize, &'static str) {
             let lineage = crate::universe::food_plants::seed_slot(id).map_or(0, |s| usize::from(s) % 6);
             (FARM, TABS[FARM].shelves[1 + lineage])
         }
+        "Ciência" => (MACHINES, "Estações de trabalho"),
         "Agricultura" | "Vegetação" => (FARM, "Mudas e canteiros"),
         "Coleta" => (MATERIALS, "Coleta de campo"),
         "Recursos" => (MATERIALS, "Recursos brutos"),

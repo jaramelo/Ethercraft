@@ -113,7 +113,7 @@ impl Diagnostics {
                     eprintln!("[SURFACE] context={:?}", crate::universe::planet_context::get(seed));
                     eprintln!("[SURFACE] founder={:?}", crate::universe::seed_world::founder(seed));
                     let biome = game.generator.biome_at(crate::core::math::Vec3d::new(game.astronaut.x, game.astronaut.y, game.astronaut.z));
-                    for niche in 0..5 {
+                    for niche in 0..crate::universe::wildlife::land_niches(seed) {
                         let a = crate::universe::species::fauna(seed, biome, niche);
                         eprintln!("[SURFACE] fauna {niche}: {} {:?} · {}", a.name, a.body, a.taxon.summary());
                     }
@@ -298,6 +298,22 @@ impl Diagnostics {
                 if let Some(yaw) = angle("AETHER_SHOT_YAW") {
                     game.yaw = yaw;
                 }
+                // AETHER_SHOT_SUN=<elevation>: a low sun, seen head on.
+                if let Some(height) = angle("AETHER_SHOT_SUN") {
+                    let at = game.astronaut.to_array();
+                    let mut best = (f64::MAX, 0.0);
+                    for i in 0..720 {
+                        let f = i as f64 / 720.0;
+                        game.environment.set_day_fraction(f, at);
+                        let miss = (game.environment.sun_elevation(at) - height).abs();
+                        if miss < best.0 {
+                            best = (miss, f);
+                        }
+                    }
+                    game.environment.set_day_fraction(best.1, at);
+                    let (sun, (east, _, north)) = (game.environment.sun_direction(), game.render_basis());
+                    game.yaw = sun.dot(east).atan2(sun.dot(north)) + angle("AETHER_SHOT_YAW").unwrap_or(0.0);
+                }
                 return;
             }
         }
@@ -444,10 +460,36 @@ impl Diagnostics {
                                     best = Some((site.center, 1.0));
                                     break;
                                 }
+                            } else if kind == "arbor" {
+                                // The densest stand of a v14 lineage (AETHER_ARBOR=<id> picks one).
+                                let kelvin = crate::universe::planet::Planet::atmosphere_from_seed(game.planet.seed).surface_temperature_k;
+                                let c = crate::universe::ecology::community(&game.generator, game.planet.radius_m, home);
+                                let want = std::env::var("AETHER_ARBOR").ok().and_then(|v| v.parse::<usize>().ok());
+                                let id = crate::universe::arbor::at(game.planet.seed, kelvin, c.kind.is_damp(), home, 1);
+                                if id.is_some_and(|id| want.is_none_or(|w| w == id)) && best.map_or(true, |(_, score)| c.trees > score) {
+                                    eprintln!("[WORLDGEN] stand of {} {:?} trees {:.2}", crate::universe::arbor::ARBORS[id.unwrap()].latin, c.kind, c.trees);
+                                    best = Some((home, c.trees));
+                                }
                             } else if kind == "meadow" {
                                 let tufts = crate::universe::ground_cover::discover(game.planet.seed, game.planet.radius_m, home).iter().filter(|p| p.species.is_some()).count() as f64;
                                 if best.map_or(true, |(_, most)| tufts > most) { best = Some((home, tufts)); }
                                 if tufts > 2500.0 { break; }
+                            } else if kind == "shore" {
+                                // Open liquid water two to six metres deep.
+                                let side = d.cross(DVec3::Z).normalize();
+                                let other = d.cross(side);
+                                let water = (0..320).map(|k| {
+                                    let (a, r) = (f64::from(k % 8) * std::f64::consts::FRAC_PI_4, f64::from(k / 8 + 1) * 12.0);
+                                    (home + (side * a.cos() + other * a.sin()) * r).normalize()
+                                }).find(|p| {
+                                    let column = game.generator.column(crate::core::math::Vec3d::new(p.x, p.y, p.z), game.planet.radius_m);
+                                    column.liquid().is_some_and(|(id, level)| id == 270 && (2.0..6.0).contains(&(level - column.ground())))
+                                });
+                                if let Some(p) = water {
+                                    mineral_offset = 32.0;
+                                    best = Some((p * surface, 1.0));
+                                    break;
+                                }
                             } else if kind == "stream" {
                                 if let Some(site) = crate::universe::hydrology::survey(&game.generator, game.planet.radius_m, home).into_iter().last() {
                                     mineral_offset = 32.0;
@@ -605,7 +647,7 @@ impl Diagnostics {
                             }
                         }
                     }
-                    if let Some(center) = self.smoke_hull_anchor.filter(|_| matches!(std::env::var("AETHER_WORLDGEN_SCENE").as_deref(), Ok("city" | "ruin" | "stream" | "meadow"))) {
+                    if let Some(center) = self.smoke_hull_anchor.filter(|_| matches!(std::env::var("AETHER_WORLDGEN_SCENE").as_deref(), Ok("city" | "ruin" | "stream" | "shore" | "meadow"))) {
                         // Clear of the hull, still facing the subject.
                         let d = (game.astronaut + (center - game.astronaut).normalize() * 12.0).normalize();
                         let ground = game.generator.exterior_radius(crate::core::math::Vec3d::new(d.x, d.y, d.z), game.planet.radius_m);

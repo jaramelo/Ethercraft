@@ -1762,6 +1762,9 @@ impl BiomeGenerator {
             // Stable temperate fallback for the degenerate planet center.
             return Biome::from_surface_id(5).expect("legacy temperate biome in catalog");
         }
+        if super::twilight::locked(self.seed) {
+            return super::twilight::biome(self.seed, position);
+        }
         // Scale with the planet, on the unit sphere, so regions stay continental
         // at any radius and one radial column always has a single biome.
         let d = Vec3d::new(

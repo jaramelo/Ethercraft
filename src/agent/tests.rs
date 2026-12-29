@@ -312,7 +312,7 @@ fn far_ring_cost() {
     for i in 0..3 {
         let at = game.astronaut + game.astronaut.normalize().any_orthonormal_vector() * (f64::from(i) * 16.0);
         let start = std::time::Instant::now();
-        let mesh = crate::rendering::scene::far_terrain(&game.generator, game.planet.radius_m, at, at, game.basis(), &std::collections::HashMap::new(), &registry);
+        let mesh = crate::rendering::scene::far_silhouettes(&game.generator, game.planet.radius_m, at, &std::collections::HashMap::new(), &registry);
         eprintln!("[FAR] build {:.0} ms, {} indices", start.elapsed().as_secs_f64() * 1000.0, mesh.indices.len());
     }
 }

@@ -25,6 +25,7 @@ pub fn smelt(id: u16) -> Option<u16> {
         tools::TIN_LUMP => tools::TIN_INGOT,
         tools::GOLD_LUMP => tools::GOLD_INGOT,
         tools::FRUIT => tools::ROAST,
+        _ if crate::orchard::fruit_of(id).is_some() => tools::ROAST,
         tools::EGG => tools::COOKED_EGG,
         tools::MEAT => tools::COOKED_MEAT,
         crate::comfort::FISH => crate::comfort::GRILLED_FISH,
@@ -41,7 +42,9 @@ pub fn burn_seconds(id: u16) -> f64 {
     match id {
         tools::RTG_CELL => 120.0,
         tools::COAL_LUMP => 60.0,
+        crate::comfort::FLASK_METHANE => 90.0,
         130 | crate::voxel::block::PLANKS => 15.0,
+        _ if crate::orchard::heartwood(id).is_some() => crate::orchard::heartwood(id).map_or(0.0, |w| w.burn_s),
         _ if family_of(id) == Some(Family::Carbon) => 20.0,
         _ => 0.0,
     }
@@ -57,6 +60,7 @@ pub fn process_temperature(id: u16) -> f64 {
         tools::TIN_LUMP => 800.0,
         tools::GOLD_LUMP => 1350.0,
         tools::FRUIT | tools::MEAT | crate::comfort::FISH | tools::EGG | 590..=595 => 450.0,
+        _ if crate::orchard::fruit_of(id).is_some() => 450.0,
         // Boiling point at one atmosphere: the steam is condensed clean.
         _ if family_of(id) == Some(Family::Ice) => 373.0,
         _ => f64::INFINITY,

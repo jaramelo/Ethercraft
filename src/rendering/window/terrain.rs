@@ -48,15 +48,16 @@ impl Viewport {
     /// Non-voxel objects follow the terrain frame; nothing exists at altitude.
     pub(super) fn service_props(&mut self, game: &mut Game, chunks: &ChunkStreamer) {
         let anchor = game.stream_position();
-        let terrain: crate::rendering::terrain_jobs::Snapshot = chunks
-            .chunks
-            .iter()
-            .filter(|(pos, _)| {
+        let around = || {
+            chunks.chunks.iter().filter(|(pos, _)| {
                 chunks.grid.chunk_center(**pos).distance_squared(anchor) < 90.0_f64.powi(2)
             })
-            .map(|(pos, chunk)| (*pos, chunk.clone()))
-            .collect();
-        let terrain_version = terrain.keys().fold(0, |hash, pos| {
+        };
+        // Most frames change nothing: the version alone tells.
+        let snapshot = || -> crate::rendering::terrain_jobs::Snapshot {
+            around().map(|(pos, chunk)| (*pos, chunk.clone())).collect()
+        };
+        let terrain_version = around().fold(0, |hash, (pos, _)| {
             hash ^ crate::core::seed::spatial_seed(
                 chunks.content_version(*pos),
                 0x434f_5645,
@@ -67,20 +68,29 @@ impl Viewport {
         });
         let cover_state = (terrain_version, game.cover_version());
         if self.cover_state != cover_state {
+            let terrain = snapshot();
+            let shown = game.nearby_props.len();
             game.nearby_props.retain(|p| {
                 p.cutout == crate::universe::props::SOLID_PROP || crate::rendering::prop_field::supported(p, chunks.grid, &terrain)
             });
-            let mesh = crate::rendering::ground_cover::mesh(
-                &game.nearby_props,
-                &game.harvested,
-                &game.sprouts(),
-                self.origin,
-                self.basis,
-            );
-            self.ground_cover = self
-                .mesh_arena
-                .upload(&self.queue, &mesh)
-                .unwrap_or_else(TerrainGpuMesh::empty);
+            // New land that took nothing away leaves the mesh as it is.
+            if game.nearby_props.len() != shown
+                || self.cover_state.1 != cover_state.1
+                || self.cover_origin != self.origin
+            {
+                let mesh = crate::rendering::ground_cover::mesh(
+                    &game.nearby_props,
+                    &game.harvested,
+                    &game.sprouts(),
+                    self.origin,
+                    self.basis,
+                );
+                self.ground_cover = self
+                    .mesh_arena
+                    .upload(&self.queue, &mesh)
+                    .unwrap_or_else(TerrainGpuMesh::empty);
+                self.cover_origin = self.origin;
+            }
             self.cover_state = cover_state;
         }
         while let Some(result) = self.prop_field.ready() {
@@ -109,25 +119,38 @@ impl Viewport {
             // current one next frame. Waiting for an exact match left the
             // ground bare for as long as chunks kept arriving.
             self.cover_state = (result.terrain_version, result.cover_version);
+            self.cover_origin = result.origin;
             self.hot_springs = result.springs;
         }
         if game.altitude() < 180.0 {
-            self.prop_field.request(crate::rendering::prop_field::PropRequest {
-                terrain,
+            let center = crate::universe::props::site_key(anchor);
+            let key = (center, game.planet.seed, self.origin, game.cover_version(), terrain_version);
+            self.prop_field.request(key, || crate::rendering::prop_field::PropRequest {
+                terrain: snapshot(),
                 terrain_version,
                 planet: game.planet.seed,
                 radius: game.planet.radius_m,
-                center: crate::universe::props::site_key(game.stream_position()),
+                center,
                 origin: self.origin,
                 basis: self.basis,
                 harvested: game.harvested.clone(),
                 sprouts: game.sprouts(),
                 cover_version: game.cover_version(),
+                year: game.world_year(),
+                bloom: game.bloom_share(),
+                sown: game.storms.sown.clone(),
+                shine: game.storms.glow,
+                tended: game.restoration.care.clone(),
+                sick: game.unwell(),
+                fields: game.feral.fields.clone(),
+                held: game.held_woods(),
+                stands: game.groves.stands.clone(),
+                greens: game.restoration.greens.clone(),
             });
         }
     }
 
-    pub(super) fn service_terrain(&mut self, chunks: &ChunkStreamer, game: &Game) {
+    pub(super) fn service_terrain(&mut self, chunks: &mut ChunkStreamer, game: &Game) {
         use crate::rendering::terrain_jobs::{neighborhood, MeshJob};
         // In the mothership the camera is 250 km above the streamed ground.
         // Anchoring f32 render space there made every hull vertex jitter by
@@ -152,18 +175,13 @@ impl Viewport {
             self.terrain_jobs.set_epoch(self.mesh_epoch);
             self.mesh_pending.clear();
             self.far_pending = false;
-            self.far_pending_owners.clear();
             self.far_dirty = true;
-            self.farfield = TerrainGpuMesh::empty();
+            self.mask_dirty = true;
         }
-        // Keep evicted GPU geometry until a replacement far ring covers it.
-        // Dropping it when CPU data is evicted exposes the old ring's holes.
-        if self
-            .terrain
-            .keys()
-            .any(|pos| !chunks.chunks.contains_key(pos))
-        {
-            self.far_dirty = true;
+        let held = self.terrain.len();
+        self.terrain.retain(|pos, _| chunks.chunks.contains_key(pos));
+        if self.terrain.len() != held {
+            (self.far_dirty, self.mask_dirty) = (true, true);
         }
         let upload_start = Instant::now();
         let mut uploaded_bytes = 0usize;
@@ -179,11 +197,9 @@ impl Viewport {
             }
             if let Some(pos) = result.pos {
                 self.mesh_pending.remove(&pos);
-                // An edit may invalidate a worker result while it is queued.
-                // Never upload that old geometry merely to replace it again.
-                if result.version != chunks.mesh_version(pos) {
-                    continue;
-                }
+                // Shown even when a neighbour arrived meanwhile: it is newer than
+                // what is on screen, and its old version keeps the chunk queued
+                // for a remesh. Dropping it left busy areas without terrain.
                 if chunks.chunks.contains_key(&pos) {
                     uploaded_bytes += result.mesh.vertices.len()
                         * std::mem::size_of::<VoxelVertex>()
@@ -196,6 +212,7 @@ impl Viewport {
                         if !self.terrain.contains_key(&pos) {
                             self.far_dirty = true;
                         }
+                        self.mask_dirty = true;
                         let liquid = self
                             .mesh_arena
                             .upload(&self.queue, &result.liquid)
@@ -206,14 +223,9 @@ impl Viewport {
                 }
             } else {
                 self.far_pending = false;
-                self.far_anchor = result.anchor;
                 self.far_updated = Instant::now();
-                if let Some(mesh) = self.mesh_arena.upload(&self.queue, &result.mesh) {
-                    self.farfield = mesh;
-                    self.terrain.retain(|pos, _| {
-                        chunks.chunks.contains_key(pos) || self.far_pending_owners.contains(pos)
-                    });
-                }
+                self.far_anchor = result.anchor;
+                self.horizon.show_silhouettes(&self.queue, &result.mesh, result.anchor);
             }
         }
         let upload_ms = upload_start.elapsed().as_secs_f64() * 1000.0;
@@ -224,11 +236,12 @@ impl Viewport {
             if LAST.swap(now, Relaxed) != now && now % 2 == 0 {
                 let (ok, failed, empty) = mesh_counts();
                 eprintln!(
-                    "[MESH TRACE] chunks={} terrain={} pending={} far_pending={} far_idx={} uploads ok={ok} failed={failed} empty={empty} epoch={}",
-                    chunks.chunks.len(), self.terrain.len(), self.mesh_pending.len(), self.far_pending, self.farfield.count, self.mesh_epoch
+                    "[MESH TRACE] chunks={} terrain={} pending={} far_pending={} horizon={:?} uploads ok={ok} failed={failed} empty={empty} epoch={}",
+                    chunks.chunks.len(), self.terrain.len(), self.mesh_pending.len(), self.far_pending, self.horizon.stats(), self.mesh_epoch
                 );
             }
         }
+        self.service_horizon(chunks, game);
         let mut dirty = Vec::new();
         self.refresh_farfield(game, chunks);
         for &pos in chunks.chunks.keys() {
@@ -274,7 +287,22 @@ impl Viewport {
         }
     }
 
-    /// Rebuild the macro-column far ring (heavier: ~700 surface SDF samples).
+    /// Pages the distant land; nothing of it is seen from orbit or the cabin.
+    fn service_horizon(&mut self, chunks: &mut ChunkStreamer, game: &Game) {
+        let (planet, radius, eye) = (game.planet.seed, game.planet.radius_m, game.position());
+        self.horizon.touch(chunks.edited.drain());
+        if game.mode == Mode::Mothership || game.orbit_view || matches!(game.planet.class().id, 41 | 42) {
+            return;
+        }
+        self.horizon.service(&self.queue, planet, radius, eye, chunks.store.as_ref(), !self.mesh_pending.is_empty());
+        if self.mask_dirty {
+            self.mask_dirty = false;
+            let waiting = chunks.chunks.keys().filter(|pos| !self.terrain.contains_key(pos)).copied();
+            self.horizon.mask(eye, self.terrain.iter().map(|(pos, (_, _, mesh, liquid))| (*pos, mesh.is_empty() && liquid.is_empty())), waiting);
+        }
+    }
+
+    /// Rebuild the silhouettes of what towers over the distant land.
     pub(super) fn rebuild_farfield(&mut self, game: &Game, chunks: &ChunkStreamer) {
         // Watchdog: a far build that never comes back must not freeze the
         // ring forever; after 20 s a fresh job is queued behind it.
@@ -291,7 +319,6 @@ impl Viewport {
             .filter(|(pos, _)| self.terrain.contains_key(pos))
             .map(|(&pos, data)| (pos, data.clone()))
             .collect();
-        let owners = rendered.keys().copied().collect();
         let job = crate::rendering::terrain_jobs::MeshJob {
             epoch: self.mesh_epoch,
             version: 0,
@@ -305,15 +332,14 @@ impl Viewport {
             radius: game.planet.radius_m,
         };
         if self.terrain_jobs.submit(job) {
-            self.far_pending_owners = owners;
             self.far_pending = true;
             self.far_submitted = Instant::now();
             self.far_dirty = false;
         }
     }
 
-    /// Pages the far ring to a new anchor once the player walked/flowed half a
-    /// macro cell; in the analytic band the orbit globe takes over entirely.
+    /// Looks for silhouettes again as the player moves; in the analytic band
+    /// the orbit globe takes over entirely.
     pub(super) fn refresh_farfield(&mut self, game: &Game, chunks: &ChunkStreamer) {
         // The surface ring is invisible from the mothership cabin and the
         // scaled orbital camera (Analytic band, below). Low ship flight
@@ -325,8 +351,8 @@ impl Viewport {
         if lod::band(altitude) == LodBand::Analytic {
             return;
         }
-        if (self.far_dirty || self.far_anchor.distance(game.position()) >= 16.0)
-            && self.far_updated.elapsed() >= Duration::from_millis(350)
+        if (self.far_dirty || self.far_anchor.distance(game.position()) >= 48.0)
+            && self.far_updated.elapsed() >= Duration::from_secs(1)
         {
             self.rebuild_farfield(game, chunks);
         }
@@ -376,6 +402,13 @@ impl Viewport {
         }
         self.rain_shelter = (center, covered);
         self.leaf_canopy = canopy;
+        use crate::universe::arbor_life::{stage, standing, Stage, LIVES};
+        let day = game.environment.time_s / game.environment.day_period_s().max(1.0);
+        self.petals = canopy.iter().any(|(h, _)| *h > 0.0)
+            .then(|| standing(&game.generator, game.planet.radius_m, game.astronaut))
+            .flatten()
+            .filter(|id| stage(*id, game.planet.seed, game.astronaut.normalize_or_zero(), day) == Stage::Flower)
+            .map(|id| LIVES[id].petal.color());
     }
 
     pub(super) fn update_camera_clearance(&mut self, chunks: &ChunkStreamer, game: &Game, dt: f64) {

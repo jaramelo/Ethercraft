@@ -41,10 +41,10 @@ impl Line {
 /// Chance (percent) that a scrap adds a layer to the bin.
 fn compost_chance(id: u16) -> Option<u64> {
     use crate::tools as t;
-    if crate::universe::food_plants::seed_slot(id).is_some() || matches!(id, t::SAPLING | 131 | 132 | crate::items::HARVEST_BASE) {
+    if crate::universe::food_plants::seed_slot(id).is_some() || crate::orchard::sapling_slot(id).is_some() || matches!(id, 131 | 132 | crate::items::HARVEST_BASE) {
         return Some(30);
     }
-    if matches!(id, t::FRUIT | t::MUSHROOM | t::ROAST) || (590..=595).contains(&crate::cuisine::base_produce(id)) {
+    if matches!(id, t::FRUIT | t::MUSHROOM | t::ROAST) || (590..=595).contains(&crate::cuisine::base_produce(id)) || crate::orchard::fruit_of(id).is_some() {
         return Some(65);
     }
     if id == crate::cuisine::BREAD {
@@ -86,7 +86,8 @@ impl Game {
         let rich = (0..50).all(|i| at(spot + a * f64::from(i % 5 - 2) + b * f64::from(i / 5 % 5 - 2) - up * (0.3 + f64::from(i / 25))).id == 270);
         let roofed = (2..24).any(|h| at(spot + up * f64::from(h)).is_solid());
         let rain = self.environment.weather == crate::simulation::environment::Weather::Rain;
-        let slow = if roofed { 2.0 } else if rain { 0.8 } else { 1.0 };
+        let tide = if self.giant_moon() { 0.55 } else { 1.0 };
+        let slow = if roofed { 2.0 } else if rain { 0.8 } else { 1.0 } * tide * if self.air.falling() { 0.65 } else { 1.0 };
         let mut line = Line { at: spot, wait: 0.0, bite: 0.0, rich, slow, casts: self.environment.time_s.to_bits() };
         line.rest();
         self.splash(spot, 0.5);
@@ -144,14 +145,15 @@ impl Game {
             }
             r if alive && r < 90 => {
                 let biome = self.generator.biome_at(to_core(line.at));
-                (FISH, crate::universe::species::aquatic(self.planet.seed, biome, pick(4) as u8).name)
+                (FISH, crate::universe::species::aquatic(self.planet.seed, biome, pick(u64::from(crate::universe::wildlife::sea_niches(self.planet.seed))) as u8).name)
             }
             _ => {
                 let id = [HARVEST_BASE, HARVEST_BASE + 4, crate::voxel::block::PLANKS, tools::COAL_LUMP][pick(4) as usize];
                 (id, crate::items::definition(id).map_or_else(String::new, |d| d.name))
             }
         };
-        self.drops.spawn(id, 1, self.feet() + self.astronaut.normalize() * 0.6, DVec3::ZERO);
+        let count = if id == FISH && self.giant_moon() { 2 } else { 1 };
+        self.drops.spawn(id, count, self.feet() + self.astronaut.normalize() * 0.6, DVec3::ZERO);
         self.splash(line.at, 0.7);
         self.sounds.push(crate::audio::Sfx::Pickup);
         self.progress.xp += 3;
@@ -185,7 +187,7 @@ impl Game {
     /// Fertiliser on a young crop: one stage at once.
     pub fn fertilize(&mut self, cell: Cell, voxel: Voxel, chunks: &mut ChunkStreamer) -> bool {
         use crate::voxel::block::{CROP, SAPLING_ORIENTATION};
-        if voxel.id != CROP || !self.holds(FERTILIZER) || voxel.state_data >= 3 {
+        if voxel.id != CROP || !self.holds(FERTILIZER) || voxel.state_data >= 3 && voxel.orientation != SAPLING_ORIENTATION {
             return false;
         }
         let key = self.station_key(cell);

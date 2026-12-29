@@ -37,11 +37,25 @@ pub fn oxygen_pa(planet: &Planet) -> f64 {
     air.surface_pressure_pa * air.oxygen_fraction
 }
 
+/// Can the air be breathed, and does it eat metal?
+pub fn air_verdict(planet: &Planet) -> &'static str {
+    let acid = crate::simulation::environment::planet_hazards(planet)[4] >= 2;
+    match (oxygen_pa(planet) >= BREATHABLE_PA, acid) {
+        (true, false) => "Respirável: dá para comer de capacete aberto sem gastar O₂.",
+        (true, true) => "Tem oxigênio, mas corrói metal: a ferramenta gasta mais rápido.",
+        (false, false) => "Não dá para respirar.",
+        (false, true) => "Não dá para respirar, e corrói metal: a ferramenta gasta mais rápido.",
+    }
+}
+
 /// The planet's own rules, in the player's words.
 pub fn rules(planet: &Planet) -> Vec<String> {
     let g = planet.surface_gravity_m_s2 / movement::EARTH_G;
     let oxygen = oxygen_pa(planet);
     let mut out = Vec::new();
+    if crate::universe::twilight::locked(planet.seed) {
+        out.push("Presa à estrela pela maré: um lado sempre queima, o outro sempre congela, e só a faixa entre os dois é amena.".into());
+    }
     if g < LOOSE_HOLDS_G {
         out.push("Gravidade mínima: pulo muito alto, golpes jogam longe e areia não cai.".into());
     } else if g < 0.8 {

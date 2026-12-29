@@ -1,10 +1,10 @@
-//! Exobiology in play: what the 216 phyla do to the astronaut, the scanner,
+//! Exobiology in play: what the phyla do to the astronaut, the scanner,
 //! climbing and riding titans, their marks on the ground and their yields.
 use super::*;
 use crate::{
     biomatter,
     simulation::{
-        exobio::{Edit, Senses, State, Voice},
+        exobio::{Edit, Senses, State, Voice, HOLLOW, OPEN},
         titans::{Contact, Titan, Worm, WormEvent, WormState, TERRITORY_M},
     },
     universe::{
@@ -75,6 +75,7 @@ impl Game {
             war_ruin_density: match ruin { d if d < 140.0 => 1.0, d if d < 450.0 => 0.35, _ => 0.0 },
             seismic_activity: if tectonics::eruption(seed, at, radius, day).is_some() { 1.0 } else if air.surface_temperature_k > 420.0 { 0.7 } else { 0.35 },
             living: self.environment.living,
+            known: crate::universe::exobio::known(seed),
             place: Place {
                 underground,
                 depth: sea.map_or(0.0, |s| (s - floor).max(0.0)) as f32,
@@ -109,11 +110,13 @@ impl Game {
             eye: self.eye_position(),
             look: self.forward_direction(),
             vibration,
+            noise: if self.shot_rings > 0.0 && self.mode == Mode::Foot { 90.0 } else { vibration * crate::simulation::exobio::CARRY_M },
             crouched: self.crouched,
             charge: self.environment.battery / 100.0,
             peaceful: self.mode != Mode::Foot || self.inventory.creative && !self.creative_mobs,
             night: self.environment.daylight < 0.15,
             storm: matches!(self.environment.weather, W::ElectricStorm | W::IonStorm | W::DustStorm | W::CryoBlizzard),
+            wind: self.air.felt(),
             rod: None,
             gravity: self.player_gravity(),
         }
@@ -152,15 +155,26 @@ impl Game {
         }
         // QA scenery captures must not be walked over.
         if std::env::var_os("AETHER_VISUAL_CLEAR").is_none() {
-            exo.populate(dt, self.planet.seed, radius, &s, underground, |d| {
-                let from = if underground { s.player.length() + 2.0 } else { self.generator.surface_radius(to_core(d), radius) + 2.0 };
+            // Deep down it is always the same hour, whatever the sky does.
+            let sheltered = underground && crate::universe::formation::v14(self.planet.seed);
+            let hour = Senses { night: s.night && !sheltered, storm: s.storm && !sheltered, wind: if underground { DVec3::ZERO } else { s.wind }, ..s };
+            exo.populate(dt, self.planet.seed, radius, &hour, underground, if sheltered { &HOLLOW } else { &OPEN }, |d| {
+                let level = s.player.length() + 2.0;
+                let from = if sheltered {
+                    // The gallery rarely runs level: look a little up and down.
+                    [0.0, -5.0, 5.0, -10.0, 10.0].into_iter().map(|h| level + h).find(|r| loaded(d * *r) && !solid(d * *r) && !solid(d * (*r - 1.0)))?
+                } else if underground {
+                    level
+                } else {
+                    self.generator.surface_radius(to_core(d), radius) + 2.0
+                };
                 if !loaded(d * (from - 2.5)) || underground && solid(d * from) {
                     return None;
                 }
                 let at = d * stream.ground_below(d, from, &self.generator, radius);
                 let context = self.exo_context(at, underground);
                 (!solid(at + d * 0.6)).then_some((at, context))
-            });
+            }, |hash, rooted, at, context| self.nest_resident(hash, rooted, at).or_else(|| self.refuge_resident(hash, rooted, at, context)).or_else(|| self.cave_resident(hash, rooted, at, context)));
         }
         exo.see_lamps(dt, s.player, |p| {
             // Beyond loaded ground the generator would be asked cell by cell.
@@ -214,6 +228,50 @@ impl Game {
         }
         self.tick_signals(stream);
         self.scan(dt);
+    }
+
+    pub(super) fn tick_flocks(&mut self, dt: f64) {
+        self.shot_rings = (self.shot_rings - dt).max(0.0);
+        if self.mode != Mode::Foot {
+            self.flocks = Default::default();
+            return;
+        }
+        let s = self.senses();
+        let radius = self.planet.radius_m;
+        let sea = self.generator.sea().map_or(0.0, |(_, level)| radius + level);
+        let sky = crate::simulation::flocks::Sky {
+            player: s.player,
+            seed: self.planet.seed,
+            open: self.environment.living && !s.night && !s.storm && self.planet.atmosphere().surface_pressure_pa > 20_000.0,
+            noises: std::iter::once((s.player, s.noise)).chain(self.exo.prey.iter().map(|p| (p.at, p.vibration * crate::simulation::exobio::CARRY_M))).chain(self.sensors.shakes().then_some((s.player, 250.0))).collect(),
+            pole: self.magnetism.lode.as_ref().map(|l| l.base).filter(|b| b.distance(s.player) < 220.0).or_else(|| self.ark_roost()),
+            wind: self.air.wind,
+            low: self.air.falling(),
+        };
+        self.flocks.tick(dt, &sky, |p| self.generator.surface_radius(to_core(p), radius).max(sea));
+    }
+
+    pub(super) fn tick_flutter(&mut self, dt: f64, stream: &ChunkStreamer) {
+        if self.mode != Mode::Foot {
+            self.flutter = Default::default();
+            return;
+        }
+        let s = self.senses();
+        let (generator, radius) = (&self.generator, self.planet.radius_m);
+        let open = self.environment.living && !s.night && !s.storm && self.planet.atmosphere().surface_pressure_pa > 20_000.0 && !self.air.strong();
+        self.flutter.tick(dt, s.player, self.planet.seed, open, |p| {
+            let up = p.normalize();
+            let bed = stream.ground_below(up, p.length() + 2.0, generator, radius);
+            // The air chunk may be absent; the ground must be there.
+            if !stream.chunks.contains_key(&stream.grid.chunk(up * (bed - 0.2))) {
+                return None;
+            }
+            let mut r = bed;
+            while r < bed + 30.0 && stream.voxel_at(up * (r + 0.3), generator, radius).is_liquid() {
+                r += 0.5;
+            }
+            Some((r, r > bed))
+        });
     }
 
     fn hear(&mut self, clips: &'static [crate::audio::mix::Clip], volume: f32, at: DVec3, range: f64) {
@@ -543,6 +601,9 @@ impl Game {
     }
 
     pub(super) fn wound_life(&mut self, i: usize, damage: f64) {
+        if self.creature_spared(i) {
+            return self.hunt_refused(self.exo.creatures[i].center());
+        }
         let eye = self.eye_position();
         let at = self.exo.creatures[i].center();
         let up = at.normalize();
@@ -551,6 +612,8 @@ impl Game {
         self.hitstop = 0.045;
         self.camera_kick = (self.camera_kick + 0.5).min(1.0);
         self.burst(at, [0.86, 0.52, 0.34]);
+        // Whoever read its tissue knows where it hurts.
+        let damage = damage * if self.lab_phylum(self.exo.creatures[i].id) { 1.2 } else { 1.0 };
         let c = &mut self.exo.creatures[i];
         if c.phylum().quirk() == Some(Quirk::Charged) {
             self.environment.battery = (self.environment.battery + 8.0).min(100.0);
@@ -566,6 +629,9 @@ impl Game {
 
     /// Loot of a slain creature; returns the experience.
     pub(crate) fn fell_creature(&mut self, dead: &crate::simulation::exobio::Creature) -> u32 {
+        self.record_cave_kill(dead);
+        self.record_nest_kill(dead);
+        self.record_refuge_kill(dead);
         let p = dead.phylum();
         let at = dead.center();
         let up = at.normalize();
@@ -648,7 +714,7 @@ impl Game {
             let xp = match life::profile(id, 0).scale_tier { life::LifeScaleTier::TitanMegastructure => 80, life::LifeScaleTier::ApexCreature => 30, _ => 15 };
             self.progress.xp += xp;
             self.sounds.push(crate::audio::Sfx::Confirm);
-            self.chat.print(format!("Filo catalogado: {} ({}) · {} de {} · +{xp} XP", p.name, p.latin, self.progress.phyla.len(), life::COUNT));
+            self.chat.print(format!("Filo catalogado: {} ({}) · {} de {} · +{xp} XP", p.name, p.latin, self.progress.phyla.len(), life::known(self.planet.seed)));
         }
     }
 
@@ -731,11 +797,18 @@ impl Game {
         changed
     }
 
-    fn natural(&self, chunks: &ChunkStreamer, p: DVec3) -> Option<Voxel> {
+    pub(super) fn natural(&self, chunks: &ChunkStreamer, p: DVec3) -> Option<Voxel> {
         let radius = self.planet.radius_m;
         let v = chunks.voxel_at(p, &self.generator, radius);
         // The generator fills cells from their centre, so compare there.
         let (pos, [x, y, z]) = chunks.grid.cell(p);
+        // Moss takes the place of the ground in the woods: wild, unless it is
+        // among the changes that somebody made.
+        if v.id == crate::simulation::block_ticks::MOSS {
+            let index = crate::voxel::chunk::ChunkData::index(x.into(), y.into(), z.into()) as u16;
+            let wild = chunks.store.as_ref().is_some_and(|store| store.load(self.planet.seed, pos).is_ok_and(|edits| !edits.contains_key(&index)));
+            return (chunks.store.is_none() || wild).then_some(v);
+        }
         let mid = chunks.grid.chunk_point(pos, f64::from(x) + 0.5, f64::from(y) + 0.5, f64::from(z) + 0.5);
         let made = |q: DVec3| self.generator.sample_voxel(to_core(q), radius);
         // Relief slabs copy the block under them.
@@ -743,7 +816,8 @@ impl Game {
         (slab || v == made(mid)).then_some(v)
     }
 
-    fn dent(&self, chunks: &ChunkStreamer, at: DVec3, radius: f64, depth: f64, cache: Option<u64>, ores: [u16; 3]) -> Vec<(crate::voxel::chunk::ChunkPos, [u8; 3], Voxel)> {
+    /// The hole of a blow; empty where somebody built.
+    pub(super) fn dent(&self, chunks: &ChunkStreamer, at: DVec3, radius: f64, depth: f64, cache: Option<u64>, ores: [u16; 3]) -> Vec<(crate::voxel::chunk::ChunkPos, [u8; 3], Voxel)> {
         let up = at.normalize();
         let (east, north) = crate::universe::v10::frame(up);
         let grid = chunks.grid;
@@ -824,7 +898,8 @@ impl Game {
         }
         *self.exo.coated.entry(key).or_insert(0) += 1;
         let (pos, xyz) = chunks.grid.cell(up * (floor + 0.5));
-        let planted = chunks.edit_many(&[(pos, xyz, Voxel { id: CROP, orientation: SAPLING_ORIENTATION, state_data: 0 })]).unwrap_or(0);
+        let slot = crate::universe::arbor_life::standing(&self.generator, self.planet.radius_m, at).map_or(0, |k| k as u8 + 1);
+        let planted = chunks.edit_many(&[(pos, xyz, Voxel { id: CROP, orientation: SAPLING_ORIENTATION, state_data: slot })]).unwrap_or(0);
         if planted > 0 {
             self.crops.insert((self.planet.seed, pos, xyz), 0.0);
         }
@@ -871,7 +946,7 @@ impl Game {
         match rest {
             "" => {
                 let near: Vec<String> = self.exo.creatures.iter().map(|c| c.phylum().name.to_owned()).collect::<std::collections::BTreeSet<_>>().into_iter().take(8).collect();
-                format!("Catálogo: {} de {} filos. Por perto: {}.", self.progress.phyla.len(), life::COUNT, if near.is_empty() { "nada".into() } else { near.join(", ") })
+                format!("Catálogo: {} de {} filos. Por perto: {}.", self.progress.phyla.len(), life::known(self.planet.seed), if near.is_empty() { "nada".into() } else { near.join(", ") })
             }
             "gigante" => {
                 let slots = megaslots::near(&self.generator, self.planet.radius_m, self.astronaut, 14_000.0);
@@ -1005,7 +1080,7 @@ fn ores(id: Id) -> [u16; 3] {
 fn read(id: Id, context: &ExobiologySpawnContext) -> Reading {
     let p = life::get(id);
     let profile = life::profile(id, life::domain(id, context).unwrap_or(0));
-    let family = life::DOMAINS[usize::from(life::book(id) == life::Book::Apex)][usize::from(profile.domain_id)];
+    let family = life::DOMAINS[usize::from(life::is_apex(id))][usize::from(profile.domain_id)];
     let goods: Vec<String> = p.yields.iter().filter_map(|z| crate::fabrication::element_item(*z)).filter_map(crate::items::definition).map(|d| d.name).take(2).collect();
     Reading {
         profile,

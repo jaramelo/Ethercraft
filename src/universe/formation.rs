@@ -26,64 +26,136 @@ pub const V11: u8 = 11;
 /// Worldgen v12 (marker A37C): v11 plus titan basins, worm tunnels and
 /// world-trees. v11 is frozen from here on.
 pub const V12: u8 = 12;
+/// Worldgen v13 (marker A37D): the land rules of v12 plus the arthropod
+/// phyla (see `exobio::known`). v12 is frozen from here on.
+pub const V13: u8 = 13;
+/// Worldgen v14 (marker A37E): the land of v13 plus the tree lineages of
+/// `arbor`. v13 is frozen from here on.
+pub const V14: u8 = 14;
+/// Worldgen v15 (marker A37F): the land of v14 plus the nests of `builders`.
+/// v14 is frozen from here on.
+pub const V15: u8 = 15;
+/// Worldgen v16 (marker A380): the land of v15 plus the basalt continents of
+/// `resonance`. v15 is frozen from here on.
+pub const V16: u8 = 16;
+/// Worldgen v17 (marker A381): the land of v16, and planets locked by the tide
+/// with their belt of `twilight`. v16 is frozen from here on.
+pub const V17: u8 = 17;
+/// Worldgen v18 (marker A382): the land of v17 plus the abandoned gardens of
+/// `terragarden`. v17 is frozen from here on.
+pub const V18: u8 = 18;
+/// Worldgen v19 (marker A383): the land of v18 plus the hills of ruins of
+/// `tell`. v18 is frozen from here on.
+pub const V19: u8 = 19;
+/// Worldgen v20 (marker A384): the land of v19 plus the magnetic mountains of
+/// `lodestone`. v19 is frozen from here on.
+pub const V20: u8 = 20;
+/// Worldgen v21 (marker A385): the land of v20 plus the fallen arks of `hulk`.
+/// v20 is frozen from here on.
+pub const V21: u8 = 21;
 
 /// Version given to a brand-new universe (saves keep their own). New
-/// universes are v12; `AETHER_WORLDGEN=8`..`11` creates an older one.
+/// universes are v21; `AETHER_WORLDGEN=8`..`20` creates an older one.
 pub fn new_universe_version() -> u8 {
     match std::env::var("AETHER_WORLDGEN").ok().as_deref() {
         Some("8") => VERSION,
         Some("9") => V9,
         Some("10") => V10,
         Some("11") => V11,
-        _ => V12,
+        Some("12") => V12,
+        Some("13") => V13,
+        Some("14") => V14,
+        Some("15") => V15,
+        Some("16") => V16,
+        Some("17") => V17,
+        Some("18") => V18,
+        Some("19") => V19,
+        Some("20") => V20,
+        _ => V21,
     }
 }
 const MARKER: u64 = 0xA376_0000_0000_0000;
 pub const AU: f64 = 149_597_870_700.0;
 
 pub fn modern(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA372..=0xA37C)
+    matches!(seed >> 48, 0xA372..=0xA385)
 }
 pub fn hydrology(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA373..=0xA37C)
+    matches!(seed >> 48, 0xA373..=0xA385)
 }
 pub fn subbiomes(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA374..=0xA37C)
+    matches!(seed >> 48, 0xA374..=0xA385)
 }
 pub fn geology(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA375..=0xA37C)
+    matches!(seed >> 48, 0xA375..=0xA385)
 }
 /// V6 worlds draw their archetype from every thermodynamically compatible
 /// class and carry a curated palette of 40 macro-biomes instead of 4.
 pub fn curated(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA376..=0xA37C)
+    matches!(seed >> 48, 0xA376..=0xA385)
 }
 /// Composed groves, branching canopies and ecological ground dressing.
 /// v8 and v9 worlds inherit every v7 scenic feature.
 pub fn scenic(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA377..=0xA37C)
+    matches!(seed >> 48, 0xA377..=0xA385)
 }
 /// Worldgen v8 features: weighted regime formation, biosphere levels,
 /// mineral ecology. True for v8 **and later** (v9 inherits all of it).
 pub fn v8(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA378..=0xA37C)
+    matches!(seed >> 48, 0xA378..=0xA385)
 }
 /// Worldgen v9 features, true for v9 **and later** (v10 inherits them),
 /// so v8 universes keep generating exactly the same worlds.
 pub fn v9(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA379..=0xA37C)
+    matches!(seed >> 48, 0xA379..=0xA385)
 }
 /// Worldgen v10 **and later**: the single gate for every v10 feature.
 /// See docs/WORLDGEN_V10.md.
 pub fn v10(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA37A..=0xA37C)
+    matches!(seed >> 48, 0xA37A..=0xA385)
 }
 pub fn v11(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA37B | 0xA37C)
+    matches!(seed >> 48, 0xA37B..=0xA385)
 }
-/// Worldgen v12: land shaped for the giants (see `megaslots`).
+/// Worldgen v12 **and later**: land shaped for the giants (see `megaslots`).
 pub fn v12(seed: u64) -> bool {
-    seed >> 48 == 0xA37C
+    matches!(seed >> 48, 0xA37C..=0xA385)
+}
+/// Worldgen v14 **and later**.
+pub fn v14(seed: u64) -> bool {
+    matches!(seed >> 48, 0xA37E..=0xA385)
+}
+/// Worldgen v15 **and later**: colonies that build (see `builders`).
+pub fn v15(seed: u64) -> bool {
+    matches!(seed >> 48, 0xA37F..=0xA385)
+}
+/// Worldgen v16 **and later**: continents of basalt that sing (see `resonance`).
+pub fn v16(seed: u64) -> bool {
+    matches!(seed >> 48, 0xA380..=0xA385)
+}
+/// Worldgen v17 **and later**: worlds of endless twilight (see `twilight`).
+pub fn v17(seed: u64) -> bool {
+    matches!(seed >> 48, 0xA381..=0xA385)
+}
+/// Worldgen v18 **and later**: abandoned gardens (see `terragarden`).
+pub fn v18(seed: u64) -> bool {
+    matches!(seed >> 48, 0xA382..=0xA385)
+}
+/// Worldgen v19 **and later**: hills made of cities (see `tell`).
+pub fn v19(seed: u64) -> bool {
+    matches!(seed >> 48, 0xA383..=0xA385)
+}
+/// Worldgen v20 **and later**: magnetic mountains (see `lodestone`).
+pub fn v20(seed: u64) -> bool {
+    matches!(seed >> 48, 0xA384 | 0xA385)
+}
+/// Worldgen v21: fallen arks (see `hulk`).
+pub fn v21(seed: u64) -> bool {
+    seed >> 48 == 0xA385
+}
+/// Worldgen v13 **and later**.
+pub fn v13(seed: u64) -> bool {
+    matches!(seed >> 48, 0xA37D..=0xA385)
 }
 /// v10: share of a planet's structure sites that are built, drawn once per
 /// planet. About one world in six has none; most are sparse; a few are dense.
@@ -114,7 +186,7 @@ pub fn is_flesh_world(seed: u64) -> bool {
     let Some(cid) = class_id(seed) else {
         return false;
     };
-    if matches!(cid, 1 | 9 | 12 | 41 | 42 | 43) {
+    if matches!(cid, 1 | 9 | 12 | 41 | 42 | 43) || super::twilight::locked(seed) {
         return false;
     }
     let Some(tk) = temperature(seed) else {
@@ -126,7 +198,9 @@ pub fn class_id(seed: u64) -> Option<u8> {
     modern(seed).then_some(((seed >> 40) & 255) as u8)
 }
 pub fn temperature(seed: u64) -> Option<f64> {
-    modern(seed).then_some(((seed >> 28) & 4095) as f64)
+    let orbit_k = modern(seed).then_some(((seed >> 28) & 4095) as f64)?;
+    // A world locked by the tide is measured in its belt.
+    Some(if super::twilight::locked(seed) { super::twilight::belt_k(orbit_k) } else { orbit_k })
 }
 fn encode(seed: u64, class: u8, temperature: f64) -> u64 {
     MARKER
@@ -309,6 +383,55 @@ pub fn planets(seed: u64, star: StarPhysics, starter: bool) -> Vec<Planet> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn v13_keeps_every_older_rule_and_v12_gains_none() {
+        let (old, new) = (0xA37C_0000_0000_0001, 0xA37D_0000_0000_0001);
+        for gate in [modern, hydrology, subbiomes, geology, curated, scenic, v8, v9, v10, v11, v12] {
+            assert!(gate(old) && gate(new));
+        }
+        assert!(v13(new) && !v13(old));
+        let trees = 0xA37E_0000_0000_0001;
+        for gate in [modern, hydrology, subbiomes, geology, curated, scenic, v8, v9, v10, v11, v12, v13] {
+            assert!(gate(trees));
+        }
+        assert!(v14(trees) && !v14(new));
+        let nests = 0xA37F_0000_0000_0001;
+        for gate in [modern, hydrology, subbiomes, geology, curated, scenic, v8, v9, v10, v11, v12, v13, v14] {
+            assert!(gate(nests));
+        }
+        assert!(v15(nests) && !v15(trees));
+        let pipes = 0xA380_0000_0000_0001;
+        for gate in [modern, hydrology, subbiomes, geology, curated, scenic, v8, v9, v10, v11, v12, v13, v14, v15] {
+            assert!(gate(pipes));
+        }
+        assert!(v16(pipes) && !v16(nests));
+        let dusk = 0xA381_0000_0000_0001;
+        for gate in [modern, hydrology, subbiomes, geology, curated, scenic, v8, v9, v10, v11, v12, v13, v14, v15, v16] {
+            assert!(gate(dusk));
+        }
+        assert!(v17(dusk) && !v17(pipes));
+        let gardens = 0xA382_0000_0000_0001;
+        for gate in [modern, hydrology, subbiomes, geology, curated, scenic, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17] {
+            assert!(gate(gardens));
+        }
+        assert!(v18(gardens) && !v18(dusk));
+        let hills = 0xA383_0000_0000_0001;
+        for gate in [modern, hydrology, subbiomes, geology, curated, scenic, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18] {
+            assert!(gate(hills));
+        }
+        assert!(v19(hills) && !v19(gardens));
+        let lodes = 0xA384_0000_0000_0001;
+        for gate in [modern, hydrology, subbiomes, geology, curated, scenic, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19] {
+            assert!(gate(lodes));
+        }
+        assert!(v20(lodes) && !v20(hills));
+        let arks = 0xA385_0000_0000_0001;
+        for gate in [modern, hydrology, subbiomes, geology, curated, scenic, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19, v20] {
+            assert!(gate(arks));
+        }
+        assert!(v21(arks) && !v21(lodes));
+    }
+
     #[test]
     fn v10_planets_draw_their_own_structure_count_and_v9_never_changes() {
         let densities: Vec<f64> = (0..400).map(|i| structure_density(V10_MARKER | i)).collect();

@@ -2,7 +2,7 @@
 //! the other players; commands act on the game.
 use crate::{builder::Op, game::Game, voxel::block::Voxel};
 
-pub const COMMANDS: [&str; 40] = [
+pub const COMMANDS: [&str; 47] = [
     "/help",
     "/give",
     "/peso",
@@ -16,6 +16,13 @@ pub const COMMANDS: [&str; 40] = [
     "/regra",
     "/tp",
     "/filo",
+    "/anos",
+    "/biosfera",
+    "/jardim",
+    "/dna",
+    "/tremor",
+    "/ceu",
+    "/praga",
     "/velocidade",
     "/hotbar",
     "/limpar_inimigos",
@@ -52,7 +59,7 @@ const MAX_LOG: usize = 100;
 const HELP_GROUPS: [(&str, &[&str]); 5] = [
     ("Mundo e jornada", &[
         "/help", "/clear", "/seed", "/coords", "/bioma", "/time", "/clima", "/regra",
-        "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/filo", "/velocidade", "/hotbar",
+        "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/filo", "/anos", "/biosfera", "/jardim", "/dna", "/tremor", "/ceu", "/praga", "/velocidade", "/hotbar",
     ]),
     ("Com amigos", &["/ir", "/expulsar"]),
     ("Itens e mochila", &["/give", "/peso"]),
@@ -291,7 +298,11 @@ fn execute(game: &mut Game, line: &str) -> String {
                 Some(phase) => {
                     let at = game.astronaut.to_array();
                     game.environment.set_day_fraction(phase, at);
-                    "Hora alterada.".into()
+                    if crate::universe::twilight::locked(game.planet.seed) {
+                        "Hora alterada, mas o Sol deste planeta só balança no lugar.".into()
+                    } else {
+                        "Hora alterada.".into()
+                    }
                 }
                 None => "Use: /time dia | crepusculo | noite | 0..1".into(),
             }
@@ -320,6 +331,12 @@ fn execute(game: &mut Game, line: &str) -> String {
                 return no;
             }
             use crate::simulation::environment::Weather as W;
+            match rest {
+                "brilho" => return game.force_storm(crate::universe::livestorm::Cargo::Glow),
+                "sementes" => return game.force_storm(crate::universe::livestorm::Cargo::Seeds),
+                "ima" | "ímã" => return game.force_magnetic_storm(),
+                _ => game.storms.forced = None,
+            }
             let lock = match rest {
                 "limpo" => Some(W::Clear),
                 "chuva" => Some(W::Rain),
@@ -334,7 +351,7 @@ fn execute(game: &mut Game, line: &str) -> String {
                 "ions" | "íons" => Some(W::IonStorm),
                 "auto" => None,
                 _ => {
-                    return "Use: /clima limpo | chuva | neblina | tempestade | neve | geada | poeira | cinzas | acida | metano | ions | auto".into()
+                    return "Use: /clima limpo | chuva | neblina | tempestade | neve | geada | poeira | cinzas | acida | metano | ions | brilho | sementes | auto".into()
                 }
             };
             game.environment.weather_lock = lock;
@@ -369,6 +386,50 @@ fn execute(game: &mut Game, line: &str) -> String {
             }
         }
         "/filo" => game.phylum_command(rest),
+        "/biosfera" => creative_only(game).unwrap_or_else(|| game.stock_dome()),
+        "/jardim" => creative_only(game).unwrap_or_else(|| game.stock_garden()),
+        "/dna" => creative_only(game).unwrap_or_else(|| game.read_all_strands()),
+        "/tremor" => creative_only(game).unwrap_or_else(|| match rest {
+            "" => game.force_quake(5.5),
+            _ => match rest.replace(',', ".").parse::<f64>() {
+                Ok(m) if (3.0..=6.6).contains(&m) => game.force_quake(m),
+                _ => "Use: /tremor 3..6.6 (magnitude)".into(),
+            },
+        }),
+        "/anos" => {
+            if let Some(no) = creative_only(game) {
+                return no;
+            }
+            match rest.parse::<f64>() {
+                _ if !game.party.peers.is_empty() => "Com amigos no mundo o calendário não pula.".into(),
+                Ok(years) if (1.0..=500.0).contains(&years) => {
+                    game.pass_years(years);
+                    format!("Passaram {years:.0} anos neste mundo.")
+                }
+                _ => "Use: /anos 1..500 (o mundo envelhece como se você tivesse viajado)".into(),
+            }
+        }
+        "/ceu" | "/céu" => {
+            if let Some(no) = creative_only(game) {
+                return no;
+            }
+            if !game.party.peers.is_empty() {
+                return "Com amigos no mundo o calendário não pula.".into();
+            }
+            game.await_sky(rest)
+        }
+        "/praga" => {
+            if let Some(no) = creative_only(game) {
+                return no;
+            }
+            match rest {
+                "" => game.force_outbreak(0.0),
+                _ => match rest.parse::<f64>() {
+                    Ok(years) if (0.0..=60.0).contains(&years) => game.force_outbreak(years),
+                    _ => "Use: /praga [0..60] (anos desde que ela chegou aqui)".into(),
+                },
+            }
+        }
         "/tp" => {
             if let Some(no) = creative_only(game) {
                 return no;
@@ -381,6 +442,22 @@ fn execute(game: &mut Game, line: &str) -> String {
                     "Teleportado para a nave.".into()
                 }
                 "costas" => game.visit_back(),
+                "caverna" => game.visit_cave(),
+                "clareira" => game.visit_scar(),
+                "basalto" => game.visit_organ(),
+                "jardim" => game.visit_garden(),
+                "colina" => game.visit_hill(),
+                "pedra" => game.visit_stone(),
+                "parasita" => game.visit_woods(),
+                "mar" => game.visit_sea(),
+                "arca" => game.visit_ark(),
+                "ima" | "ímã" => game.visit_lode(),
+                "cultivo" => game.visit_field(),
+                "colonia" => game.visit_nest(),
+                "crepusculo" | "crepúsculo" => game.visit_twilight(crate::universe::twilight::Zone::Belt),
+                "dia" => game.visit_twilight(crate::universe::twilight::Zone::Day),
+                "noite" => game.visit_twilight(crate::universe::twilight::Zone::Night),
+                "nucleo" | "núcleo" => game.visit_core(),
                 "tunel" | "túnel" => game.visit_tunnel(),
                 "cima" => {
                     game.astronaut += up * 40.0;
@@ -406,7 +483,7 @@ fn execute(game: &mut Game, line: &str) -> String {
                 _ => {
                     let n: Vec<f64> = rest.split_whitespace().filter_map(|v| v.parse().ok()).collect();
                     if n.len() != 3 {
-                        return "Use: /tp nave | maravilha | gigante [nome] | costas | tunel | cima | <frente> <direita> <cima> (metros)".into();
+                        return "Use: /tp nave | nucleo | caverna | clareira | colonia | basalto | jardim | colina | pedra | parasita | mar | arca | ima | cultivo | crepusculo | dia | noite | maravilha | gigante [nome] | costas | tunel | cima | <frente> <direita> <cima> (metros)".into();
                     }
                     let flat = |v: glam::DVec3| (v - up * v.dot(up)).normalize_or_zero();
                     game.astronaut +=
@@ -736,6 +813,10 @@ mod tests {
         assert_eq!(g.environment.weather_lock, Some(crate::simulation::environment::Weather::Rain));
         run(&mut g, "/regra ciclo_dia off");
         assert!(g.environment.time_frozen);
+        run(&mut g, "/anos 0");
+        assert_eq!(g.progress.years, 0.0);
+        run(&mut g, "/anos 20");
+        assert!(g.progress.years == 20.0 && !g.progress.memory.chronicle.is_empty());
         run(&mut g, "/velocidade 4");
         assert_eq!(g.fly_speed, 4.0);
         run(&mut g, "/give Picareta de pedra");

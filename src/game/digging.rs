@@ -35,7 +35,14 @@ impl Game {
         );
         let found = arch::find(hash);
         self.collect_block(found, self.astronaut);
+        let at = cell.center(crate::voxel::cubesphere::Grid::new(self.planet.radius_m));
+        self.read_strand(at, hash);
         self.progress.xp += 10;
+        if self.unearthed(cell) {
+            // Its place on the map tells which other shards belong with it.
+            self.read_strand(at, crate::core::seed::mix64(hash));
+            self.progress.xp += 5;
+        }
         self.progress.finds += 1;
         self.sounds.push(crate::audio::Sfx::Pickup);
         self.vesper.announce("find", crate::vesper::Mood::Info, arch::find_line(found));

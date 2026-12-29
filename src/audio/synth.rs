@@ -33,6 +33,10 @@ pub enum Gen {
     /// A musical note: instrument (0 flute, 1 drum, 2 lyre) and semitones
     /// above A3 (one shot).
     Note(u8, u8),
+    /// One breath of wind over a stone pipe; its note in tenths of a hertz.
+    Drone(u16),
+    /// A struck tuning fork; its note in tenths of a hertz.
+    Fork(u16),
 }
 
 impl Gen {
@@ -45,6 +49,8 @@ impl Gen {
             Self::Note(1, _) => Some(0.45),
             Self::Note(2, _) => Some(1.3),
             Self::Note(_, _) => Some(0.9),
+            Self::Drone(_) => Some(4.6),
+            Self::Fork(_) => Some(2.2),
             _ => None,
         }
     }
@@ -137,6 +143,17 @@ impl Synth {
                 let tail = (1.0 - t / 0.28).max(0.0);
                 (TAU * (1500.0 - t * 4600.0).max(90.0) * t).sin() * tail * tail * 0.8
             }
+            Gen::Drone(tenths) => {
+                let f = f32::from(tenths) / 10.0;
+                let env = (t / 4.6 * std::f32::consts::PI).sin().max(0.0);
+                let pipe = overtones(f, t, |_| 1.0);
+                (pipe + self.low * 0.35) * env * env * 0.8
+            }
+            Gen::Fork(tenths) => {
+                let f = f32::from(tenths) / 10.0;
+                let ring = overtones(f, t, |k| (-t * (0.8 + k * 0.15)).exp());
+                ring * (t / 0.01).min(1.0) * (1.0 - t / 2.2).max(0.0)
+            }
             Gen::Note(instrument, semitone) => {
                 let f = 220.0 * 2.0_f32.powf(f32::from(semitone) / 12.0);
                 match instrument {
@@ -193,11 +210,25 @@ impl Source for Synth {
     }
 }
 
+/// A low note told by its overtones, strongest around 80 Hz: the lowest are
+/// felt more than heard, and small speakers lose them.
+fn overtones(f: f32, t: f32, fade: impl Fn(f32) -> f32) -> f32 {
+    let (mut sum, mut all) = (0.0, 0.0);
+    for k in 1..=12 {
+        let k = k as f32;
+        let x = k * f / 80.0;
+        let a = x / (1.0 + x * x * x);
+        sum += (std::f32::consts::TAU * f * k * t).sin() * a * fade(k);
+        all += a;
+    }
+    sum / all.max(0.01) * 1.6
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const ALL: [Gen; 11] = [
+    const ALL: [Gen; 13] = [
         Gen::Blizzard,
         Gen::Volcano,
         Gen::Methane,
@@ -209,6 +240,8 @@ mod tests {
         Gen::CropGrow,
         Gen::Click,
         Gen::Blaster,
+        Gen::Drone(280),
+        Gen::Fork(280),
     ];
 
     #[test]

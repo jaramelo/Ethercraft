@@ -26,6 +26,31 @@ pub const SUSPICIOUS: u16 = 1159;
 pub const DISPLAY_CASE: u16 = 1160;
 /// Organic scraps in, fertiliser out; `state_data` is the fill (0..=7).
 pub const COMPOSTER: u16 = 1161;
+/// Planks of the twelve heartwoods (`orchard::WOODS`).
+pub const OWN_PLANKS_FIRST: u16 = 1162;
+/// Instruments left on the ground (see `game::sensors`).
+pub const SEISMOGRAPH: u16 = 1174;
+pub const WEATHER_STATION: u16 = 1175;
+/// Mends soil, woods and wildlife around it (see `restoration`).
+pub const RESTORATION: u16 = 1176;
+/// Marks land where nobody hunts or digs (see `reserve`).
+pub const RESERVE_MARK: u16 = 1177;
+/// Tells of the people who lived in one layer of a hill (see `universe::tell`).
+pub const PLAQUE: u16 = 1178;
+/// What the rain of `universe::petrify` makes of a tree.
+pub const PETRIFIED_WOOD: u16 = 1179;
+pub const PETRIFIED_LEAVES: u16 = 1180;
+/// The rock of `universe::lodestone`.
+pub const MAGNETITE: u16 = 1181;
+/// The parasite of `universe::strangler`.
+pub const PARASITE_LEAVES: u16 = 1182;
+pub const HOLLOW_TRUNK: u16 = 1183;
+pub const MOTHER_ROOT: u16 = 1184;
+/// The fallen arks of `universe::hulk`: what feeds their forest, the fungus
+/// of the holds, and hull plate that moss took.
+pub const SHIP_HEART: u16 = 1185;
+pub const LANTERN_CAP: u16 = 1186;
+pub const MOSSY_PLATE: u16 = 1187;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
@@ -50,6 +75,20 @@ pub enum Style {
     Suspicious,
     DisplayCase,
     Composter,
+    Seismograph,
+    WeatherStation,
+    Restoration,
+    ReserveMark,
+    Plaque,
+    StoneWood,
+    StoneLeaves,
+    Magnetite,
+    ParasiteLeaves,
+    HollowTrunk,
+    MotherRoot,
+    ShipHeart,
+    LanternCap,
+    MossyPlate,
 }
 
 /// The sixteen dyes, with the mineral that serves as each pigment.
@@ -171,6 +210,23 @@ pub fn defs() -> &'static [Def] {
         push("Terra suspeita".into(), rgb([150, 124, 92]), Style::Suspicious, "Arqueologia");
         push("Vitrine de museu".into(), rgb([176, 214, 222]), Style::DisplayCase, "Arqueologia");
         push("Composteira".into(), rgb([124, 86, 50]), Style::Composter, "Agricultura");
+        for wood in &crate::orchard::WOODS {
+            push(format!("Tábuas de {}", wood.name), rgb(wood.color), Style::Planks, "Construção · Madeira");
+        }
+        push("Sismógrafo".into(), rgb([224, 206, 170]), Style::Seismograph, "Ciência");
+        push("Estação ambiental".into(), rgb([206, 220, 226]), Style::WeatherStation, "Ciência");
+        push("Estação de restauração".into(), rgb([150, 190, 120]), Style::Restoration, "Ciência");
+        push("Marco de reserva".into(), rgb([196, 160, 96]), Style::ReserveMark, "Ciência");
+        push("Placa de época".into(), rgb([150, 118, 70]), Style::Plaque, "Arqueologia");
+        push("Madeira petrificada".into(), rgb([128, 112, 102]), Style::StoneWood, "Rochas");
+        push("Folhas petrificadas".into(), rgb([214, 204, 182]), Style::StoneLeaves, "Rochas");
+        push("Magnetita".into(), rgb([70, 72, 88]), Style::Magnetite, "Rochas");
+        push("Folhas de dona-da-mata".into(), rgb([198, 62, 78]), Style::ParasiteLeaves, "Agricultura");
+        push("Tronco oco".into(), rgb([146, 122, 98]), Style::HollowTrunk, "Construção · Madeira");
+        push("Raiz-mãe".into(), rgb([236, 116, 74]), Style::MotherRoot, "Agricultura");
+        push("Núcleo de cultivo".into(), rgb([150, 226, 132]), Style::ShipHeart, "Ciência");
+        push("Cogumelo-lanterna".into(), rgb([92, 206, 196]), Style::LanternCap, "Agricultura");
+        push("Chapa com musgo".into(), rgb([176, 184, 178]), Style::MossyPlate, "Construção · Metal");
         out
     })
 }
@@ -234,9 +290,12 @@ pub fn family(id: u16) -> Option<crate::crafting::Family> {
         Style::Polished | Style::Bricks | Style::Tiles | Style::Rubble => F::Rock,
         Style::Concrete | Style::Ceramic | Style::Glass => F::Sediment,
         Style::Textile | Style::Planks => F::Organic,
-        Style::Metal | Style::Grate => F::Metal,
+        Style::Metal | Style::Grate | Style::Seismograph | Style::WeatherStation | Style::Restoration => F::Metal,
         Style::Lamp => F::Carbon,
-        Style::Suspicious | Style::DisplayCase => F::Sediment,
+        Style::Suspicious | Style::DisplayCase | Style::Plaque => F::Sediment,
+        Style::StoneWood | Style::StoneLeaves | Style::Magnetite => F::Rock,
+        Style::ReserveMark | Style::ParasiteLeaves | Style::HollowTrunk | Style::MotherRoot | Style::LanternCap => F::Organic,
+        Style::ShipHeart | Style::MossyPlate => F::Metal,
         Style::Composter | Style::Hive | Style::MushroomBed | Style::Hydroponic | Style::Artisan | Style::Painting | Style::Banner => F::Organic,
     })
 }
@@ -276,11 +335,23 @@ pub fn material(id: u16) -> Option<MaterialDef> {
         Style::Grate => (5.0, 0.40, 0.9, 0.0),
         Style::Composter | Style::Hive | Style::MushroomBed => (1.5, 0.85, 0.0, 0.0),
         Style::Hydroponic => (2.0, 0.40, 0.0, 0.0),
-        Style::Artisan => (2.0, 0.75, 0.0, 0.0),
+        Style::Seismograph | Style::WeatherStation | Style::Restoration => (2.5, 0.45, 0.2, 0.0),
+        Style::Artisan | Style::ReserveMark => (2.0, 0.75, 0.0, 0.0),
         Style::Painting | Style::Banner => (0.8, 0.90, 0.0, 0.0),
         Style::Suspicious => (1.0, 0.95, 0.0, 0.0),
         Style::DisplayCase => (3.0, 0.15, 0.0, 0.0),
+        Style::Plaque => (6.0, 0.35, 0.6, 0.0),
+        Style::StoneWood => (4.0, 0.45, 0.0, 0.0),
+        Style::StoneLeaves => (1.2, 0.8, 0.0, 0.0),
+        Style::Magnetite => (5.0, 0.32, 0.75, 0.0),
+        Style::ParasiteLeaves => (0.3, 0.9, 0.0, 0.0),
+        Style::HollowTrunk => (1.2, 0.85, 0.0, 0.0),
+        Style::MotherRoot => (6.0, 0.5, 0.0, 0.7),
+        Style::ShipHeart => (6.0, 0.3, 0.4, 1.0),
+        Style::LanternCap => (0.3, 0.7, 0.0, 0.8),
+        Style::MossyPlate => (4.0, 0.7, 0.3, 0.0),
     };
+    let hardness = id.checked_sub(OWN_PLANKS_FIRST).and_then(|k| crate::orchard::WOODS.get(usize::from(k))).map_or(hardness, |w| w.hardness);
     Some(MaterialDef {
         id,
         name: d.name.clone(),
@@ -332,6 +403,10 @@ pub fn art(layer: u32) -> Option<Vec<u8>> {
             } else {
                 base.map(|c| c * shade)
             };
+            // Moss is green on any metal.
+            if d.style == Style::MossyPlate && shade < 0.68 {
+                color = [0.30 * shade * 1.5, 0.48 * shade * 1.5, 0.20 * shade * 1.5];
+            }
             if let Some(tint) = piece {
                 if let Some(c) = artifact_pixel(tint, x, y) {
                     color = c;
@@ -519,6 +594,103 @@ fn pixel(d: &Def, x: i32, y: i32, h: &dyn Fn(i32, i32, u64) -> f32) -> (f32, u8)
             let gap = !post && y.rem_euclid(5) == 4;
             (if gap { 0.30 + h(x, y, 17) * 0.35 } else if post { 0.78 } else { 1.05 + n * 0.12 }, 255)
         }
+        Style::Seismograph => {
+            // A drum of pale paper with the line of the last tremor.
+            let paper = (2..=13).contains(&x) && (3..=11).contains(&y);
+            let pen = |x: i32| 7 + [0, 0, 1, -1, 0, 3, -3, 2, -1, 0, 0, 0][(x - 2).clamp(0, 11) as usize];
+            let (from, to) = (pen(x - 1), pen(x));
+            let line = (from.min(to)..=from.max(to)).contains(&y);
+            let shade = if paper && line { 0.18 } else if paper { 1.05 } else if y >= 13 { 0.28 } else { 0.42 + n * 0.06 };
+            (shade, 255)
+        }
+        Style::Restoration => {
+            // A pale sprout in a dark window, over a slotted tray of soil.
+            let window = (2..=13).contains(&x) && (1..=10).contains(&y);
+            let stem = (7..=8).contains(&x) && (4..=10).contains(&y);
+            let leaf = |cx: i32, cy: i32| (x - cx).pow(2) + 2 * (y - cy).pow(2) <= 6;
+            let sprout = stem || leaf(5, 4) || leaf(10, 3);
+            let slot = y >= 12 && x.rem_euclid(4) == 1;
+            (if window && sprout { 1.25 } else if window { 0.24 } else if slot { 0.35 } else { 0.72 + n * 0.06 }, 255)
+        }
+        Style::StoneWood => {
+            // The grain of the trunk, with veins of pale quartz across it.
+            let grain = h(x, y / 5, 41);
+            let vein = (x + y * 2 + (h(x / 3, y / 3, 42) * 4.0) as i32).rem_euclid(13) == 0;
+            (if vein { 1.45 } else { 0.70 + grain * 0.42 + n * 0.08 }, 255)
+        }
+        Style::ParasiteLeaves => {
+            // Narrow leaves in tufts, with small pale flowers.
+            let (a, b) = ((x + y).rem_euclid(5), (x - y).rem_euclid(5));
+            let flower = h(x / 2, y / 2, 61) > 0.92;
+            (if flower { 1.55 } else if a == 0 || b == 0 { 0.62 } else { 0.86 + n * 0.3 }, 255)
+        }
+        Style::HollowTrunk => {
+            // Dry fibres with holes where the parasite went in.
+            let grain = h(x, y / 6, 62);
+            let hole = (x - 5).pow(2) + (y - 6).pow(2) <= 4 || (x - 11).pow(2) + (y - 11).pow(2) <= 3;
+            (if hole { 0.22 } else { 0.68 + grain * 0.4 + n * 0.08 }, 255)
+        }
+        Style::MotherRoot => {
+            // Thick veins that shine around a dark middle.
+            let r = (x - 8).pow(2) + (y - 8).pow(2);
+            let vein = (x - 8).abs() == (y - 8).abs() || x == 8 || y == 8;
+            (if r <= 5 { 0.35 } else if vein { 1.5 } else { 0.72 + n * 0.2 }, 255)
+        }
+        Style::ShipHeart => {
+            // A lit chamber with a sprout, in a riveted frame.
+            let frame = x <= 1 || y <= 1 || x >= 14 || y >= 14;
+            let stem = (7..=8).contains(&x) && y >= 6 && y <= 12;
+            let leaf = (y - 5).abs() + (x - 5).abs() <= 2 || (y - 7).abs() + (x - 11).abs() <= 2;
+            (if frame { 0.34 + n * 0.08 } else if stem || leaf { 0.55 } else { 1.12 + n * 0.12 }, 255)
+        }
+        Style::LanternCap => {
+            // Round caps close together, each with a pale rim.
+            let (a, b) = ((x + y / 5 * 3).rem_euclid(6) - 3, y.rem_euclid(5) - 2);
+            let r = a * a + b * b;
+            (if r <= 1 { 1.25 } else if r <= 4 { 1.0 } else if r <= 6 { 1.4 } else { 0.42 + n * 0.1 }, 255)
+        }
+        Style::MossyPlate => {
+            // Riveted plate; the moss comes from the joints.
+            let joint = x % 8 == 0 || y % 8 == 0;
+            let moss = h(x / 2, y / 2, 71) > if joint { 0.35 } else { 0.62 };
+            (if moss { 0.50 + n * 0.16 } else if joint { 0.70 } else { 0.98 + n * 0.06 }, 255)
+        }
+        Style::Magnetite => {
+            // Plates of dark crystal with bright edges, like the octahedra it
+            // grows in.
+            let facet = h((x + y) / 5, (x - y).div_euclid(5), 51);
+            let edge = (x + y).rem_euclid(5) == 0 || (x - y).rem_euclid(5) == 0;
+            let glint = edge && h(x, y, 52) > 0.72;
+            (if glint { 1.75 } else if edge { 0.62 } else { 0.74 + facet * 0.5 + n * 0.06 }, 255)
+        }
+        Style::StoneLeaves => {
+            // Prints of leaves in lime: a pale rim around each, dark gaps.
+            let (a, b) = ((x + y / 4 * 2) % 5, y % 4);
+            let gap = a == 0 && b == 0 || h(x, y, 43) < 0.04;
+            (if gap { 0.78 } else if a == 2 { 0.88 } else { 0.94 + n * 0.14 }, 255)
+        }
+        Style::Plaque => {
+            // Worn bronze: a rim, a sign on top and four lines of writing.
+            let rim = x == 0 || x == 15 || y == 0 || y == 15;
+            let sign = (3..=5).contains(&y) && (6..=9).contains(&x) && (y == 4 || x == 7 || x == 8);
+            let text = y >= 7 && y <= 13 && y % 2 == 1 && (2..=13).contains(&x) && (x * 7 + y * 5) % 11 != 0;
+            (if rim { 0.55 } else if sign { 1.45 } else if text { 0.40 } else { 0.92 + n * 0.12 }, 255)
+        }
+        Style::ReserveMark => {
+            // A pale paw burnt into a framed board.
+            let frame = x <= 1 || x >= 14 || y <= 1 || y >= 14;
+            let round = |cx: i32, cy: i32, r: i32| (x - cx).pow(2) + (y - cy).pow(2) <= r;
+            let paw = round(8, 10, 7) || round(4, 7, 2) || round(7, 4, 2) || round(10, 4, 2) || round(12, 7, 2);
+            (if frame { 0.42 } else if paw { 1.3 } else { 0.66 + n * 0.08 - if y % 5 == 0 { 0.1 } else { 0.0 } }, 255)
+        }
+        Style::WeatherStation => {
+            // Louvred white box, a dark dial and a thin red mark.
+            let (dx, dy) = (x - 8, y - 5);
+            let dial = dx * dx + dy * dy <= 10;
+            let hand = dial && dx == dy && dx >= 0;
+            let louvre = y >= 10 && y.rem_euclid(2) == 0;
+            (if hand { 1.2 } else if dial { 0.35 } else if louvre { 0.60 } else { 1.0 + n * 0.05 }, 255)
+        }
         Style::MushroomBed => {
             // Dark substrate with little red and pale caps.
             let cap = h(x / 3, y / 3, 13);
@@ -616,6 +788,9 @@ pub fn recipes() -> &'static [crate::crafting::Recipe] {
         for (k, (_, _, dye)) in WOODS.iter().enumerate() {
             add(first(Style::Planks) + k as u16, 4, vec![exact(crate::voxel::block::PLANKS, 4), exact(DYES[*dye].2, 1)]);
         }
+        for k in 0..crate::orchard::WOODS.len() as u16 {
+            add(OWN_PLANKS_FIRST + k, 4, vec![exact(crate::orchard::HEARTWOOD_FIRST + k, 1)]);
+        }
         let metal = first(Style::Metal);
         use crate::tools as t;
         add(metal, 1, vec![exact(t::IRON_INGOT, 4)]);
@@ -645,6 +820,13 @@ pub fn recipes() -> &'static [crate::crafting::Recipe] {
         let hive = id_of("Colmeia").unwrap_or(0);
         add(hive, 1, vec![exact(crate::voxel::block::PLANKS, 6), any_of(Family::Organic, 2)]);
         add(hive + 1, 1, vec![exact(28, 4), exact(crate::tools::MUSHROOM, 1)]);
+        add(SEISMOGRAPH, 1, vec![exact(crate::tools::IRON_INGOT, 2), exact(crate::tools::COPPER_INGOT, 2), exact(crate::voxel::block::PLANKS, 2)]);
+        add(WEATHER_STATION, 1, vec![exact(crate::tools::IRON_INGOT, 1), exact(crate::voxel::block::GLASS, 2), exact(crate::tools::COPPER_INGOT, 1)]);
+        add(RESTORATION, 1, vec![exact(crate::tools::IRON_INGOT, 2), exact(crate::tools::COPPER_INGOT, 1), exact(crate::voxel::block::GLASS, 2), exact(crate::voxel::block::PLANKS, 2)]);
+        add(super::spring_blocks::TRAVERTINE, 1, vec![exact(PETRIFIED_LEAVES, 4)]);
+        add(crate::tools::IRON_LUMP, 1, vec![exact(MAGNETITE, 2)]);
+        add(crate::voxel::block::PLANKS, 1, vec![exact(HOLLOW_TRUNK, 1)]);
+        add(RESERVE_MARK, 1, vec![exact(crate::voxel::block::PLANKS, 4), exact(crate::tools::IRON_INGOT, 1)]);
         add(COMPOSTER, 1, vec![exact(crate::voxel::block::PLANKS, 5)]);
         add(hive + 2, 1, vec![exact(crate::tools::IRON_INGOT, 1), exact(crate::voxel::block::GLASS, 2), exact(crate::tools::WATER, 1)]);
         out.extend(art);
@@ -680,6 +862,16 @@ mod tests {
         assert_eq!(style(SUSPICIOUS), Some(Style::Suspicious));
         assert_eq!(style(DISPLAY_CASE), Some(Style::DisplayCase));
         assert_eq!(style(COMPOSTER), Some(Style::Composter));
+        assert_eq!(style(SEISMOGRAPH), Some(Style::Seismograph));
+        assert_eq!(style(WEATHER_STATION), Some(Style::WeatherStation));
+        assert_eq!(style(RESTORATION), Some(Style::Restoration));
+        assert_eq!(style(RESERVE_MARK), Some(Style::ReserveMark));
+        assert_eq!(style(PLAQUE), Some(Style::Plaque));
+        assert_eq!((style(PETRIFIED_WOOD), style(PETRIFIED_LEAVES)), (Some(Style::StoneWood), Some(Style::StoneLeaves)));
+        assert_eq!(style(MAGNETITE), Some(Style::Magnetite));
+        assert_eq!([PARASITE_LEAVES, HOLLOW_TRUNK, MOTHER_ROOT].map(style), [Some(Style::ParasiteLeaves), Some(Style::HollowTrunk), Some(Style::MotherRoot)]);
+        assert_eq!([SHIP_HEART, LANTERN_CAP, MOSSY_PLATE].map(style), [Some(Style::ShipHeart), Some(Style::LanternCap), Some(Style::MossyPlate)]);
+        assert_eq!((id_of("Tábuas de espiralheira"), id_of("Tábuas de palafita")), (Some(OWN_PLANKS_FIRST), Some(SEISMOGRAPH - 1)));
         assert!(last_id() < FIRST_ID + 200, "fits the reserved range");
     }
 
@@ -691,8 +883,8 @@ mod tests {
             assert!(crate::items::is_placeable(id), "{}", item.name);
             let pixels = art(material(id).unwrap().texture_index).expect("texture");
             assert_eq!(pixels.len(), (super::super::blocks_textures::TEX_SIZE * super::super::blocks_textures::TEX_SIZE * 4) as usize);
-            // Suspicious earth is only found in ruins, never made.
-            assert!(id == SUSPICIOUS || recipes().iter().any(|r| r.result == id), "{} has a recipe", item.name);
+            // Suspicious earth and old plaques are only found, never made.
+            assert!(matches!(id, SUSPICIOUS | PLAQUE | PETRIFIED_WOOD | PETRIFIED_LEAVES | MAGNETITE | PARASITE_LEAVES | HOLLOW_TRUNK | MOTHER_ROOT | SHIP_HEART | LANTERN_CAP | MOSSY_PLATE) || recipes().iter().any(|r| r.result == id), "{} has a recipe", item.name);
         }
         for r in recipes() {
             for i in r.ingredients {

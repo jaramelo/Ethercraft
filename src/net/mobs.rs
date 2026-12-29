@@ -55,7 +55,7 @@ fn enemy(e: &crate::simulation::enemies::Enemy) -> Mob {
 /// Everything this machine runs that somebody else can see.
 pub fn pack(game: &Game) -> Vec<Mob> {
     let seen = |at: DVec3| game.party.watched(game.planet.seed, at);
-    let wild = game.biosphere.animals.iter().filter(|a| a.active && a.motion.remote.is_none() && seen(a.position));
+    let wild = game.biosphere.animals.iter().filter(|a| a.active && a.motion.remote.is_none() && a.motion.meat <= 0.0 && seen(a.position));
     let herd = game.livestock.iter().filter(|t| t.planet == game.planet.seed && t.animal.motion.remote.is_none() && seen(t.animal.position));
     game.enemies
         .items
@@ -163,8 +163,8 @@ fn place(game: &mut Game, mob: &Mob) -> Option<usize> {
             let home_biome = crate::universe::biome::Biome::from_surface_id(*biome)?;
             // Swimmers and flyers appear by themselves when this player's own
             // machine looks at their site.
-            let found = (0..5).map(|n| crate::universe::species::fauna(game.planet.seed, home_biome, n)).find(|s| s.id == *species)?;
-            let spawn = Spawn { id: *id, home: *home, species: found, phase: *heading, water: None };
+            let found = (0..crate::universe::wildlife::land_niches(game.planet.seed)).map(|n| crate::universe::species::fauna(game.planet.seed, home_biome, n)).find(|s| s.id == *species)?;
+            let spawn = Spawn { id: *id, home: *home, species: found, phase: *heading, water: None }.dressed();
             game.biosphere.animals.push(Animal { position: *at, heading: *heading, active: true, motion: Motion::default(), spawn });
             Some(game.biosphere.animals.len() - 1)
         }
@@ -308,11 +308,12 @@ fn strike(game: &mut Game, mob: MobId, damage: f64, push: DVec3, stun: f64) -> (
             game.fell_enemy(i)
         }
         MobId::Animal(id) => match game.biosphere.animals.iter().position(|a| a.spawn.id == id && a.motion.remote.is_none() && !a.motion.dead()) {
+            Some(i) if game.animal_spared(i) => (0, 0),
             Some(i) => (game.wound_animal(i, damage, push), 0),
             None => (0, 0),
         },
         MobId::Creature(key) => {
-            let i = game.exo.creatures.iter().position(|c| c.key == key && c.remote.is_none());
+            let i = game.exo.creatures.iter().position(|c| c.key == key && c.remote.is_none()).filter(|i| !game.creature_spared(*i));
             i.and_then(|i| game.exo.hurt(i, damage, push)).map_or((0, 0), |dead| (game.fell_creature(&dead), 0))
         }
     }

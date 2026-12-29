@@ -2,7 +2,10 @@
 //! obliquity-driven seasons (four, two or none), global wind belts and
 //! monsoons, rain shadow, precipitation by temperature and extreme events.
 //! Pure functions of seed, position and game day: deterministic everywhere.
-use super::v10::{noise, on, smooth, unit, Feature};
+use super::{
+    twilight,
+    v10::{noise, on, smooth, unit, Feature},
+};
 use glam::DVec3;
 use std::f64::consts::{PI, TAU};
 
@@ -20,7 +23,7 @@ pub fn obliquity(seed: u64) -> f64 {
 }
 
 pub fn seasons(seed: u64) -> u8 {
-    if !on(seed, Feature::Climate) || obliquity(seed) < 0.06 {
+    if !on(seed, Feature::Climate) || obliquity(seed) < 0.06 || twilight::locked(seed) {
         0
     } else if unit(seed, 0x5345_4153) < 0.3 {
         2
@@ -68,6 +71,10 @@ pub fn mean_offset(seed: u64, dir: DVec3, altitude_m: f64) -> f64 {
     if !on(seed, Feature::Climate) {
         return 0.0;
     }
+    if twilight::locked(seed) {
+        let base = super::formation::temperature(seed).unwrap_or(287.0);
+        return twilight::air_k(seed, dir) - base - altitude_m.max(0.0) * 0.0055;
+    }
     let s = latitude(seed, dir).sin();
     let spread = 26.0 + obliquity(seed) * 10.0;
     spread * (1.0 / 3.0 - s * s) * 1.5 - altitude_m.max(0.0) * 0.0055
@@ -109,6 +116,8 @@ pub enum Belt {
     Trade,
     Westerlies,
     Polar,
+    /// From the night side to the star, on worlds locked by the tide.
+    Dusk,
 }
 
 impl Belt {
@@ -117,11 +126,15 @@ impl Belt {
             Belt::Trade => "alísios",
             Belt::Westerlies => "ventos de oeste",
             Belt::Polar => "lestes polares",
+            Belt::Dusk => "da noite para o dia",
         }
     }
 }
 
 pub fn belt(seed: u64, dir: DVec3) -> Belt {
+    if twilight::locked(seed) {
+        return Belt::Dusk;
+    }
     let lat = latitude(seed, dir).abs();
     if lat < PI / 6.0 {
         Belt::Trade
@@ -143,6 +156,7 @@ pub fn wind(seed: u64, dir: DVec3, day: f64) -> DVec3 {
         Belt::Trade => -east - north * hemi * 0.35,
         Belt::Westerlies => east + north * hemi * 0.25,
         Belt::Polar => -east - north * hemi * 0.2,
+        Belt::Dusk => return twilight::wind(seed, up),
     };
     // Monsoon: on seasonal worlds the trades reverse half the year.
     if seasons(seed) > 0 && belt(seed, dir) == Belt::Trade && (TAU * day / year_days(seed)).sin() > 0.3 {
@@ -154,6 +168,9 @@ pub fn wind(seed: u64, dir: DVec3, day: f64) -> DVec3 {
 /// Moisture 0..1 before rain shadow: wet equator (ITCZ), dry ~30°, wetter
 /// mid-latitudes, dry poles; seas and noise add regional variety.
 pub fn base_humidity(seed: u64, dir: DVec3, wet_world: bool) -> f64 {
+    if twilight::locked(seed) {
+        return twilight::humidity(seed, dir);
+    }
     let lat = latitude(seed, dir).abs();
     let zonal = 0.55 + 0.35 * (lat * 6.0).cos() * (1.0 - lat / (PI / 2.0)) - lat * 0.18;
     let sea = if wet_world { 0.15 } else { -0.2 };

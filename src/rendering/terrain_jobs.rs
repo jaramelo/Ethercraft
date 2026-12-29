@@ -55,9 +55,10 @@ impl TerrainJobs {
             let epoch = epoch.clone();
             thread::Builder::new()
                 .name(format!("terrain-mesh-{i}"))
+                // Normal priority, still below the render thread: Windows boosts
+                // the lowered workers each time they wake from a lock, and this
+                // one, always busy, was left without CPU behind them.
                 .spawn(move || loop {
-                    // Idempotent; keeps meshing below the render thread.
-                    crate::core::threads::lower_current_priority();
                     let Ok(job) = rx.lock().expect("mesh queue").recv() else {
                         break;
                     };
@@ -112,9 +113,9 @@ impl TerrainJobs {
                         }
                         let generator = PlanetGenerator::new(job.planet_seed);
                         let started = std::time::Instant::now();
-                        let mesh = scene::far_terrain(&generator, job.radius, job.anchor, job.origin, job.basis, &job.chunks, &blocks);
+                        let mesh = scene::far_silhouettes(&generator, job.radius, job.anchor, &job.chunks, &blocks);
                         if started.elapsed().as_secs_f64() > 2.0 {
-                            eprintln!("[FAR SLOW] far ring took {:.2} s", started.elapsed().as_secs_f64());
+                            eprintln!("[FAR SLOW] far silhouettes took {:.2} s", started.elapsed().as_secs_f64());
                         }
                         if job.epoch != epoch.load(std::sync::atomic::Ordering::Relaxed) {
                             continue;

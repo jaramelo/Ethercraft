@@ -47,8 +47,8 @@ fn tool_icon(id: u16) -> Option<egui::ColorImage> {
 
 /// Rod, fish and fertiliser, drawn on the same 24x24 grid as the tools.
 fn field_icon(id: u16) -> Option<egui::ColorImage> {
-    use crate::comfort::{FERTILIZER, FISH, GRILLED_FISH, ROD};
-    if !(ROD..=FERTILIZER).contains(&id) {
+    use crate::comfort::{BIOFUNGICIDE, BIO_COMPASS, CORE_DRILL, CUTTING_CASE, FERTILIZER, FISH, FORK, GRILLED_FISH, MODULE_ANALYSIS, MODULE_SCOUTING, MODULE_SOCIAL, MODULE_UPKEEP, PORTABLE_LAB, ROD};
+    if !(ROD..=crate::comfort::FLASK_SULFUR).contains(&id) {
         return None;
     }
     let mut image = egui::ColorImage::new([ICON_SIZE; 2], egui::Color32::TRANSPARENT);
@@ -56,6 +56,9 @@ fn field_icon(id: u16) -> Option<egui::ColorImage> {
         for x in 0..ICON_SIZE {
             let (u, v) = ((x / 2) as f32 - 12.0, (y / 2) as f32 - 12.0);
             let c = match id {
+                FORK if u.abs() == 4.0 && (-9.0..1.0).contains(&v) => Some([214, 142, 84]),
+                FORK if u.abs() <= 4.0 && (1.0..3.0).contains(&v) => Some([196, 122, 68]),
+                FORK if u.abs() <= 1.0 && (3.0..9.0).contains(&v) => Some([168, 98, 54]),
                 ROD if (u + v).abs() < 1.5 && u.abs() <= 8.0 => Some([138, 94, 52]),
                 ROD if u == 8.0 && (-8.0..5.0).contains(&v) => Some([222, 226, 230]),
                 ROD if (7.0..=9.0).contains(&u) && (5.0..=7.0).contains(&v) => Some([206, 60, 48]),
@@ -82,6 +85,101 @@ fn field_icon(id: u16) -> Option<egui::ColorImage> {
                     let heap = v <= 7.0 && v >= -4.0 + u.abs() * 1.1;
                     let green = (u as i32 * 5 + v as i32 * 3).rem_euclid(11) == 0;
                     heap.then_some(if green { [126, 176, 78] } else { [92, 62, 40] })
+                }
+                // A T handle, a tube with layers in it and a toothed crown.
+                CORE_DRILL => {
+                    if v == -9.0 || v == -8.0 {
+                        (u.abs() <= 6.0).then_some([72, 84, 98])
+                    } else if (-7.0..6.0).contains(&v) && u.abs() <= 2.0 {
+                        Some(if u.abs() == 2.0 { [150, 166, 180] } else { [[150, 104, 62], [70, 62, 60], [196, 176, 128], [172, 78, 56]][((v + 7.0) as usize / 2) % 4] })
+                    } else {
+                        ((6.0..9.0).contains(&v) && u.abs() <= 3.0 && (v < 8.0 || u as i32 % 2 == 0)).then_some([236, 196, 92])
+                    }
+                }
+                // A dial with a leaf for a needle.
+                BIO_COMPASS => {
+                    let r = u.hypot(v);
+                    let leaf = (u + v).abs() < 3.0 && (u - v).abs() < 11.0;
+                    if r > 9.0 {
+                        None
+                    } else if r > 7.0 {
+                        Some([196, 156, 84])
+                    } else if leaf {
+                        Some(if u > v { [112, 206, 96] } else { [206, 92, 74] })
+                    } else {
+                        Some([28, 44, 48])
+                    }
+                }
+                // A glass box with a sprout in earth.
+                CUTTING_CASE => {
+                    if u.abs() > 8.0 || !(-9.0..=8.0).contains(&v) {
+                        None
+                    } else if u.abs() == 8.0 || v == -9.0 || v == 8.0 {
+                        Some([138, 94, 52])
+                    } else if v >= 4.0 {
+                        Some([92, 62, 40])
+                    } else if u == 0.0 && v >= -4.0 || (u.abs() + v + 1.0).abs() < 1.0 && u.abs() <= 4.0 || v == -5.0 && u.abs() <= 1.0 {
+                        Some([112, 206, 96])
+                    } else {
+                        Some([186, 220, 226])
+                    }
+                }
+                // An open case: a lit screen in the lid, three vials in the tray.
+                PORTABLE_LAB => {
+                    let vial = [-5.0, 0.0, 5.0].iter().position(|c: &f32| (u - c).abs() <= 1.0);
+                    if u.abs() > 9.0 || !(-9.0..=8.0).contains(&v) {
+                        None
+                    } else if u.abs() == 9.0 || matches!(v as i32, -9 | 0 | 8) {
+                        Some([214, 220, 224])
+                    } else if v < 0.0 {
+                        Some(if (v + 5.0 - (u * 0.9).sin() * 2.0).abs() < 0.8 { [120, 246, 190] } else { [18, 52, 54] })
+                    } else if let Some(k) = vial.filter(|_| (2.0..=6.0).contains(&v)) {
+                        Some(if v < 4.0 { [196, 222, 230] } else { [[232, 128, 74], [112, 206, 96], [90, 178, 240]][k] })
+                    } else {
+                        Some([66, 76, 86])
+                    }
+                }
+                // A flask with a green brew.
+                BIOFUNGICIDE => {
+                    let neck = u.abs() <= 2.0 && (-9.0..-2.0).contains(&v);
+                    let flask = (-2.0..=8.0).contains(&v) && u.abs() <= 3.0 + (v + 2.0) * 0.6;
+                    let inner = flask && v < 8.0 && u.abs() < 2.0 + (v + 2.0) * 0.6;
+                    if u.abs() <= 3.0 && v == -9.0 {
+                        Some([138, 94, 52])
+                    } else if inner && v >= 1.0 {
+                        Some(if (u as i32 * 3 + v as i32 * 5).rem_euclid(7) == 0 { [206, 246, 150] } else { [104, 190, 84] })
+                    } else {
+                        (neck || flask).then_some([196, 222, 230])
+                    }
+                }
+                // A steel bottle with a window that shows what is inside.
+                crate::comfort::FLASK..=crate::comfort::FLASK_SULFUR => {
+                    let fill = [[40, 48, 56], [172, 132, 74], [190, 222, 250], [186, 224, 204], [186, 214, 60], [240, 168, 40]][usize::from(id - crate::comfort::FLASK)];
+                    if (-9.0..-6.0).contains(&v) && u.abs() <= 2.0 {
+                        Some([72, 84, 98])
+                    } else if (-6.0..=8.0).contains(&v) && u.abs() <= 5.0 {
+                        Some(if u.abs() <= 2.0 && (-3.0..=5.0).contains(&v) { fill } else if u <= -4.0 { [206, 216, 224] } else { [146, 158, 170] })
+                    } else {
+                        None
+                    }
+                }
+                MODULE_SCOUTING..=MODULE_SOCIAL => {
+                    // The same case for all, with contacts below; the sign tells them apart.
+                    let r = u.hypot(v);
+                    let (light, sign) = match id {
+                        MODULE_SCOUTING => ([90, 218, 255], (r % 3.0 < 1.4 && u >= -1.0 && v.abs() <= u + 2.0) as u8),
+                        MODULE_ANALYSIS => ([190, 120, 255], ((2.0..=3.6).contains(&r) || (u == v && (3.0..=5.0).contains(&u))) as u8),
+                        MODULE_UPKEEP => ([255, 170, 70], ((2.0..=3.2).contains(&r) || (r <= 5.0 && (u == 0.0 || v == 0.0) && r > 3.0)) as u8),
+                        _ => ([120, 240, 140], ((u.abs() + v <= 3.0 && v >= 0.0) || ((-2.0..0.0).contains(&v) && (1.0..=3.0).contains(&u.abs()))) as u8),
+                    };
+                    if u.abs() <= 7.0 && (-8.0..=6.0).contains(&v) {
+                        let edge = u.abs() == 7.0 || v == -8.0 || v == 6.0;
+                        Some(if edge { [112, 118, 132] } else if sign == 1 { light } else { [44, 48, 60] })
+                    } else if (7.0..=9.0).contains(&v) && u.abs() <= 6.0 && u as i32 % 2 == 0 {
+                        Some([222, 184, 92])
+                    } else {
+                        None
+                    }
                 }
                 _ => None,
             };
@@ -121,7 +219,7 @@ fn food_icon(id: u16) -> Option<egui::ColorImage> {
             563 => [91, 175, 210],
             crate::tools::EGG => [236, 228, 206],
             crate::tools::COOKED_EGG => [245, 240, 232],
-            _ => [211, 160, 77],
+            _ => crate::orchard::fruit_of(id).map_or([211, 160, 77], |k| crate::universe::arbor_life::LIVES[k].petal.color().map(|c| (c * 235.0) as u8)),
         }
     };
     let mut image = egui::ColorImage::new([ICON_SIZE; 2], egui::Color32::TRANSPARENT);
@@ -178,7 +276,7 @@ fn food_icon(id: u16) -> Option<egui::ColorImage> {
                 [(-3.0, -2.0), (3.0, -2.0), (0.0, 3.0)]
                     .iter()
                     .any(|(a, b)| ellipse(*a, *b, 4.0, 4.0))
-            } else if base == 594 || base == 595 || id == crate::tools::FRUIT {
+            } else if base == 594 || base == 595 || id == crate::tools::FRUIT || crate::orchard::fruit_of(id).is_some() {
                 if (-8.0..=-5.0).contains(&v) && (0.0..=4.0).contains(&u) {
                     c = [95, 151, 66];
                     true
@@ -514,7 +612,7 @@ mod tests {
             assert_eq!(icon.pixels.len(), s * s);
             if !crate::items::is_placeable(*id)
                 || crate::universe::food_plants::seed_slot(*id).is_some()
-                || *id == crate::tools::SAPLING
+                || crate::orchard::sapling_slot(*id).is_some()
             {
                 assert!(icon.pixels.iter().any(|p| p.a() == 255), "{id} is visible");
                 continue;

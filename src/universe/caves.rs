@@ -95,22 +95,23 @@ pub fn is_carved(seed: u64, p: Vec3d, radius_m: f64, depth: f64) -> bool {
             return false;
         }
         // Steep radial sinkhole shaft or angled portal tunnel
-        let shaft_a = value_noise(seed, 0x534e_4b31, p, 1.0 / 38.0);
-        let shaft_b = value_noise(seed, 0x534e_4b32, p, 1.0 / 38.0);
-        return shaft_a.abs() < 0.095 && shaft_b.abs() < 0.095;
+        return value_noise(seed, 0x534e_4b31, p, 1.0 / 38.0).abs() < 0.095
+            && value_noise(seed, 0x534e_4b32, p, 1.0 / 38.0).abs() < 0.095;
     }
 
     // 1. Spaghetti / worm tunnels: intersection of two 3-D zero-isosurfaces
-    let wa = value_noise(seed, 0x5752_4d31, p, 1.0 / 52.0);
-    let wb = value_noise(seed, 0x5752_4d32, p, 1.0 / 48.0);
-    if wa.abs() < 0.105 && wb.abs() < 0.105 {
+    // The second noise is only paid for where the first one passes.
+    if value_noise(seed, 0x5752_4d31, p, 1.0 / 52.0).abs() < 0.105
+        && value_noise(seed, 0x5752_4d32, p, 1.0 / 48.0).abs() < 0.105
+    {
         return true;
     }
 
     // Secondary tighter tunnel network connecting levels
-    let wc = value_noise(seed, 0x5752_4d33, p, 1.0 / 31.0);
-    let wd = value_noise(seed, 0x5752_4d34, p, 1.0 / 29.0);
-    if depth > 14.0 && wc.abs() < 0.088 && wd.abs() < 0.088 {
+    if depth > 14.0
+        && value_noise(seed, 0x5752_4d33, p, 1.0 / 31.0).abs() < 0.088
+        && value_noise(seed, 0x5752_4d34, p, 1.0 / 29.0).abs() < 0.088
+    {
         return true;
     }
 
@@ -127,12 +128,11 @@ pub fn is_carved(seed: u64, p: Vec3d, radius_m: f64, depth: f64) -> bool {
     }
 
     // 3. Subterranean Tectonic Ravines (`depth 14..95 m`): tall, narrow fissures
-    if (14.0..=95.0).contains(&depth) {
+    if (14.0..=95.0).contains(&depth) && value_noise(seed, 0x5241_5632, p, 1.0 / 220.0) > 0.34 {
         let warp = value_noise(seed, 0x5241_5657, p, 1.0 / 90.0) * 24.0;
         let q = Vec3d::new(p.x + warp, p.y - warp * 0.5, p.z + warp * 0.7);
         let cleft = value_noise(seed, 0x5241_5631, q, 1.0 / 160.0).abs();
-        let mask = value_noise(seed, 0x5241_5632, p, 1.0 / 220.0);
-        if mask > 0.34 && cleft < 0.032 {
+        if cleft < 0.032 {
             return true;
         }
     }

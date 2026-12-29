@@ -82,8 +82,10 @@ tem que entrar só a partir da v8, nunca mexendo em v2 a v7.
 - **Falhas e intrusões detalhadas:** pendentes (`WORLDGEN_V3.md`).
 - **Erosão e sedimentação:** não existem. Encostas e margens ficam abruptas
   em voxel (`WORLDGEN_V3.md`).
-- **Microformas fora do anel de LOD distante:** o micro-relevo não aparece
-  no terreno longe (`WORLDGEN_V2.md`). Ao se aproximar, o relevo "salta".
+- **Horizonte (27/12/2026, `voxel/horizon.rs`):** 14 km em blocos de terreno de
+  4 a 256 m, com cache em `cache/horizon` (descartável). Faltam: blocos
+  retirados e árvores derrubadas não somem de longe; ao cruzar a emenda de
+  um patch (~100 km) o horizonte fica sob os voxels sem máscara.
 
 ### 1.3 Hidrologia
 - **Rios continentais:** não existem. Os córregos são limitados a 24 trechos
@@ -352,3 +354,4 @@ automático de pouso e caminhada, e o build release.
 - 2026-12-13: Beta 0.02.1 (desempenho) empacotada: dist\Jaramelocraft-Beta-0.02.1-20261213-004150.zip, verificada.
 - 2026-12-13 · v10 loop #16: atlas no dossiê (estratos com nome/idade/profundidade, anomalia catalogada e calendário de 30 dias; `Gazetteer` persistido em `Progress`) e escalada (`Kit de escalada` 572: sobe parede com estamina, sem atravessar; teste de movimento). 493 testes verdes. Beta 0.02.2 empacotada e verificada: dist\Jaramelocraft-Beta-0.02.2-20261213-142431.zip. Próximo: maravilhas (lista original), atlas no scanner orbital, desempenho no jogo.
 - 2026-12-13: benchmark pós-v10 na máquina-alvo (i5-4590 + RX 580), 7 classes, 40 s de caminhada: p50 16,7 ms em todas; p95 17,6-24,1 ms; p99 19,0-76,4 ms; pior quadro 442 ms (classe 57). 30 FPS atendido no p95 em todas; p99 acima de 33 ms só na classe 1 (Terrestre). Ver docs/BENCHMARK_V10.md.
+- 27/12/2026: horizonte de 14 km no lugar do anel de 2,5 km; enche em ~20 s na primeira visita, 55 a 72 MB de vértices. Quadro em caminhada: Terrestre 14,7 → 13,0 ms; Aquaplaneta 29,6 → 17,6 ms (criaturas só com as faces voltadas para a câmera). Streaming contra `b90b5c4^`, a 60 FPS: ~380 chunks desenhados após 20 s contra ~290. Em túnel o terreno custa 0,8 ms de GPU: oclusão extra não compensa. Caminhada de 4 min: memória estável em ~410 MB.

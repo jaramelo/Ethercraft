@@ -12,6 +12,27 @@ impl Game {
         if stack.count > 0 && stack.id == crate::tools::ORE_DETECTOR {
             return self.use_ore_detector();
         }
+        if stack.count > 0 && stack.id == crate::comfort::CORE_DRILL {
+            return self.use_core_drill();
+        }
+        if stack.count > 0 && stack.id == crate::comfort::BIO_COMPASS {
+            return self.turn_compass();
+        }
+        if stack.count > 0 && stack.id == crate::comfort::CUTTING_CASE {
+            return self.use_cutting_case();
+        }
+        if stack.count > 0 && stack.id == crate::comfort::PORTABLE_LAB {
+            return self.use_portable_lab();
+        }
+        if stack.count > 0 && matches!(stack.id, crate::comfort::FLASK | crate::comfort::FLASK_NITROGEN) {
+            return self.use_flask();
+        }
+        if let Some(done) = self.use_biofungicide() {
+            return done;
+        }
+        if stack.count > 0 && stack.id == crate::comfort::FORK {
+            return self.use_fork();
+        }
         if stack.count > 0 && crate::codices::is_book(stack.id) {
             self.open_book = Some((stack.id, 0));
             self.sounds.push(crate::audio::Sfx::Click);
@@ -22,6 +43,9 @@ impl Game {
         }
         if stack.count > 0 && (crate::tools::DRONE_FIRST..=crate::tools::DRONE_LAST).contains(&stack.id) {
             return self.install_drone(stack.id);
+        }
+        if stack.count > 0 && scouting::Module::of(stack.id).is_some() {
+            return self.fit_module(stack.id);
         }
         if stack.count > 0 && stack.id == crate::tools::VESPER_BODY {
             self.progress.vesper_humanoid = !self.progress.vesper_humanoid;
@@ -183,6 +207,8 @@ impl Game {
         if stack.count == 0 {
             return false;
         }
+        // Water that was analysed gets the right dose of salts.
+        let cost = ELECTROLYSIS_BATTERY * if self.lab_water() { 0.5 } else { 1.0 };
         let env = &mut self.environment;
         let room = env.oxygen < 100.0 - 0.5;
         match stack.id {
@@ -196,7 +222,7 @@ impl Game {
                     .slots
                     .iter()
                     .any(|s| s.id == ELECTROLYZER && s.count > 0);
-                if !cell || env.battery < ELECTROLYSIS_BATTERY {
+                if !cell || env.battery < cost {
                     return false;
                 }
                 if room {
@@ -209,7 +235,7 @@ impl Game {
                     }
                     self.inventory.consume_selected();
                 }
-                self.environment.battery -= ELECTROLYSIS_BATTERY;
+                self.environment.battery -= cost;
                 self.progress.flags |= crate::progression::FLAG_OXYGEN;
             }
             _ => return false,

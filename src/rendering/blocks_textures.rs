@@ -323,32 +323,18 @@ pub fn build_layers(registry: &DynamicBlockRegistry) -> Vec<Vec<u8>> {
             });
             continue;
         }
-        if (114..=117).contains(&index) {
-            let bytes: &[u8] = if index == 117 {
-                include_bytes!("../../assets/seed_world/flora/cryptobiotic_moss_albedo.png")
-            } else if index == 114 {
+        if index == 117 {
+            // Moss patches lie inside the sward: same blades, darker green.
+            layers.push(super::pixel_art::layer(TextureStyle::OrganicTurf, [0.21, 0.31, 0.13], 0x5BEC + index));
+            continue;
+        }
+        if (114..=116).contains(&index) {
+            let bytes: &[u8] = if index == 114 {
                 include_bytes!("../../assets/seed_world/flora/thermal_trunk_albedo.png")
             } else {
                 include_bytes!("../../assets/seed_world/flora/chlororubin_foliage_albedo.png")
             };
-            let mut pixels = decode_asset(bytes);
-            if index == 117 {
-                // O albedo original é roxo e virava um mosaico sobre qualquer
-                // tapete. A estrutura do asset é boa; a cor passa a ser a de
-                // serapilheira — verde-oliva escuro —, que escurece o chão em
-                // vez de trocá-lo por outro bioma.
-                const LITTER: [f32; 3] = [0.20, 0.27, 0.13];
-                for pixel in pixels.chunks_exact_mut(4) {
-                    let luma = (0.2126 * f32::from(pixel[0])
-                        + 0.7152 * f32::from(pixel[1])
-                        + 0.0722 * f32::from(pixel[2]))
-                        / 255.0;
-                    let shade = 0.60 + luma * 1.8;
-                    for channel in 0..3 {
-                        pixel[channel] = (LITTER[channel] * shade * 255.0).clamp(0.0, 255.0) as u8;
-                    }
-                }
-            }
+            let pixels = decode_asset(bytes);
             layers.push(pixels);
             continue;
         }

@@ -28,7 +28,7 @@ impl Sky {
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("atmosphere parameters"),
-            size: 416,
+            size: 432,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -87,7 +87,8 @@ impl Sky {
             depth_stencil: Some(wgpu::DepthStencilState {
                 format: wgpu::TextureFormat::Depth32Float,
                 depth_write_enabled: false,
-                depth_compare: wgpu::CompareFunction::Always,
+                // Only where nothing was drawn (the depth is still 1).
+                depth_compare: wgpu::CompareFunction::LessEqual,
                 stencil: Default::default(),
                 bias: Default::default(),
             }),
@@ -147,7 +148,7 @@ impl Sky {
         for v in frame.bodies {
             data.extend(v);
         }
-        debug_assert_eq!(data.len() * 4, 416);
+        debug_assert_eq!(data.len() * 4, 432);
         queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(&data));
     }
     pub fn draw<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>) {

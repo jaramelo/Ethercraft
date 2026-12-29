@@ -24,6 +24,8 @@ pub const STREAM_CHUNK_RADIUS: i64 = 5;
 pub const MAX_PENDING_JOBS: usize = 64;
 /// Ready chunks accepted per frame (also bounded by a ~1.5 ms budget).
 const MAX_RECEIVED_PER_FRAME: usize = 8;
+/// Chunks kept after leaving the loaded set (128 KiB each, 32 MiB in all).
+const MAX_RECENT: usize = 256;
 
 /// Priority job queue shared by the generator workers (Horizon's
 /// `streaming.rs` pattern): the main thread replaces the queued set each
@@ -140,12 +142,18 @@ pub struct ChunkStreamer {
     pub store: Option<std::sync::Arc<DeltaStore>>,
     /// This player's edits, waiting to be told to the others.
     pub outbox: Option<Vec<(ChunkPos, [u8; 3], Voxel)>>,
+    /// Chunks edited since the horizon last asked, whoever did it.
+    pub edited: HashSet<ChunkPos>,
     /// Edited by someone else while being generated.
     late: HashSet<ChunkPos>,
-    planet_seed: u64,
+    /// Left behind a moment ago: walking back does not generate them again.
+    recent: HashMap<ChunkPos, std::sync::Arc<ChunkData>>,
+    pub(crate) planet_seed: u64,
     center: Option<ChunkPos>,
     /// Eye of the last request and the smoothed direction it moves in.
     course: (DVec3, DVec3),
+    /// Where the player looks; zero when unknown.
+    pub look: DVec3,
     /// Streaming radius setting (menu 1..=6); horizontal reach is 2× this.
     pub radius: i64,
     /// Cached nearest-first wanted set for the current center chunk.
@@ -238,10 +246,13 @@ impl ChunkStreamer {
             content_versions: HashMap::new(),
             store,
             outbox: None,
+            edited: HashSet::new(),
             late: HashSet::new(),
+            recent: HashMap::new(),
             planet_seed,
             center: None,
             course: (DVec3::ZERO, DVec3::ZERO),
+            look: DVec3::ZERO,
             radius: STREAM_CHUNK_RADIUS,
             wanted: Vec::new(),
             planner,
@@ -349,9 +360,16 @@ impl ChunkStreamer {
             .filter(|p| self.grid.chunk_center(*p).distance(origin) > limit)
             .collect();
         for pos in removed {
-            self.chunks.remove(&pos);
+            self.recent.extend(self.chunks.remove(&pos).map(|chunk| (pos, chunk)));
             self.mesh_versions.remove(&pos);
             self.invalidate(pos);
+        }
+        if self.recent.len() > MAX_RECENT {
+            let mut nearest: Vec<_> = self.recent.keys().copied().collect();
+            nearest.sort_by_cached_key(|p| self.grid.chunk_center(*p).distance(origin) as u64);
+            for pos in &nearest[MAX_RECENT..] {
+                self.recent.remove(pos);
+            }
         }
     }
 
@@ -425,14 +443,23 @@ impl ChunkStreamer {
         let step = if step.length() < CHUNK_METERS { step.normalize_or_zero() } else { DVec3::ZERO };
         self.course = (position, self.course.1.lerp(step, 0.1));
         let mut missing: Vec<ChunkPos> = self.wanted.iter().copied().filter(|p| !self.chunks.contains_key(p)).collect();
-        missing.sort_by_cached_key(|p| urgency(self.grid.chunk_center(*p) - position, self.course.1));
+        let before = missing.len();
+        missing.retain(|pos| {
+            let Some(chunk) = self.recent.remove(pos) else { return true };
+            self.chunks.insert(*pos, chunk);
+            self.invalidate(*pos);
+            false
+        });
+        let returned = missing.len() < before;
+        let heading = (self.course.1 + self.look).clamp_length_max(1.0);
+        missing.sort_by_cached_key(|p| urgency(self.grid.chunk_center(*p) - position, heading));
         self.work.replace(missing.into_iter());
-        moved
+        moved || returned
     }
 }
 
-/// Queue order: nearest first, and what lies in the movement cone counts as
-/// up to 45% nearer. The ground right around the player always comes first.
+/// Queue order: nearest first, and what lies ahead (movement plus view) counts
+/// as up to 45% nearer. The ground right around the player always comes first.
 fn urgency(to: DVec3, heading: DVec3) -> u64 {
     let far = to.length();
     if far < CHUNK_METERS * 1.8 {
@@ -477,7 +504,12 @@ impl SurfaceShell {
         // World-trees rise far above the shell: keep what is near the eye.
         if pos.z.abs_diff(center.z) <= 4 + slack as u64
             && horizontal <= 5.0 * CHUNK_METERS
-            && crate::universe::megaslots::chunk_has_tree(&self.generator, self.radius_m, chunk)
+            && (crate::universe::megaslots::chunk_has_tree(&self.generator, self.radius_m, chunk)
+                || crate::universe::builders::chunk_has_tower(&self.generator, self.radius_m, chunk)
+                || crate::universe::resonance::chunk_has_rock(&self.generator, self.radius_m, chunk)
+                || crate::universe::terragarden::chunk_has_tower(&self.generator, self.radius_m, chunk)
+                || crate::universe::tell::chunk_has_hill(&self.generator, self.radius_m, chunk)
+                || crate::universe::hulk::chunk_has_hull(&self.generator, self.radius_m, chunk))
         {
             return true;
         }
@@ -774,6 +806,7 @@ impl ChunkStreamer {
             if let Some(store) = &self.store {
                 store.edit_many(self.planet_seed, pos, &cells)?;
             }
+            self.edited.insert(pos);
             let chunk = std::sync::Arc::make_mut(self.chunks.get_mut(&pos).expect("checked above"));
             for (xyz, voxel) in &cells {
                 chunk.set(xyz[0] as usize, xyz[1] as usize, xyz[2] as usize, *voxel);
@@ -796,6 +829,7 @@ impl ChunkStreamer {
         if let Some(store) = &self.store {
             store.edit(self.planet_seed, pos, xyz, voxel)?;
         }
+        self.edited.insert(pos);
         std::sync::Arc::make_mut(chunk).set(
             xyz[0] as usize,
             xyz[1] as usize,
@@ -826,7 +860,10 @@ impl ChunkStreamer {
             if planet != self.planet_seed {
                 continue;
             }
+            self.edited.insert(pos);
             let Some(chunk) = self.chunks.get_mut(&pos) else {
+                // The kept copy lacks this edit: generate it again.
+                self.recent.remove(&pos);
                 if self.work.busy(pos) {
                     self.late.insert(pos);
                 }
@@ -846,6 +883,30 @@ impl ChunkStreamer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chunks_left_behind_return_unless_edited_by_others() {
+        let mut stream = ChunkStreamer::with_store(5, 6000.0, None);
+        stream.set_radius(1);
+        let here = DVec3::X * 6000.0;
+        let pos = stream.chunk_at(here);
+        let mut marked = ChunkData::empty();
+        marked.set(1, 1, 1, Voxel::TITANIUM_PLATE);
+        stream.seed([(pos, marked)]);
+        stream.request(-here);
+        assert!(!stream.chunks.contains_key(&pos));
+        stream.request(here);
+        assert_eq!(stream.chunks[&pos].get(1, 1, 1), Voxel::TITANIUM_PLATE);
+        stream.request(-here);
+        stream.accept(5, &[(pos, [2, 1, 1], Voxel::BASALT)]).unwrap();
+        stream.request(here);
+        assert!(!stream.chunks.contains_key(&pos), "a copy without the edit must not return");
+        let far = (0..400).map(|z| (ChunkPos::new(pos.x, pos.y, pos.z + z), ChunkData::empty()));
+        stream.seed(far);
+        stream.request(-here);
+        assert_eq!(stream.recent.len(), MAX_RECENT);
+    }
+
     #[test]
     fn edits_of_others_reach_loaded_chunks_and_those_still_being_made() {
         let pos = ChunkPos::new(0, 0, 0);

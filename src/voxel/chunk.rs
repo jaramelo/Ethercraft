@@ -157,6 +157,19 @@ impl ChunkData {
         // v12 world-trees; a seed check elsewhere.
         crate::universe::megaslots::stamp(&mut chunk, pos, generator, radius_m);
         crate::universe::caves::decorate_chunk(&mut chunk, pos, generator, radius_m);
+        // v15 nests of the social animals, dug after the caves were dressed; a
+        // seed check elsewhere.
+        crate::universe::builders::stamp(&mut chunk, pos, generator, radius_m);
+        // v16 columns and hollow mountains of basalt; a seed check elsewhere.
+        crate::universe::resonance::stamp(&mut chunk, pos, generator, radius_m);
+        // v18 abandoned gardens; a seed check elsewhere.
+        crate::universe::terragarden::stamp(&mut chunk, pos, generator, radius_m);
+        // v19 hills made of cities; a seed check elsewhere.
+        crate::universe::tell::stamp(&mut chunk, pos, generator, radius_m);
+        // v20 magnetic mountains; a seed check elsewhere.
+        crate::universe::lodestone::stamp(&mut chunk, pos, generator, radius_m);
+        // v21 fallen arks; a seed check elsewhere.
+        crate::universe::hulk::stamp(&mut chunk, pos, generator, radius_m);
         for (y, row) in owned.iter().enumerate() {
             for (x, cell) in row.iter().enumerate() {
                 if !cell {

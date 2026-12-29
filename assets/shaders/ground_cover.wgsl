@@ -1,10 +1,5 @@
+// needs sunlight.wgsl
 // Crossed cutout vegetation. Transparent pixels never write depth.
-struct Camera {
-    view_proj: mat4x4<f32>, haze: vec4<f32>, eye_day: vec4<f32>,
-    axis_e: vec4<f32>, axis_u: vec4<f32>, axis_n: vec4<f32>,
-    origin_mod: vec4<f32>, sun_dir: vec4<f32>, sky_light: vec4<f32>, sun_tint: vec4<f32>,
-};
-@group(0) @binding(0) var<uniform> camera: Camera;
 @group(1) @binding(0) var plants: texture_2d_array<f32>;
 @group(1) @binding(1) var plant_sampler: sampler;
 struct Input {
@@ -17,6 +12,7 @@ struct Output {
     @location(3) normal: vec3<f32>,
     // Above 1 the plant lights itself: bioluminescent fungi and crystals.
     @location(4) @interpolate(flat) emission: f32,
+    @location(5) clouds: f32,
 };
 @vertex fn vs(input:Input)->Output {
     var out:Output;
@@ -39,6 +35,7 @@ struct Output {
     }
     out.clip=camera.view_proj*vec4<f32>(p,1.0);
     out.uv=input.uv;out.layer=input.layer;out.position=p;out.normal=input.normal;
+    out.clouds=cloud_light(at);
     out.emission=max(input.ao-1.0,0.0);return out;
 }
 @fragment fn fs(input:Output)->@location(0) vec4<f32> {
@@ -51,7 +48,11 @@ struct Output {
         tex=vec4<f32>(leaf*dot(tex.rgb,vec3<f32>(0.3,0.6,0.1))*4.5,tex.a);
     }
     let diffuse=abs(dot(normalize(input.normal),normalize(camera.sun_dir.xyz)));
-    let light=camera.sky_light.rgb*0.85+camera.sun_tint.rgb*camera.sun_dir.w*(0.35+diffuse*0.30);
+    let seen=sun_visibility(input.position,vec3<f32>(0.0,1.0,0.0))*input.clouds;
+    // Against the sun a blade lights up from inside.
+    let sight=normalize(input.position-camera.eye_day.xyz);
+    let through=pow(max(dot(sight,normalize(camera.sun_dir.xyz)),0.0),3.0)*0.8;
+    let light=camera.sky_light.rgb*0.95+camera.sun_tint.rgb*camera.sun_dir.w*seen*(0.40+diffuse*0.35+through*vec3<f32>(1.1,1.15,0.6));
     // Emissive flora ignores the night: it keeps its own cold glow.
     let pulse=0.82+0.18*sin(camera.sun_tint.w*1.7+input.position.x+input.position.z);
     let color=tex.rgb*(light+input.emission*pulse);

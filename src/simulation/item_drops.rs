@@ -74,6 +74,8 @@ impl ItemDrops {
             d.uid == 0 && d.id == id && d.wear == wear && d.settled && d.position.distance(position) < 1.0
         }) {
             pile.count += count;
+            // Or fresh items would vanish with the old ones under them.
+            pile.age = 0.0;
             return;
         }
         self.make_room();
@@ -118,6 +120,20 @@ impl ItemDrops {
             kept: d.kept,
             asked: 0.0,
         });
+    }
+
+    /// Takes what fits of a pile; the rest stays on the ground.
+    pub fn take(&mut self, index: usize, inventory: &mut Inventory) -> bool {
+        let drop = &mut self.items[index];
+        let before = drop.count;
+        while drop.count > 0 && inventory.add_worn(drop.id, drop.wear) {
+            drop.count -= 1;
+        }
+        let taken = drop.count < before;
+        if drop.count == 0 {
+            self.items.remove(index);
+        }
+        taken
     }
 
     /// Asks the host for a drop.
@@ -237,6 +253,23 @@ mod tests {
     }
 
     #[test]
+    fn taking_a_pile_by_hand_loses_nothing() {
+        let held = |i: &Inventory| i.slots.iter().filter(|s| s.id == 1).map(|s| u32::from(s.count)).sum::<u32>();
+        let mut drops = ItemDrops::default();
+        let mut inventory = Inventory::default();
+        let before = held(&inventory);
+        drops.spawn(1, 5, UP * 1000.2, DVec3::ZERO);
+        inventory.capacity_kg = inventory.weight_kg() + crate::inventory::block_weight(1) * 2.5;
+        assert!(drops.take(0, &mut inventory));
+        assert_eq!((held(&inventory) - before, drops.items[0].count), (2, 3));
+        assert!(!drops.take(0, &mut inventory), "a full pack takes nothing");
+        assert_eq!(drops.items[0].count, 3);
+        inventory.capacity_kg = 1.0e6;
+        assert!(drops.take(0, &mut inventory) && drops.items.is_empty());
+        assert_eq!(held(&inventory) - before, 5);
+    }
+
+    #[test]
     fn a_full_backpack_leaves_the_item_on_the_ground() {
         let mut drops = ItemDrops::default();
         let mut inventory = Inventory {
@@ -278,6 +311,10 @@ mod tests {
         drops.tick(0.02, UP * 2000.0, 9.8, &mut inventory, ground);
         drops.spawn(1, 2, UP * 1000.001, DVec3::ZERO);
         assert_eq!((drops.items.len(), drops.items[0].count), (1, 3));
+        drops.items[0].age = DESPAWN_S - 1.0;
+        drops.spawn(1, 1, UP * 1000.001, DVec3::ZERO);
+        drops.tick(2.0, UP * 2000.0, 9.8, &mut inventory, ground);
+        assert_eq!(drops.items[0].count, 4, "a merged pile starts its time again");
         for i in 0..400 {
             drops.spawn(
                 2,

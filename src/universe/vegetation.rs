@@ -1,4 +1,5 @@
 //! Radial voxel trees, keyed by world-space sites rather than chunk order.
+use crate::core::math::SameHypot;
 use crate::{
     core::{math::Vec3d, seed::spatial_seed},
     universe::{
@@ -91,6 +92,13 @@ mod memo {
 }
 
 pub fn stamp(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator, radius: f64) {
+    // v14 crowns reach farther than two sites can promise.
+    stamp_from(chunk, pos, generator, radius, if super::formation::v14(generator.seed()) { 3 } else { 2 });
+}
+
+/// `sites`: how many tree sites around the chunk are asked. The 4 of the
+/// border test skips the shortcut that 3 takes.
+fn stamp_from(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator, radius: f64, sites: i64) {
     if radius <= 400.0 || super::formation::is_flesh_world(generator.seed()) {
         return;
     }
@@ -109,7 +117,7 @@ pub fn stamp(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator, 
         return;
     }
     let biome = generator.biome_at(Vec3d::new(center.x, center.y, center.z));
-    let atmosphere = Planet::atmosphere_from_seed(generator.seed());
+    let atmosphere = Planet::air_at(generator.seed(), center);
     if species::life_biome(biome)
         && species::flora(generator.seed(), biome, 0).habitat.supports(
             atmosphere.surface_temperature_k,
@@ -197,9 +205,10 @@ pub fn stamp(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator, 
     }
     // Every chunk checks the same nearby global sites, including neighbors.
     let site = (center / SITE_M).floor();
-    for z in -2..=2 {
-        for y in -2..=2 {
-            for x in -2..=2 {
+    let v14_world = super::formation::v14(generator.seed());
+    for z in -sites..=sites {
+        for y in -sites..=sites {
+            for x in -sites..=sites {
                 let key = [site.x as i64 + x, site.y as i64 + y, site.z as i64 + z];
                 let hash = spatial_seed(generator.seed(), 0x464f_5245_5354, key[0], key[1], key[2]);
                 let modern = super::formation::modern(generator.seed());
@@ -213,6 +222,15 @@ pub fn stamp(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator, 
                     let jitter =
                         |shift: u32| (((hash >> shift) & 1023) as f64 / 1023.0 - 0.5) * 5.0;
                     sample += DVec3::new(jitter(0), jitter(10), jitter(20));
+                }
+                if sites == 3 {
+                    // Too far to matter, told without asking the terrain: half
+                    // a chunk + crown + clump aside, + height above, + root below.
+                    let off = sample - center;
+                    let rise = off.dot(center) / center.length();
+                    if !(-56.0..34.0).contains(&rise) || off.length_squared() - rise * rise > 50.0 * 50.0 {
+                        continue;
+                    }
                 }
                 let core = Vec3d::new(sample.x, sample.y, sample.z);
                 let surface = memo::surface(generator, radius, core);
@@ -240,6 +258,7 @@ pub fn stamp(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator, 
                     if formations
                         .iter()
                         .any(|f| f.center.distance(root) < f.radius * 1.4)
+                        || super::resonance::claims(generator, radius, root) || super::terragarden::claims(generator, radius, root) || super::tell::claims(generator, radius, root) || super::lodestone::claims(generator, radius, root) || super::hulk::claims(generator, radius, root)
                     {
                         continue;
                     }
@@ -311,6 +330,7 @@ pub fn stamp(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator, 
                         }
                         species.skin = if community.kind == S::DryMeadow { 2 } else { 0 };
                     }
+                    let atmosphere = Planet::air_at(generator.seed(), root);
                     if !species.habitat.supports(
                         atmosphere.surface_temperature_k,
                         atmosphere.surface_pressure_pa,
@@ -329,6 +349,9 @@ pub fn stamp(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator, 
                                 > 2.0
                         })
                     {
+                        continue;
+                    }
+                    if v14_world && scale > 0.5 && stamp_arbor(chunk, pos, generator, &grid, &mut column_dirs, root, hash, scale, biome, community, atmosphere.surface_temperature_k) {
                         continue;
                     }
                     let variation = if modern {
@@ -644,7 +667,7 @@ pub fn stamp(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator, 
                                     }
                                     continue;
                                 }
-                                let r = a.hypot(b);
+                                let r = a.same_hypot(b);
                                 let trunk_height = if species.form == FloraForm::Rosette {
                                     height * 0.63
                                 } else {
@@ -753,6 +776,83 @@ pub fn stamp(chunk: &mut ChunkData, pos: ChunkPos, generator: &PlanetGenerator, 
     }
 }
 
+/// Plants one of the `arbor` lineages. False leaves the place to the ordinary
+/// flora: blossom and glowing groves, dead and fallen trees, other stands.
+#[allow(clippy::too_many_arguments)]
+fn stamp_arbor(
+    chunk: &mut ChunkData,
+    pos: ChunkPos,
+    generator: &PlanetGenerator,
+    grid: &crate::voxel::cubesphere::Grid,
+    dirs: &mut ColumnDirs,
+    root: DVec3,
+    hash: u64,
+    scale: f64,
+    biome: super::biome::Biome,
+    community: Option<super::ecology::Community>,
+    kelvin: f64,
+) -> bool {
+    use super::{arbor, ecology::SubBiome as S};
+    let seed = generator.seed();
+    let Some(c) = community else { return false };
+    if hash % 37 == 0 || hash % 29 == 0 || matches!(biome.surface_id(), 166 | 229 | 241) || c.kind == S::BioluminescentPrairie
+        || matches!(c.kind, S::Woodland | S::Meadow | S::CoastalGrove) && super::landscape::sample(seed, Vec3d::new(root.x, root.y, root.z)).blossom
+    {
+        return false;
+    }
+    let Some(id) = arbor::at(seed, kelvin, c.kind.is_damp(), root, hash) else { return false };
+    let kind = &arbor::ARBORS[id];
+    let context = super::planet_context::get(seed);
+    let tree = arbor::Tree::new(kind, scale * context.map_or(1.0, |c| super::planet_context::tree_height_factor(c.gravity_g)), hash);
+    let center = grid.chunk_center(pos);
+    // Below the root too: a leg or an arch foot may stand on lower ground.
+    let (deep, high) = (-3.0, tree.height + 3.0);
+    if root.distance(center) > high.same_hypot(tree.reach) + CHUNK_SIZE as f64 * 0.87 {
+        return true;
+    }
+    let up = root.normalize();
+    let side = if up.y.abs() < 0.9 { DVec3::Y } else { DVec3::X };
+    let east = side.cross(up).normalize();
+    let north = up.cross(east);
+    let leaf = super::arbor_life::leaves(id, seed)[usize::from(!kind.glows && hash % 5 == 0)];
+    let size = CHUNK_SIZE as f64;
+    let at = grid.locate(root);
+    let face = crate::voxel::cubesphere::split(pos.x);
+    // Cells narrow towards the cube corners, like the bounds in `stamp`.
+    let reach = (tree.reach + 1.0) / 0.7;
+    let span = |middle: f64, low: f64, high: f64| (middle + low).floor().clamp(0.0, size) as usize..(middle + high).ceil().clamp(0.0, size) as usize;
+    let (xs, ys) = if at.face == face.0 {
+        (span(at.a - face.1 as f64 * size, -reach, reach), span(at.b - pos.y as f64 * size, -reach, reach))
+    } else {
+        (0..CHUNK_SIZE, 0..CHUNK_SIZE)
+    };
+    for z in span(at.r - pos.z as f64 * size, deep - 1.0, high + 1.0) {
+        for y in ys.clone() {
+            for x in xs.clone() {
+                let old = chunk.get(x, y, z);
+                if old.is_solid() && !matches!(old.id, FOLIAGE | VINE) {
+                    continue;
+                }
+                let d = dirs.point(x, y, z) - root;
+                let p = DVec3::new(d.dot(east), d.dot(up), d.dot(north));
+                if p.y < deep {
+                    continue;
+                }
+                let (id, state_data) = match tree.part(p) {
+                    Some(arbor::Part::Wood) => (BARK, kind.bark),
+                    Some(_) if old.is_solid() || p.y < 0.0 => continue,
+                    Some(arbor::Part::Leaf) => (FOLIAGE, leaf),
+                    Some(arbor::Part::Pod) => (FOLIAGE, kind.leaves[1]),
+                    Some(arbor::Part::Vine) => (VINE, leaf),
+                    None => continue,
+                };
+                chunk.set(x, y, z, Voxel { id, orientation: 0, state_data });
+            }
+        }
+    }
+    true
+}
+
 /// Trees of one site: a lone tree, or a clump with a main tree, adults,
 /// young trees and understory shrubs. Clump size follows the community
 /// density and a ~48 m noise, so forests have dense cores and clearings.
@@ -842,7 +942,7 @@ fn clump_members(
 fn cell_distance(a: f64, b: f64, ca: f64, cb: f64) -> f64 {
     ((a - ca).abs() - 0.5)
         .max(0.0)
-        .hypot(((b - cb).abs() - 0.5).max(0.0))
+        .same_hypot(((b - cb).abs() - 0.5).max(0.0))
 }
 
 fn scenic_cell(
@@ -923,7 +1023,7 @@ fn genome_cell(
             // prop roots that leave the trunk above the mud.
             if v10 && h >= -0.5 && h < 2.6 {
                 let (dx, dz) = (a - ca, b - cb);
-                let rr = dx.hypot(dz);
+                let rr = dx.same_hypot(dz);
                 let rot = (salt & 255) as f64 * 0.0245;
                 if mangrove && rr > 0.01 && rr < radius + 2.3 {
                     let pa = (dz.atan2(dx) - rot).rem_euclid(std::f64::consts::FRAC_PI_3);
@@ -1010,7 +1110,7 @@ fn genome_cell(
         let top = genome.trunk_height(t);
         let (ca, cb) = genome.trunk_center(t, top, salt);
         let (x, y, z) = (a - ca, h - top, b - cb);
-        let r = x.hypot(z);
+        let r = x.same_hypot(z);
         let c = genome.crown_m * (1.0 - f64::from(t) * 0.1);
         // Lobed silhouette: the crown radius breathes with the angle, so no
         // crown reads as a perfect ellipsoid/disk from any side.
@@ -1152,7 +1252,7 @@ fn genome_cell(
         // O cipó é um anel fino; a célula conta se o quadrado dela cruza o
         // anel, senão o fio cai entre centros e some.
         let r_lo = cell_distance(a, b, ca, cb);
-        let r_hi = ((a - ca).abs() + 0.5).hypot((b - cb).abs() + 0.5);
+        let r_hi = ((a - ca).abs() + 0.5).same_hypot((b - cb).abs() + 0.5);
         if genome.vines_m > 0.0 && r_lo < c * 0.95 && r_hi > c * 0.55 {
             let strand =
                 (((a.round() as i64) * 31) ^ ((b.round() as i64) * 17) ^ salt as i64) & 7 == 0;
@@ -1177,6 +1277,66 @@ pub struct CanopyFootprint {
     pub root: DVec3,
     pub radius_m: f64,
     pub blossom: bool,
+    pub hash: u64,
+    pub scale: f64,
+    pub community: super::ecology::Community,
+}
+
+/// Silhouette of a tree, for drawing it from afar.
+pub struct CanopyLook {
+    pub height_m: f64,
+    pub leaf: u8,
+    pub bark: u8,
+}
+
+/// Height and colours of the tree `hash` standing at `root`. Exact for the v14
+/// lineages; the older genomes are matched by kind of wood, not tree by tree.
+pub fn canopy_look(
+    generator: &PlanetGenerator,
+    root: DVec3,
+    hash: u64,
+    scale: f64,
+    blossom: bool,
+    community: super::ecology::Community,
+) -> CanopyLook {
+    use super::{arbor, ecology::SubBiome as S, planet_context as context};
+    let seed = generator.seed();
+    let core = Vec3d::new(root.x, root.y, root.z);
+    let biome = generator.biome_at(core);
+    let world = context::get(seed);
+    let tall = world.map_or(1.0, |c| context::tree_height_factor(c.gravity_g));
+    let biolum = matches!(biome.surface_id(), 166 | 229 | 241) || community.kind == S::BioluminescentPrairie;
+    if scale > 0.5 && !biolum && !blossom {
+        let kelvin = Planet::atmosphere_from_seed(seed).surface_temperature_k;
+        if let Some(id) = arbor::at(seed, kelvin, community.kind.is_damp(), root, hash) {
+            let kind = &arbor::ARBORS[id];
+            return CanopyLook {
+                height_m: arbor::Tree::new(kind, scale * tall, hash).height,
+                leaf: super::arbor_life::leaves(id, seed)[usize::from(!kind.glows && hash % 5 == 0)],
+                bark: kind.bark,
+            };
+        }
+    }
+    let niche = ((super::planet::value_noise(seed, 0x5350_4543, core, 1.0 / 120.0) + 1.0) * 1.49) as u8;
+    let species = species::flora(seed, biome, niche.min(2));
+    let genome = super::plant_genome::tree_in_version(biome, &species.taxon, species.id, true);
+    let profile = community.kind.profile();
+    let height = genome.height_m * scale * community.variant.tree_height * profile.height;
+    let (height_m, leaf, bark) = if biolum {
+        (height.clamp(7.5, 16.5), if matches!(biome.surface_id(), 166 | 241) { 14 } else { 4 }, 5)
+    } else if blossom {
+        (height.clamp(6.5, 13.5), 16, 5)
+    } else if matches!(community.kind, S::DryMeadow | S::SilicifiedGrove) {
+        (height.clamp(5.2, 9.2), 2, 1)
+    } else {
+        let leaf = profile.leaf.unwrap_or_else(|| super::plant_genome::nearby_leaf(genome.leaf, community.variant.hue_shift));
+        (height.min(24.0), leaf, profile.bark.unwrap_or(genome.bark))
+    };
+    CanopyLook {
+        height_m: height_m * tall,
+        leaf: world.map_or(leaf, |c| super::plant_genome::star_leaf(leaf, c.star, crate::core::seed::mix64(seed ^ u64::from(leaf)))),
+        bark,
+    }
 }
 
 pub fn footprints_near(
@@ -1189,7 +1349,6 @@ pub fn footprints_near(
     if !super::formation::scenic(generator.seed()) || radius <= 400.0 {
         return out;
     }
-    let atmosphere = Planet::atmosphere_from_seed(generator.seed());
     let formations = super::formations::discover(generator, radius, anchor);
     let cells = (span_m / SITE_M).ceil() as i64 + 1;
     let site = (anchor / SITE_M).floor();
@@ -1235,6 +1394,7 @@ pub fn footprints_near(
                     if formations
                         .iter()
                         .any(|f| f.center.distance(root) < f.radius * 1.4)
+                        || super::resonance::claims(generator, radius, root) || super::terragarden::claims(generator, radius, root) || super::tell::claims(generator, radius, root) || super::lodestone::claims(generator, radius, root) || super::hulk::claims(generator, radius, root)
                     {
                         continue;
                     }
@@ -1260,6 +1420,7 @@ pub fn footprints_near(
                     ) + 1.0)
                         * 1.49) as u8;
                     let sp = species::flora(generator.seed(), biome, niche.min(2));
+                    let atmosphere = Planet::air_at(generator.seed(), root);
                     if !sp.habitat.supports(
                         atmosphere.surface_temperature_k,
                         atmosphere.surface_pressure_pa,
@@ -1283,6 +1444,9 @@ pub fn footprints_near(
                         root,
                         radius_m: crown_m,
                         blossom,
+                        hash: m_hash,
+                        scale,
+                        community: c_site,
                     });
                 }
             }
@@ -1294,6 +1458,45 @@ pub fn footprints_near(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// No v14 tree is cut at a chunk border: asking farther sites adds nothing.
+    #[test]
+    fn new_lineages_grow_whole_across_chunk_borders() {
+        use crate::{core::seed::mix64, voxel::cubesphere::Grid};
+        let (mut wooded, mut spent, mut kinds) = (0, [0.0_f64; 2], std::collections::BTreeSet::new());
+        for world in (0..6).flat_map(|s| crate::universe::star_system::StarSystem::generate_version(mix64(s ^ 0x7E44A), 14, true).planets.into_iter().take(2)) {
+            let old = PlanetGenerator::new(world.seed & 0x0000_ffff_ffff_ffff | 0xA37D << 48);
+            let (generator, grid) = (PlanetGenerator::new(world.seed), Grid::new(world.radius_m));
+            let kelvin = Planet::atmosphere_from_seed(world.seed).surface_temperature_k;
+            for k in 0..60_u64 {
+                let part = |i| crate::core::seed::unit_float(mix64(k * 3 + i)) - 0.5;
+                let d = DVec3::new(part(0), part(1), part(2)).normalize();
+                let root = d * generator.surface_radius(Vec3d::new(d.x, d.y, d.z), world.radius_m);
+                let c = crate::universe::ecology::community(&generator, world.radius_m, root);
+                let kind = super::super::arbor::at(world.seed, kelvin, c.kind.is_damp(), root, 1);
+                if c.trees < 0.1 || kind.is_none() { continue; }
+                kinds.extend(kind);
+                let top = grid.chunk(root);
+                for up in 0..2 {
+                    let pos = ChunkPos::new(top.x, top.y, top.z + up);
+                    let mut near = ChunkData::empty();
+                    let mut far = ChunkData::empty();
+                    let clock = std::time::Instant::now();
+                    stamp_from(&mut ChunkData::empty(), pos, &old, world.radius_m, 2);
+                    spent[0] += clock.elapsed().as_secs_f64();
+                    let clock = std::time::Instant::now();
+                    stamp(&mut near, pos, &generator, world.radius_m);
+                    spent[1] += clock.elapsed().as_secs_f64();
+                    stamp_from(&mut far, pos, &generator, world.radius_m, 4);
+                    let same = near.voxels().iter().zip(far.voxels()).all(|(a, b)| a == b);
+                    assert!(same, "a tree is cut at {pos:?} of {:x}", world.seed);
+                    wooded += i32::from(near.voxels().iter().any(|v| v.id == BARK));
+                }
+            }
+        }
+        println!("ARBOR wooded {wooded} kinds {kinds:?} v13 {:.2} s v14 {:.2} s", spent[0], spent[1]);
+        assert!(wooded >= 10 && kinds.len() >= 6, "{wooded} chunks, {kinds:?}");
+    }
 
     #[test]
     #[ignore]

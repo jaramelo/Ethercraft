@@ -27,12 +27,18 @@ pub enum HudCommand {
 /// egui context + winit bridge + wgpu renderer for the dock HUD.
 pub struct HudUi {
     minimap: super::minimap::Minimap,
+    atlas: super::atlas_ui::AtlasView,
     ctx: egui::Context,
     state: egui_winit::State,
     renderer: egui_wgpu::Renderer,
     commands: Vec<HudCommand>,
     /// Other players in sight: name, place on the screen (-1..1), health.
     pub name_tags: Vec<(String, [f32; 2], f32)>,
+    /// Walls the last echo touched: place on the screen, metres, strength,
+    /// and whether they are out of sight.
+    pub echo_walls: Vec<([f32; 2], f32, f32, bool)>,
+    /// Animals it came back from, and their names.
+    pub echo_life: Vec<([f32; 2], f32, f32, String)>,
     /// Everyone else: name, round trip in ms, through a relay.
     pub players: Vec<(String, Option<(u32, bool)>)>,
     creative: super::creative_ui::CreativeUi,
@@ -90,7 +96,9 @@ fn compass(ctx: &egui::Context, game: &Game) {
     let up = game.astronaut.normalize_or_zero();
     let (east, north) = super::minimap::local_axes(up);
     let forward = game.forward_direction();
-    let heading = forward.dot(east).atan2(forward.dot(north)).to_degrees();
+    // Only the points of the compass follow the magnetic field: the marks
+    // below come from the suit's radio.
+    let heading = (forward.dot(east).atan2(forward.dot(north)) - game.compass_error()).to_degrees();
     let center_x = ctx.screen_rect().center().x;
     let top = 4.0;
     let rect = egui::Rect::from_min_max(
@@ -213,7 +221,8 @@ fn controls_window(ctx: &egui::Context, game: &mut Game) {
             ("Q · Ctrl+Q", "largar item / largar a pilha"),
             ("1–9 · roda", "escolher item da hotbar"),
             ("Z", "tamanho do bloco a colocar"),
-            ("X", "drone: soltar / recolher"),
+            ("X · Shift+X", "drone: soltar / recolher; mapear a ruína por perto"),
+            ("O", "Vesper: explorar a caverna ou ver do alto / chamar de volta"),
             ("P · Shift+P", "gravar/remover marcador na bússola / apagar todos"),
         ]),
         ("Painéis", &[
@@ -544,6 +553,38 @@ fn suit_telemetry(ctx: &egui::Context, game: &Game) {
         });
 }
 
+/// The cave as the last echo heard it: faint where the eye sees it too,
+/// violet where it is behind the rock.
+fn echo_overlay(ctx: &egui::Context, walls: &[([f32; 2], f32, f32, bool)], life: &[([f32; 2], f32, f32, String)]) {
+    if walls.is_empty() && life.is_empty() {
+        return;
+    }
+    let screen = ctx.screen_rect();
+    let spot = |at: &[f32; 2]| egui::pos2(screen.center().x + at[0] * screen.width() * 0.5, screen.center().y - at[1] * screen.height() * 0.5);
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("echo")));
+    let mut dots = egui::Mesh::default();
+    for (at, far, glow, unseen) in walls {
+        // Half a metre of wall, nearer ones brighter.
+        let near = 1.0 - (far / 60.0).min(0.75);
+        let color = if *unseen { egui::Color32::from_rgba_unmultiplied(196, 110, 255, (glow * near * 190.0) as u8) } else { egui::Color32::from_rgba_unmultiplied(130, 235, 255, (glow * near * 90.0) as u8) };
+        let side = (0.45 * screen.height() / far.max(1.0)).clamp(3.0, 26.0);
+        dots.add_colored_rect(egui::Rect::from_center_size(spot(at), egui::Vec2::splat(if *unseen { side } else { side * 0.4 })), color);
+    }
+    painter.add(dots);
+    let mut names: Vec<egui::Pos2> = Vec::new();
+    for (at, far, glow, name) in life {
+        let color = egui::Color32::from_rgba_unmultiplied(255, 190, 90, (glow * 255.0) as u8);
+        painter.circle_stroke(spot(at), (60.0 / far.max(1.0)).clamp(5.0, 22.0), (2.0, color));
+        // A herd is one crowd of circles, but only one name can be read there.
+        let under = spot(at) + egui::vec2(0.0, 24.0);
+        if names.iter().any(|n| (n.x - under.x).abs() < 110.0 && (n.y - under.y).abs() < 14.0) {
+            continue;
+        }
+        names.push(under);
+        painter.text(under, egui::Align2::CENTER_CENTER, format!("{name} · {far:.0} m"), egui::FontId::proportional(12.0), color);
+    }
+}
+
 fn progress_panel(ui: &mut egui::Ui, game: &mut Game) {
     ui.strong(format!(
         "Expedições de campo: {}/{}",
@@ -665,11 +706,14 @@ impl HudUi {
         let renderer = egui_wgpu::Renderer::new(device, format, None, 1);
         Self {
             minimap: super::minimap::Minimap::new(),
+            atlas: super::atlas_ui::AtlasView::new(),
             ctx,
             state,
             renderer,
             commands: Vec::new(),
             name_tags: Vec::new(),
+            echo_walls: Vec::new(),
+            echo_life: Vec::new(),
             players: Vec::new(),
             creative: super::creative_ui::CreativeUi::new(),
             builder_radius: 6.0,
@@ -919,6 +963,21 @@ impl HudUi {
                             game.progress.archives.len(),
                             crate::travel::START_YEAR + game.progress.years
                         ));
+                        ui.separator();
+                        let memory = &game.progress.memory;
+                        egui::CollapsingHeader::new(format!("Memória do universo · {} registro(s)", memory.chronicle.len())).default_open(false).show(ui, |ui| {
+                            ui.label(format!("Lá fora passaram {:.0} anos · a bordo, {:.1}.", game.progress.years, memory.ship_years));
+                            egui::ScrollArea::vertical().id_source("chronicle_scroll").max_height(200.0).show(ui, |ui| {
+                                if memory.chronicle.is_empty() {
+                                    ui.small("Nada escrito ainda. Pousos, partidas, extinções e retornos ficam registrados aqui.");
+                                }
+                                for e in memory.chronicle.iter().rev() {
+                                    let here = if e.planet == game.planet.seed { " · este mundo" } else { "" };
+                                    ui.small(format!("Ano {:.0}{here} · {}", e.year, e.text));
+                                }
+                            });
+                        });
+                        super::relativity_ui::dossier(ui, game);
                         let seed = game.planet.seed;
                         if crate::universe::formation::v9(seed) && crate::universe::ecology::biosphere(seed) {
                             ui.separator();
@@ -960,13 +1019,7 @@ impl HudUi {
                             ui.separator();
                             let today = (game.environment.time_s
                                 / game.environment.day_period_s().max(1.0)) as i64;
-                            let has_moon = {
-                                let planets = game.navigation.planets();
-                                planets
-                                    .iter()
-                                    .position(|p| p.seed == seed)
-                                    .is_some_and(|i| planets.iter().any(|m| m.moon_of == Some(i)))
-                            };
+                            let has_moon = game.has_moon();
                             let magnetic = crate::universe::atmosphere_v10::magnetosphere(seed) > 0.35;
                             let events = crate::universe::atlas::calendar(seed, has_moon, magnetic, today + 1, 30);
                             egui::CollapsingHeader::new("Atlas planetário · estratos, calendário e anomalia")
@@ -994,7 +1047,10 @@ impl HudUi {
                                         ui.small("Nenhum evento previsto.");
                                     }
                                     for (day, e) in events.iter().take(8) {
-                                        ui.small(format!("D+{} · {}", day - today, e.label()));
+                                        ui.small(format!("D+{} · {}", day - today, game.sky_label(*e)));
+                                    }
+                                    for line in game.sky_reading() {
+                                        ui.small(line);
                                     }
                                     ui.separator();
                                     if let Some(c) = crate::universe::atmosphere_v10::composition(seed) {
@@ -1015,8 +1071,8 @@ impl HudUi {
                                     if let Some(e) = game.environment.extreme {
                                         ui.colored_label(AMBER, format!("Evento extremo · {}", e.label()));
                                     }
-                                    if let Some(next) = crate::universe::atlas::upcoming(seed, has_moon, magnetic, today, 30) {
-                                        ui.small(format!("Próximo evento · {next}"));
+                                    if let Some(next) = events.first() {
+                                        ui.small(format!("Próximo evento · {} em {} dia(s)", game.sky_label(next.1), next.0 - today));
                                     }
                                 });
                         }
@@ -1048,17 +1104,21 @@ impl HudUi {
                         if crate::universe::formation::v10(game.planet.seed) {
                             use crate::universe::exobio as life;
                             ui.separator();
-                            egui::CollapsingHeader::new(format!("Filos catalogados · {}/{}", game.progress.phyla.len(), life::COUNT)).default_open(!game.progress.phyla.is_empty()).show(ui, |ui| {
+                            egui::CollapsingHeader::new(format!("Filos catalogados · {}/{}", game.progress.phyla.len(), life::known(game.planet.seed))).default_open(!game.progress.phyla.is_empty()).show(ui, |ui| {
                                 ui.small("Mire num ser até o scanner fechar a leitura.");
                                 if ui.button("Rastrear gigante próximo").clicked() {
                                     let answer = game.phylum_command("gigante");
                                     game.chat.print(answer);
                                 }
                                 egui::ScrollArea::vertical().id_source("phyla_scroll").max_height(220.0).show(ui, |ui| {
-                                    for (book, title) in [(life::Book::Fauna, "Fauna"), (life::Book::Exotic, "Exóticos"), (life::Book::Apex, "Ápices e colossos")] {
+                                    for (book, (_, title)) in life::BOOKS.iter().enumerate() {
+                                        let of = (0..life::known(game.planet.seed) as life::Id).filter(|id| life::book(*id) == book).count();
+                                        if of == 0 {
+                                            continue;
+                                        }
                                         let mut seen: Vec<_> = game.progress.phyla.iter().copied().filter(|id| life::book(*id) == book).collect();
                                         seen.sort_unstable();
-                                        ui.colored_label(AMBER, format!("{title} · {}/72", seen.len()));
+                                        ui.colored_label(AMBER, format!("{title} · {}/{of}", seen.len()));
                                         for id in seen {
                                             let p = life::get(id);
                                             ui.small(format!(
@@ -1192,6 +1252,9 @@ impl HudUi {
                         });
                     });
                 game.journal_open &= open;
+            }
+            if game.core_open {
+                core_window(ctx, game);
             }
             if let Some((book_id, mut page)) = game.open_book {
                 let mut keep_open = true;
@@ -1615,22 +1678,161 @@ impl HudUi {
                             game.environment.set_day_fraction(phase,game.astronaut.to_array());
                         }
                     }
+                    if !game.air.lines.is_empty() {
+                        egui::CollapsingHeader::new("Maré do ar").default_open(true).show(ui, |ui| {
+                            for line in &game.air.lines {
+                                ui.label(line);
+                            }
+                        });
+                    }
+                    if let Some(lines) = game.twilight_reading() {
+                        egui::CollapsingHeader::new("Crepúsculo eterno").default_open(true).show(ui, |ui| {
+                            for line in lines {
+                                ui.label(line);
+                            }
+                        });
+                    }
+                    super::vesper_ui::show(ui, game);
+                    super::fieldwork_ui::show(ui, game);
+                    self.atlas.show(ui, game);
+                    super::reserve_ui::show(ui, game);
+                    super::restoration_ui::show(ui, game);
+                    super::plague_ui::show(ui, game);
+                    super::feral_ui::show(ui, game);
+                    super::memorial_ui::show(ui, game);
+                    super::fieldlab_ui::show(ui, game);
+                    super::strata_ui::show(ui, game);
+                    super::sensors_ui::show(ui, game);
+                    super::herd_ui::show(ui, game);
+                    super::dome_ui::show(ui, game);
+                    if let Some((c, numbers, year)) = game.cave_reading() {
+                        use crate::universe::{foodweb::plenty, underworld};
+                        egui::CollapsingHeader::new(format!("Vida desta caverna · {}", c.cave.label())).default_open(true).show(ui, |ui| {
+                            let energy = c.energy(year);
+                            let (state, next, color) = if c.dormant(year) {
+                                ("adormecida", "deve despertar", AMBER)
+                            } else {
+                                ("desperta", "deve adormecer", egui::Color32::from_rgb(130, 220, 150))
+                            };
+                            ui.colored_label(color, format!("Província {state} · energia {:.0}% · {next} em {} ano(s)", energy * 100.0, c.turns_in(year)));
+                            ui.small(format!("Não depende do sol. Fonte: {}.", underworld::source(c.cave)));
+                            for (i, n) in numbers.iter().enumerate() {
+                                ui.label(format!("{} · {} · {}", c.kind(i, year).name, c.cast[i].1.label(), plenty(*n)));
+                            }
+                            if let Some((i, _)) = game.homecoming() {
+                                let name = crate::universe::exobio::get(game.ship_systems.dome.samples[i].id).name;
+                                if ui.button(format!("Soltar a matriz de {name}")).on_hover_text("Esta espécie sumiu daqui. A amostra saudável que você carrega pode recomeçar a população.").clicked() {
+                                    game.send_home();
+                                }
+                            }
+                        });
+                    }
+                    if let Some((kind, lines)) = game.nest_reading() {
+                        egui::CollapsingHeader::new(kind.label()).default_open(true).show(ui, |ui| {
+                            for line in lines {
+                                ui.label(line);
+                            }
+                        });
+                    }
+                    if let Some(lines) = game.ark_reading() {
+                        egui::CollapsingHeader::new("Arca caída").default_open(true).show(ui, |ui| {
+                            for line in lines {
+                                ui.label(line);
+                            }
+                        });
+                    }
+                    if let Some(lines) = game.woods_reading() {
+                        egui::CollapsingHeader::new("Dona-da-mata").default_open(true).show(ui, |ui| {
+                            for line in lines {
+                                ui.label(line);
+                            }
+                        });
+                    }
+                    if let Some(lines) = game.lode_reading() {
+                        egui::CollapsingHeader::new("Campo magnético").default_open(true).show(ui, |ui| {
+                            for line in lines {
+                                ui.label(line);
+                            }
+                        });
+                    }
+                    if let Some(lines) = game.stone_reading() {
+                        egui::CollapsingHeader::new("Chuva que petrifica").default_open(true).show(ui, |ui| {
+                            for line in lines {
+                                ui.label(line);
+                            }
+                        });
+                    }
+                    if let Some(lines) = game.hill_reading() {
+                        egui::CollapsingHeader::new("Colina de ruínas").default_open(true).show(ui, |ui| {
+                            for line in lines {
+                                ui.label(line);
+                            }
+                        });
+                    }
+                    if let Some(lines) = game.garden_reading() {
+                        egui::CollapsingHeader::new("Jardim abandonado").default_open(true).show(ui, |ui| {
+                            for line in lines {
+                                ui.label(line);
+                            }
+                        });
+                    }
+                    if let Some(lines) = game.organ_reading() {
+                        egui::CollapsingHeader::new("Montanha ressonante").default_open(true).show(ui, |ui| {
+                            for line in lines {
+                                ui.label(line);
+                            }
+                        });
+                    }
                     egui::CollapsingHeader::new("Guia de especies locais (base procedural)").show(ui,|ui| {
                         let p=game.astronaut; let biome=game.generator.biome_at(crate::core::math::Vec3d::new(p.x,p.y,p.z));
                         ui.label(biome.name());
-                        if !crate::universe::species::life_biome(biome) { ui.label("Bioma sem habitat para estas linhagens terrestres."); }
+                        if !crate::universe::species::inhabited(game.planet.seed, biome) { ui.label("Bioma sem habitat para estas linhagens terrestres."); }
                         else {
-                            let fauna_niches = if crate::universe::formation::scenic(game.planet.seed) { 5 } else { 3 };
+                            let fauna_niches = crate::universe::wildlife::land_niches(game.planet.seed);
                             for niche in 0..3 {
                                 let plant=crate::universe::species::flora(game.planet.seed,biome,niche);
                                 ui.label(format!("Flora: {} | {:?} | {:.1} m",plant.name,plant.form,plant.height_m));
                                 if crate::universe::formation::geology(game.planet.seed) { ui.small(crate::universe::plant_genome::tree_in(biome,&plant.taxon,plant.id).describe()); }
                             }
+                            use crate::universe::arbor_life::{self, Stage};
+                            if let Some(id) = arbor_life::standing(&game.generator, game.planet.radius_m, p) {
+                                let a = &crate::universe::arbor::ARBORS[id];
+                                ui.label(format!("Árvore deste bosque: {} ({}) | {:.0}-{:.0} m", a.name, a.latin, a.height.0, a.height.1));
+                                let life = &arbor_life::LIVES[id];
+                                let day = game.environment.time_s / game.environment.day_period_s().max(1.0);
+                                let now = match arbor_life::stage(id, game.planet.seed, p.normalize_or_zero(), day) {
+                                    Stage::Flower => "em flor",
+                                    Stage::Fruit => "com frutos",
+                                    Stage::Leaf => "só folhas",
+                                };
+                                let sap = crate::items::definition(crate::orchard::sap(life.sap)).map_or_else(String::new, |i| i.name);
+                                ui.small(format!("{now} · {:.2}-{:.1} atm · até {:.1} mSv/h · madeira de {} · seiva: {sap}", life.atm.0, life.atm.1, life.dose, crate::orchard::WOODS[a.build as usize].name));
+                            }
                             ui.separator();
+                            use crate::universe::foodweb::{plenty, Who};
+                            let _ = game.read_region();
+                            let reading = game.eco_reading.as_ref();
+                            if let Some(r) = reading {
+                                let color = if r.verdict() == "íntegro" { egui::Color32::from_rgb(130, 220, 150) } else { AMBER };
+                                ui.colored_label(color, format!("Ecossistema {} · estabilidade {:.0}% · biomassa {:.0}% · diversidade {:.0}%", r.verdict(), r.stability * 100.0, r.biomass * 100.0, r.diversity * 100.0));
+                            }
+                            if let Some(f) = game.field_at(p) {
+                                ui.small(format!("Cultivo fugido: {}, {}.", f.crop.name(), f.crop.design.label()));
+                            }
+                            if let Some((scar, stage)) = game.scar_at(p).filter(|s| !s.0.upset.lasts()) {
+                                ui.small(format!("Sucessão: {}, {} há {:.0} ano(s).", stage.label(), scar.upset.label(), scar.since_at(p, game.world_year()).unwrap_or(0.0)));
+                            }
+                            if let Some((toward, days)) = game.passage() {
+                                ui.small(format!("Manadas de passagem rumo a {toward}, por mais {days} dia(s)."));
+                            }
+                            let plants: [_; 3] = std::array::from_fn(|n| crate::universe::species::flora(game.planet.seed, biome, n as u8).name);
                             for niche in 0..fauna_niches {
                                 let animal=crate::universe::species::fauna(game.planet.seed,biome,niche);
                                 let g = crate::universe::animal_genome::compose(&animal.taxon, animal.id);
-                                ui.small(animal.taxon.summary());
+                                ui.small(match crate::universe::registry::citation(animal.taxon.genus) {
+                                    Some(source) => format!("{} · {source}", animal.taxon.summary()),
+                                    None => animal.taxon.summary(),
+                                });
                                 ui.label(format!(
                                     "Fauna: {} | {:?} · {:?} ({:?}) | {:.1} m | {}{}",
                                     animal.name,
@@ -1641,6 +1843,14 @@ impl HudUi {
                                     if animal.nocturnal {"noturna"} else {"diurna"},
                                     if animal.bioluminescent {" · bioluminescente"} else {""}
                                 ));
+                                if let Some((web, numbers)) = reading.map(|r| (&r.web, &r.numbers)) {
+                                    let ties: Vec<String> = web.links.iter().filter(|l| l.from == niche).map(|l| {
+                                        let other = match l.to { Who::Plant(k) => &plants[usize::from(k)], Who::Animal(k) => &web.animals[usize::from(k)].name };
+                                        format!("{} {other}", l.tie.verb())
+                                    }).collect();
+                                    let roams = if crate::universe::foodweb::migrates(&animal) { " · migra com as estações" } else { "" };
+                                    ui.small(format!("{} aqui · {}{roams}", plenty(numbers[usize::from(niche)]), ties.join(", ")));
+                                }
                             }
                         }
                     });
@@ -1974,6 +2184,9 @@ impl HudUi {
             if game.controls_open {
                 controls_window(ctx, game);
             }
+            if !game.inventory_open && !game.hud_hidden {
+                echo_overlay(ctx, &self.echo_walls, &self.echo_life);
+            }
             if game.mode == Mode::Foot && game.show_compass && game.transfer.is_none() && game.hud_stage() >= 1 {
                 for (name, at, health) in &self.name_tags {
                     let screen = ctx.screen_rect();
@@ -1989,6 +2202,17 @@ impl HudUi {
             }
             if !game.inventory_open && !game.hud_hidden && game.transfer.is_none() {
                 objective_line(ctx, game, if ship_box { 96.0 } else { 14.0 });
+            }
+            if let Some(text) = game.deck_prompt().filter(|_| !game.journal_open && !game.inventory_open && !game.navigation.panel_open() && game.transfer.is_none()) {
+                egui::Area::new(egui::Id::new("deck_prompt"))
+                    .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -148.0])
+                    .interactable(false)
+                    .show(ctx, |ui| {
+                        ui.set_max_width(720.0);
+                        egui::Frame::none().fill(egui::Color32::from_rgba_unmultiplied(8, 16, 24, 210)).rounding(6.0).inner_margin(8.0).show(ui, |ui| {
+                            ui.vertical_centered(|ui| ui.label(game.keymap.prompt(&text)));
+                        });
+                    });
             }
             if game.mode == Mode::Foot && !game.inventory_open {
                 if game.telemetry_needed() {
@@ -2045,7 +2269,7 @@ impl HudUi {
                             });
                         });
                 }
-                if let Some(text) = game.villager_prompt().or_else(|| game.animal_prompt().map(str::to_owned)).filter(|_| !game.journal_open && !game.inventory_open) {
+                if let Some(text) = game.core_prompt().or_else(|| game.villager_prompt()).or_else(|| game.animal_prompt().map(|p| game.herd_label().map_or_else(|| p.to_owned(), |who| format!("{who}\n{p}")))).or_else(|| game.sample_prompt()).filter(|_| !game.journal_open && !game.inventory_open && !game.core_open) {
                     egui::Area::new(egui::Id::new("animal_prompt"))
                         .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -172.0])
                         .interactable(false)
@@ -2070,25 +2294,31 @@ impl HudUi {
                         });
                 }
             }
-            if let Some(hint) = game.drone_hint() {
+            let lines: Vec<String> = [game.survey_hint(), game.drone_hint()].into_iter().flatten().collect();
+            if !lines.is_empty() {
+                let hint = lines.join("\n");
                 egui::Area::new(egui::Id::new("drone_hint"))
                     .anchor(egui::Align2::LEFT_BOTTOM, [14.0, -84.0])
                     .interactable(false)
                     .show(ctx, |ui| {
                         egui::Frame::none().fill(egui::Color32::from_rgba_unmultiplied(8, 16, 24, 210)).rounding(6.0).inner_margin(5.0).show(ui, |ui| {
-                            ui.label(egui::RichText::new(hint).small().color(egui::Color32::from_rgb(170, 210, 235)));
+                            ui.add(egui::Label::new(egui::RichText::new(hint).small().color(egui::Color32::from_rgb(170, 210, 235))).extend());
                         });
                     });
             }
-            if let Some(hint) = game.ore_detector_hint() {
+            if let Some(hint) = game.scout_hint().or_else(|| game.ore_detector_hint()).or_else(|| game.fork_hint()).or_else(|| game.drill_hint()).or_else(|| game.compass_hint()).or_else(|| game.cutting_hint()).or_else(|| game.lab_hint()) {
+                // Over the hotbar: the top belongs to Vesper.
                 egui::Area::new(egui::Id::new("ore_detector"))
-                    .anchor(egui::Align2::CENTER_TOP, [0.0, 44.0])
+                    .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -182.0])
+                    .interactable(false)
                     .show(ctx, |ui| {
+                        ui.set_max_width(720.0);
                         egui::Frame::none().fill(egui::Color32::from_rgba_unmultiplied(8, 16, 24, 210)).rounding(6.0).inner_margin(6.0).show(ui, |ui| {
                             ui.label(egui::RichText::new(hint).strong().color(egui::Color32::from_rgb(120, 230, 255)));
                         });
                     });
             }
+            super::fieldlab_ui::card(ctx, game);
             if let Some(text) = &game.geoscan {
                 egui::Area::new(egui::Id::new("geoscan"))
                     .anchor(egui::Align2::RIGHT_BOTTOM, [-14.0, -14.0])
@@ -2101,16 +2331,19 @@ impl HudUi {
             if show_crosshair {
                 if game.swimming {
                     egui::Area::new(egui::Id::new("swim_controls"))
-                        .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -125.0])
-                        .show(ctx, |ui| {
+                        .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -136.0])
+                        .show(ctx, |ui| egui::Frame::none().fill(egui::Color32::from_black_alpha(150)).inner_margin(egui::Margin::symmetric(8.0, 4.0)).rounding(4.0).show(ui, |ui| {
                             let key = |k: &str| match game.keymap.now(k).as_str() {
                                 "Space" => "Espaço".to_string(),
                                 "ShiftLeft" => "Shift".to_string(),
                                 "ControlLeft" => "Ctrl".to_string(),
                                 other => other.to_string(),
                             };
+                            if let Some(bath) = game.bath_reading() {
+                                ui.label(bath);
+                            }
                             ui.small(format!("Nado: {} + {} acelera · {} sobe · {} desce", key("ControlLeft"), key("W"), key("Space"), key("ShiftLeft")));
-                        });
+                        }));
                 }
                 let ready = game.attack_readiness();
                 if ready < 1.0 {
@@ -2591,4 +2824,89 @@ fn vesper_portrait(ui: &mut egui::Ui, bat: &crate::vesper::Bat, accent: egui::Co
         p.line_segment([m, m + vec2(2.5, -0.5)], Stroke::new(1.2_f32, Color32::from_rgb(60, 20, 35)));
         p.add(Shape::convex_polygon(vec![m + vec2(1.0, -0.3), m + vec2(2.6, -0.3), m + vec2(1.8, 2.2)], Color32::WHITE, Stroke::NONE));
     }
+}
+
+/// The frozen genetic bank some cores keep.
+fn bank_section(ui: &mut egui::Ui, game: &mut Game, dark: f64, powered: bool) {
+    use crate::genetics::LOCI;
+    let bank = game.gene_bank();
+    if bank.is_empty() {
+        return;
+    }
+    ui.label(egui::RichText::new("Cofre genético").strong());
+    let legible: u32 = bank.iter().map(|f| f.legible.count_ones()).sum();
+    let share = 100 * legible / (LOCI * bank.len() as u32);
+    ui.label(match (powered, dark > 0.0) {
+        (true, false) => format!("{} espécie(s) perdida(s), sempre no frio: {share}% legível.", bank.len()),
+        (true, true) => format!("{} espécie(s) perdida(s). Ficou {dark:.0} ano(s) sem energia: {share}% legível.", bank.len()),
+        (false, _) => format!("{} espécie(s) perdida(s), descongelando há {dark:.0} ano(s): {share}% legível. Sem energia, continua se perdendo.", bank.len()),
+    });
+    if game.bank_copied() {
+        ui.small("Já copiado para o laboratório da Lázaro-09.");
+    } else if ui.add_enabled(legible > 0, egui::Button::new("Copiar os genomas")).clicked() {
+        game.copy_bank();
+    }
+    ui.separator();
+}
+
+/// Panel of an ancient installation's core.
+fn core_window(ctx: &egui::Context, game: &mut Game) {
+    use crate::automata::{Order, CELL_YEARS, STORE};
+    let (Some(state), Some(near)) = (game.works_state(), &game.works) else {
+        game.core_open = false;
+        return;
+    };
+    let (name, product, claimed) = (near.site.name.clone(), near.site.product, near.claimed(game));
+    let fallen = near.fallen();
+    let item = crate::items::definition(product).map_or_else(String::new, |d| d.name);
+    let cells: u32 = game.inventory.slots.iter().filter(|s| s.id == crate::tools::RTG_CELL).map(|s| u32::from(s.count)).sum();
+    let mut open = true;
+    egui::Window::new(format!("Núcleo · {name}"))
+        .id(egui::Id::new("core_window"))
+        .open(&mut open)
+        .default_width(420.0)
+        .collapsible(false)
+        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+        .show(ctx, |ui| {
+            if state.powered() {
+                ui.colored_label(AMBER, format!("Ligado · {} · energia para {:.0} ano(s) neste ritmo", state.order.label(), state.years_left()));
+            } else {
+                ui.colored_label(egui::Color32::from_rgb(200, 90, 80), "Apagado · os drones pararam");
+            }
+            ui.label(format!("Depósito: {:.0} de {STORE:.0} · {item}", state.goods.floor()));
+            if fallen != Some(0) {
+                ui.label(format!("Prédio restaurado: {:.0}%{}", state.mended * 100.0, fallen.map_or(String::new(), |n| format!(" · {n} blocos caídos"))));
+            }
+            ui.separator();
+            if !claimed {
+                ui.label("Esta instalação ainda segue ordens de quem a construiu. Assuma o controle para dar as suas.");
+                if ui.button("Assumir o controle").clicked() {
+                    game.claim_core();
+                }
+                return;
+            }
+            bank_section(ui, game, state.dark, state.powered());
+            let crop = game.core_crop();
+            if let Some(s) = &crop {
+                super::feral_ui::core_section(ui, s);
+            }
+            for order in Order::ALL.into_iter().filter(|o| *o != Order::Contain || crop.is_some()) {
+                if ui.add_enabled(state.powered(), egui::RadioButton::new(state.order == order, order.label())).clicked() {
+                    game.order_core(order);
+                }
+                ui.small(order.about());
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                let feed = ui.add_enabled((cells > 0 || game.inventory.creative) && !state.full(), egui::Button::new(format!("Instalar célula RTG (+{CELL_YEARS:.0} anos)")));
+                if feed.on_disabled_hover_text(if state.full() { "O núcleo está cheio." } else { "Você não tem uma célula RTG na mochila." }).clicked() {
+                    game.feed_core();
+                }
+                if ui.add_enabled(state.goods >= 1.0, egui::Button::new("Recolher o depósito")).clicked() {
+                    game.collect_core();
+                }
+            });
+            ui.small("O trabalho continua enquanto você viaja, até a energia acabar.");
+        });
+    game.core_open &= open;
 }

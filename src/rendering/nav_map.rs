@@ -256,7 +256,7 @@ pub fn system_map(
     clicked
 }
 
-fn system_card(here: GalaxyCell, cell: GalaxyCell, system: &StarSystem) -> String {
+fn system_card(here: GalaxyCell, cell: GalaxyCell, system: &StarSystem, speed: f64) -> String {
     let jumps = ((cell.x - here.x).pow(2) + (cell.y - here.y).pow(2) + (cell.z - here.z).pow(2)) as f64;
     let ly = jumps.sqrt() * crate::travel::LIGHT_YEARS_PER_CELL;
     let worlds = system.planets.iter().filter(|p| p.moon_of.is_none()).count();
@@ -273,7 +273,7 @@ fn system_card(here: GalaxyCell, cell: GalaxyCell, system: &StarSystem) -> Strin
         moons,
         living,
         ly,
-        ly / crate::travel::CRUISE_SPEED_C
+        ly / speed
     )
 }
 
@@ -285,10 +285,12 @@ pub fn galaxy_map(
     systems: &[(GalaxyCell, StarSystem)],
     recommended: Option<GalaxyCell>,
     selected: usize,
+    speed: f64,
 ) -> Option<usize> {
     let (here, here_kind) = here;
     let neighbors: Vec<GalaxyCell> = systems.iter().map(|s| s.0).collect();
-    let size = Vec2::new(ui.available_width().max(240.0), 320.0);
+    // On short screens the list of systems below must stay clear of the hotbar.
+    let size = Vec2::new(ui.available_width().max(240.0), (ui.ctx().screen_rect().height() * 0.3).clamp(180.0, 320.0));
     let (response, painter) = ui.allocate_painter(size, Sense::click_and_drag());
     let painter = painter.with_clip_rect(response.rect);
     backdrop(&painter, response.rect);
@@ -351,7 +353,7 @@ pub fn galaxy_map(
         bodies.push((index, *point, radius));
     }
     if let Some((cell, system)) = systems.get(selected) {
-        corner_card(&painter, response.rect, system_card(here, *cell, system));
+        corner_card(&painter, response.rect, system_card(here, *cell, system, speed));
     }
     painter.text(
         response.rect.right_bottom() - Vec2::new(8.0, 8.0),
@@ -368,7 +370,7 @@ pub fn galaxy_map(
     if let Some(p) = response.hover_pos() {
         if let Some(index) = nearest(&bodies, p) {
             let (cell, system) = &systems[index];
-            response.on_hover_text(system_card(here, *cell, system));
+            response.on_hover_text(system_card(here, *cell, system, speed));
         }
     }
     clicked

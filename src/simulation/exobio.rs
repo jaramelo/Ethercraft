@@ -16,6 +16,22 @@ use std::collections::HashSet;
 const CELL: f64 = 96.0;
 const DOMAIN: u64 = 0x4558_4f4c_4946;
 const FORGET_M: f64 = 190.0;
+
+/// How groups are spread over the ground.
+pub struct Range {
+    cell: f64,
+    /// A group keeps this far from the walls of its cell.
+    margin: f64,
+    /// Cells looked at on each side of the astronaut's.
+    rings: i32,
+    reach: f64,
+    /// Nobody appears closer than this to the visor.
+    shy: f64,
+    forget: f64,
+}
+pub const OPEN: Range = Range { cell: CELL, margin: 6.0, rings: 1, reach: 150.0, shy: 22.0, forget: FORGET_M };
+/// Rock hides most of a cave's surroundings: smaller groups, closer by.
+pub const HOLLOW: Range = Range { cell: 32.0, margin: 1.0, rings: 2, reach: 78.0, shy: 14.0, forget: 95.0 };
 pub const MAX_MOBILE: usize = 16;
 /// Hunters that may be mid-attack at once: a pack takes turns.
 const ATTACKERS: usize = 2;
@@ -69,6 +85,10 @@ pub struct Creature {
     lamp: Option<DVec3>,
     /// Radius of the roof a hanging one holds to; 0 unknown, below 0 none.
     roof: f64,
+    /// A noise it minds: where, and for how many seconds more.
+    heard: Option<(DVec3, f64)>,
+    /// Seconds left shut in its pupa; below 0 it has already used it.
+    pub pupa: f64,
     /// Colour borrowed from the ground (mimics).
     pub tint: Option<[f32; 3]>,
     /// Run by another player's machine.
@@ -143,11 +163,14 @@ pub fn max_health(p: &Phylum) -> f64 {
 }
 fn speed(p: &Phylum) -> f64 {
     let base = 1.0 + f64::from(p.size).sqrt() * 0.95;
-    if p.rooted() { 0.0 } else if p.flies() { base * 1.6 } else { base }.min(9.5)
+    if p.rooted() { 0.0 } else if p.flies() { base * 1.6 } else if p.swims() { base * 1.3 } else if p.has(exobio::look::SWIFT) { base * 1.5 } else { base }.min(9.5)
 }
 pub fn blow(p: &Phylum) -> f64 {
     (5.0 + 3.6 * f64::from(p.size).sqrt()).min(28.0)
 }
+
+/// Metres a noise carries for each unit of vibration.
+pub const CARRY_M: f64 = 6.0;
 
 /// What the astronaut is doing, as the fauna senses it.
 #[derive(Clone, Copy, Debug)]
@@ -157,12 +180,16 @@ pub struct Senses {
     pub look: DVec3,
     /// 0 still or sneaking, 1 walking, 3 sprinting, 5 drilling.
     pub vibration: f64,
+    /// How far away it is heard, metres.
+    pub noise: f64,
     pub crouched: bool,
     /// Suit battery 0..1: shockers smell it.
     pub charge: f64,
     pub peaceful: bool,
     pub night: bool,
     pub storm: bool,
+    /// Wind that carries the smell of the astronaut.
+    pub wind: DVec3,
     /// Metal standing near the astronaut: it takes an electric blow for them.
     pub rod: Option<DVec3>,
     pub gravity: f64,
@@ -176,7 +203,8 @@ impl Senses {
             player: p.at - up * if p.crouched { crate::core::player::PLAYER_CROUCH_TORSO_HEIGHT_M } else { crate::core::player::PLAYER_TORSO_HEIGHT_M },
             eye: p.at + up * 0.6,
             look: p.look,
-            vibration: p.vibration,
+            vibration: p.vibration.min(5.0),
+            noise: p.vibration * CARRY_M,
             crouched: p.crouched,
             peaceful: p.peaceful,
             rod: None,
@@ -291,8 +319,9 @@ impl Life {
 
     /// Brings in the groups of the cells around the astronaut. `place` gives
     /// the ground point and context for a direction, or `None` when nothing
-    /// can stand there now.
-    pub fn populate(&mut self, dt: f64, seed: u64, radius_m: f64, s: &Senses, underground: bool, place: impl Fn(DVec3) -> Option<(DVec3, ExobiologySpawnContext)>) {
+    /// can stand there now; `resident` may settle who lives at a site instead
+    /// of the draw.
+    pub fn populate(&mut self, dt: f64, seed: u64, radius_m: f64, s: &Senses, underground: bool, range: &Range, place: impl Fn(DVec3) -> Option<(DVec3, ExobiologySpawnContext)>, resident: impl Fn(u64, bool, DVec3, &ExobiologySpawnContext) -> Option<Option<Id>>) {
         self.refresh -= dt;
         if self.refresh > 0.0 {
             return;
@@ -309,14 +338,15 @@ impl Life {
         let shift = u64::from(s.night) | u64::from(s.storm) << 1 | u64::from(underground) << 2;
         let others: Vec<DVec3> = self.prey.iter().filter(|p| p.mine).map(|p| p.at).collect();
         let far = |c: &Creature, m: f64| !others.iter().chain([&s.player]).any(|p| c.position.distance(*p) <= m + c.size);
-        self.creatures.retain(|c| c.remote.is_some() || !far(c, FORGET_M) && (c.key >> 61 == shift || !far(c, 45.0)));
+        self.creatures.retain(|c| c.remote.is_some() || !far(c, range.forget) && (c.key >> 61 == shift || !far(c, 45.0)));
         let q = s.player.normalize() * radius_m;
         let (east, north) = frame(q.normalize());
-        for ring in 0..9 {
-            let (x, y) = ((ring % 3 - 1) as f64, (ring / 3 - 1) as f64);
-            let probe = q + (east * x + north * y) * CELL;
-            let Some(cell) = own_cell(seed, DOMAIN, probe, radius_m, CELL, 6.0) else { continue };
-            if cell.center.distance(q) > 150.0 {
+        let side = 2 * range.rings + 1;
+        for i in 0..side * side {
+            let (x, y) = (f64::from(i % side - range.rings), f64::from(i / side - range.rings));
+            let probe = q + (east * x + north * y) * range.cell;
+            let Some(cell) = own_cell(seed, DOMAIN, probe, radius_m, range.cell, range.margin) else { continue };
+            if cell.center.distance(q) > range.reach {
                 continue;
             }
             for rooted in [false, true] {
@@ -327,12 +357,13 @@ impl Life {
                 }
                 let Some((at, context)) = place(cell.center.normalize()) else { continue };
                 // Nobody appears right in front of the visor.
-                if at.distance(s.player) < 22.0 {
+                if at.distance(s.player) < range.shy {
                     continue;
                 }
                 // By day on the surface most hunters keep to their dens.
                 let calm = !underground && !s.night && !s.storm && unit(hash, 7) < 0.45;
-                let Some(id) = exobio::draw(hash, &context, |p| p.rooted() == rooted && !(calm && p.hostile())) else { continue };
+                let drawn = resident(hash, rooted, at, &context).unwrap_or_else(|| exobio::draw(hash, &context, |p| p.rooted() == rooted && !(calm && p.hostile())));
+                let Some(id) = drawn else { continue };
                 self.settle(id, key, hash, at, &place);
             }
         }
@@ -342,6 +373,7 @@ impl Life {
         let p = exobio::get(id);
         let group = match (p.act, p.tier()) {
             (_, LifeScaleTier::ApexCreature | LifeScaleTier::TitanMegastructure) => 1,
+            _ if p.has(exobio::look::CASTES) => 3 + hash % 3,
             (Act::Graze, _) => 4 + hash % 4,
             _ if p.rooted() => 2 + hash % 5,
             (Act::Flee | Act::Drift, _) => 1 + hash % 4,
@@ -370,6 +402,16 @@ impl Life {
         self.creatures.push(born(id, key, at, key));
     }
 
+    /// Puts down a member of a colony, which stays as those of `populate` do.
+    pub fn place_resident(&mut self, id: Id, at: DVec3, s: &Senses, underground: bool) {
+        if self.follows || self.creatures.iter().filter(|c| !c.phylum().rooted()).count() >= MAX_MOBILE + 6 {
+            return;
+        }
+        let shift = u64::from(s.night) | u64::from(s.storm) << 1 | u64::from(underground) << 2;
+        let key = mix64(at.x.to_bits() ^ u64::from(id) ^ self.creatures.len() as u64) >> 3 & !15 | shift << 61;
+        self.creatures.push(born(id, key, at, key));
+    }
+
     /// Moves everybody one step. `ground(p)` is the floor radius under a
     /// point, `None` where the terrain is not loaded; `water(p)` the liquid surface radius over it, if any.
     pub fn tick(&mut self, dt: f64, time: f64, s: &Senses, ground: impl Fn(DVec3) -> Option<f64>, water: impl Fn(DVec3) -> Option<f64>) -> Outcome {
@@ -381,8 +423,14 @@ impl Life {
             c.health = (c.health + 2.0 * dt).min(max_health(c.phylum()));
         }
         let crowd: Vec<(DVec3, f64)> = self.creatures.iter().map(|c| (c.position, c.size)).collect();
+        // shortcut: rock does not muffle a noise, trace it if caves empty at every shot.
+        let noises: Vec<(DVec3, f64)> = std::iter::once((s.player, s.noise)).chain(self.prey.iter().map(|p| (p.at, p.vibration * CARRY_M))).collect();
         for (i, c) in self.creatures.iter_mut().enumerate() {
             let was = busy(c);
+            c.heard = match noises.iter().find(|(at, far)| at.distance(c.position) < *far) {
+                Some((at, _)) => Some((*at, HEED_S)),
+                None => c.heard.map(|(at, left)| (at, left - dt)).filter(|h| h.1 > 0.0),
+            };
             if !was && attackers >= ATTACKERS && c.state == State::Idle && !c.phylum().rooted() {
                 c.clock = c.clock.max(0.1);
             }
@@ -492,7 +540,17 @@ impl Life {
     /// Damage from the astronaut; returns the body when it dies.
     pub fn hurt(&mut self, index: usize, damage: f64, push: DVec3) -> Option<Creature> {
         let c = &mut self.creatures[index];
-        c.health -= damage;
+        let full = max_health(c.phylum());
+        let quirk = c.phylum().quirk();
+        c.health -= damage
+            * match quirk {
+                Some(Quirk::Plated) if push.dot(c.heading) < 0.0 => 0.4,
+                Some(Quirk::Pupate) if c.pupa > 0.0 => 0.3,
+                _ => 1.0,
+            };
+        if quirk == Some(Quirk::Pupate) && c.pupa == 0.0 && (0.0..full * 0.4).contains(&c.health) && c.health > 0.0 {
+            c.pupa = 8.0;
+        }
         c.flash = 0.18;
         c.angry = 14.0;
         c.knock = push / (1.0 + c.size * 0.6);
@@ -527,6 +585,11 @@ impl Life {
     }
 }
 
+/// A body to show, not to simulate.
+pub fn figure(id: Id, key: u64, at: DVec3, heading: DVec3, size: f64) -> Creature {
+    Creature { heading, size, ..born(id, key, at, key) }
+}
+
 fn born(id: Id, key: u64, spot: DVec3, hash: u64) -> Creature {
     let p = exobio::get(id);
     let (east, north) = frame(spot.normalize());
@@ -557,6 +620,8 @@ fn born(id: Id, key: u64, spot: DVec3, hash: u64) -> Creature {
         voice: 4.0 + unit(hash, 5) * 20.0,
         lamp: None,
         roof: 0.0,
+        heard: None,
+        pupa: 0.0,
         tint: None,
         remote: None,
     }
@@ -565,6 +630,9 @@ fn born(id: Id, key: u64, spot: DVec3, hash: u64) -> Creature {
 fn flat(v: DVec3, up: DVec3) -> DVec3 {
     v - up * v.dot(up)
 }
+
+/// Seconds a creature minds a noise.
+const HEED_S: f64 = 6.0;
 
 /// Pace inside a field of slow time.
 const SLOW: f64 = 0.38;
@@ -653,6 +721,17 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
             c.ghost = None;
         }
     }
+    if c.pupa > 0.0 {
+        c.pupa = if c.pupa > dt { c.pupa - dt } else { -1.0 };
+        c.health = (c.health + max_health(p) * 0.06 * dt).min(max_health(p));
+        (c.state, c.clock, c.velocity) = (State::Idle, 0.0, DVec3::ZERO);
+        // One caught in the air comes down first.
+        let r = c.position.length();
+        if let Some(floor) = ground(c.position).filter(|f| *f < r) {
+            c.position *= (r - 6.0 * dt).max(floor) / r;
+        }
+        return;
+    }
     let noticed = s.vibration > 0.5 && !s.crouched;
     if c.chase < 0.0 {
         c.chase = (c.chase + dt).min(0.0);
@@ -686,7 +765,7 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
             }
         }
         State::Idle => {
-            let smell = match p.act {
+            let smell = crate::universe::airtide::scent(s.wind, c.position - s.player) * match p.act {
                 Act::Shock => 0.6 + s.charge,
                 // Apexes come to drilling, a charged suit and storms.
                 _ if p.tier() == LifeScaleTier::ApexCreature => 0.8 + s.vibration * 0.12 + s.charge * 0.2 + if s.storm { 0.4 } else { 0.0 },
@@ -733,8 +812,8 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
                     warn(c, 0.55);
                     say(out, Voice::Shriek, 35.0);
                 }
-                Act::Graze | Act::Flee if c.angry > 0.0 || reach < if s.crouched { 4.0 } else { 9.0 + c.size } * if p.act == Act::Flee { 1.5 } else { 0.8 } => {
-                    wish = -toward;
+                Act::Graze | Act::Flee if c.angry > 0.0 || c.heard.is_some() || reach < if s.crouched { 4.0 } else { 9.0 + c.size } * if p.act == Act::Flee { 1.5 } else { 0.8 } => {
+                    wish = -c.heard.map_or(toward, |(at, _)| flat(at - here, up).normalize_or(toward));
                     rush = 2.1;
                 }
                 // A plant that hunts can only answer what touches it.
@@ -752,6 +831,12 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
                     if reach < body + 1.4 && ready {
                         warn(c, 0.5);
                         say(out, Voice::Growl, 30.0);
+                    }
+                }
+                // Hunters go and see what made the noise.
+                _ if fight && !p.rooted() && p.act != Act::Ambush => {
+                    if let Some(way) = c.heard.map(|(at, _)| flat(at - here, up)).filter(|w| w.length() > body + 3.0) {
+                        wish = way.normalize();
                     }
                 }
                 _ => {}
@@ -844,14 +929,17 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
             out.bursts.extend((0..8).map(|i| (here.lerp(c.position, f64::from(i) / 7.0), p.rgb.map(|v| f32::from(v) / 255.0))));
         }
     }
-    let still = quirk == Some(Quirk::Still) && c.angry <= 0.0 || quirk == Some(Quirk::Hang);
+    // The rest stop and turn to a noise for a moment.
+    let listens = c.heard.filter(|h| wish == DVec3::ZERO && h.1 > HEED_S - 2.0 && c.state == State::Idle && !p.flies());
+    let still = quirk == Some(Quirk::Still) && c.angry <= 0.0 || quirk == Some(Quirk::Hang) || listens.is_some()
+        || quirk == Some(Quirk::Sleeps) && s.night && c.angry <= 0.0 && wish == DVec3::ZERO;
     // —— Movement ——
     if !still && !p.rooted() && wish == DVec3::ZERO && matches!(c.state, State::Idle | State::Recharge) {
         // Wander: drift around home, turning slowly; herds share a phase.
         let herd = (c.key >> 4) as f64 * 1e-3 % 100.0;
         let turn = ((time * 0.07 + herd).sin() + (time * 0.023 + (c.key & 15) as f64).sin()) * 0.5;
         let back = flat(c.home - c.position, up);
-        let rests = !p.flies() && (time * 0.05 + herd + (c.key & 15) as f64 * 0.7).sin() > 0.25;
+        let rests = !p.flies() && !p.swims() && (time * 0.05 + herd + (c.key & 15) as f64 * 0.7).sin() > 0.25;
         wish = if rests {
             DVec3::ZERO
         } else if back.length() > 30.0 + c.size {
@@ -859,10 +947,13 @@ fn step(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], dt: f64, time: f
         } else {
             (flat(c.heading, up) + up.cross(c.heading) * turn * dt).normalize_or_zero()
         };
-        rush = 0.45;
+        rush = match quirk {
+            Some(Quirk::Glides) => if (time + herd) % 11.0 < 3.0 { 0.9 } else { 0.28 },
+            _ => 0.45,
+        };
     }
     // Shut in a blow it stands, but keeps facing whom it warned.
-    let face = if matches!(c.state, State::Alert) { if matches!(p.act, Act::Breath(_)) { flat(c.aim, up).normalize_or_zero() } else { toward } } else { DVec3::ZERO };
+    let face = if matches!(c.state, State::Alert) { if matches!(p.act, Act::Breath(_)) { flat(c.aim, up).normalize_or_zero() } else { toward } } else { listens.map_or(DVec3::ZERO, |(at, _)| flat(at - here, up).normalize_or_zero()) };
     if quirk == Some(Quirk::Hang) && c.state == State::Idle && c.angry <= 0.0 && !c.used {
         let r = here.length();
         if c.roof == 0.0 {
@@ -1020,8 +1111,13 @@ fn travel(c: &mut Creature, index: usize, crowd: &[(DVec3, f64)], go: Going, dt:
     } else if let Some(level) = water(next * floor) {
         // Bottom dwellers keep their depth, the others float.
         c.fall = 0.0;
-        let to = c.home.length().clamp(floor, (level - c.size * 0.4).max(floor));
-        from + (to - from) * ease(3.0)
+        let to = if p.swims() {
+            // `position` is the belly: the whole body stays under water.
+            floor + (level - c.size * 0.8 - floor).max(0.0) * (0.3 + 0.6 * unit(c.key, 7) + 0.08 * (time * 0.4 + (c.key & 63) as f64).sin())
+        } else {
+            c.home.length().clamp(floor, (level - c.size * 0.4).max(floor))
+        };
+        from + (to - from) * ease(if p.swims() { 0.8 } else { 3.0 })
     } else {
         if c.size > 1.2 {
             // Stands on the lie of the land, not on one block of it.
@@ -1084,10 +1180,10 @@ mod tests {
 
     const R: f64 = 500_000.0;
     fn senses(player: DVec3) -> Senses {
-        Senses { player, eye: player + DVec3::Y * 1.6, look: DVec3::X, vibration: 1.0, crouched: false, charge: 1.0, peaceful: false, night: false, storm: false, rod: None, gravity: 32.0 }
+        Senses { player, eye: player + DVec3::Y * 1.6, look: DVec3::X, vibration: 1.0, noise: CARRY_M, crouched: false, charge: 1.0, peaceful: false, night: false, storm: false, wind: DVec3::ZERO, rod: None, gravity: 32.0 }
     }
     fn context() -> ExobiologySpawnContext {
-        ExobiologySpawnContext { gravity_g: 1.0, temp_k: 290.0, pressure_atm: 1.0, radiation_msv_h: 0.0, war_ruin_density: 0.4, seismic_activity: 0.4, living: true, place: Place { lush: true, ..Default::default() } }
+        ExobiologySpawnContext { gravity_g: 1.0, temp_k: 290.0, pressure_atm: 1.0, radiation_msv_h: 0.0, war_ruin_density: 0.4, seismic_activity: 0.4, living: true, known: exobio::COUNT, place: Place { lush: true, ..Default::default() } }
     }
     fn alone(name: &str, at: f64) -> (Life, Senses) {
         let s = senses(DVec3::Y * R);
@@ -1251,7 +1347,7 @@ mod tests {
                         let mut s = senses(d * R);
                         s.night = night;
                         let ctx = ExobiologySpawnContext { temp_k: temp, place: Place { night, ..context().place }, ..context() };
-                        life.populate(1.0 / 60.0, mix64(seed), R, &s, false, |d| Some((d * R, ctx)));
+                        life.populate(1.0 / 60.0, mix64(seed), R, &s, false, &OPEN, |d| Some((d * R, ctx)), |_, _, _, _| None);
                         let out = life.tick(1.0 / 60.0, t, &s, |_| Some(R), |_| None);
                         let sting: f64 = out.hazards.iter().map(|h| h.1).sum();
                         hazard += sting;
@@ -1325,7 +1421,7 @@ mod tests {
         let s = senses(DVec3::Y * R);
         let fill = |life: &mut Life| {
             life.refresh = 0.0;
-            life.populate(0.0, 0xA37C_0000_0000_0007, R, &s, false, |d| Some((d * R, context())));
+            life.populate(0.0, 0xA37C_0000_0000_0007, R, &s, false, &OPEN, |d| Some((d * R, context())), |_, _, _, _| None);
         };
         let (mut a, mut b) = (Life::default(), Life::default());
         fill(&mut a);
@@ -1366,6 +1462,44 @@ mod tests {
             let (alert, hit) = (alert.unwrap_or_else(|| panic!("{} never acts", p.latin)), hit.unwrap_or_else(|| panic!("{} never lands", p.latin)));
             assert!(hit - alert > 0.4, "{} ({id}) gives {:.2} s", p.latin, hit - alert);
         }
+    }
+
+    #[test]
+    fn plates_turn_frontal_blows_and_a_pupa_mends_once() {
+        let left = |push: f64| {
+            let (mut life, _) = alone("ChitArachnraptorcutiota", 5.0);
+            let c = &mut life.creatures[0];
+            let (full, h) = (c.health, c.heading);
+            life.hurt(0, 10.0, h * push);
+            full - life.creatures[0].health
+        };
+        assert!((left(1.0) - 10.0).abs() < 1e-9 && (left(-1.0) - 4.0).abs() < 1e-9);
+        let (mut life, s) = alone("ChitArachnraptordiapauseota", 5.0);
+        let full = life.creatures[0].health;
+        assert!(life.hurt(0, full * 0.7, DVec3::ZERO).is_none());
+        assert!(life.creatures[0].pupa > 0.0);
+        assert!(run(&mut life, &s, 7.0).iter().all(|o| o.blow == 0.0));
+        run(&mut life, &s, 1.5);
+        assert!(life.creatures[0].pupa < 0.0 && life.creatures[0].health > full * 0.7);
+        life.hurt(0, full * 0.6, DVec3::ZERO);
+        assert!(life.creatures[0].pupa < 0.0, "only once");
+        assert!(life.hurt(0, full, DVec3::ZERO).is_some());
+    }
+
+    #[test]
+    fn a_shot_sends_grazers_off_and_brings_hunters_in() {
+        let gap = |name: &str, noise: f64, peaceful: bool| {
+            let (mut life, mut s) = alone(name, 60.0);
+            (s.noise, s.vibration, s.peaceful) = (noise, 0.0, peaceful);
+            run(&mut life, &s, 5.0);
+            life.creatures[0].position.distance(s.player)
+        };
+        let (grazer, hunter) = ("Methaneelk", "ChitArachncursordiapauseota");
+        assert!(gap(grazer, 90.0, false) > gap(grazer, 0.0, false) + 5.0);
+        assert!(gap(hunter, 90.0, false) < gap(hunter, 0.0, false) - 5.0);
+        assert!(gap(hunter, 90.0, true) > 50.0, "nobody hunts in peace");
+        // Out of earshot nothing changes.
+        assert_eq!(gap(grazer, 40.0, false), gap(grazer, 0.0, false));
     }
 
     #[test]

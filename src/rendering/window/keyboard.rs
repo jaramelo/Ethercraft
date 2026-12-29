@@ -95,7 +95,7 @@ pub(super) fn handle_code(
         }
         if game.inventory_open && viewport.hud_ui.wants_keyboard()
             && !matches!(code, KeyCode::Escape) { return; }
-          let modal = game.inventory_open || game.journal_open || game.open_book.is_some() || game.navigation.panel_open() || game.controls_open;
+          let modal = game.inventory_open || game.journal_open || game.open_book.is_some() || game.core_open || game.navigation.panel_open() || game.controls_open;
          if modal && !matches!(code, KeyCode::Escape | KeyCode::KeyN | KeyCode::KeyK)
              && !(code == KeyCode::KeyE && !viewport.hud_ui.wants_keyboard()) { return; }
          if (*app_state) != AppState::Playing && code != KeyCode::Escape { return; }
@@ -185,6 +185,7 @@ pub(super) fn handle_code(
                  game.inventory_open = false;
                  game.journal_open = false;
                  game.open_book = None;
+                 game.core_open = false;
                  game.controls_open = false;
                 if game.navigation.panel_open() { game.navigation.toggle_panel(); }
             }
@@ -200,6 +201,7 @@ pub(super) fn handle_code(
                     }
                     AppState::Paused => {
                         *app_state = AppState::Playing;
+                        viewport.menu_ui.unsaved = false;
                         eprintln!("[SISTEMA] Fluxo de simulação ativa retomado.");
                     }
                     AppState::MainMenu => {} // o terminal de boot tem o seu próprio ABORTAR
@@ -291,7 +293,8 @@ pub(super) fn handle_code(
             KeyCode::KeyR => game.input.mine = pressed,
             KeyCode::KeyF if pressed && !repeat => { if !game.interact() { eprintln!("Get near the ship (or land and slow down) to use F"); } },
             KeyCode::KeyB if pressed && !repeat => game.orbit_view = !game.orbit_view,
-            KeyCode::KeyX if pressed && !repeat => game.toggle_drone(),
+            KeyCode::KeyX if pressed && !repeat => { if game.input.crouch { game.order_survey() } else { game.toggle_drone() } }
+            KeyCode::KeyO if pressed && !repeat => game.send_vesper(),
             KeyCode::KeyP if pressed && !repeat => game.drop_waypoint(game.input.crouch),
             KeyCode::KeyK if pressed && !repeat && (*app_state) == AppState::Playing => {
                 game.journal_open = !game.journal_open;

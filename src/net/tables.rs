@@ -25,6 +25,13 @@ fn same(a: &Row, b: &Row, slow: bool) -> bool {
         (Row::Clock(a), Row::Clock(b)) => (a - b).abs() < CLOCK_JUMP_S && *a >= b - 1.0,
         (Row::Harvest, Row::Harvest) => true,
         (Row::Village(a), Row::Village(b)) => a == b,
+        (Row::Fauna(a), Row::Fauna(b)) => a == b,
+        (Row::Stump(a), Row::Stump(b)) => a == b,
+        (Row::Works(a), Row::Works(b)) => a == b,
+        (Row::Sensor(a), Row::Sensor(b)) => a == b,
+        (Row::Plot(a), Row::Plot(b)) => a == b,
+        (Row::Reserve(a), Row::Reserve(b)) => a == b,
+        (Row::Plague(a), Row::Plague(b)) => a == b,
         (Row::Tame(a), Row::Tame(b)) => {
             a.fed == b.fed && (a.growth - b.growth).abs() < 0.1 && a.product_in < b.product_in + 1.0 && a.cooldown < b.cooldown + 1.0
         }
@@ -72,6 +79,27 @@ impl Tables {
         }
         for v in &game.progress.villages {
             check(&mut seen, &mut self.known, Key::Village(v.site), &news(Row::Village(v.clone())));
+        }
+        for p in &game.progress.memory.patches {
+            check(&mut seen, &mut self.known, Key::Fauna(p.planet, p.place), &news(Row::Fauna(p.clone())));
+        }
+        for s in &game.progress.memory.stumps {
+            check(&mut seen, &mut self.known, Key::Stump(s.key), &news(Row::Stump(*s)));
+        }
+        for w in &game.progress.memory.works {
+            check(&mut seen, &mut self.known, Key::Works(w.planet, w.site), &news(Row::Works(*w)));
+        }
+        for i in &game.progress.memory.instruments {
+            check(&mut seen, &mut self.known, Key::Sensor(i.key), &news(Row::Sensor(*i)));
+        }
+        for r in &game.progress.memory.reserves {
+            check(&mut seen, &mut self.known, Key::Reserve(r.key), &news(Row::Reserve(r.clone())));
+        }
+        for p in &game.progress.memory.plots {
+            check(&mut seen, &mut self.known, Key::Plot(p.key), &news(Row::Plot(p.clone())));
+        }
+        for o in &game.progress.memory.plague.outbreaks {
+            check(&mut seen, &mut self.known, Key::Plague(o.planet, o.key()), &news(Row::Plague(*o)));
         }
         for tame in &game.livestock {
             let key = Key::Tame(tame.planet, tame.animal.spawn.id);
@@ -132,7 +160,7 @@ impl Tables {
 
     fn apply(&mut self, game: &mut Game, key: &Key, row: Option<&Row>) {
         // A place this planet does not have would crash whoever looks it up.
-        if let Key::Station(at) | Key::Crop(at) | Key::Producer(at) = key {
+        if let Key::Station(at) | Key::Crop(at) | Key::Producer(at) | Key::Stump(at) = key {
             let patches = crate::voxel::cubesphere::Grid::new(game.planet.radius_m).patch_count();
             if at.0 == game.planet.seed && crate::voxel::cubesphere::split(at.1.x).0 >= patches as usize {
                 return;
@@ -178,6 +206,55 @@ impl Tables {
                     None => mine.push(v.clone()),
                 }
             }
+            (Key::Fauna(planet, place), row) => {
+                let patches = &mut game.progress.memory.patches;
+                patches.retain(|p| p.planet != *planet || p.place != *place);
+                if let Some(Row::Fauna(p)) = row {
+                    patches.push(p.clone());
+                }
+            }
+            (Key::Stump(at), row) => {
+                let stumps = &mut game.progress.memory.stumps;
+                stumps.retain(|s| s.key != *at);
+                if let Some(Row::Stump(s)) = row {
+                    stumps.push(*s);
+                }
+            }
+            (Key::Works(planet, site), row) => {
+                let works = &mut game.progress.memory.works;
+                works.retain(|w| w.planet != *planet || w.site != *site);
+                if let Some(Row::Works(w)) = row.filter(|_| works.len() < crate::automata::MAX_WORKS) {
+                    works.push(*w);
+                }
+            }
+            (Key::Reserve(at), row) => {
+                let list = &mut game.progress.memory.reserves;
+                list.retain(|r| r.key != *at);
+                if let Some(Row::Reserve(r)) = row.filter(|_| list.len() < crate::reserve::MAX_RESERVES) {
+                    list.push(r.clone());
+                }
+            }
+            (Key::Plot(at), row) => {
+                let plots = &mut game.progress.memory.plots;
+                plots.retain(|p| p.key != *at);
+                if let Some(Row::Plot(p)) = row.filter(|_| plots.len() < crate::restoration::MAX_PLOTS) {
+                    plots.push(p.clone());
+                }
+            }
+            (Key::Plague(planet, id), row) => {
+                let list = &mut game.progress.memory.plague.outbreaks;
+                list.retain(|o| o.planet != *planet || o.key() != *id);
+                if let Some(Row::Plague(o)) = row.filter(|_| list.len() < crate::plague::MAX_OUTBREAKS) {
+                    list.push(*o);
+                }
+            }
+            (Key::Sensor(at), row) => {
+                let list = &mut game.progress.memory.instruments;
+                list.retain(|i| i.key != *at);
+                if let Some(Row::Sensor(i)) = row.filter(|_| list.len() < crate::sensors::MAX_INSTRUMENTS) {
+                    list.push(*i);
+                }
+            }
             (Key::Village(site), None) => game.progress.villages.retain(|v| v.site != *site),
             (Key::Tame(planet, id), None) => game.livestock.retain(|a| a.planet != *planet || a.animal.spawn.id != *id),
             _ => return,
@@ -196,6 +273,35 @@ mod tests {
 
     fn game() -> Game {
         Game::new(Planet::generate(12, 0), 42)
+    }
+
+    #[test]
+    fn hunts_and_felled_trees_reach_the_other_side_over_the_wire() {
+        use crate::{ecomemory::{Stump, Toll}, net::proto::Msg, simulation::{biosphere::{Animal, Spawn}, livestock::Tame}, universe::{biome::Biome, species}};
+        let (mut host, mut guest) = (game(), game());
+        let (mut h, mut g) = (Tables::agreed(&host), Tables::agreed(&guest));
+        let seed = 0xA37E << 48 | 7919;
+        // One of the kinds only v14 has: this row used to be refused.
+        let kind = species::fauna(seed, Biome::from_surface_id(161).unwrap(), 12);
+        while host.progress.memory.kill(seed, &kind, 12, glam::DVec3::X * 5.0e6, 9.0) != Toll::Extinct {}
+        let key = (host.planet.seed, ChunkPos::new(1, 2, 3), [4, 5, 6]);
+        host.progress.memory.fell(Stump { key, clock: 9.0, lineage: Some(3), grown: false });
+        host.progress.memory.works.push(crate::automata::Works::wild(seed, 77));
+        host.progress.memory.reserves.push(crate::reserve::Reserve { key, by: 0, name: "Reserva 1".into(), since: 2.0, seen: 3.0, reach: 200, kinds: 5, told: 1 });
+        let at = glam::DVec3::X * 5.0e6;
+        assert!(host.progress.memory.plague.start(seed, crate::plague::Strain::wild(seed, 4, 290.0), at, 3.0));
+        let animal = Animal { spawn: Spawn { id: 8, home: at, species: kind, phase: 0.0, water: None }, position: at, heading: 0.0, active: true, motion: Default::default() };
+        host.livestock.push(Tame::new(seed, animal));
+        let sent = Msg::Rows { by: 0, rows: h.changes(&host, true) };
+        let Some(Msg::Rows { rows, .. }) = Msg::decode(&sent.encode()) else { panic!("the message was refused") };
+        assert_eq!(rows.len(), 6);
+        g.accept(&mut guest, false, &rows);
+        assert_eq!(guest.progress.memory, host.progress.memory);
+        assert_eq!(guest.livestock.len(), 1);
+        assert!(g.changes(&guest, true).is_empty(), "no echo");
+        host.progress.memory.stumps.clear();
+        g.accept(&mut guest, false, &h.changes(&host, true));
+        assert!(guest.progress.memory.stumps.is_empty());
     }
 
     #[test]

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use winit::keyboard::KeyCode;
 
-pub const ACTIONS: [(KeyCode, &str); 22] = [
+pub const ACTIONS: [(KeyCode, &str); 23] = [
     (KeyCode::KeyW, "Andar para a frente"),
     (KeyCode::KeyS, "Andar para trás"),
     (KeyCode::KeyA, "Andar para a esquerda"),
@@ -26,6 +26,7 @@ pub const ACTIONS: [(KeyCode, &str); 22] = [
     (KeyCode::KeyJ, "Vesper: objetivo"),
     (KeyCode::KeyT, "Chat"),
     (KeyCode::KeyG, "Voar (criativo)"),
+    (KeyCode::KeyO, "Vesper: explorar"),
 ];
 
 pub fn key_name(code: KeyCode) -> String {
@@ -65,7 +66,8 @@ impl KeyMap {
             let alone = !text[..at].chars().next_back().is_some_and(char::is_alphanumeric)
                 && !rest.chars().next().is_some_and(char::is_alphanumeric);
             // "A" is also a Portuguese word, so it only counts before a colon.
-            let named = rest.starts_with(':') || c != 'A' && KEY_WORDS.iter().any(|w| text[..at].ends_with(w));
+            // "O" is one too.
+            let named = rest.starts_with(':') || !matches!(c, 'A' | 'O') && KEY_WORDS.iter().any(|w| text[..at].ends_with(w));
             if c.is_ascii_uppercase() && alone && named {
                 out.push_str(&self.now(&c.to_string()));
             } else {

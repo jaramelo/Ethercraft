@@ -23,6 +23,8 @@ pub struct AudioCtx {
     pub near_sea: bool,
     pub airless: bool,
     pub weather: Weather,
+    /// Strength of the wind, 1 for a gale.
+    pub gust: f32,
     pub aboard: bool,
     pub flying: bool,
     pub combat: bool,
@@ -44,6 +46,7 @@ impl Default for AudioCtx {
             underwater: false,
             near_sea: false,
             airless: false,
+            gust: 0.0,
             weather: Weather::Clear,
             aboard: false,
             flying: false,
@@ -104,7 +107,7 @@ pub fn beds(c: &AudioCtx) -> [Option<(Clip, f32)>; 3] {
         _ if c.night => 0.8,
         _ => 1.0,
     };
-    let base = (base.0, base.1 * calm);
+    let base = (base.0, (base.1 * calm * (1.0 + (c.gust - 0.35).max(0.0))).min(0.9));
     let detail = if c.near_sea {
         Some((File("ambience/river_quiet.ogg"), 0.4))
     } else if c.class == Some(BiomeClass::VolcanicWorld) {

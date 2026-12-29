@@ -3,6 +3,7 @@
 //! foundations, so no piece floats; giant crashed ships, ruins inside caves,
 //! clade monuments and one unique great structure per system. Few, valuable
 //! sites, found with the compass (`nearest`) and seen on the far horizon.
+use crate::core::math::SameHypot;
 use super::architecture::{style, Style, ROOF_MAX};
 use super::formation::v11;
 use super::v10::{frame, on, own_cell, smooth, unit, Feature};
@@ -464,7 +465,7 @@ impl Site {
             let dz = (p.z0 - z).max(z - (p.z0 + p.d - 1)).max(0);
             (f64::from(dx * dx + dz * dz).sqrt(), p.y0)
         }).min_by(|a, b| a.0.total_cmp(&b.0))?;
-        let avenue = self.kind == SiteKind::City && (x.abs() <= 2 || z.abs() <= 2) && l.x.hypot(l.z) < AVENUE_M;
+        let avenue = self.kind == SiteKind::City && (x.abs() <= 2 || z.abs() <= 2) && l.x.same_hypot(l.z) < AVENUE_M;
         // Chunks well under or over the site skip the costly column.
         let far = (l.y - f64::from(lift)).abs() > 56.0;
         if d == 0.0 || far || d > SLOPE_MAX && !avenue {
@@ -505,15 +506,15 @@ impl Site {
         match self.kind {
             SiteKind::Ship => self.ship_voxel(l),
             SiteKind::Monument => self.monument_voxel(seed, l),
-            _ => self.jigsaw_voxel(seed, layout, l, current),
+            _ => self.jigsaw_voxel(seed, layout, l, current, false),
         }
     }
 
-    fn jigsaw_voxel(&self, seed: u64, layout: &Layout, l: DVec3, current: Voxel) -> Option<Voxel> {
+    fn jigsaw_voxel(&self, seed: u64, layout: &Layout, l: DVec3, current: Voxel, sound: bool) -> Option<Voxel> {
         let (x, y, z) = (l.x.floor() as i32, l.y.floor() as i32, l.z.floor() as i32);
         let (stone, accent) = materials(seed, self.hash);
         let style = layout.style;
-        let decay = (match self.kind { SiteKind::Unique => 5, SiteKind::City => 25, _ => 45 }) + style.map_or(0, |s| s.decay.max(-20));
+        let decay = if sound { 0 } else { (match self.kind { SiteKind::Unique => 5, SiteKind::City => 25, _ => 45 }) + style.map_or(0, |s| s.decay.max(-20)) };
         let pieces = &layout.pieces;
         // A cave ruin opens to the surface through a stepped 45° tunnel.
         if self.kind == SiteKind::CaveRuin && (7..=52).contains(&x) && z.abs() <= 1 && y >= x - 8 && y <= x - 4 {
@@ -601,6 +602,94 @@ impl Site {
             });
         }
         None
+    }
+
+    /// Walls and roofs that fell, as (cell, height over the floor, block).
+    pub fn scars(&self, generator: &super::planet::PlanetGenerator, radius: f64) -> Vec<((ChunkPos, [u8; 3]), f64, Voxel)> {
+        let (grid, seed) = (Grid::new(radius), generator.seed());
+        let layout = self.layout(generator, radius);
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        for piece in layout.pieces.iter().filter(|p| matches!(p.kind, PieceKind::Hall | PieceKind::House | PieceKind::Tower | PieceKind::Corridor)) {
+            let (lo, hi) = (piece.y0, piece.y0 + piece.h + ROOF_MAX + 1);
+            let corners = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(a, b)| {
+                grid.locate(self.world(f64::from(piece.x0 + a * piece.w), f64::from(lo), f64::from(piece.z0 + b * piece.d)))
+            });
+            let face = corners[0].face;
+            if corners.iter().any(|c| c.face != face) {
+                continue; // astride two patches of the sphere
+            }
+            let span = |f: fn(&crate::voxel::cubesphere::GridPoint) -> f64| {
+                let v = corners.each_ref().map(f);
+                (v.iter().copied().fold(f64::MAX, f64::min).floor() as i64, v.iter().copied().fold(f64::MIN, f64::max).ceil() as i64)
+            };
+            let ((a0, a1), (b0, b1)) = (span(|c| c.a), span(|c| c.b));
+            let k0 = (corners[0].r).floor() as i64 - 1;
+            for a in a0..a1 {
+                for b in b0..b1 {
+                    for k in k0..=k0 + i64::from(hi - lo) + 1 {
+                        let p = grid.world(face, a as f64 + 0.5, b as f64 + 0.5, k as f64 + 0.5);
+                        let l = self.local(p);
+                        if self.jigsaw_voxel(seed, &layout, l, Voxel::AIR, false).is_some_and(|v| v != Voxel::AIR) {
+                            continue;
+                        }
+                        let Some(v) = self.jigsaw_voxel(seed, &layout, l, Voxel::AIR, true).filter(|v| *v != Voxel::AIR) else { continue };
+                        let cell = grid.cell(p);
+                        if crate::voxel::cubesphere::split(cell.0.x).0 == face && seen.insert(cell) {
+                            out.push((cell, l.y, v));
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// World position of a point of the site's frame.
+    pub fn world(&self, x: f64, y: f64, z: f64) -> DVec3 {
+        let up = self.center.normalize();
+        let (east, north) = frame(up);
+        self.center + east * x + up * y + north * z
+    }
+
+    /// A flight over the roofs, from the plaza to every hall and house and
+    /// back: (x, height, z, whether it stops there).
+    pub fn flight(&self, generator: &super::planet::PlanetGenerator, radius: f64) -> Vec<(f64, f64, f64, bool)> {
+        const STEP_M: f64 = 6.0;
+        const CLEAR_M: f64 = 4.0;
+        let layout = self.layout(generator, radius);
+        let mut stops: Vec<(f64, f64)> = layout.pieces.iter()
+            .filter(|p| matches!(p.kind, PieceKind::Hall | PieceKind::House))
+            .map(|p| (f64::from(p.x0) + f64::from(p.w) * 0.5, f64::from(p.z0) + f64::from(p.d) * 0.5))
+            .collect();
+        stops.sort_by(|a, b| a.1.atan2(a.0).total_cmp(&b.1.atan2(b.0)));
+        let home = (self.plaza_corner() + 1.5, self.plaza_corner());
+        stops.push(home);
+        let mut path = vec![(home.0, home.1, true)];
+        for to in stops {
+            let from = path[path.len() - 1];
+            let n = ((to.0 - from.0).same_hypot(to.1 - from.1) / STEP_M).ceil().max(1.0) as usize;
+            path.extend((1..=n).map(|i| {
+                let t = i as f64 / n as f64;
+                (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t, i == n)
+            }));
+        }
+        let clear: Vec<f64> = path.iter().map(|&(x, z, _)| {
+            let land = ground(generator, radius, self.world(x, 0.0, z).normalize()) - self.ground;
+            layout.pieces.iter().filter(|p| p.kind != PieceKind::Vault).filter(|p| {
+                let (x0, z0) = (f64::from(p.x0) - STEP_M, f64::from(p.z0) - STEP_M);
+                (x0..=x0 + f64::from(p.w) + 2.0 * STEP_M).contains(&x) && (z0..=z0 + f64::from(p.d) + 2.0 * STEP_M).contains(&z)
+            }).map(|p| f64::from(p.y0 + p.h + ROOF_MAX)).fold(land, f64::max) + CLEAR_M
+        }).collect();
+        let mut out = vec![(home.0, 1.6, home.1, true)];
+        out.extend(path.iter().zip(&clear).map(|(&(x, z, stop), &y)| (x, y, z, stop)));
+        out.push((home.0, 1.6, home.1, true));
+        out
+    }
+
+    /// Distance east and north from the centre to the free corner of the plaza.
+    pub fn plaza_corner(&self) -> f64 {
+        if self.kind == SiteKind::Unique { 8.0 } else { 4.5 }
     }
 
     fn ship_voxel(&self, l: DVec3) -> Option<Voxel> {

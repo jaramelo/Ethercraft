@@ -11,7 +11,7 @@ pub struct GpuParticles {
     ambient_accumulator: f32,
     firefly_accumulator: f32,
     /// Pollen, falling leaves, embers, breath.
-    life_accumulators: [f32; 4],
+    life_accumulators: [f32; 5],
     weather_accumulator: f32,
     weather_salt: u64,
     /// Scene brightness applied to block fragments.
@@ -257,7 +257,7 @@ impl GpuParticles {
             weather_accumulator: 0.0,
             weather_salt: 0,
             firefly_accumulator: 0.0,
-            life_accumulators: [0.0; 4],
+            life_accumulators: [0.0; 5],
             light: 1.0,
         }
     }
@@ -376,6 +376,11 @@ impl GpuParticles {
         dt: f32,
         seed: u64,
         weather: crate::simulation::environment::Weather,
+        cargo: Option<crate::universe::livestorm::Cargo>,
+        // The rain carries lime and falls white.
+        lime: bool,
+        // Wind of the tide, metres a second: rain falls aslant in it.
+        wind: [f32; 3],
         sheltered: &dyn Fn([f32; 3]) -> bool,
     ) {
         use crate::simulation::environment::Weather as W;
@@ -393,6 +398,10 @@ impl GpuParticles {
             W::IonStorm => (8.0, 240.0, [0.8, 0.25, 0.4], [0.45, 1.0, 0.55], 5.0),
             W::Clear | W::Fog => return,
         };
+        let mut fall: [f32; 3] = fall;
+        if kind < 6.5 {
+            (fall[0], fall[2]) = (fall[0] + wind[0] * 0.6, fall[2] + wind[2] * 0.6);
+        }
         self.weather_accumulator = (self.weather_accumulator + dt * rate).min(64.0);
         while self.weather_accumulator >= 1.0 {
             self.weather_accumulator -= 1.0;
@@ -401,6 +410,14 @@ impl GpuParticles {
             self.weather_salt = self.weather_salt.wrapping_add(1);
             let hash = crate::core::seed::mix64(seed ^ 0x5745_4154 ^ self.weather_salt);
             let unit = |shift: u32| ((hash >> shift) & 65535) as f32 / 65535.0;
+            // A living storm: some drops shine, or some are drifting seeds.
+            use crate::universe::livestorm::Cargo;
+            let (kind, fall, tint, life, own) = match cargo {
+                Some(Cargo::Glow) if hash >> 48 & 3 == 0 => (kind, fall, [0.20, 0.95, 0.80], life, 2.0),
+                Some(Cargo::Seeds) if hash >> 48 & 7 == 0 => (7.0, [1.4, -1.5, 0.5], [0.93, 0.84, 0.58], 5.0, 1.0),
+                _ if lime && weather == W::Rain => (kind, fall, [0.96, 0.94, 0.88], life, 1.0),
+                _ => (kind, fall, tint, life, 1.0),
+            };
             // Start upwind for drifting kinds, so the box stays filled.
             let data = [
                 eye[0] + (unit(0) - 0.5) * 36.0 - fall[0] * life * 0.5,
@@ -414,7 +431,7 @@ impl GpuParticles {
                 tint[0],
                 tint[1],
                 tint[2],
-                1.0,
+                own,
             ];
             // Under canopy or roof nothing falls: test where the drop starts
             // and where its drift ends. Wind-blown dust ignores cover.
@@ -471,6 +488,27 @@ impl GpuParticles {
         }
     }
 
+    /// Kind 7: seeds and dust that a strong wind carries past the eye.
+    /// `wind` is in metres a second, render-local.
+    pub fn emit_gust(&mut self, queue: &wgpu::Queue, eye: [f32; 3], dt: f32, seed: u64, rate: f32, wind: [f32; 3], tint: [f32; 3]) {
+        const LIFE_S: f32 = 3.0;
+        for _ in 0..self.due(4, rate, dt) {
+            let h = self.roll(seed, 0x4755_5354);
+            let u = |s: u32| ((h >> s) & 65535) as f32 / 65535.0;
+            let pace = 0.8 + u(48) * 0.5;
+            // Starts upwind, so that it crosses the view half way through.
+            self.push(queue, [
+                eye[0] + (u(0) - 0.5) * 26.0 - wind[0] * pace * LIFE_S * 0.5,
+                eye[1] + (u(16) - 0.35) * 7.0,
+                eye[2] + (u(32) - 0.5) * 26.0 - wind[2] * pace * LIFE_S * 0.5,
+                LIFE_S,
+                wind[0] * pace, -0.15, wind[2] * pace,
+                7.0,
+                tint[0], tint[1], tint[2], 1.0,
+            ]);
+        }
+    }
+
     /// Kind 10: a leaf let go by the canopy overhead. `canopy` holds the
     /// candidate spawn points (render-local) and their leaf colours.
     pub fn emit_leaves(&mut self, queue: &wgpu::Queue, dt: f32, seed: u64, rate: f32, canopy: &[([f32; 3], [f32; 3])]) {
@@ -511,7 +549,13 @@ impl GpuParticles {
         }
     }
 
-    /// Visible breath in extreme cold: a short puff of vapour (kind 3) in
+    /// Kind 12: burning air behind a falling stone, metres wide and self-lit,
+    /// so it is seen from the horizon.
+    pub fn emit_fireball(&mut self, queue: &wgpu::Queue, at: [f32; 3], life: f32) {
+        self.push(queue, [at[0], at[1], at[2], life, 0.0, 0.0, 0.0, 12.0, 1.0, 0.62, 0.26, 1.0]);
+    }
+
+    /// Visible breath in extreme cold: a short puff of vapour (kind 3.3) in
     /// front of the helmet every couple of seconds.
     pub fn emit_breath(&mut self, queue: &wgpu::Queue, mouth: [f32; 3], forward: [f32; 3], dt: f32) {
         for _ in 0..self.due(3, 0.55, dt) {
@@ -523,7 +567,7 @@ impl GpuParticles {
                     mouth[2] + forward[2] * (0.35 + k),
                     0.9 + k,
                     forward[0] * 0.5, 0.15, forward[2] * 0.5,
-                    3.0,
+                    3.3,
                     0.92, 0.95, 1.0, 1.0,
                 ]);
             }
@@ -610,9 +654,7 @@ mod tests {
         .expect("test device must be creatable");
         let _cover_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("ground cover WGSL validation"),
-            source: wgpu::ShaderSource::Wgsl(
-                include_str!("../../assets/shaders/ground_cover.wgsl").into(),
-            ),
+            source: crate::sunlit_wgsl!("ground_cover.wgsl"),
         });
         let _sky = crate::rendering::sky::Sky::new(&device, wgpu::TextureFormat::Rgba8UnormSrgb);
         let _orbital_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {

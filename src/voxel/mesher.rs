@@ -12,8 +12,8 @@ pub struct Quad {
     pub width: u8,
     pub height: u8,
     pub material: Voxel,
-    /// Light of the cell in front of the face, as `sky << 4 | block`.
-    pub light: u8,
+    /// Light of the cell in front of the face, as `light::LightField::packed` gives it.
+    pub light: u16,
 }
 
 /// Greedy mesh of opaque blocks. `outside` samples neighboring chunks in local
@@ -27,7 +27,7 @@ pub fn greedy_mesh(chunk: &ChunkData, outside: impl Fn(i32, i32, i32) -> Voxel) 
 pub fn greedy_mesh_lit(
     chunk: &ChunkData,
     outside: impl Fn(i32, i32, i32) -> Voxel,
-    light: impl Fn(i32, i32, i32) -> u8,
+    light: impl Fn(i32, i32, i32) -> u16,
 ) -> Vec<Quad> {
     greedy(
         chunk,
@@ -56,7 +56,7 @@ fn greedy(
     chunk: &ChunkData,
     outside: impl Fn(i32, i32, i32) -> Voxel,
     exposed: impl Fn(Voxel, Voxel) -> bool,
-    light: impl Fn(i32, i32, i32) -> u8,
+    light: impl Fn(i32, i32, i32) -> u16,
 ) -> Vec<Quad> {
     let mut quads = Vec::new();
     for axis in 0..3 {
@@ -72,11 +72,7 @@ fn greedy(
                         p[u] = i as i32;
                         p[v] = j as i32;
                         let block = chunk.get(p[0] as usize, p[1] as usize, p[2] as usize);
-                        // A face is lit by the brighter of its two sides. The
-                        // neighbour may be solid (a lower slab, a step), whose
-                        // cell light is zero; using it alone painted the step
-                        // sides black.
-                        let own_light = light(p[0], p[1], p[2]);
+                        let own = p;
                         p[axis] += side;
                         let neighbor = if p[axis] < 0 || p[axis] >= CHUNK_SIZE as i32 {
                             outside(p[0], p[1], p[2])
@@ -92,11 +88,15 @@ fn greedy(
                             if axis != 2 {
                                 face_light = face_light.max(light(p[0], p[1], p[2] + 1));
                             }
-                            let mut lit = own_light.max(face_light);
+                            // A face is lit by the brighter of its two sides. The
+                            // neighbour may be solid (a lower slab, a step), whose
+                            // cell light is zero; using it alone painted the step
+                            // sides black.
+                            let mut lit = light(own[0], own[1], own[2]).max(face_light);
                             // Leaf cells store no light; through the holes of a
                             // crown they showed as black dots.
                             if matches!(block.id, 131 | 132) {
-                                lit = lit.max(0x90);
+                                lit = lit.max(0x9000);
                             }
                             mask[j * CHUNK_SIZE + i] = Some((block, lit));
                         }
@@ -163,13 +163,13 @@ mod tests {
         chunk.set(1, 1, 1, Voxel::BASALT);
         chunk.set(2, 1, 1, Voxel::BASALT.with_quarters(1));
         // Solid cells store no light; the air one cell above the slab does.
-        let light = |_: i32, _: i32, z: i32| if z >= 2 { 0xF0 } else { 0 };
+        let light = |_: i32, _: i32, z: i32| if z >= 2 { 0xF000 } else { 0 };
         let quads = greedy_mesh_lit(&chunk, |_, _, _| Voxel::AIR, light);
         let face = quads
             .iter()
             .find(|q| q.normal == [1, 0, 0] && q.origin[0] == 2)
             .expect("cube face toward the low slab");
-        assert_eq!(face.light, 0xF0, "step side must not be pitch black");
+        assert_eq!(face.light, 0xF000, "step side must not be pitch black");
     }
 
     #[test]

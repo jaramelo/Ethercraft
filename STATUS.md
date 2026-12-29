@@ -1,4 +1,248 @@
 # STATUS (23/12/2026)
+- **Marés do ar (28/12/2026; bateria completa com a arte real: 951 passaram, nenhuma falha; terreno, saves e rede iguais):**
+  - `universe/airtide.rs` e `game/airtide.rs`: a estrela e o gigante gasoso puxam o ar; a pressão sobe e desce duas vezes por dia e o vento sopra nas viradas; ver `docs/MARES_DO_AR.md`;
+  - o vento leva o cheiro do jogador até os animais, junta as manadas, carrega as aves em V e recolhe os insetos; pressão em queda faz os peixes morderem antes;
+  - montanhas de basalto, som, chuva, folhas e bússola biológica seguem o mesmo vento;
+  - previsão na página Expedição e nas estações ambientais; criativo: `/ceu vento`;
+  - **falta:** a relva não segue o vento da maré; só luas têm vento forte; não medido em GPU real.
+- **Arcas caídas, worldgen v21 (28/12/2026; bateria completa com a arte real: 944 passaram, nenhuma falha; terrenos v0 a v20 intocados):**
+  - `universe/hulk.rs`: nave-semente de uns 115 m partida em duas, com mata na nave central, porão de fungos que brilham, ponte e núcleo de cultivo; só em mundos vivos de universos novos; ver `docs/ARCAS_V21.md`;
+  - `game/hulk.rs`: a mata cresce com as décadas e sai do casco; uma Célula de radioisótopo no núcleo acelera quatro vezes; sem o núcleo ela seca em 12 anos, e devolvê-lo a faz rebrotar;
+  - com a mata cheia, espécies sumidas da região voltam aos poucos;
+  - aparece na Expedição, no atlas, na crônica e nas notícias da volta; criativo: `/tp arca`;
+  - blocos novos: Núcleo de cultivo (1185), Cogumelo-lanterna (1186), Chapa com musgo (1187);
+  - saves antigos abrem; protocolo de rede `/20`; v20 e v21 congeladas em `frozen_terrain.rs`;
+  - corrigido junto: em chão inclinado, o meteorito ficava enterrado um bloco abaixo do fundo da cratera;
+  - **falta:** de longe só aparece a silhueta do casco; animais terrestres não têm caminhos próprios lá dentro; não jogado em duas máquinas reais; não medido em GPU real.
+- **Líquidos exóticos com física própria (28/12/2026; bateria completa com a arte real: 937 passaram, nenhuma falha; geração dos mapas intocada):**
+  - `universe/liquid.rs`: densidade, viscosidade e temperatura de cada líquido; ver `docs/LIQUIDOS_EXOTICOS.md`;
+  - `game/brine.rs`: no metano, no nitrogênio e na amônia o corpo afunda e o frio gasta bateria; na salmoura, no ácido, no enxofre e na lava ele boia; a água não mudou;
+  - objetos caídos boiam ou afundam conforme o líquido; ácido gasta a ferramenta na mão;
+  - Frasco amostrador (987) e cinco frascos cheios (988 a 992): combustível, adubo, ácido, enxofre, e nitrogênio que endurece lava; criativo: `/tp mar`;
+  - corrigido junto (`viewport_frame.rs`, `atmosphere.wgsl`, defeito antigo, também na água): debaixo do líquido o céu aparecia limpo, com nuvens; agora some na cor do líquido conforme a profundidade;
+  - vale para universos antigos; saves antigos abrem; protocolo de rede `/19`;
+  - **falta:** animais e veículos ainda tratam todo líquido como água; na partida automática a subida foi forçada pela cena (com a tecla, só em teste); poças só conferidas em teste; não jogado em duas máquinas reais; não medido em GPU real.
+- **Dona-da-mata, um superparasita vegetal (28/12/2026; bateria completa com a arte real: 929 passaram, nenhuma falha; geração dos mapas intocada):**
+  - `universe/strangler.rs` e `game/strangler.rs`: em florestas dos mundos v20 um parasita avança de uma raiz-mãe por décadas; ver `docs/DONA_DA_MATA.md`;
+  - depois de 20 anos as árvores vivem dele: cortar a raiz cedo salva a mata, cortar tarde a derruba, e uma nova cresce em 30 anos;
+  - colmeias rendem mais entre as flores dele; matá-lo tarde tira comida dos animais da região;
+  - blocos novos: folhas de dona-da-mata (1182), tronco oco (1183) e raiz-mãe (1184); criativo: `/tp parasita`;
+  - corrigido junto (`voxel/horizon.rs`): copas mudadas pelo parasita ou pela chuva de pedra viravam paredões no horizonte;
+  - saves antigos abrem; protocolo de rede `/18`; universos v19 e anteriores não mudam;
+  - **falta:** o horizonte mostra a mata original até o terreno carregar; colmeias e fome dos animais só conferidas em teste; não jogado em duas máquinas reais; não medido em GPU real.
+- **Montanhas magnéticas, worldgen v20 (28/12/2026; bateria completa com a arte real: 924 passaram, nenhuma falha; terrenos v0 a v19 intocados):**
+  - `universe/lodestone.rs`: uma agulha grande de magnetita (bloco 1181) e umas 40 em volta, com veios de ferro; só em universos novos; ver `docs/MONTANHAS_MAGNETICAS_V20.md`;
+  - `game/lodestone.rs`: a bússola se desvia em até 520 m, e três leituras dela marcam a fonte no mapa; o detector de minério enxerga menos ali;
+  - tempestades magnéticas erguem pepitas de ferro e recarregam o traje perto das agulhas;
+  - as agulhas crescem até 8 m com as décadas, rebrotam se mineradas, e o campo se inverte a cada 55 a 130 anos;
+  - `agent/planner.rs`: o ajudante usa magnetita se já a tiver, e continua procurando ferro comum;
+  - aparece na Expedição, no atlas, na crônica e nas notícias da volta; criativo: `/tp ima` e `/clima ima`;
+  - saves antigos abrem; protocolo de rede `/17`; v19 e v20 congeladas em `frozen_terrain.rs`;
+  - **falta:** as aves girando em volta da montanha não têm teste nem foram vistas em jogo; a achada por três leituras só foi conferida em teste; não jogado em duas máquinas reais; não medido em GPU real.
+- **Chuva que petrifica (28/12/2026; bateria completa com a arte real: 916 passaram, nenhuma falha; geração dos mapas intocada):**
+  - `universe/petrify.rs` e `game/petrify.rs`: em regiões dos mundos vivos v19 a chuva cobre de pedra folhas, troncos e chão a céu aberto, e a borda avança por décadas; ver `docs/CHUVA_DE_PEDRA.md`;
+  - telhado protege, construção só ganha uma camada fina, traje na chuva fica pesado até ser lavado ou abrigado;
+  - blocos novos: madeira petrificada (1179) e folhas petrificadas (1180);
+  - aparece na Expedição, no atlas, na crônica e nas notícias da volta; criativo: `/tp pedra`;
+  - corrigido junto (`horizon_view.rs`, defeito antigo): o horizonte sumia quando a copa das árvores carregava antes do chão, e aparecia um buraco por alguns segundos;
+  - saves antigos abrem; protocolo de rede `/16`; universos v18 e anteriores não mudam;
+  - **falta:** o horizonte distante mostra a mata ainda verde até o terreno carregar; os animais não reagem à pedra; não jogado em duas máquinas reais; não medido em GPU real.
+- **Colinas de ruínas, worldgen v19 (28/12/2026; bateria completa com a arte real: 910 passaram, nenhuma falha; terrenos v0 a v18 intocados):**
+  - `universe/tell.rs`: de três a cinco cidades, uma construída sobre a outra, com época, fim e camada de entulho próprios; só em universos novos; ver `docs/COLINAS_V19.md`;
+  - `game/tell.rs`: a Placa de época (bloco 1178) conta quem morou ali e por que acabou; a descida de cada camada está sob pedregulho; baús em todas e relíquia na mais funda;
+  - lida a história inteira, 25 anos depois alguém conserta um cômodo do alto, e aos 60 são três; o que o jogador construiu fica;
+  - aparece na ficha de campo, no atlas, na sonda de testemunhos, na crônica e nas notícias da volta; criativo: `/tp colina`;
+  - saves antigos abrem; protocolo de rede `/15`; v18 e v19 congeladas em `frozen_terrain.rs`;
+  - **falta:** as placas lidas não são divididas entre amigos; ninguém aparece trabalhando no posto; o drone de arqueologia não faz a planta da colina; não medido em GPU real.
+- **Laboratório portátil (28/12/2026; bateria completa com a arte real: 901 passaram, nenhuma falha; geração dos mapas intocada):**
+  - `fieldlab.rs` e `game/fieldlab.rs`: o item 986 analisa o que está na mira (rocha, planta, inseto, tecido animal, líquido ou ar) com os números que o próprio mundo já usa; ver `docs/LABORATORIO_PORTATIL.md`;
+  - cada leitura paga naquele mundo: mais elementos da rocha, mais colheita, colmeias mais rápidas, bicho que deixa chegar perto, eletrólise e oxigênio mais baratos;
+  - leituras do mesmo lugar formam um dossiê; cinco anos ou mais depois, repetir a amostra compara as duas e conta o que mudou;
+  - cartão do resultado na tela, dossiês na Expedição e no mapa pequeno, lembrete na volta de viagem;
+  - saves antigos abrem; protocolo de rede igual (`/14`);
+  - **falta:** os dossiês não são divididos entre amigos; líquido, animal e ser exótico não foram lidos em uma partida de verdade, e os seres exóticos também não têm teste automático; não medido em GPU real.
+- **Reservas naturais (28/12/2026; bateria completa com a arte real: 892 passaram, nenhuma falha; geração dos mapas intocada):**
+  - `reserve.rs` e `game/reserve.rs`: o Marco de reserva (bloco 1177) protege um círculo de 100, 200 ou 400 m; dentro dele ninguém caça nem escava, nem pela rede; ver `docs/RESERVAS.md`;
+  - espécies caçadas da região se refazem 3 vezes mais depressa, e as extintas voltam em uns 13 anos em vez de 40;
+  - em 20 anos os lugares vazios da fauna são ocupados e os animais ficam mansos; quem já vivia ali não muda de lugar;
+  - painel na Expedição, círculo no mapa pequeno, notícias no retorno e idades na crônica;
+  - saves antigos abrem; protocolo de rede `/14`;
+  - **falta:** pesca, erupções e pragas não respeitam a reserva; árvores renascidas podem ser cortadas; não jogado em duas máquinas reais.
+- **Arqueologia de campo com o drone (28/12/2026; bateria completa com a arte real: 883 passaram, nenhuma falha; geração dos mapas intocada):**
+  - `fieldwork.rs` e `game/fieldwork.rs`: Shift+X perto de uma ruína v9 manda o drone lê-la faixa por faixa; ele anota terra fofa, baús e relicários que ainda estão no chão, lendo os blocos de verdade; ver `docs/ARQUEOLOGIA_DE_CAMPO.md`;
+  - o Mk I lê o térreo e do Mk II em diante também o porão; mapear gasta o dobro da bateria e pode ser retomado;
+  - `rendering/fieldwork_ui.rs`: planta dos dois andares na Expedição, pontos no mapa pequeno e direção do mais próximo no canto da tela;
+  - o pincel recupera e a picareta perde; achado mapeado dá uma segunda leitura de DNA; ruína sem nada no chão vira sítio documentado, na crônica e no museu da nave;
+  - saves antigos abrem; protocolo de rede igual (`/13`);
+  - **falta:** o mapa não é dividido entre amigos; ruínas v7/v8 e cidades não têm planta; não medido em GPU real.
+- **Jardim memorial e museu das expedições (28/12/2026; bateria completa com a arte real: 875 passaram, nenhuma falha; geração dos mapas intocada):**
+  - `memorial.rs` e `game/memorial.rs`: o Estojo de mudas (item 985) colhe capins, juncos, samambaias e flores com o lugar de origem; doze canteiros na sala de popa da Lázaro-09 os cultivam, cada um com sua placa; ver `docs/JARDIM_MEMORIAL.md`;
+  - as plantas crescem com os anos de bordo, morrem em 6 anos sem energia e, adultas, devolvem um pouco da água do núcleo e dão mudas enraizadas;
+  - a muda enraizada vira um bosque em terra firme: 60 m em 12 anos, com a terra cuidada como a de uma estação de restauração; a Vesper conta na volta;
+  - seis expositores na outra sala de popa mostram testemunhos, achados, genomas, raças, cultivos e viagens, lidos dos registros que o save já guardava;
+  - F junto de um canteiro ou expositor cuida dele em vez de desembarcar; no resto da nave nada muda;
+  - saves antigos abrem; protocolo de rede igual (`/13`); criativo: `/jardim`;
+  - **falta:** jardim e bosques não são divididos entre amigos; árvores e fungos não dão muda; não medido em GPU real.
+- **Cultivos fugidos de laboratório (28/12/2026; bateria completa com a arte real: 864 passaram, nenhuma falha; geração dos mapas intocada):**
+  - `universe/feral.rs` e `game/feral.rs`: metade das instalações antigas (ruínas grandes e cidades) dos mundos vivos v14 ou mais novos criou uma planta própria. Com energia, os drones a seguram; quando o núcleo apaga, ela foge e avança por até 240 anos, de 420 a 950 m; ver `docs/CULTIVOS_FUGIDOS.md`;
+  - o avanço sai dos anos sem energia que `automata::Works` já guardava; o campo troca as plantas baixas do lugar e muda os animais (três tipos: cereal, mineradora e lampião);
+  - 5 amostras dizem para que ela foi feita, e a colheita passa a render algo; a ordem nova "Conter o cultivo", no núcleo, faz os drones a arrancarem em até 30 anos; terras restauradas resistem;
+  - aparece no minimapa, no atlas, na página Expedição, no núcleo, nas notícias da volta e na crônica; criativo: `/tp cultivo`;
+  - saves antigos abrem; protocolo de rede `/13`;
+  - **atenção:** universos v14 a v18 já existentes também passam a ter esses campos em volta de ruínas. Nenhum bloco muda, só as plantas baixas e os animais;
+  - **falta:** plantações do jogador e árvores em blocos não são afetadas; os drones não aparecem cortando; não testado entre dois computadores; FPS não medido em GPU real.
+- **Mesmo terreno no Linux e no Windows (28/12/2026; bateria completa com a arte real: 857 passaram, nenhuma falha; terreno do Windows intocado):**
+  - a v8 de `frozen_terrain` falhava no Linux desde que o teste existe. Causa: `f64::hypot` chama a biblioteca C, e a do Linux arredonda o último bit de outro jeito; a conta simples `sqrt(a² + b²)` dá exatamente o valor congelado;
+  - `core/math.rs` ganhou `same_hypot`, usado em tudo que decide blocos na geração. No Windows continua a mesma chamada de sempre, então nenhum mundo de lá muda; nos outros sistemas vale a conta simples;
+  - medido em 400 chunks por versão (0, 2 a 5, 7 a 13): no Linux também divergiam alguns blocos na v5 (45), v8 (106), v9 (365), v10 (5), v11 (9) e v12 (219). Um mundo antigo jogado no Linux pode ter esses poucos blocos trocados, agora iguais aos do Windows;
+  - `sin`, `cos`, `pow`, `exp`, `atan2` e outras, deslocadas de propósito em 1 ulp, não mudaram nenhum bloco na v8 e na v13;
+  - **falta:** rodar no Windows o teste `same_hypot_rounds_alike_on_every_system`, que confirma a conta do sistema de lá; o macOS não foi testado.
+- **Atlas vivo e bússola biológica (28/12/2026; bateria completa com a arte real: 855 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - `game/atlas.rs` e `rendering/atlas_ui.rs`: os lugares visitados ficam num mapa com o estado em que estavam e a estimativa de hoje, tirada das regras de cada sistema; ver `docs/ATLAS.md`;
+  - voltar e conferir uma mudança vale XP e entra na crônica; o retorno de uma viagem diz o que deve ter mudado;
+  - Bússola biológica (item 984): aponta para colônias, animais, gigantes ou plantas doentes; a chuva atrapalha;
+  - `minimap.rs` divide com o atlas o desenho do relevo em segundo plano;
+  - saves antigos abrem; protocolo de rede igual (`/12`);
+  - **falta:** o atlas não é dividido entre amigos; de outros mundos só mostra quantos lugares há; a dica da bússola encosta no chat em telas de 1280 px; FPS não medido em GPU real.
+- **Jardins de terraformação abandonados (28/12/2026; worldgen v18, a dos universos novos; bateria completa com a arte real: 851 passaram, só a v8 de `frozen_terrain` falha, como antes; v0 a v17 intocadas):**
+  - `universe/terragarden.rs` e `game/terragarden.rs`: jardins com torres, estufas e oito canteiros, deixados no meio por causa da guerra, do solo doente ou do frio; ver `docs/JARDINS_V18.md`;
+  - o núcleo conta por que pararam e retoma o projeto do ponto em que estava, pela rede de restauração que já existia; completo, indica o próximo jardim;
+  - sem ninguém, os canteiros da guerra secam e voltam ao longo das décadas, e a Vesper conta na volta;
+  - corrigido: meteoros, passos de gigantes, crateras de vermes e a sonda de testemunhos tratavam o musgo natural das matas como construção de alguém e não mexiam no chão;
+  - saves antigos abrem; protocolo de rede `/12`; criativo: `/tp jardim`;
+  - **falta:** os jardins não têm registros escritos além da última anotação; não testado entre dois computadores; som não ouvido por ninguém; FPS não medido em GPU real.
+- **Desempenho (28/12/2026; bateria completa com a arte real: 842 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - a busca de plantas ao redor (`prop_field.rs`, `ground_cover.rs`, `marine.rs`) recalculava tudo a cada pedaço de terreno que chegava e ocupava um núcleo inteiro andando, já em `streaming-e-visuais`. Agora guarda o que leu de cada ponto: no mesmo save, 60 s andando, a thread caiu de 41,6 s para 1,6 s de processador. Teste: igual à busca do zero;
+  - `voxel/cubesphere.rs` guarda por thread o último retalho do planeta: achar a célula de um ponto caiu de 193 para 55 ns, com os mesmos bits. Passos da simulação por quadro medido: de 4,3 para 2,3 ms;
+  - o pedido de plantas só é montado quando algo mudou, e a malha da vegetação só é refeita quando perde plantas;
+  - conferido: um save feito por `streaming-e-visuais` (3018e07), com itens, plantas colhidas e blocos construídos, abre e é regravado com os mesmos dados;
+  - **tentado e descartado:** dividir os hashes do `value_noise` entre os cantos não deu ganho, o compilador já faz isso;
+  - **falta:** medir FPS em GPU real e no Windows (estas medidas são de tempo de processador, com vídeo por software).
+- **Tempestades vivas (28/12/2026; bateria completa com a arte real: 840 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - `universe/livestorm.rs` e `game/livestorm.rs`: algumas chuvas de mundos vivos brilham à noite e deixam as plantas acesas por um dia, e outras trazem sementes de um lugar real do planeta, cujas espécies brotam por 4 dias; ver `docs/TEMPESTADES_VIVAS.md`;
+  - grandes tempestades, a cada 70 a 200 anos, trocam até 70% da vegetação baixa de um trecho por décadas; a Vesper conta na volta e a sonda de testemunhos lê o pólen e prevê a próxima;
+  - plantas acesas dão Esporo luminoso, sementes de lavoura caem perto do jogador, e a estação ambiental avisa antes; criativo: `/clima brilho` e `/clima sementes`;
+  - saves e protocolo de rede (`/11`) não mudam;
+  - **falta:** os animais não mudam de dieta por causa das plantas novas; árvores em blocos não mudam; som não ouvido por ninguém; FPS não medido em GPU real.
+- **Sonda de testemunhos (28/12/2026; bateria completa com a arte real: 833 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - `strata.rs` e `game/strata.rs`: a Sonda (item 983) tira uma coluna de 60 m do chão de verdade, com rochas, minérios e vazios, e lê as camadas deixadas por incêndios, pragas, vendavais, vulcões, montanhas de basalto, o grande impacto e ruínas; ver `docs/TESTEMUNHOS.md`;
+  - as camadas com data preveem o próximo evento, que acontece mesmo no ano previsto; a Vesper confirma na volta de uma viagem;
+  - três furos afastados acham a origem de uma camada (ruína, vulcão, cratera, clareira) e a marcam no minimapa;
+  - painel Testemunhos do solo em Expedição, com a coluna desenhada;
+  - saves antigos abrem; protocolo de rede igual (`/11`);
+  - **falta:** a mata que o jogador derruba e a caça não deixam camada; os amigos não recebem os testemunhos; som não ouvido por ninguém; FPS não medido em GPU real.
+- **Epidemias das plantas (28/12/2026; bateria completa com a arte real: 829 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - `plague.rs` e `game/plague.rs`: as clareiras de praga soltam esporos, que o explorador leva nas botas; longe da origem eles podem começar um foco que avança de 30 a 80 m por ano, até cerca de 1,5 km; ver `docs/PRAGAS.md`;
+  - ferrugem, murcha e podridão matam plantas diferentes, tiram comida dos animais e atrasam a lavoura a céu aberto; atrás da frente a terra se recompõe por etapas;
+  - cinco amostras fazem a Vesper entender a praga; o biofungicida (item 982) contém o foco; água ou a câmara de ar limpam o traje; estações de restauração protegem;
+  - painel Pragas das plantas em Expedição, círculos no minimapa, previsão na estação ambiental, notícias da volta; criativo: `/praga`;
+  - saves antigos abrem; protocolo de rede `/11`;
+  - **falta:** as árvores em blocos não adoecem; animais e vento não levam pragas; não testado entre dois computadores; som não ouvido por ninguém; FPS não medido em GPU real.
+- **O céu que governa a vida (28/12/2026; bateria completa com a arte real: 822 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - `universe/heavens.rs` e `game/heavens.rs`: eclipses ao meio-dia de cada lugar, vistos das luas quando o gigante gasoso cobre o Sol; a sombra (também a dos anéis) esfria, solta criaturas noturnas e para a lavoura; ver `docs/CEU_VIVO.md`;
+  - antes o calendário do Dossiê anunciava eclipse, lua gigante e chuva de meteoros que quase nunca apareciam: só gigantes gasosos têm luas, e neles não se pousa;
+  - chuva de meteoros com quedas de verdade, crateras com minério de fora, animais assustados e construções poupadas;
+  - floradas por estação ou pela lua, com flores no chão, colheita em dobro e colmeias que trabalham sem lavoura; peixes mordem mais com a lua gigante;
+  - o vapor da respiração não cobre mais a tela no frio; criativo: `/ceu eclipse|meteoros|lua|florada`;
+  - saves e protocolo de rede (`/10`) não mudam;
+  - **falta:** o mar não tem maré; a sombra dos anéis não segue as estações; o planeta inicial não tem lua; som não ouvido por ninguém; FPS não medido em GPU real.
+- **Memória relativística do universo (28/12/2026; bateria completa com a arte real: 814 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - `relativity.rs` e `game/relativity.rs`: três velocidades de cruzeiro (0,60, 0,92 e 0,99 c, a última com 60% da energia) e ida e volta à mesma estrela por 10 a 200 anos; ver `docs/MEMORIA_RELATIVISTICA.md`;
+  - instalações, estações ambientais e de restauração transmitem à velocidade da luz: a notícia chega com a data em que saiu, nunca antes do tempo;
+  - OUVIR, em NAV, capta instalações antigas reais de sistemas vizinhos, marca o lugar e Vesper calcula se o núcleo ainda estará aceso na chegada;
+  - no Dossiê, Memória relativística (tempo por mundo e viagens) e Arquivo de vozes;
+  - saves antigos abrem; protocolo de rede igual (`/10`);
+  - **falta:** as vozes não têm som; sismógrafos não transmitem entre estrelas; ida e volta não funciona com amigos no mundo.
+- **Vesper como exploradora (28/12/2026; bateria completa com a arte real: 803 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - `scouting.rs` e `game/scouting.rs`: tecla O; em cavernas ela acha passagem nos blocos carregados, voa até o ponto alcançável mais longe e desenha a rocha pelo eco; ao ar livre conta os animais do alto e lê o ecossistema; ver `docs/VESPER_EXPLORADORA.md`;
+  - tempestades, tremores, tiros, mineração e anomalias encurtam o alcance e fazem com que ela perca criaturas;
+  - quatro módulos para o corpo sintético (itens 978 a 981: exploração, análise, manutenção e social), dois de cada vez;
+  - ela lembra lugares, compara sozinha na volta e mostra os mapas de antes e agora em Expedição; percebe animais assustados quando acha a causa, e os animais agora sentem a primeira onda de um terremoto;
+  - saves antigos abrem; protocolo de rede igual (`/10`);
+  - **falta:** o voo não aparece para os outros jogadores; as clareiras mudam plantas e animais, mas não as árvores em blocos, então o mapa de cima muda pouco nelas; som não ouvido por ninguém; FPS não medido em GPU real.
+- **Rede de restauração ambiental (28/12/2026; bateria completa com a arte real: 789 passaram, só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - `restoration.rs` e `game/restoration.rs`: bloco Estação de restauração (1176); com 4 adubos e 8 tipos de semente ou muda, recupera solo, plantas e animais ao longo dos anos, também durante as viagens; ver `docs/RESTAURACAO.md`;
+  - o efeito é no mundo de verdade: gramado e árvores em blocos, plantas novas no chão, clareiras que se fecham antes e espécies extintas pela caça que voltam mais cedo;
+  - estações a menos de 600 m aceleram umas às outras e formam corredores; quatro ligadas e completas formam uma reserva; em mundos sem vida com ar, uma célula de radioisótopo aquece o solo congelado;
+  - painel Restauração ambiental em Expedição, círculos no minimapa, crônica e notícias da volta; árvores também renascem sobre gramado, o que antes não acontecia;
+  - saves antigos abrem; protocolo de rede `/10`;
+  - **falta:** jardins de terraformação abandonados (pedem terreno novo, v18); num mundo sem vida a estação não traz animais nem muda o ar; FPS não medido em GPU real.
+- **Planetas de crepúsculo eterno (28/12/2026; bateria completa com a arte real: 776 passaram, só a v8 de `frozen_terrain` falha, como antes; worldgen v17, só universos novos):**
+  - `universe/twilight.rs`: a classe 22 passa a ficar presa à estrela pela maré, com lado do dia seco e salgado, lado da noite com mar sob o gelo e uma faixa habitável entre os dois; ver `docs/CREPUSCULO_V17.md`;
+  - Sol parado (balança 2° por dia), temperatura, vento, umidade, tempo, biomas, plantas, animais e perigos do traje conforme o lugar; `game/twilight.rs`: avisos da Vesper, XP pelas travessias, painel com a distância até a faixa; cama e saco de dormir seguem o balanço do Sol;
+  - criativo: `/tp crepusculo`, `/tp dia` e `/tp noite`; saves antigos abrem; protocolo de rede `/9`;
+  - v17 já entrou em `frozen_terrain.rs`; a v16 deu os mesmos valores de antes da mudança;
+  - **falta:** o traje comum aguenta a maior parte da borda dos lados extremos, e o gelo não racha nem derrete com o jogador; planetas de outras classes muito perto de estrelas fracas continuam girando; FPS não medido em GPU real.
+- **Sismógrafos, estações ambientais e terremotos (28/12/2026; bateria completa com a arte real: só a v8 de `frozen_terrain` falha, como antes; geração dos mapas intocada):**
+  - `universe/quakes.rs`: terremotos nas falhas e tremores de magma nos 3 dias antes de cada erupção, tirados da semente e do dia, em mundos v10 ou mais novos; o chão não muda; ver `docs/SENSORES.md`;
+  - `sensors.rs` e `game/sensors.rs`: blocos Sismógrafo (1174) e Estação ambiental (1175); três sismógrafos em triângulo acham epicentros, vulcões, ninhos de vermes e rotas de gigantes; a estação prevê o tempo e registra o que atinge a mata, até durante as viagens;
+  - tremor forte derruba pedras em cavernas (agachar protege) e a Vesper avisa antes se houver sismógrafo; painel Rede de sensores em Expedição e marcas no minimapa; criativo: `/tremor`;
+  - saves antigos abrem; protocolo de rede `/8`;
+  - **falta:** o terremoto não abre fissuras nem derruba construções; as criaturas terrestres não reagem a ele, só os bandos de aves; FPS não medido em GPU real.
+- **Cavernas acústicas (28/12/2026; bateria completa com as texturas e os sons reais: 754 passaram, 1 falhou, a v8 em `frozen_terrain`, que já falhava no Linux; geração dos mapas intocada):**
+  - `src/acoustics.rs`: raios de som que ricocheteiam nos voxels de verdade, tamanho e notas de uma sala; ver `docs/ECO.md`;
+  - `game/echo.rs`: o diapasão batido sob um teto desenha a caverna; na nota da sala o eco vai de 24 a 95 m, contorna curvas, aponta o maior espaço escondido e mostra criaturas com o nome;
+  - o HUD marca em azul as paredes à vista e em violeta as que estão atrás da rocha; o texto do detector e do diapasão foi para cima da barra de itens, porque ficava sob o painel da Vesper;
+  - saves e protocolo de rede não mudam;
+  - **falta:** o som foi testado só como sinal, ninguém ouviu ainda; o eco não aparece para os outros jogadores; FPS não medido em GPU real.
+- **Evolução dos animais domesticados (28/12/2026; testes dos módulos afetados passando no Linux com arte provisória; bateria completa não repetida; geração dos mapas intocada):**
+  - `src/lineage.rs`: oito genes em pares, herança dos dois pais com mutação, consanguinidade e raças; ver `docs/REBANHO.md`;
+  - porte, passo, cor, produção, crescimento, descanso entre crias e mordida saem dos genes; os animais soltos também variam entre si;
+  - `game/herd.rs`: o jogo apresenta cada cria, avisa o parentesco do casal, reconhece raças novas e conta na volta o que as gerações mudaram; `rendering/herd_ui.rs`: painel Rebanho na aba Expedição, com os genes de cada animal e o botão Soltar;
+  - saves antigos abrem; protocolo de rede `/7`; v16 entrou em `frozen_terrain.rs`;
+  - **falta:** o animal solto sai do mundo em vez de formar uma população selvagem; não dá para levar animais de um planeta para outro; FPS não medido em GPU real.
+- **Continentes de basalto ressonante (28/12/2026; testes dos módulos afetados passando no Linux com arte provisória; bateria completa não repetida; worldgen v16, só universos novos):**
+  - `universe/resonance.rs`: regiões de colunas de basalto de seis lados, com campos maciços e montanhas ocas (salão, um tubo aberto para o céu e uma câmara de cristal e ouro selada sob o chão); ver `docs/BASALTO_V16.md`;
+  - `game/resonance.rs`: o vento toca o tubo, e a nota sai do comprimento dele, da temperatura e do ar do planeta; o novo item Diapasão (977) procura essa nota pelo batimento; na nota certa o selo cai e o minério próximo responde;
+  - a poeira entope e libera o tubo em ciclos de 110 a 280 anos, e isso muda a nota; o jogador também pode tapar ou limpar o tubo; Vesper conta na volta;
+  - criativo: `/tp basalto`; saves antigos abrem (campo com padrão); protocolo de rede passou a `/6`;
+  - v15 entrou em `frozen_terrain.rs` com valores medidos antes da mudança;
+  - **falta:** o som foi testado só como sinal, ninguém ouviu ainda; a poeira só muda quando quem hospeda está perto; FPS não medido em GPU real.
+- **Arqueologia genética (28/12/2026; testes dos módulos afetados passando no Linux com arte provisória; bateria completa não repetida; geração dos mapas intocada):**
+  - `src/genetics.rs`: cada mundo tem até 5 espécies perdidas, escolhidas entre as que não conseguem viver nele hoje, com a causa (mar que secou, biosfera morta, clima que mudou, colonos); genoma de 24 caracteres tirados dos traços reais do catálogo, usados também para medir parentesco;
+  - `game/genetics.rs`: cerca de 60% dos achados do pincel trazem um fragmento; metade dos núcleos de instalação tem um cofre genético, que se perde aos poucos só enquanto está sem energia; a bordo, 12 caracteres e 80% de fidelidade (um parente vivo preenche falhas) mais 4 resinas reconstroem a espécie;
+  - refúgios: qualquer amostra saudável pode fundar uma população num lugar que a sustente; ela cresce em décadas até uns 3 km e a caça pode acabar com ela;
+  - painéis na aba Expedição e no núcleo; criativo: `/dna`; `/anos` agora também renova as criaturas à volta;
+  - saves antigos abrem (campos com padrão); protocolo de rede passou a `/5`, os dois lados precisam da mesma versão;
+  - **falta:** só quem hospeda funda refúgios; a espécie solta não disputa espaço com a fauna nativa; os fragmentos existem só em ruínas v9 ou mais novas; FPS não medido em GPU real.
+- **Animais arquitetos (27/12/2026; testes dos módulos afetados passando no Linux com arte provisória; bateria completa não repetida; worldgen v15, só universos novos):**
+  - `universe/builders.rs`: catedrais de cupins (torre, chaminé, jardim de fungos, câmara da rainha) e cidades subterrâneas de roedores; ver `docs/COLONIAS_V15.md`;
+  - `game/builders.rs`: a colônia levanta torres e galerias com as décadas, fecha buracos, manda guardas contra quem abre a parede, pode ser exterminada e é abandonada em ciclos; o interior fica a 29 °C; as operárias pressentem a próxima mudança do tempo; painel em Expedição; criativo: `/tp colonia`;
+  - `Environment::sky` separa a regra do tempo do passo de simulação, sem mudar o resultado;
+  - **falta:** represas e ninhos de aves; as operárias não carregam material à vista; à distância a silhueta mostra só a torre do ano 0; FPS não medido em GPU real.
+- **Migrações e sucessão ecológica (27/12/2026; testes dos módulos afetados passando no Linux com arte provisória; bateria completa não repetida; só universos v14):**
+  - `universe/succession.rs`: clareiras de até 450 m abertas por incêndio rasteiro, praga ou vendaval, a cada 60 a 240 anos; terra nua (2 anos), pioneiras (12), capoeira (40), mata madura; calculado pela data, nada é guardado;
+  - a vegetação rasteira e a fauna seguem o estágio; cinza de incêndio acelera a plantação em 50% até o 12º ano;
+  - `foodweb::passage`: perto dos equinócios as manadas andam rumo ao verão (mundos de quatro estações); em `biosphere.rs` elas contornam paredões e água, andam de dia e de noite, e outras chegam atrás;
+  - `game/succession.rs`: Vesper apresenta clareiras e passagens e conta na volta o que mudou perto do pouso; guia de campo mostra os dois; criativo: `/tp clareira`;
+  - **falta:** árvores antigas e terreno não mudam com o incêndio; lava e erupções não abrem clareira; FPS não medido em GPU real.
+- **Biosfera na Lázaro-09 (27/12/2026; 695 testes passando no Linux com arte provisória, sem os arquivos LFS):**
+  - `src/vivarium.rs`: três setores com clima próprio (temperado, árido, frio, caverna, aquário) e teia de produtores, quem os come e caçadores; passos fixos, ciclo de 30 min de jogo ou 1 ano de bordo; sem comida, sem clima ou sem energia a colônia morre;
+  - `game/dome.rs`: F numa criatura de até 3 m colhe uma amostra viva (6 cápsulas); quarentena a bordo revela se está contaminada, tratamento custa 2 resinas; o que a biosfera produz vai para o depósito e cada setor em equilíbrio recicla mais 10% da água do núcleo;
+  - uma matriz saudável repovoa a caverna de onde a espécie sumiu (liga as etapas de memória e subsolo);
+  - `rendering/dome_ui.rs` (aba Expedição), vitrines em `ship_art.rs` e colônias desenhadas com os corpos reais em `exo_models.rs`; criativo: `/biosfera`;
+  - saves antigos abrem sem biosfera (campo com padrão em `ShipSystems`);
+  - **falta:** só recebe filos exóticos, não a fauna comum nem plantas de bioma; as vitrines não têm colisão, como os outros móveis da nave; repovoar vale só para cavernas.
+- **Ecossistemas subterrâneos (27/12/2026; 684 testes passando no Linux com arte provisória, sem os arquivos LFS; só universos v14):**
+  - `universe/underworld.rs`: províncias de 1 km, cada tipo de caverna com teia própria (2 produtores, 3 que pastam, 1 caçador) sorteada dos filos já existentes; a energia vem da rocha, sobe e desce em ciclos de 30 a 150 anos e, abaixo de 45%, a província adormece; nada é guardado, vale para qualquer data;
+  - `game/underworld.rs`: a caça numa caverna conta na memória do universo e só ali; noite, tempestade e superfície morta não esvaziam mais as cavernas; Vesper apresenta cada caverna nova (+15 XP); o retorno avisa o que mudou; painel "Vida desta caverna" em Expedição; criativo: `/tp caverna`;
+  - `simulation/exobio.rs`: `HOLLOW` põe os grupos das cavernas mais perto e procura chão acima e abaixo; com a malha da superfície quase nada aparecia;
+  - **falta:** o caçador ainda usa a IA comum; produtores não somem do mapa um a um; FPS com mais criaturas não medido em GPU real.
+- **Instalações autônomas (27/12/2026; 677 testes passando no Linux com arte provisória, sem os arquivos LFS):**
+  - `src/automata.rs`: estado por nota com data (energia em anos, depósito, restauro, ordem), calculado para qualquer data; 2 em 5 já nascem apagadas e as demais apagam com os séculos;
+  - `universe/installations.rs`: núcleo, ronda dos drones e blocos caídos dos Complexos e Cidadelas (v9+), Cidades antigas e Grande Estrutura (v10+), lidos do gerador; nenhum terreno muda sem a ordem Restaurar;
+  - `game/automata.rs`: F no núcleo abre o painel (assumir, Fabricar/Restaurar/Vigiar, célula RTG = 40 anos, recolher); robôs hostis a menos de 40 m travam o núcleo; restauro nunca refaz o que o jogador abriu; criativo: `/tp nucleo`;
+  - o restauro não acorda a física: paredes de pedra solta (mundos áridos) caíam de volta;
+  - `ruins_v9::sites_within` ignorava o dono do retalho da esfera e devolvia ruínas que não existem junto às bordas (guarnição e scanner), corrigido;
+  - multijogador: protocolo `/4`, tabela `Works`;
+  - **falta:** instalações não trocam carga entre si; blocos restaurados não caem de novo quando a energia acaba; vidros quebrados não voltam.
+- **Memória do universo (27/12/2026; 666 testes passando no Linux com arte provisória, sem os arquivos LFS):**
+  - `src/ecomemory.rs` e `game/ecology.rs`: caça do jogador reduz a população por espécie, bioma e célula de 2 km; some abaixo de 3%, recoloniza após 40 anos ou com um casal domesticado no local;
+  - `foodweb::numbers_with`: a perda atravessa a teia (caçador sem presa míngua, presa sem caçador aumenta); a fauna agora conta os anos de viagem;
+  - árvore natural derrubada deixa toco: pioneira após 4 anos, linhagem original após 25, nunca a 5 blocos de algo construído;
+  - dossiê (K): crônica e tempo lá fora/a bordo; Expedição: estabilidade, biomassa e diversidade; criativo: `/anos N`;
+  - multijogador: protocolo `/3`; bicho domesticado de nicho 5 a 14 (v14) fazia a mensagem inteira ser recusada, corrigido;
+  - **falta:** pesca não reduz cardume; a caça entre animais não entra na conta; `frozen_terrain` acusa a v8 no Linux já antes desta etapa (conferir no Windows).
 - **Pendências da Exobiologia (620 testes passando, 29 ignorados):**
   - luz: caçadores de noite e caverna fogem de lâmpada e não atacam quem está sob ela, salvo se feridos; voadores brilhantes a seguem (`Life::see_lamps`);
   - anomalias: tempo lento enfraquece tiros (dos dois lados), ser magnético atrai o tiro, gravidade fraca alonga tiro e arremesso (`Life::shot`);

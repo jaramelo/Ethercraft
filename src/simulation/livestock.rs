@@ -4,6 +4,7 @@
 use super::biosphere::{Animal, Spawn};
 use crate::{
     core::seed::mix64,
+    lineage::{self, Genome, Line},
     tools,
     universe::species::{Diet, FaunaSpecies},
 };
@@ -27,11 +28,14 @@ pub struct Tame {
     pub growth: f32,
     /// Seconds until petting helps again (not saved).
     pub petted_in: f64,
+    /// Genes and generation (see `lineage`).
+    pub line: Line,
 }
 
 impl Tame {
     pub fn new(planet: u64, animal: Animal) -> Self {
         let growth = animal.spawn.maturity_scale() as f32;
+        let animal_id = animal.spawn.id;
         Self {
             planet,
             animal,
@@ -40,7 +44,21 @@ impl Tame {
             product_in: 0.0,
             growth,
             petted_in: 0.0,
+            line: Line::wild(animal_id),
         }
+    }
+
+    /// Gives it other genes, and the body that goes with them.
+    pub fn with_line(mut self, line: Line) -> Self {
+        let kind = lineage::kind_of(self.planet, &self.animal.spawn.species);
+        self.animal.spawn.species = line.genome.dress(&kind);
+        self.line = line;
+        self
+    }
+
+    /// Seconds until the next product, after one was taken.
+    pub fn product_wait(&self) -> f64 {
+        PRODUCT_COOLDOWN_S * self.line.genome.product_wait()
     }
 }
 
@@ -99,7 +117,7 @@ pub fn tick(
         tame.cooldown = (tame.cooldown - dt).max(0.0);
         tame.product_in = (tame.product_in - dt).max(0.0);
         if tame.growth < 1.0 {
-            tame.growth = (tame.growth + (dt / 120.0) as f32 * 0.42).min(1.0);
+            tame.growth = (tame.growth + (dt * tame.line.genome.growth_rate() / 120.0) as f32 * 0.42).min(1.0);
         }
         if tame.planet != planet {
             continue;
@@ -135,7 +153,7 @@ pub fn tick(
         } else {
             a.spawn.home + east * (phase.sin() * 5.0) + north * ((phase * 0.73).cos() * 5.0)
         };
-        let target = if lure && a.position.distance(player) < LURE_M {
+        let target = if lure && a.position.distance(player) < LURE_M * tame.line.genome.lure() {
             player
         } else {
             wander
@@ -165,10 +183,10 @@ pub fn tick(
                 && a.animal.position.distance(b.animal.position) < BREED_M
                 && herd.len() + born.len() < MAX_HERD
             {
-                born.push(calf(a, b.animal.spawn.id ^ time.to_bits()));
+                born.push(calf(a, b, time.to_bits()));
                 for k in [i, j] {
                     herd[k].fed = false;
-                    herd[k].cooldown = BREED_COOLDOWN_S;
+                    herd[k].cooldown = BREED_COOLDOWN_S * herd[k].line.genome.breeding_wait();
                 }
             }
         }
@@ -178,11 +196,10 @@ pub fn tick(
     births
 }
 
-/// Tamed carnivore companions charge and bite nearby hostile creatures.
-/// A newborn beside `parent`; `salt` keeps its id unique.
-fn calf(parent: &Tame, salt: u64) -> Tame {
+/// A newborn beside `parent`, with genes of both; `salt` keeps its id unique.
+fn calf(parent: &Tame, other: &Tame, salt: u64) -> Tame {
     let animal = parent.animal.clone();
-    let id = mix64(animal.spawn.id ^ salt) & !(7_u64 << 61);
+    let id = mix64(mix64(animal.spawn.id ^ salt) ^ other.animal.spawn.id) & !(7_u64 << 61);
     Tame {
         planet: parent.planet,
         animal: Animal {
@@ -194,7 +211,9 @@ fn calf(parent: &Tame, salt: u64) -> Tame {
         petted_in: 0.0,
         product_in: PRODUCT_COOLDOWN_S,
         growth: 0.58,
+        line: parent.line,
     }
+    .with_line(Line::child(&parent.line, &other.line, id))
 }
 
 /// Each pair of adults of one species left on `planet` had one young.
@@ -210,7 +229,7 @@ pub fn births_while_away(herd: &mut Vec<Tame>, planet: u64) -> usize {
         match mate {
             Some(j) => {
                 let other = single.swap_remove(j);
-                born.push(calf(t, herd[other].animal.spawn.id ^ herd.len() as u64));
+                born.push(calf(t, &herd[other], herd.len() as u64));
             }
             None => single.push(i),
         }
@@ -220,6 +239,46 @@ pub fn births_while_away(herd: &mut Vec<Tame>, planet: u64) -> usize {
     births
 }
 
+/// What `years` without the player made of one kind of the herd.
+pub struct Succession {
+    pub species: String,
+    pub generations: u64,
+    pub before: Vec<Genome>,
+    pub after: Vec<Genome>,
+}
+
+/// Animals live for some years: a pair or more left on `planet` for longer
+/// is followed by its descendants, as many as before and in the same places.
+/// One alone, with no young to follow it, waits for the player as always.
+pub fn generations_while_away(herd: &mut [Tame], planet: u64, years: f64, clock: f64) -> Vec<Succession> {
+    let generations = (years / lineage::GENERATION_YEARS) as u64;
+    let mut kinds: Vec<u64> = herd.iter().filter(|t| t.planet == planet).map(|t| t.animal.spawn.species.id).collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    let mut told = Vec::new();
+    for kind in kinds.into_iter().filter(|_| generations > 0) {
+        let mut kin: Vec<&mut Tame> = herd.iter_mut().filter(|t| t.planet == planet && t.animal.spawn.species.id == kind).collect();
+        if kin.len() < 2 {
+            continue;
+        }
+        let before: Vec<Line> = kin.iter().map(|t| t.line).collect();
+        let after = lineage::left_alone(&before, generations, mix64(kind ^ clock.to_bits()));
+        for (t, line) in kin.iter_mut().zip(&after) {
+            t.animal.spawn.id = mix64(t.animal.spawn.id ^ generations) & !(7_u64 << 61);
+            let fresh = Tame { fed: false, cooldown: 0.0, product_in: 0.0, growth: 1.0, petted_in: 0.0, ..(**t).clone() };
+            **t = fresh.with_line(*line);
+        }
+        told.push(Succession {
+            species: kin[0].animal.spawn.species.name.clone(),
+            generations,
+            before: before.iter().map(|l| l.genome).collect(),
+            after: after.iter().map(|l| l.genome).collect(),
+        });
+    }
+    told
+}
+
+/// Tamed carnivore companions charge and bite nearby hostile creatures.
 pub fn tick_companion_guards(
     herd: &mut [Tame],
     enemies: &mut super::enemies::Enemies,
@@ -260,7 +319,7 @@ pub fn tick_companion_guards(
         a.record_motion(previous, dt);
         if dist <= 2.1 && a.motion.strike <= 0.0 {
             a.motion.strike = 1.15;
-            let dmg = (3.5 + a.spawn.species.size_m * 4.5).clamp(4.0, 9.5);
+            let dmg = (3.5 + a.spawn.species.size_m * 4.5).clamp(4.0, 9.5) * tame.line.genome.bite();
             let e = &mut enemies.items[idx];
             e.health -= dmg;
             e.flash = 0.20;
@@ -318,6 +377,33 @@ mod tests {
         assert_eq!(herd.len(), 3);
         assert_eq!(step(&mut herd, DVec3::ZERO, false), 0);
         assert!(herd[0].cooldown > 0.0 && !herd[0].fed);
+        let calf = &herd[2];
+        assert_eq!(calf.line.generation, 1);
+        assert!(calf.line != herd[0].line && calf.animal.spawn.species.id == herd[0].animal.spawn.species.id);
+        let kind = species::fauna(5, Biome::from_surface_id(60).unwrap(), 0);
+        assert_eq!(calf.animal.spawn.species.size_m, calf.line.genome.dress(&kind).size_m, "dressed once, not twice");
+    }
+
+    #[test]
+    fn neighbours_by_id_have_young_of_their_own() {
+        let mut herd: Vec<Tame> = (1000..1010).map(|id| tame(id, 0.0)).collect();
+        assert_eq!(births_while_away(&mut herd, 5), 5);
+        let ids: std::collections::HashSet<u64> = herd.iter().map(|t| t.animal.spawn.id).collect();
+        assert_eq!(ids.len(), 15);
+    }
+
+    #[test]
+    fn descendants_take_the_place_of_a_herd_left_for_decades() {
+        let mut herd = vec![tame(1, 0.0), tame(2, 3.0), tame(3, 6.0)];
+        herd[2].planet = 6;
+        let (ids, places): (Vec<u64>, Vec<DVec3>) = herd.iter().map(|t| (t.animal.spawn.id, t.animal.position)).unzip();
+        assert!(generations_while_away(&mut herd, 5, 3.0, 9.0).is_empty(), "too short");
+        let told = generations_while_away(&mut herd, 5, 40.0, 9.0);
+        assert_eq!((told.len(), told[0].generations), (1, 10));
+        assert!(herd.iter().zip(&places).all(|(t, p)| t.animal.position == *p));
+        assert!(herd[..2].iter().zip(&ids).all(|(t, id)| t.animal.spawn.id != *id && t.line.generation == 10));
+        assert_eq!((herd[2].animal.spawn.id, herd[2].line.generation), (ids[2], 0), "another world, another herd");
+        assert!(generations_while_away(&mut herd, 6, 400.0, 9.0).is_empty() && herd[2].animal.spawn.id == ids[2], "one alone stays");
     }
 
     #[test]
@@ -362,6 +448,8 @@ mod tests {
         assert_eq!(step(&mut herd, DVec3::ZERO, false), 1);
         assert!(herd[2].growth < 0.70);
         tick(&mut herd, 120.0, 5, 10.0, DVec3::ZERO, false, &flat());
+        assert!(herd[2].growth > 0.75, "grows at the pace of its genes");
+        tick(&mut herd, 200.0, 5, 10.0, DVec3::ZERO, false, &flat());
         assert!((herd[2].growth - 1.0).abs() < 1e-4);
 
         // Adult tamed carnivore companion attacks nearby hostile enemies.

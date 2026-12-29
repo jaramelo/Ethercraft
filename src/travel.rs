@@ -108,6 +108,7 @@ pub const LIGHT_YEARS_PER_CELL: f64 = 12.0;
 pub const CRUISE_SPEED_C: f64 = 0.92;
 pub const START_YEAR: f64 = 6700.0;
 
+
 impl Game {
     /// Compatibility migration: old snapshots sometimes parked the hull on
     /// the surface. Move only the hull (and crew if inside), never the rover
@@ -155,8 +156,7 @@ impl Game {
         fresh.environment.time_s = self.environment.time_s;
         fresh.environment.daylight = fresh
             .environment
-            .sun_elevation(fresh.astronaut.to_array())
-            .max(0.0);
+            .daylight_at(fresh.astronaut.to_array());
         fresh.environment.oxygen = self.environment.oxygen;
         fresh.environment.battery = self.environment.battery;
         fresh.environment.dose_msv = self.environment.dose_msv;
@@ -182,6 +182,7 @@ impl Game {
         fresh.chat = std::mem::take(&mut self.chat);
         fresh.party = std::mem::take(&mut self.party);
         fresh.vesper = std::mem::take(&mut self.vesper);
+        fresh.radio = std::mem::take(&mut self.radio);
         fresh.bot = self.bot.take();
         fresh.mothership = self.mothership.take();
         fresh.park_in_orbit();
@@ -191,16 +192,19 @@ impl Game {
     /// Conta a viagem no calendário e devolve o aviso mostrado ao despertar.
     pub fn record_voyage(&mut self, sector: GalaxyCell) -> String {
         self.leave_planet();
-        let from = self.progress.last_sector;
-        let cells = (((sector.x - from[0]).pow(2)
-            + (sector.y - from[1]).pow(2)
-            + (sector.z - from[2]).pow(2)) as f64)
-            .sqrt();
-        let years = cells * LIGHT_YEARS_PER_CELL / CRUISE_SPEED_C;
-        // Fator de Lorentz a 0,92 c: a tripulação envelhece bem menos.
-        let aboard = years * (1.0 - CRUISE_SPEED_C * CRUISE_SPEED_C).sqrt();
-        self.progress.years += years;
-        self.progress.last_sector = [sector.x, sector.y, sector.z];
+        let (from, to) = (self.progress.last_sector, [sector.x, sector.y, sector.z]);
+        // Sem energia para o cruzeiro escolhido, a nave vai no de sempre.
+        let cruise = Some(self.progress.memory.time.cruise())
+            .filter(|c| c.energy <= self.ship_systems.energy)
+            .unwrap_or(crate::relativity::CRUISES[0]);
+        self.ship_systems.energy -= cruise.energy;
+        let years = cruise.years(crate::relativity::light_years(from, to));
+        let aboard = self.cross_time(cruise, from, to, years);
+        self.chronicle(format!(
+            "Partida para o setor [{}, {}, {}]: {years:.0} anos lá fora, {aboard:.0} a bordo.",
+            sector.x, sector.y, sector.z
+        ));
+        self.progress.last_sector = to;
         format!(
             "Despertar concluído: {years:.0} anos no calendário, {aboard:.0} a bordo. Ano {:.0}.",
             START_YEAR + self.progress.years

@@ -56,15 +56,21 @@ impl Game {
                     self.drops.grab(index);
                     return true;
                 }
-                let drop = self.drops.items.remove(index);
-                self.inventory.add_worn(drop.id, drop.wear);
-                self.progress.xp += 2;
-                self.sounds.push(Sfx::Pickup);
+                if self.drops.take(index, &mut self.inventory) {
+                    self.progress.xp += 2;
+                    self.sounds.push(Sfx::Pickup);
+                }
                 true
             }
             Some(Aim::Prop(index)) => {
                 let prop = self.nearby_props[index];
                 if self.inventory.add_block(prop.yields) {
+                    for _ in 1..self.bloom_yield(&prop) {
+                        self.inventory.add_block(prop.yields);
+                    }
+                    self.touch_plant(&prop);
+                    self.storm_harvest(&prop);
+                    self.feral_harvest(&prop);
                     self.take_prop(&prop);
                     self.progress.xp += 1;
                     self.sounds.push(Sfx::Dug(mix::surface_of(prop.yields)));
@@ -76,6 +82,10 @@ impl Game {
                     return true;
                 }
                 self.attack_cooldown = 0.45;
+                if self.animal_spared(index) {
+                    self.hunt_refused(self.biosphere.animals[index].position);
+                    return true;
+                }
                 // Weapon damage, a 50% critical while falling (Minecraft's
                 // jump-crit), knockback away from the astronaut and a red
                 // flash. Health is stored in tenths in `animal_hits`.
@@ -154,6 +164,7 @@ impl Game {
         *taken += (damage * 10.0) as u32;
         if f64::from(*taken) / 10.0 >= max {
             self.animal_hits.remove(&id);
+            self.record_kill(index);
             let animal = &mut self.biosphere.animals[index];
             // Topple over; the biosphere removes it after the fall.
             animal.motion.dying = 1e-3;

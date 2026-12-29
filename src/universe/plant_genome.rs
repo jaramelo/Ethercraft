@@ -377,7 +377,7 @@ fn lineage(taxon: &Taxon, rich: bool) -> Lineage {
             &[5, 6, 7],
             &[1, 0],
         ),
-        "Pinus" => l(
+        "Pinus" | "Cedrus" | "Agathis" | "Podocarpus" => l(
             &[Tall, Giant],
             &[Cone, Umbrella, Candela],
             (1, 1),
@@ -388,7 +388,7 @@ fn lineage(taxon: &Taxon, rich: bool) -> Lineage {
             &[0, 3, 4],
             &[6, 0, 2],
         ),
-        "Picea" => l(
+        "Picea" | "Larix" | "Sequoia" | "Juniperus" | "Taxus" => l(
             &[Tall, Giant],
             &[Cone, Column, Candela],
             (1, 1),
@@ -443,7 +443,7 @@ fn lineage(taxon: &Taxon, rich: bool) -> Lineage {
             &[4, 0, 2],
             &[1, 0],
         ),
-        "Cocos" => l(
+        "Cocos" | "Euterpe" | "Mauritia" => l(
             &[Tall],
             &[Palm],
             (1, 2),

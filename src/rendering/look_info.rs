@@ -22,7 +22,7 @@ fn tool_name(kind: ToolKind) -> &'static str {
     }
 }
 
-fn item_name(id: u16) -> String {
+pub fn item_name(id: u16) -> String {
     crate::items::definition(id).map_or_else(|| format!("Bloco #{id}"), |d| d.name)
 }
 

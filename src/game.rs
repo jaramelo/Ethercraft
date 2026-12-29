@@ -20,6 +20,33 @@ pub mod trials;
 mod away;
 mod combat;
 mod digging;
+mod dome;
+mod genetics;
+pub mod herd;
+pub mod echo;
+pub mod resonance;
+pub mod tell;
+pub mod terragarden;
+pub mod petrify;
+pub mod plague;
+pub mod feral;
+pub mod fieldwork;
+pub mod memorial;
+pub mod strangler;
+pub mod strata;
+pub mod atlas;
+pub mod livestorm;
+pub mod lodestone;
+pub mod hulk;
+pub mod reserve;
+pub mod fieldlab;
+pub mod restoration;
+pub mod scouting;
+pub mod sensors;
+pub mod twilight;
+mod automata;
+pub mod ecology;
+mod underworld;
 mod eruptions;
 pub mod exobio;
 mod farming;
@@ -34,8 +61,14 @@ mod survival;
 mod waypoints;
 mod world_edit;
 mod cozy;
+mod airtide;
+mod heavens;
 mod recall;
+pub mod relativity;
+mod succession;
 pub mod bot;
+pub mod brine;
+mod builders;
 pub mod drone;
 pub mod marks;
 pub mod space_harvest;
@@ -226,6 +259,9 @@ pub struct Game {
     /// In-game QA bot (`/bot on`). Runtime only; never saved.
     pub bot: Option<bot::Bot>,
     pub swimming: bool,
+    /// What the torso is in.
+    pub torso_liquid: Option<u16>,
+    pub brine: brine::Brine,
     pub thermal_bath: bool,
     pub eye_liquid: Option<u16>,
     pub guard_timer: f64,
@@ -246,6 +282,10 @@ pub struct Game {
     pub enemies: crate::simulation::enemies::Enemies,
     /// Exobiology around the astronaut (runtime only, see `game::exobio`).
     pub exo: crate::simulation::exobio::Life,
+    pub flocks: crate::simulation::flocks::Flocks,
+    pub flutter: crate::simulation::flutter::Flutter,
+    /// Seconds a shot still rings in the ears of the fauna.
+    pub shot_rings: f64,
     pub villagers: crate::simulation::villagers::Villagers,
     /// Currently open multi-page readable book `(codex_id, page_index)`.
     pub open_book: Option<(u16, usize)>,
@@ -294,6 +334,51 @@ pub struct Game {
     /// Planted crops and their growth age in seconds.
     pub crops: std::collections::HashMap<crate::stations::StationKey, f64>,
     crop_timer: f64,
+    eco_timer: f64,
+    /// The ship's antenna: messages from other stars (see `relativity`).
+    pub radio: relativity::Radio,
+    /// Pressure and wind here (see `airtide`).
+    pub air: airtide::Air,
+    /// Eclipses, falling stones and flowers (see `heavens`).
+    pub heavens: heavens::Heavens,
+    stump_timer: f64,
+    stump_turn: usize,
+    /// The ancient installation around the player, and its open panel.
+    pub works: Option<automata::Nearby>,
+    pub core_open: bool,
+    /// Reading of the ground under the player for the backpack's field guide.
+    pub eco_reading: Option<ecology::Reading>,
+    /// Patches and passages Vesper already spoke of.
+    pub(crate) seen_changes: std::collections::HashSet<u64>,
+    /// The colony of builders around the player (see `game::builders`).
+    pub(crate) nest: Option<builders::Nest>,
+    /// Species lost and alive on this planet (see `game::genetics`).
+    genes: Option<std::sync::Arc<crate::genetics::Record>>,
+    /// The singing mountain around the player (see `game::resonance`).
+    pub(crate) organ: Option<resonance::Organ>,
+    pub(crate) yard: Option<terragarden::Yard>,
+    pub fork: resonance::Fork,
+    pub echo: echo::Echo,
+    pub sensors: sensors::Network,
+    pub plague: plague::Watch,
+    pub feral: feral::Escapes,
+    pub groves: memorial::Groves,
+    pub survey: fieldwork::Survey,
+    pub drill: strata::Drill,
+    pub atlas: atlas::Atlas,
+    pub compass: atlas::Compass,
+    pub storms: livestorm::Storms,
+    pub warden: reserve::Warden,
+    pub digs: tell::Digs,
+    pub magnetism: lodestone::Magnetism,
+    pub arks: hulk::Arks,
+    pub strangling: strangler::Strangling,
+    pub petrifying: petrify::Petrifying,
+    pub lab: fieldlab::Lab,
+    pub restoration: restoration::Nursery,
+    pub scout: scouting::Scout,
+    /// Part of a locked world the astronaut was last told about.
+    pub twilight_zone: Option<(u64, crate::universe::twilight::Zone)>,
     /// Growth owed to crops and hives after a trip (runtime only).
     growth_debt: std::collections::HashMap<crate::stations::StationKey, f64>,
     pub horizon: horizon::Horizon,
@@ -446,6 +531,8 @@ impl Game {
             bot: None,
             geoscan_timer: 0.0,
             swimming: false,
+            torso_liquid: None,
+            brine: Default::default(),
             thermal_bath: false,
             eye_liquid: None,
             guard_timer: 0.0,
@@ -463,6 +550,9 @@ impl Game {
             chat: Default::default(),
             enemies: Default::default(),
             exo: Default::default(),
+            flocks: Default::default(),
+            flutter: Default::default(),
+            shot_rings: 0.0,
             villagers: Default::default(),
             open_book: None,
             relic_cooldown: 0.0,
@@ -495,6 +585,41 @@ impl Game {
             fps: 0.0,
             crops: Default::default(),
             crop_timer: 0.0,
+            eco_timer: 0.0,
+            radio: Default::default(),
+            air: Default::default(),
+            heavens: Default::default(),
+            stump_timer: 0.0,
+            stump_turn: 0,
+            works: None,
+            core_open: false,
+            eco_reading: None,
+            seen_changes: Default::default(),
+            nest: None,
+            genes: None,
+            organ: None,
+            yard: None,
+            fork: Default::default(),
+            echo: Default::default(),
+            sensors: Default::default(),
+            plague: Default::default(),
+            feral: Default::default(),
+            groves: Default::default(),
+            survey: Default::default(),
+            drill: Default::default(),
+            atlas: Default::default(),
+            compass: Default::default(),
+            storms: Default::default(),
+            warden: Default::default(),
+            digs: Default::default(),
+            magnetism: Default::default(),
+            arks: Default::default(),
+            strangling: Default::default(),
+            petrifying: Default::default(),
+            lab: Default::default(),
+            restoration: Default::default(),
+            scout: Default::default(),
+            twilight_zone: None,
             growth_debt: Default::default(),
             horizon: Default::default(),
             producers: Default::default(),
@@ -832,7 +957,7 @@ impl Game {
         let Some(&prop) = self.nearest_prop() else {
             return false;
         };
-        let amount = prop.params.harvest_drop_rate.round() as u32;
+        let amount = prop.params.harvest_drop_rate.round() as u32 * self.bloom_yield(&prop);
         let mut stored = 0;
         for _ in 0..amount {
             stored += u32::from(self.inventory.add_block(prop.yields));
@@ -840,6 +965,8 @@ impl Game {
         if stored == 0 {
             return false;
         }
+        self.storm_harvest(&prop);
+        self.feral_harvest(&prop);
         self.take_prop(&prop);
         self.progress.xp += 1;
         if !self.inventory.creative {
@@ -1287,6 +1414,9 @@ impl Game {
     pub const HULL_BOARDING_REACH_M: f64 = 50.0;
 
     pub fn interact(&mut self) -> bool {
+        if self.tend_deck() {
+            return true;
+        }
         match self.mode {
             Mode::Mothership if self.altitude() > 120.0 => self.begin_transfer(true),
             Mode::Mothership => {
@@ -1347,7 +1477,7 @@ impl Game {
                 true
             }
             Mode::Foot => {
-                self.interact_villager() || self.interact_animal() || self.harvest_nearest()
+                self.interact_core() || self.interact_villager() || self.interact_animal() || self.take_sample() || self.harvest_nearest()
             }
             Mode::Ship if self.ship_velocity.length() < 3.0 && self.altitude() < 5.0 => {
                 let (east, _, _) = self.basis();
@@ -1375,6 +1505,7 @@ impl Game {
     }
 
     pub fn step_grounded(&mut self, dt: f64, chunks: Option<&ChunkStreamer>) {
+        self.tick_dome(dt);
         if self.mode != Mode::Mothership {
             self.aboard_station = None;
         } else {
@@ -1458,6 +1589,9 @@ impl Game {
             self.tick_line(dt, stream);
             self.tick_life(dt, stream);
             self.tick_exobiology(dt, stream);
+            self.tick_flocks(dt);
+            self.tick_twilight();
+            self.tick_flutter(dt, stream);
             let lure = self.holding_food();
             let radius = self.planet.radius_m;
             let generator = &self.generator;
@@ -1488,6 +1622,9 @@ impl Game {
                 dt,
                 &ground,
             );
+            if births > 0 {
+                self.welcome_young(births);
+            }
             let herd = &self.livestock;
             self.biosphere
                 .animals
@@ -1505,6 +1642,7 @@ impl Game {
             );
         }
         self.environment.suit = self.inventory.suit_stats();
+        self.environment.suit.oxygen_use *= self.lab_air();
         self.environment.radiation_msv_s = if self.mode == Mode::Foot
             && self.generator.biome_at(to_core(self.astronaut)).class()
                 == crate::universe::biome::BiomeClass::RadiationWorld
@@ -1540,6 +1678,7 @@ impl Game {
             self.feedback_bursts.push((self.astronaut + up * 0.7, [0.55, 0.72, 0.95]));
         }
         self.swimming = torso.is_some();
+        self.torso_liquid = torso.map(|v| v.id);
         if self.swimming && eye.is_none() {
             let up = self.astronaut.normalize_or_zero();
             let flat = self.foot_velocity - up * self.foot_velocity.dot(up);
@@ -1561,6 +1700,8 @@ impl Game {
             }
         });
         let bat_before = self.environment.battery;
+        self.environment.refuge_k = self.nest_air();
+        (self.environment.moon, self.environment.giant) = (self.has_moon(), self.is_moon());
         let damage = self.environment.tick(
             dt,
             self.astronaut.to_array(),
@@ -1606,6 +1747,9 @@ impl Game {
             }
             if let Some(stream) = chunks {
                 let gravity = self.player_gravity();
+                self.biosphere.noise = self.senses().noise;
+                self.biosphere.day = self.ecology_day();
+                self.biosphere.year = self.world_year();
                 self.biosphere.tick(
                     dt,
                     self.astronaut,
@@ -1716,10 +1860,14 @@ impl Game {
         let speaking = self.vesper.current.is_some() && self.mode == Mode::Foot;
         let (eye, forward, right) = (self.eye_position(), self.forward_direction(), self.right_direction());
         self.bat.humanoid = self.progress.vesper_humanoid;
+        self.bat.modules = self.module_lights();
         let typing = speaking && self.vesper.typing();
         let perch = self.bat.position;
-        self.bat.update(dt, self.astronaut, eye, forward, right, speaking, typing);
-        if let Some(chunks) = chunks.filter(|_| self.mode == Mode::Foot) {
+        let away = self.scout.away();
+        if !away {
+            self.bat.update(dt, self.astronaut, eye, forward, right, speaking, typing);
+        }
+        if let Some(chunks) = chunks.filter(|_| self.mode == Mode::Foot && !away) {
             // She comes closer instead of hovering inside a wall.
             let up = self.astronaut.normalize_or_zero();
             let inside = |p: DVec3| {

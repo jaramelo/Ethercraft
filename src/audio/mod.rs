@@ -43,6 +43,8 @@ pub enum Sfx {
     /// pan from -1 (left) to 1 (right), and whether the source is behind the
     /// listener (rendered slightly muffled so front and back differ).
     AnyAt(&'static [Clip], f32, f32, bool),
+    /// One generated tone, placed like `AnyAt`.
+    Tone(synth::Gen, f32, f32, bool),
 }
 
 /// Equal-power stereo gains for a pan in `-1..=1`.
@@ -331,6 +333,7 @@ impl AudioEngine {
                 ],
                 0.4,
             ),
+            Sfx::Tone(tone, volume, pan, behind) => self.emit(Clip::Gen(tone), volume * self.effects_gain, Some((pan, behind))),
             Sfx::AnyAt(list, volume, pan, behind) => {
                 if !list.is_empty() {
                     let clip = list[self.roll() as usize % list.len()];

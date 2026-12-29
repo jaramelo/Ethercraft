@@ -112,6 +112,9 @@ pub struct Progress {
     /// Vesper walks in her synthetic humanoid body instead of flying as a bat.
     #[serde(default)]
     pub vesper_humanoid: bool,
+    /// Modules fitted in that body, by item.
+    #[serde(default)]
+    pub vesper_modules: Vec<u16>,
     /// Calm from tea, mead or a pipe: slower hunger (seconds left).
     #[serde(default)]
     pub calm: f64,
@@ -154,6 +157,9 @@ pub struct Progress {
     /// Planet globes already pointed out in the ship's corridor.
     #[serde(default)]
     pub globes_seen: usize,
+    /// Hunted regions, felled trees and the chronicle (see `ecomemory`).
+    #[serde(default)]
+    pub memory: crate::ecomemory::Memory,
     /// Set by `tick` the moment a crash begins (for Vesper).
     #[serde(skip)]
     pub crash_started: bool,
