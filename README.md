@@ -98,6 +98,8 @@ O terreno distante usa as mesmas texturas e iluminação do terreno próximo. Ca
 
 Os chunks alterados são malhados em paralelo com **rayon**, com greedy meshing na resolução próxima, UVs por metro e AO por canto. Cada chunk mantém buffers próprios; vizinhos ausentes usam o campo procedural no mesher próximo para evitar faces de corte subterrâneas. A iluminação ainda é difusa com AO/sombras locais, não PBR completo nem sombras dinâmicas equivalentes às de um jogo finalizado.
 
+**Modo Demiurgo (U):** viajar para qualquer estrela e criar planetas e espécies; ver [DEMIURGO.md](docs/DEMIURGO.md). **Com amigos:** por convite, rede local ou Radmin VPN; ver [MULTIPLAYER_RADMIN.md](docs/MULTIPLAYER_RADMIN.md).
+
 **Nuvens e atmosfera:** o céu usa espalhamento único de Rayleigh/Mie em atmosfera esférica, com extinção Beer–Lambert e função de fase Henyey–Greenstein. As nuvens são uma camada volumétrica (700 m de base, 320 m de espessura) ray‑marchada com fBm, sombra em direção ao sol e vento; a cobertura depende do clima e da pressão, e a camada esmaece com a distância. Detalhes em `docs/graphics-streaming-status.md`.
 
 **Vegetação:** biomas de biosfera exótica e atmosfera densa geram florestas de árvores voxel (tronco, copa escura e cipós) distribuídas por sites determinísticos no espaço mundial, com musgo criptobiótico rasteiro ao redor dos troncos. Cada classe estrutural determina o estilo da textura (fibra, veios, placas) e a paleta de cores.

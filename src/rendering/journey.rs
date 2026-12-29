@@ -14,6 +14,8 @@ pub enum Destination {
     System(GalaxyCell),
     /// Away for this many years, and back to the same star.
     Loop(f64),
+    /// Demiurge mode: a body of any system, at once.
+    Leap(GalaxyCell, usize),
 }
 
 pub struct Journey {
@@ -45,6 +47,7 @@ impl Journey {
                 format!("VIAGEM RELATIVÍSTICA  ·  SETOR [{}, {}, {}]", s.x, s.y, s.z)
             }
             Destination::Loop(years) => format!("IDA E VOLTA RELATIVÍSTICA  ·  {years:.0} ANOS LÁ FORA"),
+            Destination::Leap(..) => format!("SALTO DO DEMIURGO  ·  {}", self.label.clone().unwrap_or_default().to_uppercase()),
             Destination::Planet(i) => format!(
                 "TRANSFERÊNCIA INTERPLANETÁRIA  ·  {}",
                 self.label
@@ -62,7 +65,7 @@ impl Journey {
     pub fn in_transit(&self) -> bool {
         matches!(
             self.destination,
-            Destination::System(_) | Destination::Planet(_) | Destination::Loop(_)
+            Destination::System(_) | Destination::Planet(_) | Destination::Loop(_) | Destination::Leap(..)
         )
     }
 
@@ -70,6 +73,7 @@ impl Journey {
         match self.destination {
             Destination::System(_) | Destination::Loop(_) => 6.0,
             Destination::Planet(_) => 4.0,
+            Destination::Leap(..) => 1.5,
             _ => 1.2,
         }
     }
@@ -97,6 +101,13 @@ impl Journey {
                 _ if !ready => "Inserção orbital · escaneando a superfície",
                 _ => "Órbita estável · SSTO pronta para descida",
             },
+            Destination::Leap(..) => {
+                if ready {
+                    "Órbita estável · SSTO pronta para descida"
+                } else {
+                    "O espaço se dobra · escaneando a superfície"
+                }
+            }
             Destination::NewUniverse(_) => {
                 if ready {
                     "Universo pronto"

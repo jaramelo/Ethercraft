@@ -53,6 +53,11 @@ pub struct MothershipSave {
     /// Mothership depot (absent in saves from before Beta 0.02).
     #[serde(default)]
     pub depot: crate::depot::Depot,
+    /// Planets and species made by the player, and whether they still may.
+    #[serde(default)]
+    pub works: crate::universe::demiurge::Works,
+    #[serde(default)]
+    pub demiurge: bool,
     /// Zero-point core, coolant and alignment (absent in old saves).
     #[serde(default)]
     pub ship_systems: crate::game::ship::ShipSystems,
@@ -165,6 +170,9 @@ impl SavedTame {
 
 /// Which of a biome's species this is.
 pub fn niche_of(planet: u64, species: &crate::universe::species::FaunaSpecies) -> Option<u8> {
+    if let Some(made) = crate::universe::demiurge::niche_of(planet, species.id) {
+        return Some(made);
+    }
     let biome = crate::universe::biome::Biome::from_surface_id(species.biome_id)?;
     (0..crate::universe::wildlife::land_niches(planet)).find(|n| crate::universe::species::fauna(planet, biome, *n).id == species.id)
 }
@@ -225,6 +233,8 @@ pub fn snapshot(game: &Game) -> Option<MothershipSave> {
         hunger: game.hunger,
         progress: game.progress.clone(),
         depot: game.depot.clone(),
+        works: game.navigation.works().clone(),
+        demiurge: game.demiurge.on,
         ship_systems: game.ship_systems.clone(),
         drone: game.drone.clone(),
         crops: game
@@ -433,6 +443,7 @@ pub fn apply_carried(game: &mut Game, save: &MothershipSave) {
     game.stamina = save.stamina.clamp(0.0, 100.0);
     game.inventory.creative = save.creative;
     game.creative_flying = save.creative;
+    game.demiurge.on = save.demiurge && save.creative;
     game.inventory.survival_slots = save.survival_inventory.clone();
     game.active_planet = if save.location.is_none() {
         save.orbit.unwrap_or(save.active_planet)
@@ -577,6 +588,8 @@ mod tests {
     #[test]
     fn carried_state_applies_hotbar_and_vitals() {
         let save = MothershipSave {
+            works: Default::default(),
+            demiurge: false,
             generation_version: 0,
             environment_time_s: 0.0,
             landing_site: None,
@@ -624,6 +637,8 @@ mod tests {
         );
         // Empty carried inventory keeps the fresh hotbar (older saves).
         let empty = MothershipSave {
+            works: Default::default(),
+            demiurge: false,
             generation_version: 0,
             environment_time_s: 0.0,
             landing_site: None,

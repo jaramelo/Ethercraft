@@ -3561,7 +3561,7 @@ pub fn globe_detailed(generator: &PlanetGenerator, radius_m: f64, lat_rows: usiz
 
 /// At global scale local floor patches are subpixel. Use regional climate
 /// colours for living worlds while preserving the real sampled sea mask.
-fn orbital_ground_color(
+pub(super) fn orbital_ground_color(
     generator: &PlanetGenerator,
     radius: f64,
     elevation: f64,

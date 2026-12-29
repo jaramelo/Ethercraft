@@ -96,9 +96,28 @@ fn survey(request: &Request) -> (egui::ColorImage, f64) {
     let mut pixels = Vec::with_capacity(PIXELS * PIXELS);
     for y in 0..PIXELS {
         for x in 0..PIXELS {
-            let p = request.center
+            let mut p = request.center
                 + east * ((x as f64 + 0.5 - half) * step)
                 + north * ((half - y as f64 - 0.5) * step);
+            // From this high up it is a globe, not a sheet.
+            if request.width > request.radius {
+                let flat = (p - request.center).length_squared();
+                let Some(depth) = Some(request.radius * request.radius - flat).filter(|d| *d > 0.0) else {
+                    pixels.push(egui::Color32::TRANSPARENT);
+                    continue;
+                };
+                p += up * (depth.sqrt() - request.radius);
+                // The far field alone, as in the planet seen from orbit:
+                // streams and ponds are smaller than a pixel, and slow.
+                let d = p.normalize();
+                let ground = generator.macro_surface_radius(Vec3d::new(d.x, d.y, d.z), request.radius) - request.radius;
+                let sea = generator.sea().filter(|(_, level)| ground < *level);
+                let rgb = super::scene::orbital_ground_color(&generator, request.radius, sea.map_or(ground, |s| s.1), sea.map(|s| s.0), d);
+                // Lit from the front, a little darker towards the rim.
+                let light = 0.45 + 0.55 * (depth.sqrt() / request.radius) as f32;
+                pixels.push(egui::Rgba::from_rgb(rgb[0] * light, rgb[1] * light, rgb[2] * light).into());
+                continue;
+            }
             let d = p.normalize();
             let column = generator.column(Vec3d::new(d.x, d.y, d.z), request.radius);
             let ground = column.ground();
@@ -130,6 +149,26 @@ fn survey(request: &Request) -> (egui::ColorImage, f64) {
         },
         heights[(PIXELS / 2) * PIXELS + PIXELS / 2],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_whole_world_is_drawn_as_a_globe() {
+        let nav = crate::navigation::MothershipNavigationController::new(12345);
+        let order = crate::universe::demiurge::WorldOrder::default();
+        let planet = order.make(nav.active_system(), nav.sector()).unwrap().planet();
+        let start = std::time::Instant::now();
+        let r = planet.radius_m;
+        let (image, _) = survey(&Request { seed: planet.seed, radius: r, center: DVec3::X * r, width: r * 2.0 });
+        eprintln!("globe in {:?}", start.elapsed());
+        assert!(start.elapsed().as_secs_f64() < 5.0);
+        assert_eq!(image.pixels.len(), PIXELS * PIXELS);
+        let seen = image.pixels.iter().filter(|p| p.a() > 0).count() as f64;
+        assert!((seen / (PIXELS * PIXELS) as f64 - std::f64::consts::FRAC_PI_4).abs() < 0.02);
+    }
 }
 
 impl Minimap {

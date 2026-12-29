@@ -69,9 +69,8 @@ pub struct Link {
     pub events: mpsc::Receiver<Event>,
     pub access: Arc<Mutex<Access>>,
     routes: Routes,
-    /// Local sockets, for connections that never leave the machine.
-    #[cfg_attr(not(test), allow(dead_code))]
-    bound: Arc<Mutex<Vec<std::net::SocketAddr>>>,
+    /// Local sockets, for whoever dials an address (`lan`).
+    pub(super) bound: Arc<Mutex<Vec<std::net::SocketAddr>>>,
 }
 
 type Routes = Arc<Mutex<HashMap<Conn, Connection>>>;
@@ -109,6 +108,12 @@ impl Link {
     pub fn join(secret: [u8; 32], host: [u8; 32], token: [u8; 8], name: String) -> Self {
         let to = PublicKey::from_bytes(&host).map(EndpointAddr::from).ok();
         Self::start(secret, Access { token, ..Default::default() }, Some((to, name)), false)
+    }
+
+    /// To a host whose address is known: no server on the internet is asked.
+    pub fn join_at(secret: [u8; 32], host: [u8; 32], at: std::net::SocketAddr, token: [u8; 8], name: String) -> Self {
+        let to = PublicKey::from_bytes(&host).map(|key| EndpointAddr::from_parts(key, [iroh::TransportAddr::Ip(at)])).ok();
+        Self::start(secret, Access { token, ..Default::default() }, Some((to, name)), true)
     }
 
     pub(super) fn start(secret: [u8; 32], access: Access, dial: Option<(Option<EndpointAddr>, String)>, offline: bool) -> Self {

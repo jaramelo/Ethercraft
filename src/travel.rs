@@ -164,6 +164,7 @@ impl Game {
         fresh.camera_front = self.camera_front;
         fresh.creative_flying = self.creative_flying;
         fresh.creative_mobs = self.creative_mobs;
+        fresh.demiurge = self.demiurge;
         fresh.fly_speed = self.fly_speed;
         fresh.slab_quarters = self.slab_quarters;
         fresh.build_shape = self.build_shape;

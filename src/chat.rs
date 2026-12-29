@@ -308,9 +308,15 @@ fn execute(game: &mut Game, line: &str) -> String {
             }
         }
         "/gamemode" => match rest {
+            "demiurgo" | "d" => {
+                game.set_demiurge(true);
+                game.creative_flying = true;
+                "Modo: demiurgo. U abre o menu: viajar para qualquer estrela, criar planetas e espécies.".into()
+            }
             "criativo" | "sobrevivencia" | "sobrevivência" | "espectador" | "c" | "s" | "e" => {
                 let creative = !matches!(rest, "sobrevivencia" | "sobrevivência" | "s");
                 game.spectator = matches!(rest, "espectador" | "e");
+                game.set_demiurge(false);
                 game.inventory.set_creative(creative);
                 game.creative_flying = creative;
                 format!(
@@ -324,7 +330,7 @@ fn execute(game: &mut Game, line: &str) -> String {
                     }
                 )
             }
-            _ => "Use: /gamemode criativo | sobrevivencia | espectador".into(),
+            _ => "Use: /gamemode criativo | sobrevivencia | espectador | demiurgo".into(),
         },
         "/clima" => {
             if let Some(no) = creative_only(game) {
@@ -437,6 +443,7 @@ fn execute(game: &mut Game, line: &str) -> String {
             let up = game.astronaut.normalize();
             match rest {
                 _ if rest.starts_with("gigante") => game.visit_giant(rest["gigante".len()..].trim()),
+                _ if rest.starts_with("especie") => game.visit_beast(&rest["especie".len()..]),
                 "nave" => {
                     game.astronaut = game.ship + game.ship.normalize() * 3.0;
                     "Teleportado para a nave.".into()
@@ -483,7 +490,7 @@ fn execute(game: &mut Game, line: &str) -> String {
                 _ => {
                     let n: Vec<f64> = rest.split_whitespace().filter_map(|v| v.parse().ok()).collect();
                     if n.len() != 3 {
-                        return "Use: /tp nave | nucleo | caverna | clareira | colonia | basalto | jardim | colina | pedra | parasita | mar | arca | ima | cultivo | crepusculo | dia | noite | maravilha | gigante [nome] | costas | tunel | cima | <frente> <direita> <cima> (metros)".into();
+                        return "Use: /tp nave | nucleo | caverna | clareira | colonia | basalto | jardim | colina | pedra | parasita | mar | arca | ima | cultivo | crepusculo | dia | noite | maravilha | gigante [nome] | especie [nome] | costas | tunel | cima | <frente> <direita> <cima> (metros)".into();
                     }
                     let flat = |v: glam::DVec3| (v - up * v.dot(up)).normalize_or_zero();
                     game.astronaut +=

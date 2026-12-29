@@ -163,7 +163,7 @@ fn place(game: &mut Game, mob: &Mob) -> Option<usize> {
             let home_biome = crate::universe::biome::Biome::from_surface_id(*biome)?;
             // Swimmers and flyers appear by themselves when this player's own
             // machine looks at their site.
-            let found = (0..crate::universe::wildlife::land_niches(game.planet.seed)).map(|n| crate::universe::species::fauna(game.planet.seed, home_biome, n)).find(|s| s.id == *species)?;
+            let found = crate::universe::demiurge::niche_of(game.planet.seed, *species).into_iter().chain(0..crate::universe::wildlife::land_niches(game.planet.seed)).map(|n| crate::universe::species::fauna(game.planet.seed, home_biome, n)).find(|s| s.id == *species)?;
             let spawn = Spawn { id: *id, home: *home, species: found, phase: *heading, water: None }.dressed();
             game.biosphere.animals.push(Animal { position: *at, heading: *heading, active: true, motion: Motion::default(), spawn });
             Some(game.biosphere.animals.len() - 1)

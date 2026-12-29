@@ -191,6 +191,12 @@ pub fn at(seed: u64, kelvin: f64, damp: bool, root: DVec3, tree: u64) -> Option<
     if !super::formation::v14(seed) {
         return None;
     }
+    if let Some(made) = super::demiurge::plants(seed) {
+        // The forests of a made planet hold the trees chosen for it.
+        let grove = super::planet::value_noise(seed, 0x4152_4253, Vec3d::new(root.x, root.y, root.z), 1.0 / 150.0);
+        let place = if tree % 6 == 0 { unit_float(mix64(tree)) } else { (0.5 + grove * 0.9).clamp(0.0, 0.999) };
+        return made.get((place * made.len() as f64) as usize).map(|p| p.arbor.into());
+    }
     let noise = |salt, size: f64| super::planet::value_noise(seed, salt, Vec3d::new(root.x, root.y, root.z), 1.0 / size);
     if noise(0x4152_4252, 260.0) < 0.0 {
         return None;

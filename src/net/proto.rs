@@ -17,7 +17,7 @@ pub const HOST: PlayerId = 0;
 /// Everybody but the sender.
 pub const ALL: PlayerId = 255;
 /// Players of different builds would decode each other's messages wrongly.
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/20");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/21");
 pub const MAX_PLAYERS: usize = 16;
 /// A profile carries a whole hull; nothing else comes close.
 pub const MAX_MESSAGE: usize = 16 << 20;
@@ -75,6 +75,8 @@ pub enum Key {
     Reserve(StationKey),
     /// Planet and outbreak of a plant disease.
     Plague(u64, u64),
+    /// The planets and species made by the owner of the universe.
+    Creations,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -92,6 +94,7 @@ pub enum Row {
     Plot(crate::restoration::Plot),
     Reserve(crate::reserve::Reserve),
     Plague(crate::plague::Outbreak),
+    Creations(crate::universe::demiurge::Works),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -290,11 +293,12 @@ fn row((k, row): &(Key, Option<Row>)) -> bool {
         return match (k, row) {
             (_, None) | (Key::Harvest(_), Some(Row::Harvest)) => true,
             (Key::Tame(planet, id), Some(Row::Tame(t))) => {
-                t.planet == *planet && t.id == *id && t.home.iter().chain(&t.position).all(|v| v.is_finite()) && t.phase.is_finite() && t.cooldown.is_finite() && t.product_in.is_finite() && t.niche < crate::universe::wildlife::land_niches(t.planet)
+                t.planet == *planet && t.id == *id && t.home.iter().chain(&t.position).all(|v| v.is_finite()) && t.phase.is_finite() && t.cooldown.is_finite() && t.product_in.is_finite() && (t.niche < crate::universe::wildlife::land_niches(t.planet) || crate::universe::demiurge::is_made(t.niche))
             }
             (Key::Village(site), Some(Row::Village(v))) => v.site == *site && v.level <= 3 && v.since.is_finite() && v.thanks.is_finite(),
             (Key::Fauna(planet, place), Some(Row::Fauna(p))) => p.planet == *planet && p.place == *place && p.valid(),
             (Key::Plague(planet, id), Some(Row::Plague(o))) => o.planet == *planet && o.key() == *id && o.valid(),
+            (Key::Creations, Some(Row::Creations(w))) => w.valid(),
             (Key::Works(planet, site), Some(Row::Works(w))) => w.planet == *planet && w.site == *site && w.valid(),
             _ => false,
         };
@@ -324,6 +328,7 @@ pub fn profile(save: &MothershipSave) -> bool {
         })
         && save.inventory.iter().all(|s| s.count == 0 || known(s.id))
         && save.stations.iter().all(|s| s.station.valid())
+        && save.works.valid()
 }
 
 #[cfg(test)]

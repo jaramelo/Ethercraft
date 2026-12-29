@@ -312,6 +312,9 @@ pub fn left_alone(herd: &[Line], generations: u64, seed: u64) -> Vec<Line> {
 /// The kind an animal belongs to, without its own size and coat.
 pub fn kind_of(planet: u64, species: &FaunaSpecies) -> FaunaSpecies {
     let biome = crate::universe::biome::Biome::from_surface_id(species.biome_id);
+    if let (Some(biome), Some(niche)) = (biome, crate::universe::demiurge::niche_of(planet, species.id)) {
+        return crate::universe::species::fauna(planet, biome, niche);
+    }
     biome
         .and_then(|b| (0..crate::universe::wildlife::land_niches(planet)).map(|n| crate::universe::species::fauna(planet, b, n)).find(|s| s.id == species.id))
         .unwrap_or_else(|| species.clone())

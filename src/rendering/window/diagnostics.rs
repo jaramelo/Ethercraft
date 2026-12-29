@@ -123,6 +123,11 @@ impl Diagnostics {
                 }
                 match shot.as_str() {
                     "controls" => game.controls_open = true,
+                    "demiurgo" | "demiurgo-planeta" | "demiurgo-especie" | "demiurgo-criacoes" => {
+                        game.set_demiurge(true);
+                        game.demiurge.open = true;
+                        viewport.hud_ui.demiurge.open(shot.trim_start_matches("demiurgo").trim_start_matches('-'));
+                    }
                     "config" => {
                         game.rebinding = Some(0);
                         viewport.menu_ui.open_settings();
