@@ -321,6 +321,8 @@ pub fn run(
     start_in_menu: bool,
 ) -> Result<(), Box<dyn Error>> {
     crate::universe::hydrology::never_build_on_this_thread();
+    crate::core::threads::never_look_hung();
+    let opening = Instant::now();
     let library_root = save_dir.clone();
     let mut save_dir = save_dir.as_deref().map(crate::universe_library::active);
     let event_loop = EventLoop::new()?;
@@ -329,12 +331,9 @@ pub fn run(
         || std::env::var_os("AETHER_SMOKE_SCENARIO").is_some();
     let window = Arc::new(
         WindowBuilder::new()
-            .with_title(format!("Jaramelocraft · Beta {}", super::menu_ui::VERSION))
-            .with_fullscreen(if preferences.fullscreen && !automated {
-                Some(winit::window::Fullscreen::Borderless(None))
-            } else {
-                None
-            })
+            // Full screen comes later: until the first frame the title is all
+            // there is to read.
+            .with_title("Jaramelocraft · abrindo o jogo, aguarde. Na primeira vez demora mais.")
             .with_inner_size(PhysicalSize::new(1280, 720))
             .build(&event_loop)?,
     );
@@ -507,6 +506,11 @@ pub fn run(
     let mut previous_save_dir = save_dir.clone();
     let mut online = online::Online::default();
     let mut viewport = pollster::block_on(Viewport::new(window.clone(), &game, &chunks))?;
+    window.set_title(&format!("Jaramelocraft · Beta {}", super::menu_ui::VERSION));
+    if preferences.fullscreen && !automated {
+        window.set_fullscreen(Some(winit::window::Fullscreen::Borderless(None)));
+    }
+    eprintln!("[INÍCIO] Jogo aberto em {:.1} s.", opening.elapsed().as_secs_f64());
     viewport.ui.set_save_dir(save_dir.clone());
     viewport.menu_ui.set_save_dir(save_dir.clone());
     viewport.menu_ui.library_root = library_root.clone();

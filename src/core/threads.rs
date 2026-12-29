@@ -54,6 +54,24 @@ pub fn fine_timer() {
     }
 }
 
+/// Opening the game for the first time can keep the main thread busy for many
+/// seconds (the driver compiles every shader). Windows would call the window
+/// "not responding" after five and offer to close the game on a click. Must
+/// run before the window exists. No-op elsewhere.
+pub fn never_look_hung() {
+    #[cfg(windows)]
+    {
+        #[link(name = "user32")]
+        extern "system" {
+            fn DisableProcessWindowsGhosting();
+        }
+        // SAFETY: plain Win32 call without arguments; lasts until exit.
+        unsafe {
+            DisableProcessWindowsGhosting();
+        }
+    }
+}
+
 /// Logical CPUs reported by the OS (at least 1).
 pub fn logical_cpus() -> usize {
     std::thread::available_parallelism().map_or(1, |n| n.get())
