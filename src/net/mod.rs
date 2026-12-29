@@ -1,5 +1,6 @@
 //! Friends in the same world, without opening ports. The host's machine keeps
 //! and saves the world; guests keep nothing on disk but their identity.
+pub mod lan;
 pub mod link;
 mod mobs;
 pub mod party;
@@ -144,6 +145,8 @@ pub struct View {
     pub status: String,
     /// Name, round trip in ms, through a relay.
     pub players: Vec<(String, Option<(u32, bool)>)>,
+    /// The door it answers at on the local network.
+    pub nearby: Option<u16>,
 }
 
 struct Beat(Instant, Duration);
@@ -162,6 +165,8 @@ impl Beat {
 
 pub struct Session {
     link: Link,
+    /// Answers on the local network, when the host asked for it.
+    beacon: Option<lan::Beacon>,
     role: Role,
     me: PlayerId,
     /// Between the welcome and the world being built: news must wait.
@@ -200,6 +205,7 @@ fn strip(save: &mut MothershipSave) {
     save.producers.clear();
     save.harvested.clear();
     save.livestock.clear();
+    save.works = Default::default();
 }
 
 /// A first visit: a fresh astronaut beside the host, with their own ships.
@@ -224,6 +230,8 @@ fn newcomer(game: &Game) -> Option<MothershipSave> {
     let world = mothership_store::snapshot(game)?;
     (save.generation_version, save.master_seed, save.active_planet) = (world.generation_version, world.master_seed, world.active_planet);
     (save.sector, save.orbit) = (world.sector, world.orbit);
+    // Free to roam like the host; creating stays with the host.
+    save.demiurge = world.demiurge;
     Some(save)
 }
 fn surface_side(up: DVec3) -> DVec3 {
@@ -234,6 +242,7 @@ impl Session {
     fn new(link: Link, role: Role, status: &str) -> Self {
         Self {
             link,
+            beacon: None,
             role,
             me: HOST,
             waiting: false,
@@ -291,6 +300,30 @@ impl Session {
         Ok(Self::new(Link::join(identity, host, token, name), Role::Visitor(Visitor::default()), "Procurando o anfitrião…"))
     }
 
+    /// Dials a world found on the local network.
+    pub fn join_near(identity: [u8; 32], world: &lan::Found, name: &str) -> Self {
+        let link = Link::join_at(identity, world.host, world.at, world.token, clean_name(name, |_| false));
+        Self::new(link, Role::Visitor(Visitor::default()), "Procurando o anfitrião…")
+    }
+
+    /// Shows this world to everyone on the local network and lets them in
+    /// without an invite, or stops doing so.
+    pub fn show_nearby(&mut self, on: bool, world: &str, owner: &str) -> std::io::Result<()> {
+        self.beacon = None;
+        if let (true, Role::Host(h)) = (on, &self.role) {
+            let beacon = lan::Beacon::open(link::public(&h.room.secret), self.link.access.clone(), self.link.bound.clone(), world, owner)?;
+            self.beacon = Some(beacon);
+        }
+        self.count_nearby();
+        Ok(())
+    }
+
+    fn count_nearby(&self) {
+        if let (Some(beacon), Role::Host(h)) = (&self.beacon, &self.role) {
+            beacon.count(h.guests.len() + 1);
+        }
+    }
+
     fn begin(&mut self, game: &mut Game, chunks: &mut ChunkStreamer, me: PlayerId) {
         game.party = party::Party::joined(me);
         game.drops.shared = true;
@@ -342,6 +375,7 @@ impl Session {
                 Role::Visitor(_) => String::new(),
             },
             status: self.status.clone(),
+            nearby: self.beacon.as_ref().map(|b| b.door),
             players: game.party.peers.iter().map(|p| (p.name.clone(), route(p.id))).collect(),
         }
     }
@@ -423,7 +457,7 @@ impl Session {
                 }
                 Event::Online(anywhere) => {
                     self.online = true;
-                    self.status = if anywhere { "Mundo aberto. Mande o convite para os amigos." } else { "Sem internet: só entra quem está na mesma rede da casa." }.into();
+                    self.status = if anywhere { "Mundo aberto. Mande o convite para os amigos." } else { "Sem internet: só entra quem está na mesma rede, da casa ou do Radmin VPN." }.into();
                     false
                 }
                 Event::Joined(conn, key, name) => {
@@ -779,6 +813,7 @@ impl Session {
         save.producers = world.producers;
         save.harvested = world.harvested;
         save.livestock = world.livestock;
+        save.works = world.works;
         // Villages belong to the world: those this guest knew alone are kept.
         for v in save.progress.villages {
             if !game.progress.villages.iter().any(|w| w.site == v.site) {
@@ -793,6 +828,7 @@ impl Session {
         save.progress.memory.instruments = game.progress.memory.instruments.clone();
         save.progress.memory.reserves = game.progress.memory.reserves.clone();
         save.progress.memory.plots = game.progress.memory.plots.clone();
+        save.progress.memory.plague.outbreaks = game.progress.memory.plague.outbreaks.clone();
         save.progress.memory.genetics.refuges = game.progress.memory.genetics.refuges.clone();
         save.progress.years = game.progress.years;
         save.environment_time_s = world.environment_time_s;
@@ -808,6 +844,7 @@ impl Session {
         self.cast(Lane::Ordered, &Msg::Player(id, Some(name.clone())), None);
         let Role::Host(h) = &mut self.role else { return };
         h.guests.insert(conn, Guest { id, key, planet: 0 });
+        self.count_nearby();
         self.meet(game, id, name.clone());
         game.chat.print(format!("{name} entrou no mundo."));
     }
@@ -817,6 +854,7 @@ impl Session {
         h.uploads.retain(|u| u.0 != conn);
         let Some(guest) = h.guests.remove(&conn) else { return };
         self.link.close(conn, "");
+        self.count_nearby();
         self.part(game, guest.id);
         self.cast(Lane::Ordered, &Msg::Player(guest.id, None), None);
     }
@@ -907,7 +945,9 @@ impl Session {
                 self.cast(Lane::Ordered, &Msg::Edits { by, planet, cells }, None);
                 return changed.then_some(Signal::Remesh);
             }
-            Msg::Rows { rows, .. } => {
+            Msg::Rows { mut rows, .. } => {
+                // Only the owner of a universe adds planets and species.
+                rows.retain(|r| r.0 != proto::Key::Creations);
                 self.flush_rows(game, false);
                 self.tables.accept(game, false, &rows);
                 self.cast(Lane::Ordered, &Msg::Rows { by, rows }, None);

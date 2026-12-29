@@ -95,8 +95,10 @@ pub(super) fn handle_code(
         }
         if game.inventory_open && viewport.hud_ui.wants_keyboard()
             && !matches!(code, KeyCode::Escape) { return; }
-          let modal = game.inventory_open || game.journal_open || game.open_book.is_some() || game.core_open || game.navigation.panel_open() || game.controls_open;
-         if modal && !matches!(code, KeyCode::Escape | KeyCode::KeyN | KeyCode::KeyK)
+          let modal = game.inventory_open || game.journal_open || game.open_book.is_some() || game.core_open || game.demiurge.open || game.navigation.panel_open() || game.controls_open;
+         // Its fields take text: no letter is a shortcut there.
+         if game.demiurge.open && !matches!(code, KeyCode::Escape) && !(code == KeyCode::KeyU && !viewport.hud_ui.wants_keyboard()) { return; }
+         if modal && !matches!(code, KeyCode::Escape | KeyCode::KeyN | KeyCode::KeyK | KeyCode::KeyU)
              && !(code == KeyCode::KeyE && !viewport.hud_ui.wants_keyboard()) { return; }
          if (*app_state) != AppState::Playing && code != KeyCode::Escape { return; }
          if code == KeyCode::F3 {
@@ -187,6 +189,7 @@ pub(super) fn handle_code(
                  game.open_book = None;
                  game.core_open = false;
                  game.controls_open = false;
+                 game.demiurge.open = false;
                 if game.navigation.panel_open() { game.navigation.toggle_panel(); }
             }
             KeyCode::Escape if pressed => {
@@ -296,6 +299,14 @@ pub(super) fn handle_code(
             KeyCode::KeyX if pressed && !repeat => { if game.input.crouch { game.order_survey() } else { game.toggle_drone() } }
             KeyCode::KeyO if pressed && !repeat => game.send_vesper(),
             KeyCode::KeyP if pressed && !repeat => game.drop_waypoint(game.input.crouch),
+            KeyCode::KeyU if pressed && !repeat && (*app_state) == AppState::Playing => {
+                if game.demiurge.on {
+                    game.demiurge.open = !game.demiurge.open;
+                    game.input = Default::default();
+                } else if !modal {
+                    game.chat.print("O menu do demiurgo pede o modo demiurgo: /gamemode demiurgo");
+                }
+            }
             KeyCode::KeyK if pressed && !repeat && (*app_state) == AppState::Playing => {
                 game.journal_open = !game.journal_open;
             }

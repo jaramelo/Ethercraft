@@ -39,7 +39,7 @@ pub enum BodyPlan {
     /// Lives in water: never spawned on land, swims between bed and surface.
     Swimmer,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Diet {
     Herbivore,
     Detritivore,
@@ -165,6 +165,9 @@ pub fn flora(planet: u64, biome: Biome, niche: u8) -> FloraSpecies {
     }
 }
 pub fn fauna(planet: u64, biome: Biome, niche: u8) -> FaunaSpecies {
+    if let Some(made) = super::demiurge::fauna(planet, biome, niche) {
+        return made;
+    }
     let id = identity(planet, biome, niche, 0x4641_554e_4153);
     // Niches 0..3 preserve exact historical species identity for existing saves;
     // niches 3 and 4 introduce native predators and shelled/reptilian lineages.

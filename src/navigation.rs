@@ -10,6 +10,7 @@
 //! [`MothershipNavigationController::confirm_panel_action`]. O mundo físico
 //! (chunks, voxel) fica por conta do orquestrador (`window::run`).
 use crate::universe::{
+    demiurge::{self, Works},
     galaxy::{Galaxy, GalaxyCell},
     planet::Planet,
     star_system::StarSystem,
@@ -61,6 +62,8 @@ pub struct MothershipNavigationController {
     panel_open: bool,
     tab: NavTab,
     selected: usize,
+    /// Planets and species the player made here.
+    works: Works,
 }
 
 impl MothershipNavigationController {
@@ -79,6 +82,7 @@ impl MothershipNavigationController {
             panel_open: false,
             tab: NavTab::default(),
             selected: 0,
+            works: Works::default(),
         }
     }
 
@@ -99,7 +103,39 @@ impl MothershipNavigationController {
             panel_open: false,
             tab: NavTab::default(),
             selected: 0,
+            works: Works::default(),
         }
+    }
+
+    pub fn works(&self) -> &Works {
+        &self.works
+    }
+    /// The works of this universe from now on, here and for the workers.
+    pub fn set_works(&mut self, works: Works) {
+        demiurge::install(self.galaxy_seed, &works);
+        self.works = works;
+        let galaxy = Galaxy::with_version(self.galaxy_seed, self.active_system.generation_version);
+        // Made planets come after the others, so no index moves.
+        if let Some(system) = galaxy.system_at(self.sector).filter(|s| s.system_seed == self.active_system.system_seed) {
+            self.active_system = system;
+        }
+    }
+    pub fn has_system(&self, cell: GalaxyCell) -> bool {
+        Galaxy::with_version(self.galaxy_seed, self.active_system.generation_version).system_at(cell).is_some()
+    }
+    /// Systems up to `reach` cells from `center`, nearest first.
+    pub fn systems_around(&self, center: GalaxyCell, reach: i64) -> Vec<(GalaxyCell, StarSystem)> {
+        let galaxy = Galaxy::with_version(self.galaxy_seed, self.active_system.generation_version);
+        let far = |c: &GalaxyCell| [c.x - center.x, c.y - center.y, c.z - center.z].iter().map(|d| d * d).sum::<i64>();
+        let span = -reach..=reach;
+        let mut out: Vec<_> = span
+            .clone()
+            .flat_map(|x| span.clone().map(move |y| (x, y)))
+            .flat_map(|(x, y)| span.clone().map(move |z| GalaxyCell { x: center.x + x, y: center.y + y, z: center.z + z }))
+            .filter_map(|cell| Some((cell, galaxy.system_at(cell)?)))
+            .collect();
+        out.sort_by_key(|(cell, _)| (far(cell), cell.x, cell.y, cell.z));
+        out
     }
 
     pub fn sector(&self) -> GalaxyCell {
@@ -338,6 +374,9 @@ pub fn system_name(system_seed: u64) -> String {
 /// Display name of body `index` in a system: "Planeta 3", or for v8 moons
 /// "Lua II de Planeta 3" (roman ordinal among that parent's moons).
 pub fn body_label(planets: &[Planet], index: usize) -> String {
+    if let Some(name) = planets.get(index).and_then(|p| demiurge::name_of(p.seed)) {
+        return name;
+    }
     let Some(parent) = planets.get(index).and_then(|p| p.moon_of) else {
         return format!("Planeta {index}");
     };

@@ -28,7 +28,7 @@ impl Online {
         self.session.as_ref().map_or(true, |s| s.ready(planet))
     }
 
-    pub fn open(&mut self, game: &mut Game, chunks: &mut ChunkStreamer, save_dir: Option<&std::path::Path>) {
+    pub fn open(&mut self, game: &mut Game, chunks: &mut ChunkStreamer, save_dir: Option<&std::path::Path>, nearby: bool) {
         let Some(dir) = save_dir else {
             self.note = "Este mundo não está sendo salvo, então não dá para abri-lo.".into();
             return;
@@ -37,16 +37,38 @@ impl Online {
             Ok(session) => (self.session, self.note) = (Some(session), String::new()),
             Err(e) => self.note = format!("Não foi possível abrir o mundo: {e}"),
         }
+        if nearby {
+            self.show_nearby(game, true);
+        }
+    }
+
+    /// Lets the local network (the house, Radmin VPN) see this world, or not.
+    pub fn show_nearby(&mut self, game: &Game, on: bool) {
+        let Some(session) = self.session.as_mut() else { return };
+        self.note = match session.show_nearby(on, &game.navigation.system_name(), &game.player_name) {
+            Ok(()) => String::new(),
+            Err(e) => format!("O mundo está aberto, mas não aparece na rede local: {e}. Use o convite."),
+        };
+    }
+
+    fn identity(&mut self, root: Option<&std::path::Path>) -> Option<[u8; 32]> {
+        match net::identity(root.unwrap_or(std::path::Path::new("."))) {
+            Ok(key) => Some(key),
+            Err(e) => {
+                self.note = format!("Sua identidade (identidade.ron) não abriu: {e}");
+                None
+            }
+        }
+    }
+
+    pub fn join_near(&mut self, game: &Game, world: &net::lan::Found, root: Option<&std::path::Path>) {
+        if let Some(key) = self.identity(root) {
+            (self.session, self.note) = (Some(Session::join_near(key, world, &game.player_name)), String::new());
+        }
     }
 
     pub fn join(&mut self, game: &Game, code: &str, root: Option<&std::path::Path>) {
-        let key = match net::identity(root.unwrap_or(std::path::Path::new("."))) {
-            Ok(key) => key,
-            Err(e) => {
-                self.note = format!("Sua identidade (identidade.ron) não abriu: {e}");
-                return;
-            }
-        };
+        let Some(key) = self.identity(root) else { return };
         match Session::join(key, code, &game.player_name) {
             Ok(session) => (self.session, self.note) = (Some(session), String::new()),
             Err(why) => self.note = why,
@@ -61,12 +83,21 @@ impl Online {
             return;
         }
         match (role.as_str(), &self.session) {
-            ("host", None) => self.open(game, chunks, save_dir),
+            ("host", None) => self.open(game, chunks, save_dir, std::env::var_os("AETHER_NET_NEAR").is_some()),
             ("host", Some(session)) => {
                 let view = session.view(game);
                 if view.online && !std::path::Path::new(&file).exists() {
                     let _ = std::fs::write(&file, view.code);
                     eprintln!("[NET QA] convite pronto");
+                }
+            }
+            // The way of Radmin VPN: no invite, only who answers nearby.
+            ("join", None) if self.note.is_empty() && std::env::var_os("AETHER_NET_NEAR").is_some() => {
+                let search = viewport.menu_ui.search.get_or_insert_with(|| net::lan::Search::start().ok()).as_ref();
+                if let Some(world) = search.and_then(|s| s.worlds().into_iter().next()) {
+                    eprintln!("[NET QA] achado na rede: {} de {} em {}", world.world, world.owner, world.at);
+                    game.player_name = "Ana".into();
+                    self.join_near(game, &world, save_dir);
                 }
             }
             ("join", None) if self.note.is_empty() => {
@@ -125,6 +156,9 @@ impl Online {
         app_state: &mut AppState,
         dt: f64,
     ) {
+        if *app_state == AppState::Playing && std::env::var_os("AETHER_NET_NEAR").is_none() {
+            viewport.menu_ui.search = None;
+        }
         self.rehearse(game, chunks, viewport, save_dir.as_deref(), *app_state);
         if self.rehearsed {
             match std::env::var("AETHER_NET_SCREEN").as_deref() {

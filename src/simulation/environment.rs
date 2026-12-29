@@ -162,7 +162,7 @@ pub struct Environment {
 
 impl Environment {
     pub fn day_period_s(&self) -> f64 {
-        900.0 + unit_float(mix64(self.seed)) * 1800.0
+        day_period_of(self.seed)
     }
 
     /// Planet-space sunlight. All renderers and the daylight budget use this
@@ -541,6 +541,11 @@ impl Environment {
         };
         day.map(|c| 0.002 + c * self.daylight)
     }
+}
+
+/// Length of a day on planet `seed`, seconds.
+pub fn day_period_of(seed: u64) -> f64 {
+    900.0 + unit_float(mix64(seed)) * 1800.0
 }
 
 #[cfg(test)]

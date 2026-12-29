@@ -79,3 +79,4 @@ pub mod tell;
 pub mod terragarden;
 pub mod twilight;
 pub mod debug_v10;
+pub mod demiurge;

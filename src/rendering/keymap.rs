@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use winit::keyboard::KeyCode;
 
-pub const ACTIONS: [(KeyCode, &str); 23] = [
+pub const ACTIONS: [(KeyCode, &str); 24] = [
     (KeyCode::KeyW, "Andar para a frente"),
     (KeyCode::KeyS, "Andar para trás"),
     (KeyCode::KeyA, "Andar para a esquerda"),
@@ -27,6 +27,7 @@ pub const ACTIONS: [(KeyCode, &str); 23] = [
     (KeyCode::KeyT, "Chat"),
     (KeyCode::KeyG, "Voar (criativo)"),
     (KeyCode::KeyO, "Vesper: explorar"),
+    (KeyCode::KeyU, "Demiurgo (menu)"),
 ];
 
 pub fn key_name(code: KeyCode) -> String {

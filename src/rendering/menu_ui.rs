@@ -25,7 +25,7 @@ pub enum MenuCommand {
     Resume,
     /// Criar um universo novo: modo criativo ou sobrevivência, e uma seed
     /// escolhida (texto ou número) ou aleatória.
-    NewGame { creative: bool, seed: Option<u64> },
+    NewGame { creative: bool, demiurge: bool, seed: Option<u64> },
     QuitToMenu,
     LoadSave,
     Quit,
@@ -35,7 +35,10 @@ pub enum MenuCommand {
     LoadUniverse(PathBuf),
     TrashUniverse(PathBuf),
     /// Let friends into the running world.
-    OpenWorld,
+    OpenWorld { nearby: bool },
+    /// The local network sees the open world, or no longer.
+    ShowNearby(bool),
+    JoinNear(crate::net::lan::Found),
     JoinWorld(String),
     NewInvite,
     /// Close it to friends, or leave a friend's.
@@ -56,6 +59,20 @@ enum Page {
 
 const PHOSPHOR: egui::Color32 = egui::Color32::from_rgb(205, 228, 238);
 const AMBER: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xB0, 0x00);
+
+fn radmin_steps(ui: &mut egui::Ui) {
+    ui.collapsing("Como jogar pelo Radmin VPN", |ui| {
+        for step in [
+            "1. Todos instalam o Radmin VPN e entram na mesma rede dele (criar rede, ou entrar em rede existente).",
+            "2. Quem vai receber entra no próprio mundo, aperta Esc, abre Amigos e escolhe \"Abrir com Radmin VPN ou rede local\".",
+            "3. Os outros abrem Amigos no menu inicial, esperam o mundo aparecer e clicam em Entrar.",
+            "4. Se o Firewall do Windows perguntar, permita o jogo também em redes públicas: é assim que o Windows costuma classificar o Radmin.",
+            "5. Se não aparecer, digitem o IP que o Radmin mostra ao lado do nome de quem abriu.",
+        ] {
+            ui.small(step);
+        }
+    });
+}
 
 /// Shown on the title screen; `tools/package-beta.ps1` names the ZIP the same.
 pub(super) const VERSION: &str = "0.02.3";
@@ -179,8 +196,12 @@ pub struct MenuUi {
     pub unsaved: bool,
     page: Page,
     new_seed: String,
-    new_creative: bool,
+    new_mode: u8,
     pub net: crate::net::View,
+    /// Looks for open worlds while the friends page is on the screen; the
+    /// inner `None` when the network refused.
+    pub search: Option<Option<crate::net::lan::Search>>,
+    address: String,
     invite: String,
     planet_art: [Option<egui::TextureHandle>; TITLE_WORLDS],
     fps_ema: f64,
@@ -219,8 +240,10 @@ impl MenuUi {
             unsaved: false,
             page: Page::default(),
             new_seed: String::new(),
-            new_creative: false,
+            new_mode: 0,
             net: Default::default(),
+            search: None,
+            address: String::new(),
             invite: String::new(),
             planet_art: Default::default(),
             fps_ema: 60.0,
@@ -262,7 +285,16 @@ impl MenuUi {
         });
         ui.separator();
         if self.net.hosting {
-            ui.label("Mande este convite para quem vai entrar. Não precisa abrir portas no roteador.");
+            let mut near = self.net.nearby.is_some();
+            if ui.checkbox(&mut near, "Aparecer na rede local e no Radmin VPN").on_hover_text("Quem está na mesma rede acha este mundo na lista e entra sem convite.").changed() {
+                self.commands.push(MenuCommand::ShowNearby(near));
+            }
+            if near {
+                self.my_address(ui);
+                ui.small("Qualquer pessoa nessa rede do Radmin, ou na da casa, consegue entrar enquanto isto estiver marcado.");
+            }
+            ui.separator();
+            ui.label("Pela internet, sem Radmin: mande este convite. Não precisa abrir portas no roteador.");
             ui.add(egui::TextEdit::multiline(&mut self.net.code.as_str()).font(egui::TextStyle::Monospace).desired_rows(2).desired_width(480.0));
             ui.horizontal(|ui| {
                 if ui.button("Copiar convite").clicked() {
@@ -276,17 +308,29 @@ impl MenuUi {
         } else if self.net.active {
             ui.label(if self.net.online { "Você está no mundo de um amigo." } else { "Conectando…" });
         } else if mode == MenuMode::Pause {
-            ui.label("Seus amigos entram neste mundo com um convite, sem abrir portas no roteador. O mundo é salvo aqui, no seu computador, com a mochila e a nave de cada um.");
-            if ui.button("Abrir este mundo para amigos").clicked() {
-                self.commands.push(MenuCommand::OpenWorld);
+            ui.label("O mundo é salvo aqui, no seu computador, com a mochila e a nave de cada um. Escolha como os amigos entram:");
+            ui.add_space(4.0);
+            if ui.button("Abrir com Radmin VPN ou rede local").clicked() {
+                self.commands.push(MenuCommand::OpenWorld { nearby: true });
             }
+            ui.small("Os amigos acham o mundo numa lista e entram com um clique. O convite também funciona.");
+            self.my_address(ui);
+            ui.add_space(4.0);
+            if ui.button("Abrir só com convite").clicked() {
+                self.commands.push(MenuCommand::OpenWorld { nearby: false });
+            }
+            ui.small("Pela internet, sem Radmin e sem abrir portas no roteador.");
+            radmin_steps(ui);
         } else {
-            ui.label("Convite do amigo");
+            self.nearby_worlds(ui);
+            ui.separator();
+            ui.label("Ou entre com um convite, pela internet");
             ui.add(egui::TextEdit::multiline(&mut self.invite).font(egui::TextStyle::Monospace).desired_rows(2).desired_width(480.0).hint_text("Cole aqui o convite"));
             if ui.add_enabled(!self.invite.trim().is_empty(), egui::Button::new("Entrar")).clicked() {
                 self.commands.push(MenuCommand::JoinWorld(self.invite.trim().to_owned()));
             }
             ui.small("Para receber amigos: entre no seu mundo, aperte Esc e abra esta mesma página.");
+            radmin_steps(ui);
         }
         if !self.net.status.is_empty() {
             ui.colored_label(AMBER, &self.net.status);
@@ -313,6 +357,74 @@ impl MenuUi {
         };
         if ui.button(label).clicked() {
             self.commands.push(MenuCommand::CloseWorld);
+        }
+    }
+
+    /// Worlds that answer on this network, and an address to ask by hand.
+    fn nearby_worlds(&mut self, ui: &mut egui::Ui) {
+        // The answers arrive on their own.
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(300));
+        ui.strong("Mundos abertos no Radmin VPN e na rede local");
+        self.my_address(ui);
+        let Some(Some(search)) = &self.search else {
+            ui.colored_label(AMBER, "O sistema não deixou procurar na rede. Use o convite.");
+            return;
+        };
+        let worlds = search.worlds();
+        if worlds.is_empty() {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label("Procurando… O amigo precisa estar com o mundo aberto.");
+            });
+        }
+        for world in &worlds {
+            ui.horizontal(|ui| {
+                let playable = world.other_version.is_none() && !world.full();
+                if ui.add_enabled(playable, egui::Button::new("Entrar")).clicked() {
+                    self.commands.push(MenuCommand::JoinNear(world.clone()));
+                }
+                ui.label(egui::RichText::new(format!("{} · mundo {}", world.owner, world.world)).strong());
+                let players = if world.players == 1 { "1 jogador".to_owned() } else { format!("{} jogadores", world.players) };
+                ui.small(format!("{players} · {}", world.at.ip()));
+            });
+            if let Some(version) = &world.other_version {
+                ui.colored_label(AMBER, format!("Versão diferente da sua ({version}). Os dois precisam do mesmo jogo."));
+            } else if world.full() {
+                ui.colored_label(AMBER, "Este mundo está cheio.");
+            }
+        }
+        ui.horizontal(|ui| {
+            ui.label("Não apareceu? IP do amigo");
+            ui.add(egui::TextEdit::singleline(&mut self.address).desired_width(150.0).hint_text("ex.: 26.10.20.30"));
+            let good = search.ask(&self.address);
+            if good {
+                ui.small("perguntando a esse endereço");
+            } else if !self.address.trim().is_empty() {
+                ui.small("escreva os quatro números, como 26.10.20.30");
+            }
+        });
+    }
+
+    /// The address of this machine on Radmin, or on the house network.
+    fn my_address(&mut self, ui: &mut egui::Ui) {
+        let search = self.search.get_or_insert_with(|| crate::net::lan::Search::start().map_err(|e| eprintln!("[REDE] busca local: {e}")).ok());
+        let Some(search) = search else { return };
+        let radmin = search.mine.iter().find(|ip| crate::net::lan::is_radmin((**ip).into()));
+        let again = ui.horizontal(|ui| {
+            match (radmin, search.mine.first()) {
+                (Some(ip), _) => {
+                    ui.label(format!("Radmin VPN ligado. Seu IP: {ip}"));
+                    if ui.small_button("Copiar").clicked() {
+                        ui.output_mut(|o| o.copied_text = ip.to_string());
+                    }
+                }
+                (None, Some(ip)) => drop(ui.label(format!("Radmin VPN não encontrado. Seu IP na rede da casa: {ip}"))),
+                (None, None) => drop(ui.label("Nenhuma rede encontrada neste computador.")),
+            }
+            ui.small_button("Procurar de novo").on_hover_text("Use depois de ligar o Radmin VPN.").clicked()
+        });
+        if again.inner {
+            self.search = None;
         }
     }
 
@@ -610,7 +722,7 @@ impl MenuUi {
                     (
                         "NOVO UNIVERSO",
                         "Escolher o modo e a seed de uma galáxia nova",
-                        MenuCommand::NewGame { creative: false, seed: None },
+                        MenuCommand::NewGame { creative: false, demiurge: false, seed: None },
                         true,
                     ),
                     (
@@ -838,13 +950,17 @@ impl MenuUi {
 
                 // The settings are taller than a 720p screen.
                 egui::ScrollArea::vertical().max_height(ctx.screen_rect().height() - 190.0).show(ui, |ui| {
+                if page != Page::Multiplayer {
+                    self.search = None;
+                }
                 match page {
                     Page::NewUniverse => {
                         ui.heading("Novo universo");
                         ui.add_space(6.0);
                         ui.label("Modo de jogo");
-                        ui.radio_value(&mut self.new_creative, false, "Sobrevivência · traje, fome, O₂, inimigos, fabricação e progressão");
-                        ui.radio_value(&mut self.new_creative, true, "Criativo · blocos infinitos, voo, sem dano, catálogo completo e construtor");
+                        ui.radio_value(&mut self.new_mode, 0, "Sobrevivência · traje, fome, O₂, inimigos, fabricação e progressão");
+                        ui.radio_value(&mut self.new_mode, 1, "Criativo · blocos infinitos, voo, sem dano, catálogo completo e construtor");
+                        ui.radio_value(&mut self.new_mode, 2, "Demiurgo · criativo, com viagem livre pelas estrelas e criação de planetas e espécies (U)");
                         ui.small("Dá para trocar depois com /gamemode, mas o modo escolhido aqui é o do começo.");
                         ui.add_space(8.0);
                         ui.label("Seed (vazio = aleatória; aceita número ou texto)");
@@ -854,7 +970,7 @@ impl MenuUi {
                             if ui.button(egui::RichText::new("Criar universo")).clicked() {
                                 let text = self.new_seed.trim();
                                 let seed = (!text.is_empty()).then(|| text.parse::<u64>().unwrap_or_else(|_| seed_from_text(text)));
-                                self.commands.push(MenuCommand::NewGame { creative: self.new_creative, seed });
+                                self.commands.push(MenuCommand::NewGame { creative: self.new_mode > 0, demiurge: self.new_mode == 2, seed });
                                 page = Page::System;
                             }
                             if ui.button("Voltar").clicked() {

@@ -25,6 +25,7 @@ fn same(a: &Row, b: &Row, slow: bool) -> bool {
         (Row::Clock(a), Row::Clock(b)) => (a - b).abs() < CLOCK_JUMP_S && *a >= b - 1.0,
         (Row::Harvest, Row::Harvest) => true,
         (Row::Village(a), Row::Village(b)) => a == b,
+        (Row::Creations(a), Row::Creations(b)) => a == b,
         (Row::Fauna(a), Row::Fauna(b)) => a == b,
         (Row::Stump(a), Row::Stump(b)) => a == b,
         (Row::Works(a), Row::Works(b)) => a == b,
@@ -60,6 +61,11 @@ impl Tables {
                 out.push((key, Some(row)));
             }
         };
+        // First: tame animals of a made kind need the kind to exist.
+        check(&mut seen, &mut self.known, Key::Creations, &|old| {
+            let now = game.navigation.works();
+            (!matches!(old, Some(Row::Creations(o)) if o == now)).then(|| Row::Creations(now.clone()))
+        });
         for (key, s) in &game.stations.map {
             check(&mut seen, &mut self.known, Key::Station(*key), &|old| {
                 // Copied only when it did change.
@@ -255,6 +261,7 @@ impl Tables {
                     list.push(*i);
                 }
             }
+            (Key::Creations, Some(Row::Creations(w))) => game.receive_works(w.clone()),
             (Key::Village(site), None) => game.progress.villages.retain(|v| v.site != *site),
             (Key::Tame(planet, id), None) => game.livestock.retain(|a| a.planet != *planet || a.animal.spawn.id != *id),
             _ => return,
@@ -302,6 +309,37 @@ mod tests {
         host.progress.memory.stumps.clear();
         g.accept(&mut guest, false, &h.changes(&host, true));
         assert!(guest.progress.memory.stumps.is_empty());
+    }
+
+    #[test]
+    fn what_the_host_creates_exists_for_the_guest() {
+        use crate::{net::proto::{Msg, PlayerId}, universe::demiurge::{Works, WorldOrder}};
+        let seed = 0xDE42_0077;
+        let make = || {
+            let nav = crate::navigation::MothershipNavigationController::new(seed);
+            Game::new(nav.planets()[0].clone(), seed)
+        };
+        let mut host = make();
+        host.set_demiurge(true);
+        let (mut h, mut guest) = (Tables::agreed(&host), make());
+        let mut g = Tables::agreed(&guest);
+        let index = host.create_world(&WorldOrder { class: 3, celsius: 25.0, ..Default::default() }).unwrap();
+        let by: PlayerId = 0;
+        let sent = Msg::Rows { by, rows: h.changes(&host, false) };
+        let Some(Msg::Rows { rows, .. }) = Msg::decode(&sent.encode()) else { panic!("refused") };
+        assert_eq!(rows.len(), 1);
+        g.accept(&mut guest, false, &rows);
+        assert_eq!(guest.navigation.planets(), host.navigation.planets());
+        assert_eq!(guest.navigation.planets()[index].seed, host.navigation.works().worlds[0].seed);
+        assert!(g.changes(&guest, true).is_empty(), "no echo");
+        guest.party = crate::net::party::Party::joined(1);
+        guest.set_demiurge(true);
+        assert!(guest.create_world(&WorldOrder::default()).is_err(), "only the host creates");
+        let mut broken = host.navigation.works().clone();
+        broken.worlds[0].radius_m = f64::NAN;
+        let bad = Msg::Rows { by, rows: vec![(Key::Creations, Some(Row::Creations(broken)))] };
+        assert!(Msg::decode(&bad.encode()).is_none());
+        host.navigation.set_works(Works::default());
     }
 
     #[test]

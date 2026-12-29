@@ -22,12 +22,15 @@ pub enum HudCommand {
     LandSstoMarker,
     /// Leave the automatic orbit and hand control back to the pilot.
     StopOrbit,
+    /// Demiurge mode: to any planet of any star.
+    Leap(super::demiurge_ui::Trip),
 }
 
 /// egui context + winit bridge + wgpu renderer for the dock HUD.
 pub struct HudUi {
     minimap: super::minimap::Minimap,
     atlas: super::atlas_ui::AtlasView,
+    pub demiurge: super::demiurge_ui::DemiurgeUi,
     ctx: egui::Context,
     state: egui_winit::State,
     renderer: egui_wgpu::Renderer,
@@ -231,6 +234,7 @@ fn controls_window(ctx: &egui::Context, game: &mut Game) {
             ("M", "mapa do planeta"),
             ("N", "navegação (sistema e galáxia)"),
             ("K", "dossiê: campanha, arquivos, códices, objetivos"),
+            ("U", "menu do demiurgo: viajar, criar planetas e espécies (modo demiurgo)"),
             ("J · Shift+J", "Vesper repete o objetivo / silenciar"),
             ("T · /", "chat / comandos"),
             ("Tab", "jogadores na sessão"),
@@ -295,6 +299,46 @@ fn controls_window(ctx: &egui::Context, game: &mut Game) {
     if !open || ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape)) {
         game.controls_open = false;
     }
+}
+
+fn form_name(form: crate::universe::species::FloraForm) -> &'static str {
+    use crate::universe::species::FloraForm as F;
+    match form {
+        F::Canopy => "copa",
+        F::Spire => "cone",
+        F::Umbrella => "guarda-chuva",
+        F::Rosette => "roseta",
+        F::Fungus => "fungo",
+        F::Flower => "flor",
+    }
+}
+
+/// Who is here with the player: health, distance and connection.
+fn friends(ctx: &egui::Context, game: &Game, routes: &[(String, Option<(u32, bool)>)]) {
+    use egui::{Color32, RichText};
+    egui::Area::new(egui::Id::new("friends")).anchor(egui::Align2::RIGHT_CENTER, [-10.0, 0.0]).interactable(false).show(ctx, |ui| {
+        egui::Frame::none().fill(Color32::from_black_alpha(130)).rounding(6.0).inner_margin(8.0).show(ui, |ui| {
+            ui.small("Amigos (Tab)");
+            for peer in &game.party.peers {
+                let there = match peer.pose {
+                    None => "chegando".to_owned(),
+                    Some(p) if p.planet != game.planet.seed => game.navigation.planets().iter().position(|b| b.seed == p.planet).map_or("outro sistema".into(), |i| game.navigation.body_label(i)),
+                    Some(_) => match peer.at.distance(game.position()) {
+                        d if d < 1000.0 => format!("{d:.0} m"),
+                        d => format!("{:.0} km", d / 1000.0),
+                    },
+                };
+                ui.label(RichText::new(&peer.name).strong());
+                let health = peer.pose.map_or(0.0, |p| (p.health / 100.0).clamp(0.0, 1.0));
+                let (bar, _) = ui.allocate_exact_size(egui::vec2(96.0, 5.0), egui::Sense::hover());
+                ui.painter().rect_filled(bar, 2.0, Color32::from_gray(50));
+                let full = egui::Rect::from_min_size(bar.min, egui::vec2(bar.width() * health, bar.height()));
+                ui.painter().rect_filled(full, 2.0, if health > 0.35 { Color32::from_rgb(110, 210, 130) } else { Color32::from_rgb(235, 100, 80) });
+                let ping = routes.iter().find(|r| r.0 == peer.name).and_then(|r| r.1).map_or(String::new(), |(ms, _)| format!(" · {ms} ms"));
+                ui.small(format!("{there}{ping}"));
+            }
+        });
+    });
 }
 
 /// The mothership depot: send cargo up from anywhere (battery cost on a
@@ -707,6 +751,7 @@ impl HudUi {
         Self {
             minimap: super::minimap::Minimap::new(),
             atlas: super::atlas_ui::AtlasView::new(),
+            demiurge: super::demiurge_ui::DemiurgeUi::new(),
             ctx,
             state,
             renderer,
@@ -1256,6 +1301,9 @@ impl HudUi {
             if game.core_open {
                 core_window(ctx, game);
             }
+            if game.demiurge.open {
+                self.commands.extend(self.demiurge.show(ctx, game).map(HudCommand::Leap));
+            }
             if let Some((book_id, mut page)) = game.open_book {
                 let mut keep_open = true;
                 if let Some(codex) = crate::codices::codex(book_id) {
@@ -1791,7 +1839,7 @@ impl HudUi {
                             let fauna_niches = crate::universe::wildlife::land_niches(game.planet.seed);
                             for niche in 0..3 {
                                 let plant=crate::universe::species::flora(game.planet.seed,biome,niche);
-                                ui.label(format!("Flora: {} | {:?} | {:.1} m",plant.name,plant.form,plant.height_m));
+                                ui.label(format!("Flora: {} | {} | {:.1} m",plant.name,form_name(plant.form),plant.height_m));
                                 if crate::universe::formation::geology(game.planet.seed) { ui.small(crate::universe::plant_genome::tree_in(biome,&plant.taxon,plant.id).describe()); }
                             }
                             use crate::universe::arbor_life::{self, Stage};
@@ -1826,6 +1874,9 @@ impl HudUi {
                                 ui.small(format!("Manadas de passagem rumo a {toward}, por mais {days} dia(s)."));
                             }
                             let plants: [_; 3] = std::array::from_fn(|n| crate::universe::species::flora(game.planet.seed, biome, n as u8).name);
+                            for made in crate::universe::demiurge::beasts(game.planet.seed).iter() {
+                                ui.label(format!("Criada: {} | {} · come {} | {:.1} m", made.name, super::demiurge_ui::body_name(made.body()), super::demiurge_ui::diet_name(made.diet).to_lowercase(), made.size_m));
+                            }
                             for niche in 0..fauna_niches {
                                 let animal=crate::universe::species::fauna(game.planet.seed,biome,niche);
                                 let g = crate::universe::animal_genome::compose(&animal.taxon, animal.id);
@@ -1834,11 +1885,11 @@ impl HudUi {
                                     None => animal.taxon.summary(),
                                 });
                                 ui.label(format!(
-                                    "Fauna: {} | {:?} · {:?} ({:?}) | {:.1} m | {}{}",
+                                    "Fauna: {} | {} · come {} (pele: {}) | {:.1} m | {}{}",
                                     animal.name,
-                                    animal.body,
-                                    animal.diet,
-                                    g.pattern,
+                                    super::demiurge_ui::body_name(animal.body),
+                                    super::demiurge_ui::diet_name(animal.diet).to_lowercase(),
+                                    super::demiurge_ui::PATTERNS.get(g.pattern as usize).map_or("luminosa".into(), |p| p.to_lowercase()),
                                     animal.size_m,
                                     if animal.nocturnal {"noturna"} else {"diurna"},
                                     if animal.bioluminescent {" · bioluminescente"} else {""}
@@ -2092,6 +2143,9 @@ impl HudUi {
                             }
                         });
                     });
+            }
+            if game.party.on && !game.party.peers.is_empty() && !game.show_players {
+                friends(ctx, game, &self.players);
             }
             if game.show_players {
                 egui::Area::new(egui::Id::new("player_list"))

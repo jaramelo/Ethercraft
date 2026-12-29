@@ -803,7 +803,7 @@ fn stamp_arbor(
     let Some(id) = arbor::at(seed, kelvin, c.kind.is_damp(), root, hash) else { return false };
     let kind = &arbor::ARBORS[id];
     let context = super::planet_context::get(seed);
-    let tree = arbor::Tree::new(kind, scale * context.map_or(1.0, |c| super::planet_context::tree_height_factor(c.gravity_g)), hash);
+    let tree = arbor::Tree::new(kind, scale * made_tall(seed, id) * context.map_or(1.0, |c| super::planet_context::tree_height_factor(c.gravity_g)), hash);
     let center = grid.chunk_center(pos);
     // Below the root too: a leg or an arch foot may stand on lower ground.
     let (deep, high) = (-3.0, tree.height + 3.0);
@@ -1282,6 +1282,11 @@ pub struct CanopyFootprint {
     pub community: super::ecology::Community,
 }
 
+/// How much taller the demiurge made this lineage here.
+fn made_tall(seed: u64, id: usize) -> f64 {
+    super::demiurge::plant(seed, id).map_or(1.0, |p| f64::from(p.tall))
+}
+
 /// Silhouette of a tree, for drawing it from afar.
 pub struct CanopyLook {
     pub height_m: f64,
@@ -1311,7 +1316,7 @@ pub fn canopy_look(
         if let Some(id) = arbor::at(seed, kelvin, community.kind.is_damp(), root, hash) {
             let kind = &arbor::ARBORS[id];
             return CanopyLook {
-                height_m: arbor::Tree::new(kind, scale * tall, hash).height,
+                height_m: arbor::Tree::new(kind, scale * tall * made_tall(seed, id), hash).height,
                 leaf: super::arbor_life::leaves(id, seed)[usize::from(!kind.glows && hash % 5 == 0)],
                 bark: kind.bark,
             };

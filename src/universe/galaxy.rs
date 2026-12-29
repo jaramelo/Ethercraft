@@ -37,11 +37,9 @@ impl Galaxy {
         if cell != GalaxyCell::ORIGIN && seed & 7 != 0 {
             return None;
         }
-        Some(StarSystem::generate_version(
-            seed,
-            self.version,
-            cell == GalaxyCell::ORIGIN,
-        ))
+        let mut system = StarSystem::generate_version(seed, self.version, cell == GalaxyCell::ORIGIN);
+        super::demiurge::extend(self.seed, cell, &mut system);
+        Some(system)
     }
 }
 

@@ -5,7 +5,7 @@ use super::*;
 impl Game {
     /// A panel is open: the single-player world waits.
     pub fn paused_by_panel(&self) -> bool {
-        self.inventory_open || self.journal_open || self.open_book.is_some() || self.core_open || self.navigation.panel_open()
+        self.inventory_open || self.journal_open || self.open_book.is_some() || self.core_open || self.demiurge.open || self.navigation.panel_open()
     }
 
     /// Runs `steps` fixed steps. Returns the astronaut and ship before the

@@ -6,6 +6,24 @@ e o que falta.
 
 ---
 
+## Revisão de 29/12/2026
+
+O texto abaixo é de 21/11 e parte dele já foi resolvida. Conferido no código:
+
+- **Já existem:** luas (`planet.moon_of`), anéis e estações do ano (v10),
+  ecótono, reprodução, migração e teia alimentar, cadeia de versões até a v21 com
+  testes de terreno congelado, multiplayer (`net/`), e inimigos que param em
+  paredes (`enemies.rs::stride`).
+- **Feito agora:** modo Demiurgo ([DEMIURGO.md](DEMIURGO.md)), multiplayer pelo
+  Radmin VPN ([MULTIPLAYER_RADMIN.md](MULTIPLAYER_RADMIN.md)), guia de espécies em
+  português (mostrava os nomes internos em inglês), e doenças de plantas que já
+  existiam no mundo agora chegam a quem entra depois.
+- **Continua pendente:** interpolar animais e inimigos entre os passos de 60 Hz;
+  peças encaixáveis para estruturas; restaurar edições de blocos junto com os
+  backups; a lista das 425 maravilhas que faltam; dividir `run()` e `frame()`.
+
+---
+
 ## 0. Duas correções antes de tudo
 
 ### 0.1 A "versão 5" da worldgen já existe no código, e está quebrada

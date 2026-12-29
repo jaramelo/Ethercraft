@@ -529,6 +529,7 @@ pub fn run(
     };
     // Novo universo pedido em modo criativo: aplicado quando ele for gerado.
     let mut start_creative = false;
+    let mut start_demiurge = false;
     let mut journey = if start_in_menu {
         None
     } else {
@@ -574,6 +575,7 @@ pub fn run(
                 || game.journal_open
                 || game.open_book.is_some()
                 || game.core_open
+                || game.demiurge.open
                 || game.chat.open
                 || game.controls_open
                 || game.navigation.panel_open()
@@ -737,7 +739,10 @@ pub fn run(
                                 let creative = std::mem::take(&mut start_creative);
                                 game.inventory.set_creative(creative);
                                 game.creative_flying = false;
-                                if creative {
+                                if std::mem::take(&mut start_demiurge) {
+                                    game.set_demiurge(true);
+                                    game.chat.print("Modo demiurgo. U abre o menu: viajar para qualquer estrela, criar planetas e espécies.");
+                                } else if creative {
                                     game.chat.print("Modo criativo. E abre o catálogo e o construtor; espaço duas vezes voa; /construtor lista os comandos.");
                                 }
                                 crate::session_save::save(&game,save_dir.as_deref(),true);
@@ -753,6 +758,7 @@ pub fn run(
                                 world_seed = game.navigation.galaxy_seed();
                             },
                             Destination::Planet(index) => jump_world_to_planet(&mut game, &mut chunks, &mut viewport, save_dir.as_deref(), index),
+                            Destination::Leap(sector, planet) => leap_world(&mut game, &mut chunks, &mut viewport, save_dir.as_deref(), sector, planet),
                             Destination::System(sector) => {
                                 let note = game.record_voyage(sector);
                                 jump_world_to_new_system(&mut game, &mut chunks, &mut viewport, save_dir.as_deref(), sector);
@@ -997,6 +1003,9 @@ pub fn run(
                         }
                         journey = None;
                         app_state = AppState::Playing;
+                        if std::mem::take(&mut game.demiurge.land) {
+                            game.begin_transfer(true);
+                        }
                         last = Instant::now();
                         eprintln!("[ARRIVAL] Destination ready after {elapsed:.1} s ({generated}/{total} chunks, {uploaded}/{total} meshes).");
                     }
@@ -1140,7 +1149,9 @@ pub fn run(
                         online.leave(&mut game, &mut chunks, &mut viewport, &mut save_dir);
                     }
                     match command {
-                        MenuCommand::OpenWorld => online.open(&mut game, &mut chunks, save_dir.as_deref()),
+                        MenuCommand::OpenWorld { nearby } => online.open(&mut game, &mut chunks, save_dir.as_deref(), nearby),
+                        MenuCommand::ShowNearby(on) => online.show_nearby(&game, on),
+                        MenuCommand::JoinNear(world) => online.join_near(&game, &world, library_root.as_deref()),
                         MenuCommand::JoinWorld(code) => online.join(&game, &code, library_root.as_deref()),
                         MenuCommand::NewInvite => {
                             if let Some(session) = online.session.as_mut() {
@@ -1160,7 +1171,7 @@ pub fn run(
                             } else { app_state = AppState::Playing; }
                             eprintln!("[SISTEMA] Fluxo de simulação ativa retomado.");
                         }
-                        MenuCommand::NewGame { creative, seed } => {
+                        MenuCommand::NewGame { creative, demiurge, seed } => {
                             // Seed escolhida no menu, ou uma aleatória.
                             let now = SystemTime::now()
                                 .duration_since(UNIX_EPOCH)
@@ -1168,6 +1179,7 @@ pub fn run(
                                 .unwrap_or(0);
                             let new_seed = seed.unwrap_or(now ^ (std::process::id() as u64));
                             start_creative = creative;
+                            start_demiurge = demiurge;
                             journey = Some(super::journey::Journey::new(super::journey::Destination::NewUniverse(new_seed)));
                             app_state = AppState::Loading;
                             eprintln!("[NEW GAME] Novo universo criado com seed {new_seed}");
@@ -1247,6 +1259,20 @@ pub fn run(
                         HudCommand::LandSstoMarker => {
                             if !game.begin_transfer(true) {
                                 game.chat.log.push("Pouso indisponível: confira o marcador e o terreno.".into());
+                            }
+                        }
+                        HudCommand::Leap(trip) => {
+                            let here = trip.sector == game.navigation.sector() && trip.planet == game.active_planet;
+                            if here {
+                                // Already above it, or on it: only the landing is left.
+                                if !game.begin_transfer(true) {
+                                    game.chat.print("Você já está neste planeta.");
+                                }
+                            } else {
+                                game.demiurge.land = trip.land;
+                                let label = game.navigation.systems_around(trip.sector, 0).first().map(|s| crate::navigation::body_label(&s.1.planets, trip.planet)).unwrap_or_default();
+                                journey = Some(super::journey::Journey::new(super::journey::Destination::Leap(trip.sector, trip.planet)).labelled(label));
+                                app_state = AppState::Loading;
                             }
                         }
                         HudCommand::StopOrbit => {

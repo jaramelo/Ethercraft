@@ -99,6 +99,27 @@ pub(super) fn jump_world_to_new_system(
     save_mothership(game, save_dir);
 }
 
+/// Straight to a body of any system (Demiurge mode), as `jump_world_to_planet`.
+pub(super) fn leap_world(
+    game: &mut Game,
+    chunks: &mut ChunkStreamer,
+    viewport: &mut Viewport,
+    save_dir: Option<&std::path::Path>,
+    sector: crate::universe::galaxy::GalaxyCell,
+    planet: usize,
+) {
+    crate::session_save::save(game, save_dir, true);
+    if let Err(why) = game.leap(sector, planet) {
+        game.chat.print(why);
+        return;
+    }
+    *chunks = chunks.elsewhere(game.planet.seed, game.planet.radius_m);
+    load_fluids(game, save_dir);
+    chunks.request(game.stream_position());
+    viewport.remesh(chunks, game);
+    save_mothership(game, save_dir);
+}
+
 /// Create a completely new game with a fresh random universe seed.
 /// The planet comes from the new galaxy's origin system. Nothing carries
 /// over from the previous world except the preferences.
@@ -109,6 +130,7 @@ pub(super) fn new_game_with_seed(
     save_dir: Option<&std::path::Path>,
     new_seed: u64,
 ) {
+    crate::universe::demiurge::install(new_seed, &Default::default());
     // Create a new Game with the seed (derives planet from its galaxy origin)
     let new_planet =
         crate::navigation::MothershipNavigationController::new(new_seed).planets()[0].clone();
@@ -118,6 +140,7 @@ pub(super) fn new_game_with_seed(
     // inventory, creative flag, progress and bases stay with that world.
     fresh.inventory.set_creative(false);
     fresh.creative_flying = false;
+    fresh.demiurge = Default::default();
     fresh.navigation = crate::navigation::MothershipNavigationController::new(new_seed);
     // World is now spawned with the new planet's chunks
     let (positions, batch) = spawn_row_chunks(&new_planet, new_seed);
@@ -290,6 +313,14 @@ pub(crate) fn restore(
         z: save.sector[2],
     };
     let world_seed = save.master_seed.unwrap_or(world_seed);
+    // Before the system is built: it may have planets the player made.
+    let works = if save.works.valid() {
+        save.works.clone()
+    } else {
+        eprintln!("[DEMIURGO] criações do save fora do esperado; o universo abre sem elas.");
+        Default::default()
+    };
+    crate::universe::demiurge::install(world_seed, &works);
     let galaxy = crate::universe::galaxy::Galaxy::with_version(world_seed, save.generation_version);
     let system = galaxy
         .system_at(sector)
@@ -321,6 +352,7 @@ pub(crate) fn restore(
     game.navigation = crate::navigation::MothershipNavigationController::new_restored(
         world_seed, sector, system, orbit,
     );
+    game.navigation.set_works(works);
     crate::mothership_store::apply_carried(&mut game, save);
     crate::mothership_store::apply_location(&mut game, save);
     let (positions, batch) = spawn_row_chunks(&game.planet, world_seed);

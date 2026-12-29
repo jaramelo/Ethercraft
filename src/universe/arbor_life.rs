@@ -156,12 +156,18 @@ pub fn place(seed: u64, kelvin: f64, damp: bool) -> Place {
 
 /// Would a sapling of lineage `id` grow here? Whoever plants it also waters it.
 pub fn thrives(id: usize, seed: u64) -> bool {
+    if super::demiurge::plant(seed, id).is_some() {
+        return true;
+    }
     let kelvin = super::planet::Planet::atmosphere_from_seed(seed).surface_temperature_k;
     [false, true].into_iter().any(|damp| super::arbor::lives(id, place(seed, kelvin, damp)))
 }
 
 /// Its two leaf colours under the star of planet `seed`.
 pub fn leaves(id: usize, seed: u64) -> [u8; 2] {
+    if let Some(made) = super::demiurge::plant(seed, id) {
+        return [made.leaf, ARBORS[id].leaves[1]];
+    }
     let star = super::planet_context::get(seed).map(|c| c.star);
     ARBORS[id].leaves.map(|leaf| star.map_or(leaf, |s| super::plant_genome::star_leaf(leaf, s, mix64(seed ^ u64::from(leaf)))))
 }

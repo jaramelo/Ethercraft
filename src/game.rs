@@ -20,6 +20,7 @@ pub mod trials;
 mod away;
 mod combat;
 mod digging;
+pub mod demiurge;
 mod dome;
 mod genetics;
 pub mod herd;
@@ -312,6 +313,7 @@ pub struct Game {
     pub show_waypoint: bool,
     /// The controls reference window (first boot, or from the menu).
     pub controls_open: bool,
+    pub demiurge: demiurge::Demiurge,
     attack_cooldown: f64,
     stride: f64,
     animal_call: f64,
@@ -570,6 +572,7 @@ impl Game {
             full_hud: false,
             show_waypoint: true,
             controls_open: false,
+            demiurge: Default::default(),
             attack_cooldown: 0.0,
             stride: 0.0,
             animal_call: 8.0,

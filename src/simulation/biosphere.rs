@@ -8,6 +8,7 @@ use crate::{
         seed::{spatial_seed, unit_float},
     },
     universe::{
+        demiurge,
         ecology::{spawn_role, SpawnRole},
         foodweb,
         planet::{Planet, PlanetGenerator},
@@ -329,6 +330,10 @@ pub struct Biosphere {
 type Request = (Site, When, Arc<Thinned>, Arc<[Care]>, Arc<[succession::Scar]>);
 
 impl Biosphere {
+    /// Looks for sites again: the kinds that live here changed.
+    pub fn look_again(&mut self) {
+        self.requested = None;
+    }
     pub fn new(planet: &Planet) -> Self {
         let (request, input) = mpsc::sync_channel::<Request>(1);
         let (output, ready) = mpsc::sync_channel(1);
@@ -975,9 +980,32 @@ fn course(a: &Animal) -> DVec3 {
     let east = reference.cross(up).normalize();
     (east * a.heading.sin() + up.cross(east) * a.heading.cos()) * a.motion.speed
 }
+/// An animal of the demiurge at a free site, where the place suits one.
+fn made_spawn(planet: &Planet, made: &[demiurge::Beast], thinned: &Thinned, hash: u64, home: DVec3, biome: crate::universe::biome::Biome, column: &crate::universe::planet::Column) -> Option<Spawn> {
+    let sea = column.liquid().filter(|(_, level)| *level > column.ground());
+    let water = match sea {
+        Some((_, level)) if level - column.ground() >= 1.5 => Some((column.ground(), level)),
+        Some(_) => return None,
+        None => None,
+    };
+    let kind = demiurge::settler(made, water.is_some(), hash)?;
+    let species = kind.species(biome)?;
+    if ecomemory::deserted(thinned.get(&ecomemory::place(biome.surface_id(), home)), demiurge::FIRST_NICHE + kind.slot, hash) {
+        return None;
+    }
+    let air = Planet::air_at(planet.seed, home);
+    let cooler = if water.is_some() { 0.0 } else { (home.length() - planet.radius_m).max(0.0) * 0.0045 + Planet::polar_chill(planet.seed, home.normalize().y) };
+    if !species.habitat.supports(air.surface_temperature_k - cooler, air.surface_pressure_pa) {
+        return None;
+    }
+    let home = water.map_or(home, |(bed, level)| home.normalize() * (bed + (level - bed) * (0.35 + unit_float(hash >> 3) * 0.35)));
+    Some(Spawn { id: hash, home, species, phase: unit_float(hash) * std::f64::consts::TAU, water })
+}
 pub fn discover(planet: &Planet, center: Site, when: When, thinned: &Thinned, tended: &[Care], sick: &[succession::Scar]) -> Vec<Spawn> {
     let When { day, year } = when;
-    if !crate::universe::ecology::biosphere(planet.seed) {
+    let made = demiurge::beasts(planet.seed);
+    let native = crate::universe::ecology::biosphere(planet.seed);
+    if !native && made.is_empty() {
         return Vec::new();
     }
     let generator = PlanetGenerator::new(planet.seed);
@@ -1001,7 +1029,9 @@ pub fn discover(planet: &Planet, center: Site, when: When, thinned: &Thinned, te
                 let hash = spatial_seed(planet.seed, 0x4641_554e_4153, key.0, key.1, key.2);
                 // One site in three is empty, but for land long at peace.
                 let spare = hash % 3 == 0;
-                if spare && tended.iter().all(|c| c.full <= 0.0) {
+                // Animals of the demiurge live on what nature leaves free.
+                let free = spare || !native;
+                if free && made.is_empty() && tended.iter().all(|c| c.full <= 0.0) {
                     continue;
                 }
                 let site = (DVec3::new(key.0 as f64, key.1 as f64, key.2 as f64)
@@ -1020,7 +1050,8 @@ pub fn discover(planet: &Planet, center: Site, when: When, thinned: &Thinned, te
                 {
                     continue;
                 }
-                if spare && unit_float(crate::core::seed::mix64(hash ^ 0x5045_4143_45)) >= restoration::fullness(tended, home) {
+                let kept = native && (!spare || unit_float(crate::core::seed::mix64(hash ^ 0x5045_4143_45)) < restoration::fullness(tended, home));
+                if !kept && made.is_empty() {
                     continue;
                 }
                 let biome = generator.biome_at(Vec3d::new(home.x, home.y, home.z));
@@ -1028,6 +1059,15 @@ pub fn discover(planet: &Planet, center: Site, when: When, thinned: &Thinned, te
                     Vec3d::new(direction.x, direction.y, direction.z),
                     planet.radius_m,
                 );
+                if free {
+                    if let Some(spawn) = made_spawn(planet, &made, thinned, hash, home, biome, &column) {
+                        spawns.push(spawn);
+                        continue;
+                    }
+                }
+                if !kept {
+                    continue;
+                }
                 match column
                     .liquid()
                     .filter(|(_, level)| *level > column.ground())
