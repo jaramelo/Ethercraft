@@ -873,6 +873,7 @@ pub fn run(
                 if in_orbit {
                     chunks.idle();
                 }
+                viewport.hud_ui.chunk_load = chunks.load();
                 if !in_orbit
                     && (stepping || app_state == AppState::Loading)
                     && chunks.request(game.stream_position())

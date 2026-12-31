@@ -86,6 +86,11 @@ impl MothershipNavigationController {
         }
     }
 
+    /// Worldgen version of the universe being played.
+    pub fn generation_version(&self) -> u8 {
+        self.active_system.generation_version
+    }
+
     /// Rebuild the controller at a previously saved sector, re-generating the
     /// system from the deterministic galaxy seed and reattaching a saved
     /// orbit. Used by the persistence layer when resuming a session.

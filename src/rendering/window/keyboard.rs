@@ -294,7 +294,7 @@ pub(super) fn handle_code(
                 }
             }
             KeyCode::KeyR => game.input.mine = pressed,
-            KeyCode::KeyF if pressed && !repeat => { if !game.interact() { eprintln!("Get near the ship (or land and slow down) to use F"); } },
+            KeyCode::KeyF if pressed && !repeat => { game.interact_on(Some(chunks)); },
             KeyCode::KeyB if pressed && !repeat => game.orbit_view = !game.orbit_view,
             KeyCode::KeyX if pressed && !repeat => { if game.input.crouch { game.order_survey() } else { game.toggle_drone() } }
             KeyCode::KeyO if pressed && !repeat => game.send_vesper(),

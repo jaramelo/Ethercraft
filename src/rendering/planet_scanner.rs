@@ -17,13 +17,14 @@ const HEIGHT: usize = 256;
 pub fn direction(u: f64, v: f64) -> DVec3 {
     let lon = (u - 0.5) * std::f64::consts::TAU;
     let lat = (0.5 - v) * std::f64::consts::PI;
-    DVec3::new(lat.cos() * lon.cos(), lat.sin(), lat.cos() * lon.sin())
+    // North up and east to the right, as `core::compass` has them.
+    DVec3::new(lat.cos() * lon.cos(), -lat.sin(), -lat.cos() * lon.sin())
 }
 fn coordinates(d: DVec3) -> egui::Vec2 {
     let d = d.normalize();
     egui::vec2(
-        (d.z.atan2(d.x) / std::f64::consts::TAU + 0.5) as f32,
-        (0.5 - d.y.asin() / std::f64::consts::PI) as f32,
+        ((-d.z).atan2(d.x) / std::f64::consts::TAU + 0.5) as f32,
+        (0.5 + d.y.asin() / std::f64::consts::PI) as f32,
     )
 }
 fn biome_at(generator: &PlanetGenerator, d: DVec3, radius: f64) -> Biome {
@@ -459,7 +460,7 @@ impl PlanetScanner {
                         let dx=(uv.x-self.center.x+0.5).rem_euclid(1.0)-0.5;
                         rect.min+(egui::vec2(dx,uv.y-self.center.y)*self.zoom as f32+egui::vec2(0.5,0.5))*rect.size()
                     };
-                    let p = ui.painter();
+                    let p = &ui.painter().clone();
                     for i in 1..8 {let x=rect.left()+rect.width()*i as f32/8.0; p.vline(x,rect.y_range(),egui::Stroke::new(0.5_f32,egui::Color32::from_white_alpha(55)));}
                     for i in 1..4 {let y=rect.top()+rect.height()*i as f32/4.0; p.hline(rect.x_range(),y,egui::Stroke::new(0.5_f32,egui::Color32::from_white_alpha(55)));}
                     if let Some(grid)=&game.mothership {
@@ -536,12 +537,28 @@ impl PlanetScanner {
                             }
                         }
                     }
+                    for m in game.marks() {
+                        let at = project(m.at);
+                        if rect.contains(at) {
+                            super::marks_ui::dot(p, at, &m);
+                            if response.hover_pos().is_some_and(|h| h.distance(at) < 9.0) {
+                                response.clone().on_hover_text(m.title());
+                            }
+                        }
+                    }
+                    let me = project(game.position());
+                    if rect.contains(me) {
+                        let (east, north) = crate::core::compass::axes(game.position().normalize());
+                        let forward = game.forward_direction();
+                        super::minimap::arrow(p, me, forward.dot(east).atan2(forward.dot(north)) as f32, 8.0, egui::Color32::YELLOW);
+                    }
+                    super::marks_ui::list(ui, game);
                     if let Some(site)=game.landing_site {
                         let d=DVec3::from_array(site).normalize();
                         let at=project(d);
                         if rect.contains(at) {p.circle_stroke(at,7.0,egui::Stroke::new(2.0_f32,egui::Color32::YELLOW));}
                         let biome=biome_at(&game.generator,d,game.planet.radius_m);
-                        ui.label(format!("DESTINO: {} · lat {:.3}° / lon {:.3}°",biome.name(),d.y.asin().to_degrees(),d.z.atan2(d.x).to_degrees()));
+                        ui.label(format!("DESTINO: {} · lat {:.3}° / lon {:.3}°",biome.name(),crate::core::compass::latitude_longitude(d).0,crate::core::compass::latitude_longitude(d).1));
                         if let Some((r_pos, r_kind, _)) = crate::universe::ruins::nearest_info(
                             &game.generator,
                             game.planet.radius_m,

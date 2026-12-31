@@ -195,3 +195,86 @@ fn stairs_and_slabs_are_walked_and_walls_are_not() {
     let wall = walk(3, true);
     assert!(wall[0] < 18.0, "parede de dois: {wall:.2?}");
 }
+
+/// The ship over one chunk of ground at z = 12, `ship` in chunk cells.
+fn flown(paint: impl Fn(usize, usize, usize) -> Voxel, ship: [f64; 3], speed: [f64; 3]) -> Track {
+    let mut t = Track::new(paint, [16.0, 16.5, 12.0]);
+    let at = |p: [f64; 3]| t.chunks.grid.chunk_point(t.pos, p[0], p[1], p[2]);
+    let here = at(ship);
+    t.game.mode = Mode::Ship;
+    t.game.ship_velocity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+        .iter()
+        .zip(speed)
+        .map(|(d, v)| (at([ship[0] + d[0], ship[1] + d[1], ship[2] + d[2]]) - here).normalize() * v)
+        .sum();
+    t.game.ship = here;
+    t
+}
+
+fn ship_cells(t: &Track) -> [f64; 3] {
+    let c = t.chunks.grid.locate(t.game.ship);
+    let base = t.chunks.grid.chunk_point(t.pos, 0.0, 0.0, 0.0).length();
+    [c.a.rem_euclid(32.0), c.b.rem_euclid(32.0), t.game.ship.length() - base]
+}
+
+/// A platform somebody built carries the ship, and one can get out onto it.
+#[test]
+fn the_ship_rests_on_a_built_platform_and_the_pilot_steps_out_on_it() {
+    let platform = |_: usize, _: usize, z: usize| if z < 12 || z == 20 { Voxel::BASALT } else { Voxel::AIR };
+    let mut t = flown(platform, [16.0, 16.5, 24.0], [0.0, 0.0, 0.0]);
+    t.run(4.0);
+    let s = ship_cells(&t);
+    assert!((s[2] - 22.2).abs() < 0.5, "keel on the platform: {s:.2?}");
+    assert_eq!(t.game.ship_state(), super::flight::ShipState::Parked);
+    assert!(t.game.interact_on(Some(&t.chunks)), "{:?}", t.game.exit_refusal());
+    t.run(0.5);
+    let f = t.feet();
+    assert!((f[2] - 21.0).abs() < 0.2, "standing on it: {f:.2?}");
+}
+
+/// A wall holds the ship back; it does not fly through nor get stuck.
+#[test]
+fn a_wall_stops_the_ship_and_lets_it_leave() {
+    let wall = |x: usize, _: usize, z: usize| if z < 4 || x >= 24 { Voxel::BASALT } else { Voxel::AIR };
+    let mut t = flown(wall, [14.0, 16.5, 20.0], [60.0, 0.0, 0.0]);
+    t.run(0.4);
+    assert!(ship_cells(&t)[0] < 24.0, "{:.2?}", ship_cells(&t));
+    let up = t.game.ship.normalize();
+    let back = t.chunks.grid.chunk_point(t.pos, 10.0, 16.5, 20.0) - t.game.ship;
+    t.game.ship_velocity = (back - up * back.dot(up)).normalize() * 20.0;
+    t.run(0.2);
+    assert!(ship_cells(&t)[0] < 21.5, "{:.2?}", ship_cells(&t));
+}
+
+/// Nobody is put inside rock: with blocks all around but one gap, the way out
+/// is the gap; with none, the pilot stays aboard and is told why.
+#[test]
+fn leaving_the_ship_finds_the_gap_or_says_why_not() {
+    let pit = |open: bool| move |x: usize, y: usize, z: usize| {
+        let bay = (14..18).contains(&x) && (14..18).contains(&y);
+        let gap = open && y == 16 && (18..23).contains(&x) && z < 14;
+        if z < 12 || !bay && !gap && z < 30 { Voxel::BASALT } else { Voxel::AIR }
+    };
+    let mut t = flown(pit(true), [16.0, 16.0, 13.3], [0.0; 3]);
+    t.game.ship_resting = true;
+    assert!(t.game.interact_on(Some(&t.chunks)));
+    let f = t.feet();
+    let body = |h: f64| t.chunks.voxel_at(t.game.astronaut + t.game.astronaut.normalize() * h, &t.game.generator, t.game.planet.radius_m);
+    assert!(!body(0.4).is_solid() && !body(-0.6).is_solid(), "{f:.2?}");
+    // Bricked in up to the sides of the hull.
+    let sealed = |x: usize, y: usize, z: usize| if z < 12 || !((15..17).contains(&x) && (15..17).contains(&y)) { Voxel::BASALT } else { Voxel::AIR };
+    let mut t = flown(sealed, [16.0, 16.0, 13.3], [0.0; 3]);
+    t.game.ship_resting = true;
+    assert!(!t.game.interact_on(Some(&t.chunks)));
+    assert_eq!(t.game.mode, Mode::Ship);
+    assert!(t.game.chat.log.last().unwrap().contains("onde pisar"), "{:?}", t.game.chat.log.last());
+}
+
+/// In flight F explains itself instead of doing nothing.
+#[test]
+fn leaving_in_flight_is_refused_with_the_reason() {
+    let mut t = flown(|_, _, z| if z < 12 { Voxel::BASALT } else { Voxel::AIR }, [16.0, 16.5, 20.0], [0.0; 3]);
+    t.game.ship = t.game.ship.normalize() * (t.game.ship.length() + 300.0);
+    assert!(!t.game.interact_on(Some(&t.chunks)));
+    assert!(t.game.exit_refusal().unwrap().contains("m do chão"));
+}

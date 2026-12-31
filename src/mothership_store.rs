@@ -41,6 +41,8 @@ pub struct MothershipSave {
     #[serde(default)]
     pub waypoints: Vec<(u64, [f64; 3])>,
     #[serde(default)]
+    pub mark_notes: Vec<crate::game::waypoints::MarkNote>,
+    #[serde(default)]
     pub suit: Vec<u16>,
     #[serde(default)]
     pub harvested: Vec<u64>,
@@ -215,6 +217,7 @@ pub fn snapshot(game: &Game) -> Option<MothershipSave> {
         landing_site: game.landing_site,
         bed_spawn: game.bed_spawn,
         waypoints: game.waypoints.clone(),
+        mark_notes: game.mark_notes.clone(),
         suit: game.inventory.suit.to_vec(),
         harvested: game.harvested.iter().copied().collect(),
         stations: game
@@ -405,9 +408,9 @@ pub fn apply_carried(game: &mut Game, save: &MothershipSave) {
             None
         }
     });
-    game.waypoints = save.waypoints.iter().copied()
-        .filter(|(_, p)| p.iter().all(|v| v.is_finite()))
-        .take(crate::game::MAX_WAYPOINTS).collect();
+    game.waypoints = save.waypoints.clone();
+    game.mark_notes = save.mark_notes.clone();
+    game.tidy_marks();
     game.bed_spawn = save.bed_spawn.filter(|(_, p)| {
         p.iter().all(|v| v.is_finite()) && glam::DVec3::from_array(*p).length_squared() > 1.0
     });
@@ -595,6 +598,7 @@ mod tests {
             landing_site: None,
             bed_spawn: Some((12, [100.0, 0.0, 0.0])),
             waypoints: Vec::new(),
+            mark_notes: Vec::new(),
             suit: Vec::new(),
             harvested: Vec::new(),
             stations: Vec::new(),
@@ -644,6 +648,7 @@ mod tests {
             landing_site: None,
             bed_spawn: None,
             waypoints: Vec::new(),
+            mark_notes: Vec::new(),
             suit: Vec::new(),
             harvested: Vec::new(),
             stations: Vec::new(),

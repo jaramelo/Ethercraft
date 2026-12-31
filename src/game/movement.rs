@@ -505,7 +505,7 @@ impl Game {
         }
     }
 
-    pub(super) fn step_ship(&mut self, dt: f64, c: Controls) {
+    pub(super) fn step_ship(&mut self, dt: f64, chunks: Option<&ChunkStreamer>, c: Controls) {
         let Controls {
             forward,
             right,
@@ -564,6 +564,7 @@ impl Game {
                 self.ceiling_warned = false;
             }
         }
+        let from = self.ship;
         self.ship += self.ship_velocity * dt;
         let surface = self
             .generator
@@ -575,8 +576,17 @@ impl Game {
             let normal = self.ship.normalize();
             self.ship = normal * surface;
             let inward_speed = self.ship_velocity.dot(normal).min(0.0);
+            self.touch_down(-inward_speed);
             self.ship_velocity -= normal * inward_speed;
             self.ship_velocity *= (-2.0 * dt).exp();
+            self.ship_resting = true;
+        } else {
+            let was = std::mem::take(&mut self.ship_resting);
+            if let Some(s) = chunks {
+                // `touch_down` must know a ship that keeps resting from one that lands.
+                self.ship_resting = was;
+                self.ship_resting = self.ship_against_blocks(from, s);
+            }
         }
     }
 

@@ -142,10 +142,10 @@ impl AtlasView {
                 }
             }
         }
-        for (n, at) in game.planet_waypoints() {
-            let at = spot(at);
+        for m in game.marks() {
+            let at = spot(m.at);
             if rect.contains(at) {
-                painter.text(at, Align2::CENTER_CENTER, n.to_string(), FontId::proportional(12.0), Color32::from_rgb(120, 200, 255));
+                super::marks_ui::dot(&painter, at, &m);
             }
         }
         let forward = game.forward_direction();

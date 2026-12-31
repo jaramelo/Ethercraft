@@ -60,6 +60,8 @@ pub struct HudUi {
     icons: std::collections::HashMap<u16, egui::TextureHandle>,
     /// Block under the crosshair (set each frame by the outline pass).
     pub look: Option<u16>,
+    /// Chunks waiting for a generator and being generated (F3).
+    pub chunk_load: (usize, usize),
 }
 
 pub(super) const AMBER: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xB0, 0x00);
@@ -89,14 +91,26 @@ impl InventoryTab {
     }
 }
 
+/// On foot, and in the small ship while the ground still guides it.
+fn compass_shown(game: &Game) -> bool {
+    let near = match game.mode {
+        Mode::Foot => true,
+        Mode::Ship => game.ship_height() < crate::game::flight::COMPASS_M,
+        Mode::Mothership => false,
+    };
+    near && game.show_compass && game.transfer.is_none() && !game.ssto_orbiting && game.hud_stage() >= 1
+}
+
 /// Heading strip at the top of the screen: cardinal points plus the SSTO,
 /// the map marker and the lost backpack, within ±90° of the view.
 fn compass(ctx: &egui::Context, game: &Game) {
     const HALF_W: f32 = 210.0;
     const SPAN_DEG: f64 = 90.0;
+    const COMPASS_MARKS: usize = 4;
+    let me = game.position();
     // Geographic heading, the same frame as the minimap (not the player's
     // local yaw frame, which is not aligned with the planet's north).
-    let up = game.astronaut.normalize_or_zero();
+    let up = me.normalize_or_zero();
     let (east, north) = super::minimap::local_axes(up);
     let forward = game.forward_direction();
     // Only the points of the compass follow the magnetic field: the marks
@@ -149,7 +163,9 @@ fn compass(ctx: &egui::Context, game: &Game) {
         // Off-strip markers stick to the nearer edge, so they still guide.
         let rel = bearing.to_degrees().clamp(-SPAN_DEG, SPAN_DEG);
         let far = if distance < 1000.0 { format!("{distance:.0} m") } else { format!("{:.1} km", distance / 1000.0) };
-        let text = painter.layout_no_wrap(format!("{glyph} · {far}"), egui::FontId::proportional(10.5), color);
+        // Off the strip: which way to turn.
+        let (before, after) = match bearing.to_degrees() { b if b < -SPAN_DEG => ("‹ ", ""), b if b > SPAN_DEG => ("", " ›"), _ => ("", "") };
+        let text = painter.layout_no_wrap(format!("{before}{glyph} · {far}{after}"), egui::FontId::proportional(10.5), color);
         let x = (x_of(rel) - text.size().x * 0.5).clamp(rect.left(), (rect.right() - text.size().x).max(rect.left()));
         // Markers in the same direction stack instead of printing over each
         // other; only three rows fit above the messages.
@@ -163,7 +179,7 @@ fn compass(ctx: &egui::Context, game: &Game) {
             taken.push(spot);
         }
     };
-    if game.ship.distance(game.astronaut) > 6.0 && game.ship.length() < game.planet.radius_m + 2_000.0 {
+    if game.ship.distance(me) > 6.0 && game.ship.length() < game.planet.radius_m + 2_000.0 {
         marker(game.ship, "▲ SSTO", egui::Color32::from_rgb(130, 210, 235));
     }
     for peer in &game.party.peers {
@@ -173,27 +189,28 @@ fn compass(ctx: &egui::Context, game: &Game) {
         }
     }
     if let Some(site) = game.landing_site {
-        let at = glam::DVec3::from_array(site).normalize_or_zero() * game.astronaut.length();
-        if at.distance(game.astronaut) > 8.0 {
+        let at = glam::DVec3::from_array(site).normalize_or_zero() * me.length();
+        if at.distance(me) > 8.0 {
             marker(at, "◆ marcador", egui::Color32::from_rgb(150, 230, 150));
         }
     }
-    for (n, at) in game.planet_waypoints() {
-        if at.distance(game.astronaut) > 4.0 {
-            marker(at, &format!("● {n}"), egui::Color32::from_rgb(120, 200, 255));
-        }
+    // The nearest few: the rest is on the map.
+    let mut marks: Vec<_> = game.marks().into_iter().map(|m| (m.at.distance(me), m)).filter(|m| m.0 > 4.0).collect();
+    marks.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (_, m) in marks.iter().take(COMPASS_MARKS) {
+        marker(m.at, &format!("● {}", m.title()), super::marks_ui::color(m.kind));
     }
     if let Some((_, at, _)) = game.death_site.filter(|(seed, ..)| *seed == game.planet.seed) {
         marker(at, "✚ mochila", AMBER);
     }
     if let Some((at, def)) = game.nearby_landmark {
         let name = &crate::universe::landmarks_v9::catalog()[def].name;
-        if at.distance(game.astronaut) > 25.0 {
+        if at.distance(me) > 25.0 {
             marker(at, &format!("◈ {name}"), egui::Color32::from_rgb(214, 170, 255));
         }
     }
     // Migration route of the nearest giant, as fading steps.
-    if let Some(t) = game.exo.titans.iter().filter(|t| t.pose.base.distance(game.astronaut) < 40_000.0).min_by(|a, b| a.pose.base.distance(game.astronaut).total_cmp(&b.pose.base.distance(game.astronaut))) {
+    if let Some(t) = game.exo.titans.iter().filter(|t| t.pose.base.distance(me) < 40_000.0).min_by(|a, b| a.pose.base.distance(me).total_cmp(&b.pose.base.distance(me))) {
         let violet = egui::Color32::from_rgb(196, 150, 235);
         marker(t.pose.base, &format!("▲ {}", crate::universe::exobio::get(t.id).name), violet);
     }
@@ -774,6 +791,7 @@ impl HudUi {
             last_station: None,
             icons: Default::default(),
             look: None,
+            chunk_load: (0, 0),
         }
     }
 
@@ -874,7 +892,7 @@ impl HudUi {
                     Mood::Alert if blink => (super::bad(), "VESPER · ALERTA"),
                     Mood::Alert => (egui::Color32::from_rgb(170, 50, 45), "VESPER · ALERTA"),
                 };
-                let compass = if game.show_compass && game.mode == Mode::Foot && game.hud_stage() >= 1 { 42.0 } else { 0.0 };
+                let compass = if compass_shown(game) { 42.0 } else { 0.0 };
                 let vesper_y = if game.transfer.is_some() || game.ssto_recall.is_some() {
                     128.0
                 } else if game.ssto_orbiting {
@@ -2059,6 +2077,9 @@ impl HudUi {
                             ui.monospace(format!("XYZ {:.1} {:.1} {:.1}", p.x, p.y, p.z));
                             ui.monospace(format!("Face {} · coluna {:.0} {:.0} · camada {:.0}", g.face, g.a, g.b, g.r));
                             ui.monospace(format!("Altitude {:.1} m", game.altitude()));
+                            ui.monospace(format!("Movimento {} · {:.1} m/s · vertical {:+.1}", game.stance().label(), game.foot_velocity.length(), game.vertical_speed));
+                            ui.monospace(format!("SSTO {} · {:.0} m/s", game.ship_state().label(), game.ship_velocity.length()));
+                            ui.monospace(format!("Terreno v{} · fila {} · gerando {}", game.navigation.generation_version(), self.chunk_load.0, self.chunk_load.1));
                             ui.monospace(format!("Bioma {}", game.generator.biome_at(core).name()));
                             ui.monospace(format!("Planeta {}", game.planet.seed));
                             ui.monospace(format!("Distância de renderização {}", game.stream_radius));
@@ -2241,7 +2262,7 @@ impl HudUi {
             if !game.inventory_open && !game.hud_hidden {
                 echo_overlay(ctx, &self.echo_walls, &self.echo_life);
             }
-            if game.mode == Mode::Foot && game.show_compass && game.transfer.is_none() && game.hud_stage() >= 1 {
+            if compass_shown(game) {
                 for (name, at, health) in &self.name_tags {
                     let screen = ctx.screen_rect();
                     let spot = egui::pos2(screen.center().x + at[0] * screen.width() * 0.5, screen.center().y - at[1] * screen.height() * 0.5);
@@ -2387,14 +2408,12 @@ impl HudUi {
                     egui::Area::new(egui::Id::new("swim_controls"))
                         .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -136.0])
                         .show(ctx, |ui| egui::Frame::none().fill(egui::Color32::from_black_alpha(150)).inner_margin(egui::Margin::symmetric(8.0, 4.0)).rounding(4.0).show(ui, |ui| {
-                            let key = |k: &str| match game.keymap.now(k).as_str() {
-                                "Space" => "Espaço".to_string(),
-                                "ShiftLeft" => "Shift".to_string(),
-                                "ControlLeft" => "Ctrl".to_string(),
-                                other => other.to_string(),
-                            };
+                            let key = |k: &str| game.keymap.say(k);
                             if let Some(bath) = game.bath_reading() {
                                 ui.label(bath);
+                            }
+                            if game.bank_ahead {
+                                ui.colored_label(AMBER, format!("{}: subir na margem", key("W")));
                             }
                             ui.small(format!("Nado: {} + {} acelera · {} sobe · {} desce", key("ControlLeft"), key("W"), key("Space"), key("ShiftLeft")));
                         }));
@@ -2540,6 +2559,7 @@ impl HudUi {
                         }
                     });
             }
+            super::flight_ui::panel(ctx, game);
             if visible {
                 // Full-width strip: zero distraction, impossible to miss.
                 egui::Area::new(egui::Id::new("dock_hud"))

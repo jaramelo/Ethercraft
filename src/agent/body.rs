@@ -144,14 +144,14 @@ impl Body for Game {
         self.input.mine = false;
         if let Some(to) = drive.to {
             let (_, bearing) = self.bearing_to(to);
-            self.yaw += bearing.clamp(-0.25, 0.25);
+            self.yaw -= bearing.clamp(-0.25, 0.25);
             self.input.forward = bearing.abs() < 1.1;
             self.input.sprint = drive.sprint && self.stamina > 35.0;
         }
         if let Some(at) = drive.look {
             if drive.to.is_none() {
                 let (_, bearing) = self.bearing_to(at);
-                self.yaw += bearing.clamp(-0.35, 0.35);
+                self.yaw -= bearing.clamp(-0.35, 0.35);
             }
             let delta = at - self.eye_position();
             let up = self.astronaut.normalize_or_zero();

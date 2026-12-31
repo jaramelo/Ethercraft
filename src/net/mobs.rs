@@ -265,6 +265,10 @@ pub fn suffer(game: &mut Game, by: PlayerId, deed: Deed) {
                 w.call(at);
             }
         }
+        Deed::Mark(note) => {
+            let who = game.party.name(by).to_owned();
+            game.receive_mark(&who, &note);
+        }
         Deed::Gone(id) => match id {
             MobId::Villager(_) => {}
             MobId::Enemy(uid) => game.enemies.items.retain(|e| e.uid != uid),

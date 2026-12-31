@@ -17,7 +17,7 @@ pub const HOST: PlayerId = 0;
 /// Everybody but the sender.
 pub const ALL: PlayerId = 255;
 /// Players of different builds would decode each other's messages wrongly.
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/21");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/22");
 pub const MAX_PLAYERS: usize = 16;
 /// A profile carries a whole hull; nothing else comes close.
 pub const MAX_MESSAGE: usize = 16 << 20;
@@ -180,6 +180,8 @@ pub enum Deed {
     Adopt(Mob),
     /// The worm of this nest was woken and will break out at `at`.
     Worm { slot: u64, at: DVec3 },
+    /// A mark shown to the others.
+    Mark(crate::game::waypoints::MarkNote),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -267,6 +269,7 @@ impl Msg {
                 Deed::Adopt(mob) => mob.valid(),
                 Deed::Gone(_) => true,
                 Deed::Worm { at, .. } => place(*at) && at.length() > 1.0,
+                Deed::Mark(m) => m.valid() && place(DVec3::from(m.at)),
             },
             Self::Pose(_, p) => {
                 p.mode < 3 && [p.at, p.ship].iter().all(|v| place(*v)) && [p.velocity, p.ship_velocity].iter().all(|v| v.is_finite())

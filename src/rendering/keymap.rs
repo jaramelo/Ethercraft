@@ -51,6 +51,11 @@ impl KeyMap {
     }
 
     /// Key that now does what `default` does in the default layout.
+    /// The key as a sentence names it ("Space" reads "Espaço").
+    pub fn say(&self, default: &str) -> String {
+        spoken(&self.now(default))
+    }
+
     pub fn now(&self, default: &str) -> String {
         ACTIONS.iter().position(|(code, _)| key_name(*code) == default).map_or(default.to_string(), |i| self.key_of(i))
     }
@@ -155,4 +160,14 @@ mod tests {
         map.reset();
         assert_eq!(map, KeyMap::default());
     }
+}
+
+pub fn spoken(key: &str) -> String {
+    match key {
+        "Space" => "Espaço",
+        "ShiftLeft" => "Shift",
+        "ControlLeft" => "Ctrl",
+        other => other,
+    }
+    .to_owned()
 }

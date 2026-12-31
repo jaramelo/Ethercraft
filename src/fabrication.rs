@@ -488,24 +488,7 @@ fn ore_bonus(block: u16) -> &'static [(u8, f64)] {
 /// are drawn from the assay, weighted by `fraction^0.55` so trace elements
 /// (lithium in granite, platinoids in chondrite) turn up now and then.
 pub fn extract(block: u16, depth_m: f64, planet_seed: u64, p: Vec3d, roll: u64) -> Vec<u16> {
-    let Some(host) = host_of(block) else {
-        return Vec::new();
-    };
-    let geo = Geophysics::of_planet(planet_seed);
-    let mut weights: Vec<(u16, f64)> = geochemistry::assay_host(host, depth_m.max(0.0), &geo, planet_seed, p)
-        .map(|a| a.yields)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|(z, f)| Some((element_item(z)?, f.powf(0.55))))
-        .collect();
-    for &(z, w) in ore_bonus(block) {
-        if let Some(id) = element_item(z) {
-            match weights.iter_mut().find(|(i, _)| *i == id) {
-                Some(entry) => entry.1 += w,
-                None => weights.push((id, w)),
-            }
-        }
-    }
+    let weights = weights(block, depth_m, planet_seed, p);
     let total: f64 = weights.iter().map(|(_, w)| w).sum();
     if total <= 0.0 {
         return Vec::new();
@@ -524,6 +507,41 @@ pub fn extract(block: u16, depth_m: f64, planet_seed: u64, p: Vec3d, roll: u64) 
             })
         })
         .collect()
+}
+
+/// Is this one of the blocks that carry a metal of their own?
+pub fn is_ore(block: u16) -> bool {
+    !ore_bonus(block).is_empty()
+}
+
+/// Chance of each unit mined from `block`, ten metres down, being `item`.
+pub fn share(block: u16, item: u16, planet_seed: u64) -> Option<f64> {
+    let weights = weights(block, 10.0, planet_seed, Vec3d::new(0.0, 0.0, 0.0));
+    let total: f64 = weights.iter().map(|(_, w)| w).sum();
+    Some(weights.iter().find(|w| w.0 == item)?.1 / total)
+}
+
+/// What the units of `extract` are drawn from.
+fn weights(block: u16, depth_m: f64, planet_seed: u64, p: Vec3d) -> Vec<(u16, f64)> {
+    let Some(host) = host_of(block) else {
+        return Vec::new();
+    };
+    let geo = Geophysics::of_planet(planet_seed);
+    let mut weights: Vec<(u16, f64)> = geochemistry::assay_host(host, depth_m.max(0.0), &geo, planet_seed, p)
+        .map(|a| a.yields)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(z, f)| Some((element_item(z)?, f.powf(0.55))))
+        .collect();
+    for &(z, w) in ore_bonus(block) {
+        if let Some(id) = element_item(z) {
+            match weights.iter_mut().find(|(i, _)| *i == id) {
+                Some(entry) => entry.1 += w,
+                None => weights.push((id, w)),
+            }
+        }
+    }
+    weights
 }
 
 /// "Ferro (Fe)"-style label for an element item.

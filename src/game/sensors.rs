@@ -422,11 +422,8 @@ impl Game {
             first += ", sem ar";
         } else {
             let (to, up) = (self.environment.wind_at(at, now), at.normalize());
-            let (east, north) = crate::universe::v10::frame(up);
             // Winds are named after where they come from.
-            let from = (-to.dot(east)).atan2(-to.dot(north)).to_degrees().rem_euclid(360.0);
-            const POINTS: [&str; 8] = ["norte", "nordeste", "leste", "sudeste", "sul", "sudoeste", "oeste", "noroeste"];
-            first += &format!(", {:.2} atm, vento do {}", air.surface_pressure_pa / 101_325.0 * (1.0 + self.environment.air_tide(at, now).press), POINTS[(from / 45.0).round() as usize % 8]).replace('.', ",");
+            first += &format!(", {:.2} atm, vento do {}", air.surface_pressure_pa / 101_325.0 * (1.0 + self.environment.air_tide(at, now).press), crate::core::compass::point(up, -to)).replace('.', ",");
         }
         lines.push(first);
         if let Some((when, wind)) = self.next_wind(at, now, super::airtide::AHEAD_DAYS).filter(|_| !self.environment.airless) {

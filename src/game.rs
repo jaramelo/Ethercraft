@@ -55,11 +55,12 @@ mod fauna;
 pub mod horizon;
 mod life;
 mod movement;
+pub mod flight;
 mod currents;
 mod regrowth;
 pub mod planet_rules;
 mod survival;
-mod waypoints;
+pub mod waypoints;
 mod world_edit;
 mod cozy;
 mod airtide;
@@ -230,11 +231,18 @@ pub struct Game {
     pub bed_spawn: Option<(u64, [f64; 3])>,
     /// Player waypoints `(planet_seed, world_position)`, P to drop, Shift+P to clear.
     pub waypoints: Vec<(u64, [f64; 3])>,
+    /// Names, types and authors of some of `waypoints`.
+    pub mark_notes: Vec<waypoints::MarkNote>,
     /// Feet position while sitting on a stair; any move key stands up.
     pub seated: Option<[f64; 3]>,
     /// Smoothed ship stick (throttle, strafe, lift).
     pub ship_stick: DVec3,
     ceiling_warned: bool,
+    /// The hull touched ground, sea or a block on the last step.
+    pub ship_resting: bool,
+    /// Reading of the ground under a low ship (`Game::tick_pad`).
+    pub pad: Option<flight::Pad>,
+    pub(crate) pad_clock: f64,
     /// Seconds left on a recall flare channel.
     pub recall_in: Option<f64>,
     /// Remaining impact freeze after a melee hit (s).
@@ -516,9 +524,13 @@ impl Game {
             landing_site: None,
             bed_spawn: None,
             waypoints: Vec::new(),
+            mark_notes: Vec::new(),
             seated: None,
             ship_stick: DVec3::ZERO,
             ceiling_warned: false,
+            ship_resting: false,
+            pad: None,
+            pad_clock: 0.0,
             recall_in: None,
             hitstop: 0.0,
             camera_kick: 0.0,
@@ -905,10 +917,16 @@ impl Game {
     /// right) from the astronaut to a planet-space point, on the local horizon.
     pub fn bearing_to(&self, point: DVec3) -> (f64, f64) {
         let (forward, right, up) = self.directions();
-        let delta = point - self.astronaut;
+        let delta = point - self.body();
         let flat = delta - up * delta.dot(up);
         let ahead = (forward - up * forward.dot(up)).normalize_or_zero();
-        (delta.length(), flat.dot(right).atan2(flat.dot(ahead)))
+        // The scene is mirrored (see `core::compass`): the screen's right is `-right`.
+        (delta.length(), (-flat.dot(right)).atan2(flat.dot(ahead)))
+    }
+
+    /// Where the player's eyes are: the ship while flying it.
+    fn body(&self) -> DVec3 {
+        if self.mode == Mode::Ship { self.ship } else { self.astronaut }
     }
 
     fn ground_along(&self, direction: DVec3, chunks: Option<&ChunkStreamer>, search_m: f64) -> f64 {
@@ -1422,7 +1440,12 @@ impl Game {
     /// spawn point (docked at 13 m, center ~25.6 m away).
     pub const HULL_BOARDING_REACH_M: f64 = 50.0;
 
+    /// F, without knowing the loaded ground (scripts and tests).
     pub fn interact(&mut self) -> bool {
+        self.interact_on(None)
+    }
+
+    pub fn interact_on(&mut self, chunks: Option<&ChunkStreamer>) -> bool {
         if self.tend_deck() {
             return true;
         }
@@ -1488,23 +1511,7 @@ impl Game {
             Mode::Foot => {
                 self.interact_core() || self.interact_villager() || self.interact_animal() || self.take_sample() || self.harvest_nearest()
             }
-            Mode::Ship if self.ship_velocity.length() < 3.0 && self.altitude() < 5.0 => {
-                let (east, _, _) = self.basis();
-                let direction = (self.ship + east * 2.0).normalize();
-                self.astronaut = direction
-                    * (self
-                        .generator
-                        .exterior_radius(to_core(direction), self.planet.radius_m)
-                        + 1.0);
-                self.mode = Mode::Foot;
-                self.orbit_view = false;
-                self.foot_velocity = DVec3::ZERO;
-                self.height_above_ground = 0.0;
-                self.vertical_speed = 0.0;
-                self.grounded = true;
-                true
-            }
-            _ => false,
+            Mode::Ship => self.step_out(chunks),
         }
     }
 
@@ -1908,6 +1915,7 @@ impl Game {
         }
         let dt = dt.clamp(0.0, 0.05);
         self.tick_ssto_recall(dt);
+        self.tick_pad(dt, chunks);
         if self.tick_transfer(dt) {
             return;
         }
@@ -1934,7 +1942,7 @@ impl Game {
         };
         match self.mode {
             Mode::Foot => self.step_foot(dt, chunks, controls),
-            Mode::Ship => self.step_ship(dt, controls),
+            Mode::Ship => self.step_ship(dt, chunks, controls),
             Mode::Mothership => self.step_mothership(dt, controls),
         }
     }

@@ -13,13 +13,7 @@ const METERS_PER_PIXEL: f64 = 6.0;
 const PANEL: f32 = 156.0;
 
 pub(crate) fn local_axes(up: DVec3) -> (DVec3, DVec3) {
-    let pole = if up.y.abs() > 0.98 {
-        DVec3::X
-    } else {
-        DVec3::Y
-    };
-    let north = (pole - up * pole.dot(up)).normalize();
-    (north.cross(up).normalize(), north)
+    crate::core::compass::axes(up)
 }
 
 struct Request {
@@ -271,6 +265,12 @@ impl Minimap {
                         super::strata_ui::marks(&painter, rect, game, spot);
                         super::atlas_ui::marks(&painter, rect, game, spot);
                         super::sensors_ui::marks(&painter, rect, game, spot);
+                        for m in game.marks() {
+                            let v = spot(m.at);
+                            if rect.shrink(6.0).contains(rect.center() + v) {
+                                super::marks_ui::dot(&painter, rect.center() + v, &m);
+                            }
+                        }
                         for t in &game.exo.titans {
                             for p in t.trail(game.planet.radius_m) {
                                 painter.circle_filled(rect.center() + spot(p), 1.5, violet.gamma_multiply(0.7));
@@ -300,8 +300,8 @@ impl Minimap {
                         }
                         if game.debug_overlay { ui.small(format!(
                             "Lat {:.2}° · Lon {:.2}° · Alt {:.0} m",
-                            up.y.asin().to_degrees(),
-                            up.z.atan2(up.x).to_degrees(),
+                            crate::core::compass::latitude_longitude(up).0,
+                            crate::core::compass::latitude_longitude(up).1,
                             altitude
                         )); }
                     });
