@@ -438,6 +438,8 @@ pub struct Game {
     sprint_exhausted: bool,
     pub auto_jump: bool,
     pub view_bob: f32,
+    /// Mouse or stick up looks down.
+    pub invert_look: bool,
     pub dynamic_fov: bool,
     /// Tutorial guide A.I. of the stasis capsule.
     pub vesper: crate::vesper::Vesper,
@@ -681,6 +683,7 @@ impl Game {
             sprint_exhausted: false,
             auto_jump: false,
             view_bob: 0.6,
+            invert_look: false,
             dynamic_fov: true,
             vesper: crate::vesper::Vesper::new(),
             journal_open: false,
@@ -1204,6 +1207,11 @@ impl Game {
             Mode::Ship => "Pouse e saia com F; para voltar, use a navegação".into(),
             _ => self.progress.short_objective(),
         }
+    }
+
+    /// Sign of the vertical look axis.
+    pub fn look_up(&self) -> f64 {
+        if self.invert_look { -1.0 } else { 1.0 }
     }
 
     pub fn right_direction(&self) -> DVec3 {

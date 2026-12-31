@@ -995,6 +995,9 @@ impl HudUi {
                             }
                         });
                     }
+                    if let Some(why) = game.slowed() {
+                        ui.label(egui::RichText::new(format!("▼ {why}")).small().color(AMBER));
+                    }
                     ui.horizontal(|ui| {
                         for i in 0..9 {
                             let stack = game.inventory.slots[i];

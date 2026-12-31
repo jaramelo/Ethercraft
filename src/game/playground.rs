@@ -278,3 +278,23 @@ fn leaving_in_flight_is_refused_with_the_reason() {
     assert!(!t.game.interact_on(Some(&t.chunks)));
     assert!(t.game.exit_refusal().unwrap().contains("m do chão"));
 }
+
+#[test]
+fn a_short_step_tells_why_and_a_full_one_says_nothing() {
+    let mut t = Track::new(pool(1, 4), [16.0, 16.5, 11.3]);
+    t.game.inventory.creative = false;
+    t.game.swimming = false;
+    t.game.hunger = 80.0;
+    assert_eq!(t.game.slowed(), None);
+    t.game.progress.crash = 5.0;
+    assert!(t.game.slowed().unwrap().contains("estimulante"));
+    // The strongest cause speaks alone.
+    t.game.chill = 7.0;
+    let why = t.game.slowed().unwrap();
+    assert!(why.contains("frio") && why.contains("50%"), "{why}");
+    (t.game.chill, t.game.progress.crash) = (0.0, 0.0);
+    t.game.hunger = 3.0;
+    assert_eq!(t.game.slowed(), None, "walking is not slower when hungry");
+    t.game.input.sprint = true;
+    assert!(t.game.slowed().unwrap().contains("coma"));
+}

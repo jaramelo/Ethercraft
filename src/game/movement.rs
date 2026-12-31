@@ -44,6 +44,36 @@ const HAUL_M_S: f64 = 3.4;
 const HAUL_S: f64 = 0.25;
 
 impl Game {
+    /// Why the step is short right now and what helps, for the HUD: the
+    /// strongest cause alone, and only while it is felt.
+    pub fn slowed(&self) -> Option<String> {
+        if self.mode != Mode::Foot || self.inventory.creative {
+            return None;
+        }
+        let keep = |f: f64| (f * 100.0).round();
+        let mut causes: Vec<(f64, &str)> = vec![
+            (1.0 - self.chill / 14.0, "frio nas juntas. Procure calor ou um traje melhor"),
+            (self.crust_factor(), "crosta de pedra no traje. Abrigue-se ou lave na água"),
+            (self.exo.pace_factor(), "algo aqui segura seus passos. Afaste-se da criatura"),
+        ];
+        if self.progress.crash > 0.0 {
+            causes.push((0.85, "rebote do estimulante. Passa sozinho"));
+        }
+        if self.swimming {
+            causes.push((self.bath().swim().pace, "líquido espesso"));
+        }
+        if let Some((factor, why)) = causes.into_iter().filter(|c| c.0 < 0.9).min_by(|a, b| a.0.total_cmp(&b.0)) {
+            return Some(format!("Passo a {:.0}%: {why}", keep(factor)));
+        }
+        if !self.input.sprint {
+            return None;
+        }
+        if self.hunger <= 6.0 {
+            return Some("Sem forças para correr: coma algo".into());
+        }
+        (self.swimming && self.sprint_exhausted).then(|| "Sem fôlego para nadar rápido: descanse um pouco".into())
+    }
+
     /// Player gravity: Minecraft's at Earth gravity, scaled by the planet.
     pub(super) fn player_gravity(&self) -> f64 {
         MC_GRAVITY_EARTH * self.planet.surface_gravity_m_s2 / EARTH_G * self.exo.gravity_factor()

@@ -151,7 +151,7 @@ impl Viewport {
                 0.0
             };
             let t = game.environment.time_s as f32;
-            let shake = Vec3::new((t * 61.0).sin(), (t * 47.0).cos(), (t * 53.0).sin()) * 0.035 * game.camera_kick as f32;
+            let shake = Vec3::new((t * 61.0).sin(), (t * 47.0).cos(), (t * 53.0).sin()) * 0.035 * game.camera_kick as f32 * (game.view_bob / 0.6).min(1.0);
             let eye_local = actor + Vec3::Y * ((eye_axes - torso) as f32 + bob) + shake;
             // Cover the distant terrain. The enclosed-spawn wall was a hull
             // placement bug, not a far-plane issue.

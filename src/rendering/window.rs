@@ -1358,7 +1358,7 @@ pub fn run(
             if cursor_grabbed && app_state == AppState::Playing => {
             // Mirrored render frame: mouse right must lower the yaw.
             game.yaw -= delta.0 * 0.003 * game.look_sensitivity;
-            game.pitch = (game.pitch - delta.1 * 0.003 * game.look_sensitivity).clamp(-1.55, 1.55);
+            game.pitch = (game.pitch - delta.1 * 0.003 * game.look_sensitivity * game.look_up()).clamp(-1.55, 1.55);
         }
         Event::AboutToWait => {
             // Frame pacing: sleep until the next frame is due instead of
