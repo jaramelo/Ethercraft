@@ -962,7 +962,13 @@ impl HudUi {
                                 else if regen { format!("{name} {value:.0} ♥ regenerando") }
                                 else { format!("{name} {value:.0}") };
                             let bar = ui.add(egui::ProgressBar::new((value/100.0).clamp(0.0,1.0) as f32)
-                                .desired_width(140.0).desired_height(12.0).fill(color).text(text));
+                                .desired_width(140.0).desired_height(15.0).fill(color));
+                            // White over a bright bar did not read; the dark
+                            // edge works on the full and on the empty part.
+                            for (dx, dy, ink) in [(-1.0, 0.0, 0), (1.0, 0.0, 0), (0.0, -1.0, 0), (0.0, 1.0, 0), (0.0, 0.0, 255)] {
+                                ui.painter().text(bar.rect.left_center() + egui::vec2(8.0 + dx, dy), egui::Align2::LEFT_CENTER, &text,
+                                    egui::FontId::proportional(12.0), egui::Color32::from_gray(ink));
+                            }
                             if gain >= 0.5 {
                                 let r = bar.rect;
                                 let from = r.left() + r.width() * (value / 100.0).clamp(0.0, 1.0) as f32;
@@ -1623,6 +1629,8 @@ impl HudUi {
                                  }
                              }
                          }
+                         // One row: the list below is what the window is for.
+                         ui.horizontal(|ui| {
                          ui.add(egui::TextEdit::singleline(&mut self.recipe_search).hint_text("Buscar receita ou material…").desired_width(225.0));
                          const CATEGORIES: [&str; 7] = ["Tudo", "Ferramentas", "Armas", "Traje", "Comida", "Construção", "Recursos"];
                          egui::ComboBox::from_id_source("recipe_category")
@@ -1632,8 +1640,8 @@ impl HudUi {
                                      ui.selectable_value(&mut self.recipe_category, index as u8, *name);
                                  }
                              });
-                        ui.checkbox(&mut self.only_craftable, "Somente disponíveis");
-                        ui.small("Shift+clique: fabricar até 64 lotes, enquanto couber.");
+                        ui.checkbox(&mut self.only_craftable, "Somente disponíveis").on_hover_text("Shift+clique numa receita: fabricar até 64 lotes, enquanto couber.");
+                         });
                         let query = crate::items::fold(self.recipe_search.trim());
                         if let Some((id, uses)) = self.recipe_focus {
                             let item = crate::items::definition(id).map_or_else(|| format!("#{id}"), |d| d.name);
@@ -1667,6 +1675,7 @@ impl HudUi {
                                 if focus.is_none() && self.only_craftable && !ready { continue; }
                                 if focus.is_none() && !query.is_empty() && !crate::items::fold(&format!("{name} {needs}")).contains(&query) { continue; }
                                 ui.separator();
+                                ui.horizontal(|ui| {
                                 let tip = crate::items::tooltip(crate::inventory::Stack { id: recipe.result, count: recipe.amount, wear: 0 });
                                 let tip = format!("{tip}\nBotão direito: para que serve");
                                 let response = ui.add_enabled(ready, item_button(&mut game.sounds, &self.icons, recipe.result, 28.0, format!("{}× {name}", recipe.amount)))
@@ -1685,22 +1694,31 @@ impl HudUi {
                                 }
                                 let required = crate::crafting::required_tier(recipe);
                                 let allowed = crate::crafting::station_allows(tier, recipe);
-                                ui.small(if allowed { needs } else { format!("{needs} · exige {}", crate::crafting::tier_name(required)) });
-                                if focus.is_none() && !ready && ui.small_button("↳ ver a cadeia e o que falta").clicked() {
-                                    self.recipe_focus = Some((recipe.result, false));
-                                }
-                                if !ready && allowed {
-                                    if crate::crafting::has_ingredients(&game.inventory, recipe) {
-                                        ui.small("Materiais prontos — libere espaço ou capacidade de carga.");
-                                    } else {
+                                ui.vertical(|ui| {
+                                    let missing = !crate::crafting::has_ingredients(&game.inventory, recipe);
+                                    ui.horizontal_wrapped(|ui| {
                                         for ingredient in recipe.ingredients {
                                             let have: u32 = game.inventory.slots.iter()
                                                 .filter(|s| s.id != recipe.result && ingredient.accepts(s.id))
                                                 .map(|s| u32::from(s.count)).sum();
-                                            ui.small(format!("{}: {have}/{}", ingredient.describe(), ingredient.count));
+                                            let enough = have >= u32::from(ingredient.count);
+                                            // A mark as well as the colour tells what is short.
+                                            let text = if enough { format!("✔ {}", ingredient.describe()) } else { format!("○ {} (tem {have})", ingredient.describe()) };
+                                            ui.label(egui::RichText::new(text).small().color(if enough { super::good() } else { egui::Color32::from_gray(190) }));
                                         }
-                                    }
-                                }
+                                    });
+                                    ui.horizontal(|ui| {
+                                        if !allowed {
+                                            ui.label(egui::RichText::new(format!("em: {}", crate::crafting::tier_name(required))).small().color(AMBER));
+                                        } else if !ready && !missing {
+                                            ui.small("Materiais prontos: libere espaço ou carga na mochila.");
+                                        }
+                                        if focus.is_none() && !ready && ui.small_button("↳ ver a cadeia e o que falta").clicked() {
+                                            self.recipe_focus = Some((recipe.result, false));
+                                        }
+                                    });
+                                });
+                                });
                             }
                         });
                                         }

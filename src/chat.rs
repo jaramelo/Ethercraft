@@ -2,9 +2,10 @@
 //! the other players; commands act on the game.
 use crate::{builder::Op, game::Game, voxel::block::Voxel};
 
-pub const COMMANDS: [&str; 47] = [
+pub const COMMANDS: [&str; 48] = [
     "/help",
     "/give",
+    "/meta",
     "/peso",
     "/bioma",
     "/time",
@@ -62,7 +63,7 @@ const HELP_GROUPS: [(&str, &[&str]); 5] = [
         "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/filo", "/anos", "/biosfera", "/jardim", "/dna", "/tremor", "/ceu", "/praga", "/velocidade", "/hotbar",
     ]),
     ("Com amigos", &["/ir", "/expulsar"]),
-    ("Itens e mochila", &["/give", "/peso"]),
+    ("Itens e mochila", &["/give", "/meta", "/peso"]),
     ("Bot e Vesper", &["/bot", "/vesper"]),
     ("Construção", &[
         "/construtor", "/pos1", "/pos2", "/sel", "/preencher", "/trocar", "/paredes", "/oco",
@@ -96,13 +97,13 @@ impl Chat {
 
     /// Tab: completes a command name, or an item name after `/give `.
     pub fn autocomplete(&mut self) {
-        if let Some(query) = self.input.strip_prefix("/give ") {
+        if let Some((command, query)) = ["/give", "/meta"].into_iter().find_map(|c| Some((c, self.input.strip_prefix(c)?.strip_prefix(' ')?))) {
             let query = crate::items::fold(query);
             if let Some(item) = crate::items::catalog()
                 .into_iter()
                 .find(|i| crate::items::fold(&i.name).starts_with(&query))
             {
-                self.input = format!("/give {}", item.name);
+                self.input = format!("{command} {}", item.name);
             }
             return;
         }
@@ -253,6 +254,18 @@ fn execute(game: &mut Game, line: &str) -> String {
             } else {
                 format!("Recebido: {given} de {name}")
             }
+        }
+        "/meta" => {
+            if rest.trim().is_empty() {
+                game.progress.goal = None;
+                return "Meta solta. Use: /meta <item>".into();
+            }
+            let Some(id) = find_item(rest) else {
+                return format!("Item desconhecido: {rest}");
+            };
+            let name = crate::items::definition(id).map_or(String::new(), |d| d.name);
+            game.toggle_goal(id);
+            if game.progress.goal.is_some() { format!("Meta: {name}. O próximo passo aparece no canto da tela.") } else { format!("Meta solta: {name}") }
         }
         "/peso" | "/mochila" => {
             let inv = &game.inventory;

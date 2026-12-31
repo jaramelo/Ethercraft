@@ -201,7 +201,9 @@ impl Horizon {
             selected: (DVec3::ZERO, Instant::now()),
             fresh: true,
             full: None,
-            arena: MeshArena::new(device, 112, 40),
+            // A wooded world asks for some 80 MB at once (`probe_horizon_memory`);
+            // the rest is for what is being left behind in flight.
+            arena: MeshArena::new(device, 160, 56),
             silhouettes: (TerrainGpuMesh::empty(), DVec3::ZERO, 1.0),
             instances: buffer("horizon offsets", (MAX_TILES as u64 + 1) * 16, wgpu::BufferUsages::VERTEX),
             uniform,
@@ -239,10 +241,8 @@ impl Horizon {
             if done.planet != planet {
                 continue;
             }
-            let Some(mesh) = self.arena.upload_as(queue, bytemuck::cast_slice(&done.vertices), &done.indices) else {
-                let in_use = self.tiles.len();
-                self.tiles.retain(|_, t| t.used.elapsed() < Duration::from_millis(500));
-                self.full = Some(start + Duration::from_secs(if self.tiles.len() < in_use { 0 } else { 5 }));
+            let Some(mesh) = self.upload_making_room(queue, &done) else {
+                self.full = Some(start + Duration::from_secs(5));
                 continue;
             };
             self.tiles.insert(done.key, Tile { mesh, center: done.center, reach: done.reach, used: start });
@@ -276,6 +276,29 @@ impl Horizon {
             }
             self.pending.insert(key);
             self.stale.remove(&key);
+        }
+    }
+
+    /// Tiles left behind give way, the longest unseen first and only as many
+    /// as it takes: the rest still serve whoever turns back. Without it a fast
+    /// flight filled the arena and the new land stayed missing.
+    fn upload_making_room(&mut self, queue: &wgpu::Queue, done: &Done) -> Option<TerrainGpuMesh> {
+        let bytes: &[u8] = bytemuck::cast_slice(&done.vertices);
+        let mut behind: Option<Vec<Key>> = None;
+        loop {
+            if let Some(mesh) = self.arena.upload_as(queue, bytes, &done.indices) {
+                return Some(mesh);
+            }
+            let behind = behind.get_or_insert_with(|| {
+                // The last selection marked all it shows and what lies under it.
+                let mut old: Vec<(Instant, Key)> = self.tiles.iter().filter(|(_, t)| t.used < self.selected.1).map(|(k, t)| (t.used, *k)).collect();
+                old.sort_by(|a, b| b.0.cmp(&a.0));
+                old.into_iter().map(|t| t.1).collect()
+            });
+            let from = behind.len().checked_sub(1)?.saturating_sub(7);
+            for key in behind.drain(from..) {
+                self.tiles.remove(&key);
+            }
         }
     }
 

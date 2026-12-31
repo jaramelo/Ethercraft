@@ -721,4 +721,35 @@ mod tests {
             eprintln!("level {level}: sample {sampled:.1} ms, mesh {:.1} ms, {} vertices, {} crowns", start.elapsed().as_secs_f64() * 1e3 - sampled, m.vertices.len(), s.cells.iter().filter(|c| c.crown > 0).count());
         }
     }
+
+    /// Vertex megabytes that the whole view asks for, by height: the size of
+    /// the arena in `rendering::horizon_view` rests on this.
+    #[test]
+    #[ignore = "memory probe"]
+    fn probe_horizon_memory() {
+        let (planet, at) = living();
+        let grid = Grid::new(planet.radius_m);
+        let registry = DynamicBlockRegistry::load_default();
+        for height in [2.0, 300.0, 1500.0] {
+            let eye = at + at.normalize() * height;
+            let (draw, _) = select(grid, planet.radius_m, eye, |_| true);
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            let totals: Vec<(usize, usize)> = std::thread::scope(|scope| {
+                let jobs: Vec<_> = (0..4).map(|_| scope.spawn(|| {
+                    let g = PlanetGenerator::new(planet.seed);
+                    let mut sum = (0, 0);
+                    // One in three is enough for the size.
+                    while let Some(key) = draw.get(next.fetch_add(3, std::sync::atomic::Ordering::Relaxed)) {
+                        let m = mesh(&sample(&g, planet.radius_m, grid, *key), *key, grid, &registry, key.center(grid, planet.radius_m));
+                        sum = (sum.0 + m.vertices.len(), sum.1 + m.indices.len());
+                    }
+                    sum
+                })).collect();
+                jobs.into_iter().map(|j| j.join().unwrap()).collect()
+            });
+            let (v, i) = totals.iter().fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+            let mb = |n: usize, size: usize| (n * 3 * size) as f64 / (1 << 20) as f64;
+            eprintln!("height {height}: {} tiles, about {:.0} MB of vertices and {:.0} MB of indices", draw.len(), mb(v, 20), mb(i, 4));
+        }
+    }
 }

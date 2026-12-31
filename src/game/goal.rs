@@ -42,7 +42,7 @@ pub fn advice(step: &Step) -> String {
         Via::Craft(_, true) => format!("Faça {left}× {} aqui mesmo", step.label),
         Via::Craft(station, false) => format!("Faça {left}× {} em: {}", step.label, crate::crafting::tier_name(*station)),
         Via::Smelt(raw) => format!("Funda {left}× {} para ter {}", name(*raw), step.label),
-        Via::Gather(place) => format!("Consiga {left}× {}: {place}", step.label),
+        Via::Gather(place) => format!("{left}× {}: {place}", step.label),
         Via::Unknown | Via::Stock => format!("Consiga {left}× {}", step.label),
     }
 }
@@ -128,6 +128,17 @@ mod tests {
         g.tick_goal(1.0);
         assert_eq!(g.progress.goal, None, "making it settles the goal");
         assert!(seen.iter().any(|s| s.contains("Funda")) || seen.iter().any(|s| s.contains(&name(tools::IRON_INGOT))), "{seen:#?}");
+    }
+
+    #[test]
+    fn the_goal_is_pinned_from_the_chat_too() {
+        let mut g = Game::new(crate::universe::planet::Planet::generate(12, 0), 5);
+        g.chat.input = "/meta Forja".into();
+        crate::chat::submit(&mut g);
+        assert_eq!(g.progress.goal.map(|m| m.id), Some(FORGE), "{:?}", g.chat.log);
+        g.chat.input = "/meta".into();
+        crate::chat::submit(&mut g);
+        assert_eq!(g.progress.goal, None);
     }
 
     #[test]
