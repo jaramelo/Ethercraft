@@ -56,6 +56,7 @@ mod fauna;
 pub mod horizon;
 mod life;
 mod movement;
+pub use movement::SKY_M;
 pub mod flight;
 mod currents;
 mod regrowth;

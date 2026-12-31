@@ -996,11 +996,11 @@ pub fn run(
                             crate::rendering::sky_profile::SkyProfile::for_planet(&game.planet).name,
                         )
                     };
-                    // Arriving in orbit (mothership, SSTO parked above 120 m):
+                    // Arriving in orbit (mothership, SSTO parked above the sky):
                     // terrain streaming is off up there by design, so there is
                     // nothing to wait for. Previously this always ran into the
                     // 30 s safety timeout on every boot and planet transfer.
-                    let orbital = game.altitude() > 120.0
+                    let orbital = game.altitude() > crate::game::SKY_M
                         && !game.transfer.as_ref().is_some_and(|t| t.landing);
                     let ready = orbital || (generated == total && uploaded == total);
                     // Safety valve: a full GPU arena must not trap the player.

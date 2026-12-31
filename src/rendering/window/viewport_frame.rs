@@ -108,7 +108,7 @@ impl Viewport {
             self.hull_key = key;
         }
         let trace_actors = trace_start.elapsed().as_secs_f64() * 1000.0;
-        let orbit = game.orbit_view || (game.mode == Mode::Ship && game.altitude() > 120.0);
+        let orbit = game.orbit_view || (game.mode == Mode::Ship && game.altitude() > crate::game::SKY_M);
         let (eye, target, far) = if orbit {
             let radial = game.ship.normalize().as_vec3();
             let orbit_pos = radial
@@ -184,7 +184,7 @@ impl Viewport {
             (
                 target + (wanted - target) * self.camera_clearance,
                 target,
-                10_000.0,
+                50_000.0,
             )
         };
         let lens = (game.fov_deg
@@ -453,6 +453,16 @@ impl Viewport {
             crate::simulation::environment::Weather::IonStorm => 0.0035,
         };
         let weather = if game.exo.fog { weather.max(0.030) } else { weather };
+        // Bad weather hugs the ground: from the air the eye crosses it only at
+        // the end of the way, and a pilot above it still sees the land.
+        let weather = if game.mode == Mode::Ship && !orbit {
+            const LAYER_M: f64 = 250.0;
+            const CLEAR: f64 = 0.00012;
+            let h = (game.altitude() / LAYER_M).max(0.01);
+            CLEAR.min(weather) + (weather - CLEAR).max(0.0) * (1.0 - (-h).exp()) / h
+        } else {
+            weather
+        };
         // Dense air thickens the haze, but sub-linearly (Venus-like worlds
         // are murky, not blind) and never past ~15 m of visibility.
         let fog_density = |density: f64, weather: f64| (density.max(0.0).sqrt() * weather).min(0.02);

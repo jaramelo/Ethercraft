@@ -26,6 +26,8 @@ const AIR_GRIP: f64 = 1.89; // -ln(0.91) * 20
 const JUMP_APEX_M: f64 = 1.32;
 /// Ship: below this altitude the craft has a safe top speed.
 pub const LOW_FLIGHT_M: f64 = 30_000.0;
+/// Up to here the land itself is drawn; higher, the planet as a globe.
+pub const SKY_M: f64 = 3_000.0;
 pub const LOW_FLIGHT_SPEED: f64 = 340.0;
 /// Ship: above this altitude only a held climb keeps gaining height.
 pub const ATMOSPHERE_GATE_M: f64 = 40_000.0;

@@ -428,7 +428,7 @@ impl Game {
         let t = transfer.progress();
         self.ship = transfer.position_at(t);
         self.astronaut = self.ship;
-        self.orbit_view = self.altitude() > 120.0;
+        self.orbit_view = self.altitude() > crate::game::SKY_M;
         if t < 1.0 {
             self.transfer = Some(transfer);
         } else if transfer.landing {

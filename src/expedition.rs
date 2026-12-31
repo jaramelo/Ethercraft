@@ -126,6 +126,9 @@ pub fn sheet(planet: &Planet, inv: &Inventory, visited: bool, ruin_read: bool) -
     if crate::universe::formation::is_flesh_world(planet.seed) {
         reasons.push("mundo de carne: tecido e osso que não existem noutro lugar");
     }
+    if crate::universe::planet_class::class_of(planet.seed).biomes.contains(&fabrication::ELECTRUM_RIDGE) {
+        reasons.push("cristas de electrum: o caminho curto da Refinaria para irídio, ósmio e ródio");
+    }
     if !visited {
         reasons.push("mundo ainda não pisado");
     }
@@ -138,6 +141,46 @@ mod tests {
 
     fn worlds() -> impl Iterator<Item = Planet> {
         (0..60u64).map(|s| Planet::generate(crate::core::seed::mix64(s), 0))
+    }
+
+    /// The table of `docs/audits/classes_e_recursos.md`: worlds as players meet them.
+    #[test]
+    #[ignore = "report, not a check"]
+    fn class_table() {
+        use crate::universe::{ecology, planet_class, star_system::StarSystem};
+        let mut classes: std::collections::BTreeMap<u8, Vec<Planet>> = Default::default();
+        for s in 0..700u64 {
+            for p in StarSystem::generate_version(crate::core::seed::mix64(s ^ 0xC1A5), 21, s % 3 == 0).planets {
+                classes.entry(p.class().id).or_default().push(p);
+            }
+        }
+        for (id, worlds) in &classes {
+            let n = worlds.len();
+            let hazards: Vec<[u8; 5]> = worlds.iter().map(crate::simulation::environment::planet_hazards).collect();
+            let named: Vec<String> = (0..5)
+                .filter_map(|k| {
+                    let (lo, hi) = (hazards.iter().map(|h| h[k]).min()?, hazards.iter().map(|h| h[k]).max()?);
+                    (hi > 0).then(|| if lo == hi { format!("{} {hi}", equipment::HAZARDS[k]) } else { format!("{} {lo} a {hi}", equipment::HAZARDS[k]) })
+                })
+                .collect();
+            let mut goods: std::collections::BTreeMap<String, usize> = Default::default();
+            for p in worlds.iter().take(40) {
+                for (e, ..) in rich(p.seed) {
+                    *goods.entry(e).or_default() += 1;
+                }
+            }
+            let mut goods: Vec<_> = goods.into_iter().filter(|g| g.1 * 3 >= n.min(40)).collect();
+            goods.sort_by_key(|g| std::cmp::Reverse(g.1));
+            let sea = planet_class::sea_of(*id).map_or("", |(liquid, _)| crate::universe::liquid::get(liquid).map_or("", |l| l.name));
+            println!(
+                "| {id} | {} | {n} | {} | {} | {sea} | {:.0}% |",
+                worlds[0].class().name,
+                if named.is_empty() { "nenhum".into() } else { named.join(", ") },
+                if goods.is_empty() { "o comum".into() } else { goods.iter().map(|g| g.0.clone()).collect::<Vec<_>>().join(", ") },
+                100.0 * worlds.iter().filter(|p| ecology::biosphere(p.seed)).count() as f64 / n as f64,
+            );
+        }
+        println!("{} classes in play", classes.len());
     }
 
     #[test]

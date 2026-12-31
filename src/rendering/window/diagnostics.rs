@@ -135,7 +135,7 @@ impl Diagnostics {
                     }
                     "hud" => {}
                     // The flight panel, held in the air (see below).
-                    "voo" => game.mode = Mode::Ship,
+                    voo if voo.starts_with("voo") => game.mode = Mode::Ship,
                     "craft" => {
                         game.inventory.set_creative(false);
                         game.inventory_open = true;
@@ -156,8 +156,8 @@ impl Diagnostics {
                     }
                 }
             }
-            if self.ui_shot_done && shot == "voo" && game.mode == Mode::Ship && game.altitude() < 70.0 {
-                game.ship += game.ship.normalize() * 0.6;
+            if self.ui_shot_done && shot.starts_with("voo") && game.mode == Mode::Ship && game.altitude() < shot[3..].parse().unwrap_or(70.0) {
+                game.ship += game.ship.normalize() * 2.0_f64.max(shot[3..].parse().unwrap_or(0.0) * 0.02);
                 game.ship_velocity = game.forward_direction() * 14.0;
             }
             // Optional: hover above the nearest v9 prismatic hot spring.

@@ -494,7 +494,7 @@ pub fn apply_location(game: &mut Game, save: &MothershipSave) {
     game.yaw = p.yaw;
     game.pitch = p.pitch;
     game.transfer = p.transfer.clone();
-    game.orbit_view = game.mode == crate::game::Mode::Ship && game.altitude() > 120.0;
+    game.orbit_view = game.mode == crate::game::Mode::Ship && game.altitude() > crate::game::SKY_M;
     game.ensure_mothership_orbit();
 }
 
