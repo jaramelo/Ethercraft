@@ -1128,7 +1128,9 @@ pub fn run(
                 let drawn_ship = crate::core::clock::blend(previous_ship, sim_ship, alpha);
                 game.astronaut = drawn_astronaut;
                 game.ship = drawn_ship;
+                let mobs = game.mobs_between(alpha);
                 let frame = if drawable { viewport.frame(&mut game, app_state, fps) } else { Ok(()) };
+                game.mobs_back(&mobs);
                 // Restore unless the frame itself deliberately moved them.
                 if game.astronaut == drawn_astronaut { game.astronaut = sim_astronaut; }
                 if game.ship == drawn_ship { game.ship = sim_ship; }

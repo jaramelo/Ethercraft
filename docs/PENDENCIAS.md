@@ -18,8 +18,7 @@ O texto abaixo é de 21/11 e parte dele já foi resolvida. Conferido no código:
   Radmin VPN ([MULTIPLAYER_RADMIN.md](MULTIPLAYER_RADMIN.md)), guia de espécies em
   português (mostrava os nomes internos em inglês), e doenças de plantas que já
   existiam no mundo agora chegam a quem entra depois.
-- **Continua pendente:** interpolar animais e inimigos entre os passos de 60 Hz;
-  peças encaixáveis para estruturas; restaurar edições de blocos junto com os
+- **Continua pendente:** peças encaixáveis para estruturas; restaurar edições de blocos junto com os
   backups; a lista das 425 maravilhas que faltam; dividir `run()` e `frame()`.
 
 ---
@@ -225,6 +224,8 @@ espeleotemas e ruínas enterradas (só v7). Pendências:
 O que ficou faltando nos itens que entreguei hoje:
 
 ### 4.1 Tick fixo
+- **Resolvido em 31/12/2026:** animais (`Motion::lag`), inimigos e criaturas
+  exóticas (`mobs_between`) são desenhados entre dois passos. Texto antigo:
 - **Só o astronauta e a SSTO são interpolados.** Inimigos, animais e a
   nave-mãe andam em passos de 60 Hz, o que pode tremer um pouco em monitores
   de 144 Hz.

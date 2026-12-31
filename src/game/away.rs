@@ -174,6 +174,32 @@ mod tests {
     }
 
     #[test]
+    fn hunters_are_drawn_between_two_steps_and_end_where_they_are() {
+        let mut g = game();
+        let mut stream = ChunkStreamer::new(1, g.planet.seed, g.planet.radius_m, None);
+        let at = g.astronaut + g.directions().0 * 6.0;
+        g.enemies.spawn(crate::simulation::enemies::EnemyKind::Wolf, at);
+        g.advance(1, &mut stream);
+        let n = g.enemies.items.len() - 1;
+        let here = g.enemies.items[n].position;
+        // As if the last step had taken it half a metre.
+        let before = here - g.right_direction() * 0.5;
+        g.mobs_before[n] = before;
+        let real = g.mobs_between(0.25);
+        assert!(g.enemies.items[n].position.distance(before) - 0.125 < 1e-6);
+        assert!((g.enemies.items[n].position.distance(here) - 0.375).abs() < 1e-6);
+        g.mobs_back(&real);
+        assert_eq!(g.enemies.items[n].position, here);
+        // A blink away is not smeared, and a list that changed is left alone.
+        g.mobs_before[n] = here + g.right_direction() * 20.0;
+        g.mobs_between(0.5);
+        assert_eq!(g.enemies.items[n].position, here);
+        g.mobs_before.push(here);
+        g.mobs_between(0.5);
+        assert_eq!(g.enemies.items[n].position, here);
+    }
+
+    #[test]
     fn the_world_runs_without_a_window() {
         let mut g = game();
         let mut stream = ChunkStreamer::new(1, g.planet.seed, g.planet.radius_m, None);

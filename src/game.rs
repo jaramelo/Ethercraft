@@ -338,6 +338,8 @@ pub struct Game {
     /// dropped items would have despawned.
     pub death_site: Option<(u64, DVec3, f64)>,
     goal_clock: (f64, u64),
+    /// Hunters, then exotic creatures, before the last step.
+    mobs_before: Vec<DVec3>,
     /// Large store aboard the mothership (see `depot.rs`).
     pub depot: crate::depot::Depot,
     pub hud_hidden: bool,
@@ -603,6 +605,7 @@ impl Game {
             hurt_flash: 0.0,
             death_site: None,
             goal_clock: (0.0, 0),
+            mobs_before: Vec::new(),
             depot: Default::default(),
             hud_hidden: false,
             debug_overlay: false,
