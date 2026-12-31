@@ -29,6 +29,24 @@ pub(super) fn temper(a: &crate::simulation::biosphere::Animal) -> Temper {
 }
 
 impl Game {
+    /// `/tp fundo`: under the surface of the nearest water deep enough for
+    /// giants (creative and playtests, like the other `/tp`).
+    pub fn visit_deep(&mut self) -> String {
+        let radius = self.planet.radius_m;
+        let up = self.astronaut.normalize();
+        let (east, north) = crate::universe::v10::frame(up);
+        let found = (1..6000).find_map(|i| {
+            let (r, turn) = (f64::from(i).powi(2) * 0.05 + f64::from(i) * 20.0, f64::from(i) * 2.399_963);
+            let there = (up * radius + (east * turn.cos() + north * turn.sin()) * r.min(radius * 2.0)).normalize();
+            let column = self.generator.column(to_core(there), radius);
+            column.liquid().filter(|(id, level)| *id == 270 && level - column.ground() >= leviathan::ELDER_DEPTH_M).map(|l| there * (l.1 - 3.0))
+        });
+        let Some(at) = found else { return "Nenhuma água funda por perto neste mundo.".into() };
+        self.astronaut = at;
+        self.foot_velocity = DVec3::ZERO;
+        "Teleportado para água funda. Olhe em volta e ouça.".into()
+    }
+
     pub(super) fn tick_deep(&mut self, dt: f64) {
         self.deep = Deep::default();
         // The longer the body, the lower the voice.

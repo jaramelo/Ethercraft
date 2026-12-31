@@ -6,6 +6,9 @@ use crate::core::seed::{mix64, unit_float};
 
 /// Swimmers from this length on think with this module.
 pub const GIANT_M: f64 = 4.5;
+/// Water this deep holds elders, and how much longer they are.
+pub const ELDER_DEPTH_M: f64 = 24.0;
+pub const ELDER: f64 = 1.8;
 /// How far a giant minds a swimmer.
 pub const SENSE_M: f64 = 42.0;
 /// The ring it swims while making up its mind.
@@ -186,6 +189,27 @@ impl Mind {
         (go, pace, sign)
     }
 
+    /// The stage as one byte, for the other players.
+    pub fn code(&self) -> u8 {
+        self.stage as u8
+    }
+
+    /// Takes the stage told by the machine that runs this giant.
+    pub fn watch(&mut self, code: u8) -> Option<Sign> {
+        let stage = [Stage::Roam, Stage::Notice, Stage::Circle, Stage::Warn, Stage::Charge, Stage::Leave][usize::from(code.min(5))];
+        if stage == self.stage {
+            return None;
+        }
+        self.go(stage);
+        match stage {
+            Stage::Notice => Some(Sign::Look),
+            Stage::Warn => Some(Sign::Warning),
+            Stage::Charge => Some(Sign::Rush),
+            Stage::Leave => Some(Sign::Retreat),
+            _ => None,
+        }
+    }
+
     fn lose_interest(&mut self) {
         self.peace = 30.0;
         self.go(Stage::Leave);
@@ -247,6 +271,18 @@ mod tests {
             }
         }
         assert!((1..=2).contains(&bites), "{bites} bites in a minute");
+    }
+
+    #[test]
+    fn another_machine_tells_the_same_story() {
+        let (mut mine, mut theirs) = (Mind::default(), Mind::default());
+        let (mut here, mut there) = (Vec::new(), Vec::new());
+        for _ in 0..600 {
+            here.extend(mine.think(Temper::Guard, NEAR, 0.05).2.filter(|s| *s != Sign::Voice));
+            there.extend(theirs.watch(mine.code()));
+            assert_eq!(mine.stage, theirs.stage);
+        }
+        assert!(here.contains(&Sign::Rush) && here == there, "{here:?} {there:?}");
     }
 
     #[test]

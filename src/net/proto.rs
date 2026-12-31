@@ -152,7 +152,7 @@ pub enum MobId {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Mob {
     Enemy { uid: u64, kind: EnemyKind, at: DVec3, health: f64, windup: f32, flash: f32, phase: u8, trial: bool },
-    Animal { id: u64, biome: u16, species: u64, home: DVec3, at: DVec3, heading: f64, hurt: f32, dying: f32, strike: f32, resting: f32 },
+    Animal { id: u64, biome: u16, species: u64, home: DVec3, at: DVec3, heading: f64, hurt: f32, dying: f32, strike: f32, resting: f32, mind: u8 },
     Creature { key: u64, id: u16, at: DVec3, heading: DVec3, size: f64, health: f64, state: u8, clock: f64, flash: f32, aim: DVec3, tilt: (f64, f64) },
     Villager { id: u64, at: DVec3, heading: f64 },
 }

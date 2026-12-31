@@ -1150,7 +1150,12 @@ pub fn discover(planet: &Planet, center: Site, when: When, thinned: &Thinned, te
                             && depth >= 11.0
                             && (hash >> 14) % 4 == 0;
                         let species = if is_lev {
-                            species::leviathan(planet.seed, biome, ((hash >> 8) % 4) as u8)
+                            let mut giant = species::leviathan(planet.seed, biome, ((hash >> 8) % 4) as u8);
+                            // One in three of the deepest waters is an elder.
+                            if depth >= leviathan::ELDER_DEPTH_M && (hash >> 20) % 3 == 0 {
+                                giant.size_m *= leviathan::ELDER;
+                            }
+                            giant
                         } else {
                             species::aquatic(planet.seed, biome, ((hash >> 8) % u64::from(crate::universe::wildlife::sea_niches(planet.seed))) as u8)
                         };

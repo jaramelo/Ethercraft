@@ -134,6 +134,13 @@ impl Diagnostics {
                         *app_state = AppState::Paused;
                     }
                     "hud" => {}
+                    // The flight panel, held in the air (see below).
+                    "voo" => game.mode = Mode::Ship,
+                    "craft" => {
+                        game.inventory.set_creative(false);
+                        game.inventory_open = true;
+                        viewport.hud_ui.select_tab("craft");
+                    }
                     "dossie" => {
                         game.progress.phyla = (0..216).step_by(7).collect();
                         game.journal_open = true;
@@ -148,6 +155,10 @@ impl Diagnostics {
                         viewport.hud_ui.select_tab(tab);
                     }
                 }
+            }
+            if self.ui_shot_done && shot == "voo" && game.mode == Mode::Ship && game.altitude() < 70.0 {
+                game.ship += game.ship.normalize() * 0.6;
+                game.ship_velocity = game.forward_direction() * 14.0;
             }
             // Optional: hover above the nearest v9 prismatic hot spring.
             if self.ui_shot_done {

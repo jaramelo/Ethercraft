@@ -1120,7 +1120,13 @@ impl Viewport {
             );
         }
         // Gameplay HUD: dock prompt when the small ship is in vacuum orbit.
+        // Behind the navigation panel it would only cover the text, except
+        // when the suit is in trouble.
+        let reading_map = (game.navigation.panel_open() || self.ui.scanner_open())
+            && game.health > 50.0
+            && !(game.inventory_open || game.chat.open || game.journal_open || game.controls_open);
         if app_state == AppState::Playing
+            && !reading_map
             && (!game.hud_hidden || game.inventory_open || game.chat.open)
         {
             self.hud_ui.render(

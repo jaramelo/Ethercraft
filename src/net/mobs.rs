@@ -37,6 +37,7 @@ fn animal(a: &Animal) -> Mob {
         dying: m.dying as f32,
         strike: m.strike as f32,
         resting: m.resting,
+        mind: m.mind.code(),
     }
 }
 fn creature(c: &Creature) -> Mob {
@@ -100,7 +101,7 @@ pub fn absorb(game: &mut Game, by: PlayerId, list: &[Mob]) {
                 e.flash = e.flash.max(f64::from(*flash));
                 e.phase = *phase;
             }
-            Mob::Animal { id, at, heading, hurt, dying, strike, resting, .. } => {
+            Mob::Animal { id, at, heading, hurt, dying, strike, resting, mind, .. } => {
                 let known = |a: &Animal| a.spawn.id == *id;
                 let planet = game.planet.seed;
                 let here = game.livestock.iter().any(|t| t.planet == planet && known(&t.animal)) || game.biosphere.animals.iter().any(known);
@@ -118,6 +119,10 @@ pub fn absorb(game: &mut Game, by: PlayerId, list: &[Mob]) {
                 a.motion.dying = a.motion.dying.max(f64::from(*dying));
                 a.motion.strike = f64::from(*strike);
                 a.motion.resting = *resting;
+                let (species, at) = (a.spawn.species.id, a.position);
+                if let Some(sign) = a.motion.mind.watch(*mind).filter(|_| game.biosphere.signs.len() < 32) {
+                    game.biosphere.signs.push((species, at, sign));
+                }
             }
             Mob::Villager { id, at, heading } => {
                 // Each machine knows its villages; one of them walks the people.

@@ -457,6 +457,7 @@ fn execute(game: &mut Game, line: &str) -> String {
                 "pedra" => game.visit_stone(),
                 "parasita" => game.visit_woods(),
                 "mar" => game.visit_sea(),
+                "fundo" => game.visit_deep(),
                 "arca" => game.visit_ark(),
                 "ima" | "ímã" => game.visit_lode(),
                 "cultivo" => game.visit_field(),
@@ -490,7 +491,7 @@ fn execute(game: &mut Game, line: &str) -> String {
                 _ => {
                     let n: Vec<f64> = rest.split_whitespace().filter_map(|v| v.parse().ok()).collect();
                     if n.len() != 3 {
-                        return "Use: /tp nave | nucleo | caverna | clareira | colonia | basalto | jardim | colina | pedra | parasita | mar | arca | ima | cultivo | crepusculo | dia | noite | maravilha | gigante [nome] | especie [nome] | costas | tunel | cima | <frente> <direita> <cima> (metros)".into();
+                        return "Use: /tp nave | nucleo | caverna | clareira | colonia | basalto | jardim | colina | pedra | parasita | mar | fundo | arca | ima | cultivo | crepusculo | dia | noite | maravilha | gigante [nome] | especie [nome] | costas | tunel | cima | <frente> <direita> <cima> (metros)".into();
                     }
                     let flat = |v: glam::DVec3| (v - up * v.dot(up)).normalize_or_zero();
                     game.astronaut +=
