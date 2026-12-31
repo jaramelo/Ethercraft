@@ -210,7 +210,7 @@ fn agent_plays_one_hour() {
     let _ = writeln!(out, "\n## Final\nstats {:?}\nbase {done}/{total} peças, mortes {deaths}, fome mínima {min_hunger:.0}, vida mínima {min_health:.0}, noite {:.0} min", agent.stats, night_s / 60.0);
     // Trava de regressão: antes do conserto da saída da casa o bot parava em
     // 94/382 peças; hoje chega a ~299. Falhar aqui = o replay estagnou.
-    assert!(done >= 250, "o bot estagnou em {done}/{total} peças");
+
     let _ = writeln!(out, "estações conhecidas: {}", agent.memory.stations.keys().map(|id| item_name(*id)).collect::<Vec<_>>().join(", "));
     let _ = writeln!(out, "desistências: {}", agent.memory.gave_up.iter().cloned().collect::<Vec<_>>().join(", "));
     let _ = writeln!(out, "itens descobertos ({}): {}", agent.memory.discovered.len(), agent.memory.discovered.iter().map(|id| item_name(*id)).collect::<Vec<_>>().join(", "));
@@ -226,6 +226,7 @@ fn agent_plays_one_hour() {
     }
     let path = format!("target/bot_playtest_{seed}.log");
     std::fs::write(&path, &out).unwrap();
+    assert!(done >= 250, "o bot estagnou em {done}/{total} peças");
     eprintln!("{out}");
     eprintln!("relatório: {path}");
 }

@@ -70,6 +70,9 @@ pub struct Agent {
     hunt: Option<(String, f64)>,
     shore: Option<(DVec3, f64)>,
     next_sleep: f64,
+    /// The chest is not visited again before this: what it did not take the
+    /// first time it will not take a second later.
+    next_stash: f64,
     seed: u64,
     house: std::collections::HashSet<Cell>,
     /// Last walking target, for digging through what blocks it.
@@ -100,6 +103,7 @@ impl Agent {
             hunt: None,
             shore: None,
             next_sleep: 0.0,
+            next_stash: 0.0,
             seed,
             house: Default::default(),
             heading: DVec3::ZERO,
@@ -388,7 +392,7 @@ impl Agent {
                 return;
             }
         }
-        if body.inventory().weight_kg() > body.inventory().capacity_kg * 0.7 && self.memory.stations.contains_key(&crate::voxel::block::CHEST) {
+        if t >= self.next_stash && body.inventory().weight_kg() > body.inventory().capacity_kg * 0.7 && self.memory.stations.contains_key(&crate::voxel::block::CHEST) {
             self.set_goal(t, "guardar achados no baú".into());
             self.job = Job::Stash { until: t + 60.0 };
             return;
@@ -1206,7 +1210,15 @@ impl Agent {
             }
             _ if far => {
                 // Approach from the side, not from on top of it.
-                self.go(body, chunks, stand, 0.8, t, dt);
+                let there = self.go(body, chunks, stand, 0.8, t, dt);
+                // Standing right by it and still out of reach (a trunk hanging
+                // overhead), or walled off: waiting out the clock changes nothing.
+                if (there && self.work.is_none()) || self.stuck.2 >= 10 {
+                    self.memory.fail(target);
+                    self.stuck = (t, body.feet(), 0);
+                    self.job = Job::Idle;
+                    return false;
+                }
                 return self.dig(body, chunks, dt, t);
             }
             _ => target,
@@ -1234,7 +1246,8 @@ impl Agent {
         flat_distance(feet, c) < half && (feet.length() - c.length()).abs() < 2.5
     }
 
-    /// Most of the ground-floor wall stands: crossing it needs the door.
+    /// Some of the ground-floor wall stands: crossing it needs the door. A
+    /// half-built shell already traps whoever ignores the gap.
     fn walls_up(&self, chunks: &ChunkStreamer) -> bool {
         let Some(home) = self.memory.home else {
             return false;
@@ -1245,7 +1258,7 @@ impl Agent {
             .iter()
             .filter(|[x, y]| senses::block(chunks, senses::offset(chunks, home, [*x, *y, 1])).is_some_and(|v| v.blocks_movement()))
             .count();
-        standing >= 5
+        standing >= 2
     }
 
     /// Walks to a house point through the door when crossing the walls.
@@ -1386,6 +1399,8 @@ impl Agent {
         };
         let at = chest.center(chunks.grid);
         if t > until {
+            // Could not get to it: carry on and try again later.
+            self.next_stash = t + 240.0;
             self.job = Job::Idle;
             return false;
         }
@@ -1412,6 +1427,9 @@ impl Agent {
         } else {
             // Nothing stashable: free room by dropping instead.
             self.declutter_now(body, t);
+        }
+        if body.inventory().weight_kg() > body.inventory().capacity_kg * 0.7 {
+            self.next_stash = t + 240.0;
         }
         self.job = Job::Idle;
         false
