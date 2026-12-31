@@ -53,6 +53,7 @@ pub struct HudUi {
     /// Recipe-book focus: (item, true = "para que serve", false = "como fazer").
     recipe_focus: Option<(u16, bool)>,
     chain: super::crafting_ui::ChainView,
+    goal: super::crafting_ui::ChainView,
     move_from: Option<usize>,
     inventory_tab: InventoryTab,
     depot_message: String,
@@ -786,6 +787,7 @@ impl HudUi {
             only_craftable: false,
             recipe_focus: None,
             chain: Default::default(),
+            goal: Default::default(),
             move_from: None,
             inventory_tab: InventoryTab::Pack,
             depot_message: String::new(),
@@ -2289,7 +2291,7 @@ impl HudUi {
                 compass(ctx, game);
             }
             if !game.inventory_open && !game.hud_hidden && game.transfer.is_none() {
-                objective_line(ctx, game, if ship_box { 96.0 } else { 14.0 });
+                objective_line(ctx, game, &mut self.goal, if ship_box { 96.0 } else { 14.0 });
             }
             if let Some(text) = game.deck_prompt().filter(|_| !game.journal_open && !game.inventory_open && !game.navigation.panel_open() && game.transfer.is_none()) {
                 egui::Area::new(egui::Id::new("deck_prompt"))
@@ -2782,14 +2784,16 @@ fn inventory_width(ctx: &egui::Context) -> f32 {
 
 /// The current objective in one short line, top left. It stays for new
 /// players; later it shows when it changes, and J brings it back.
-fn objective_line(ctx: &egui::Context, game: &Game, y: f32) {
+fn objective_line(ctx: &egui::Context, game: &Game, chain: &mut super::crafting_ui::ChainView, y: f32) {
     let text = game.short_objective();
-    if text.is_empty() {
+    // What the player pinned speaks louder than the campaign, and stays.
+    let goal = game.progress.goal.filter(|_| game.mode != Mode::Ship);
+    if text.is_empty() && goal.is_none() {
         return;
     }
     let text = game.keymap.prompt(&text);
     let recalled = game.vesper.current.as_ref().is_some_and(|l| l.key == "step");
-    if !(news(ctx, "objective", &text, 14.0) || recalled || game.full_hud || game.hud_stage() < 2) {
+    if goal.is_none() && !(news(ctx, "objective", &text, 14.0) || recalled || game.full_hud || game.hud_stage() < 2) {
         return;
     }
     egui::Area::new(egui::Id::new("objective_line"))
@@ -2803,6 +2807,10 @@ fn objective_line(ctx: &egui::Context, game: &Game, y: f32) {
                 .inner_margin(egui::Margin::symmetric(10.0, 6.0))
                 .show(ui, |ui| {
                     ui.set_max_width(330.0);
+                    if let Some(goal) = goal {
+                        chain.goal_line(ui, game, goal.id);
+                        return;
+                    }
                     ui.label(egui::RichText::new("OBJETIVO").small().strong().color(AMBER));
                     ui.label(egui::RichText::new(text.as_ref()).color(egui::Color32::from_rgb(225, 235, 240)));
                     // The craft that finishes the step is already possible.

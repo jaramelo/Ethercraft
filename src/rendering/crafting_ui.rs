@@ -2,7 +2,7 @@
 //! the raw material comes from on the planet under the player's feet.
 use crate::{
     game::Game,
-    production::{self, Step, Via},
+    production::{Step, Via},
 };
 use egui::{Color32, RichText};
 
@@ -13,23 +13,36 @@ pub struct ChainView {
     steps: Vec<Step>,
 }
 
-/// Cheap mark of what the backpack holds.
-fn contents(inventory: &crate::inventory::Inventory) -> u64 {
-    inventory.slots.iter().fold(0, |h, s| crate::core::seed::mix64(h ^ (u64::from(s.id) << 32 | u64::from(s.count))))
-}
-
 impl ChainView {
-    /// Shows how to get `id`; returns an item whose own recipe was asked for.
-    pub fn show(&mut self, ui: &mut egui::Ui, game: &Game, id: u16, tier: u8) -> Option<u16> {
-        let planet = game.planet.seed;
-        let key = (id, tier, planet, contents(&game.inventory));
+    fn refresh(&mut self, game: &Game, id: u16, tier: u8) {
+        let key = (id, tier, game.planet.seed, crate::game::goal::contents(&game.inventory));
         if self.key != Some(key) {
             self.key = Some(key);
-            let here = |raw: u16| {
-                let general = production::source(raw)?;
-                Some(crate::fabrication::element_of(raw).map_or(general, |z| production::element_hint(z, planet)))
-            };
-            self.steps = production::chain(id, 1, &game.inventory, tier, &here);
+            self.steps = game.chain_here(id, tier);
+        }
+    }
+
+    /// The pinned goal in one block: what it is, how far, and what to do now.
+    pub fn goal_line(&mut self, ui: &mut egui::Ui, game: &Game, id: u16) {
+        self.refresh(game, id, game.crafting_tier());
+        let name = crate::items::definition(id).map_or_else(|| format!("#{id}"), |d| d.name);
+        let done = self.steps.iter().skip(1).filter(|s| s.have >= s.want).count();
+        let of = self.steps.len().saturating_sub(1);
+        ui.label(RichText::new(if of > 0 { format!("★ META · {name} · {done}/{of}") } else { format!("★ META · {name}") }).small().strong().color(super::hud_ui::AMBER));
+        if let Some(step) = crate::game::goal::next_step(&self.steps) {
+            ui.label(RichText::new(crate::game::goal::advice(step)).color(Color32::from_rgb(225, 235, 240)));
+        }
+    }
+
+    /// Shows how to get `id`; returns an item whose own recipe was asked for.
+    pub fn show(&mut self, ui: &mut egui::Ui, game: &mut Game, id: u16, tier: u8) -> Option<u16> {
+        self.refresh(game, id, tier);
+        if !matches!(self.steps.first().map(|s| &s.via), None | Some(Via::Unknown)) {
+            let pinned = game.progress.goal.is_some_and(|g| g.id == id);
+            let (text, tip) = if pinned { ("× Soltar meta", "A tela deixa de mostrar o próximo passo") } else { ("★ Fixar como meta", "A tela passa a mostrar o próximo passo até o item ficar pronto") };
+            if ui.button(text).on_hover_text(tip).clicked() {
+                game.toggle_goal(id);
+            }
         }
         if self.steps.len() < 2 && !matches!(self.steps.first().map(|s| &s.via), Some(Via::Gather(_) | Via::Unknown)) {
             return None;

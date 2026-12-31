@@ -160,6 +160,9 @@ pub struct Progress {
     /// Giants of the sea met so far (see `game::deep`).
     #[serde(default)]
     pub giants: Vec<Giant>,
+    /// The recipe the player pinned (see `game::goal`).
+    #[serde(default)]
+    pub goal: Option<crate::game::goal::Goal>,
     /// Hunted regions, felled trees and the chronicle (see `ecomemory`).
     #[serde(default)]
     pub memory: crate::ecomemory::Memory,

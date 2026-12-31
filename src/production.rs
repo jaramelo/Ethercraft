@@ -195,6 +195,23 @@ pub fn source(id: u16) -> Option<String> {
     gathered(id).map(str::to_owned)
 }
 
+/// The block to look for when `id` comes out of the ground.
+pub fn rock_of(id: u16, planet: u64) -> Option<u16> {
+    use crate::voxel::block as b;
+    if let Some(z) = fabrication::element_of(id) {
+        return best_rocks(z, Some(planet)).first().map(|r| r.0);
+    }
+    match id {
+        tools::COAL_LUMP => Some(b::COAL_ORE),
+        tools::COPPER_LUMP => Some(b::COPPER_ORE),
+        tools::TIN_LUMP => Some(b::TIN_ORE),
+        tools::GOLD_LUMP => Some(b::GOLD_ORE),
+        tools::IRON_LUMP => Some(20),
+        tools::CRYSTAL => Some(b::CRYSTAL_ORE),
+        _ => crate::rendering::rock_blocks::all_ids().any(|r| r == id).then_some(id),
+    }
+}
+
 /// Rocks that yield an element, the richest first: (block, share of what is
 /// drawn). With a planet, its own chemistry; without, an ordinary one's.
 pub fn best_rocks(z: u8, planet: Option<u64>) -> Vec<(u16, f64)> {

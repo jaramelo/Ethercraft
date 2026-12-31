@@ -22,6 +22,7 @@ mod combat;
 mod digging;
 pub mod demiurge;
 mod deep;
+pub mod goal;
 mod dome;
 mod genetics;
 pub mod herd;
@@ -336,6 +337,7 @@ pub struct Game {
     /// `environment.time_s` at death). Cleared on reaching it or when the
     /// dropped items would have despawned.
     pub death_site: Option<(u64, DVec3, f64)>,
+    goal_clock: (f64, u64),
     /// Large store aboard the mothership (see `depot.rs`).
     pub depot: crate::depot::Depot,
     pub hud_hidden: bool,
@@ -600,6 +602,7 @@ impl Game {
             last_health: 100.0,
             hurt_flash: 0.0,
             death_site: None,
+            goal_clock: (0.0, 0),
             depot: Default::default(),
             hud_hidden: false,
             debug_overlay: false,
@@ -1785,6 +1788,7 @@ impl Game {
             }
         }
         self.tick_deep(dt);
+        self.tick_goal(dt);
         let raw_bites = std::mem::take(&mut self.biosphere.bites);
         let bites = raw_bites * self.armor_factor() * self.guard_damage_factor();
         if raw_bites > 0.0 && self.is_parrying() {

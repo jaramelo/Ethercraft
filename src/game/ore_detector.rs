@@ -5,7 +5,20 @@ use super::Game;
 use crate::voxel::{chunk::CHUNK_SIZE, streamer::ChunkStreamer};
 use glam::DVec3;
 
-pub const TARGETS: [(u16, &str); 4] = [(20, "Ferro"), (crate::voxel::block::COPPER_ORE, "Cobre"), (crate::voxel::block::TIN_ORE, "Estanho"), (crate::voxel::block::COAL_ORE, "Carvão")];
+/// Ores that the sweep knows by name. A pinned goal adds the rock it needs.
+pub const TARGETS: [(u16, &str); 11] = [
+    (20, "Ferro"),
+    (crate::voxel::block::COPPER_ORE, "Cobre"),
+    (crate::voxel::block::TIN_ORE, "Estanho"),
+    (crate::voxel::block::COAL_ORE, "Carvão"),
+    (crate::voxel::block::GOLD_ORE, "Ouro"),
+    (crate::voxel::block::CRYSTAL_ORE, "Cristal"),
+    (292, "Enxofre"),
+    (296, "Fluorita"),
+    (297, "Bismuto"),
+    (298, "Urânio"),
+    (299, "Nódulos"),
+];
 const COOLDOWN_S: f64 = 5.0;
 const BATTERY_COST: f64 = 2.0;
 /// How long the arrow keeps pointing after a sweep.
@@ -18,6 +31,8 @@ const BLUR: f64 = 0.3;
 #[derive(Clone, Debug, Default)]
 pub struct OreDetector {
     pub target: usize,
+    /// Rock that the pinned goal is waiting for, if the ground gives it.
+    pub goal_rock: Option<u16>,
     cooldown: f64,
     pending: bool,
     /// Nearest vein found: (cell centre, ore id, seconds since the sweep).
@@ -30,6 +45,27 @@ pub struct OreDetector {
     pub layer: Option<u16>,
 }
 
+impl OreDetector {
+    /// Block looked for and its name.
+    pub fn aim(&self) -> (u16, String) {
+        match (TARGETS.get(self.target), self.goal_rock) {
+            (Some((id, name)), _) => (*id, (*name).to_owned()),
+            (None, Some(id)) => (id, format!("Meta: {}", crate::items::definition(id).map_or_else(String::new, |d| d.name))),
+            (None, None) => (TARGETS[0].0, TARGETS[0].1.to_owned()),
+        }
+    }
+
+    /// The pinned goal changed what it needs from the ground.
+    pub fn follow_goal(&mut self, rock: Option<u16>, pinned_now: bool) {
+        self.goal_rock = rock;
+        if rock.is_none() && self.target >= TARGETS.len() {
+            self.target = 0;
+        } else if pinned_now && rock.is_some() {
+            self.target = TARGETS.iter().position(|t| Some(t.0) == rock).unwrap_or(TARGETS.len());
+        }
+    }
+}
+
 impl Game {
     /// Sweep radius grows with the surveyed biomes, like the suit scanner.
     pub fn ore_detector_radius(&self) -> f64 {
@@ -40,7 +76,8 @@ impl Game {
     pub fn use_ore_detector(&mut self) -> bool {
         if self.crouched {
             let d = &mut self.ore_detector;
-            d.target = (d.target + 1) % TARGETS.len();
+            // The goal's rock, when there is one, comes after the named ores.
+            d.target = (d.target + 1) % (TARGETS.len() + usize::from(d.goal_rock.is_some()));
             d.ping = None;
             d.empty = false;
             self.sounds.push(crate::audio::Sfx::Click);
@@ -75,7 +112,7 @@ impl Game {
         if !std::mem::take(&mut d.pending) {
             return;
         }
-        let ore = TARGETS[d.target].0;
+        let ore = d.aim().0;
         let found = nearest_ore(chunks, self.astronaut, self.ore_detector_radius(), |v| v.id == ore);
         let me = self.astronaut;
         let d = &mut self.ore_detector;
@@ -89,7 +126,7 @@ impl Game {
     /// distance and depth. None when there is nothing to show.
     pub fn ore_detector_hint(&self) -> Option<String> {
         let holding = self.inventory.slots[self.inventory.selected].id == crate::tools::ORE_DETECTOR;
-        let name = TARGETS[self.ore_detector.target].1;
+        let name = self.ore_detector.aim().1;
         let Some((at, ore, _)) = self.ore_detector.ping else {
             return holding.then(|| {
                 if self.ore_detector.empty {
