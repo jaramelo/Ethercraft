@@ -17,7 +17,9 @@ pub fn dot(painter: &egui::Painter, at: egui::Pos2, mark: &Mark) {
     painter.text(at, egui::Align2::CENTER_CENTER, mark.n.to_string(), egui::FontId::proportional(11.0), color(mark.kind));
 }
 
-pub fn list(ui: &mut egui::Ui, game: &mut Game) {
+/// True when a way was just found and the map should frame it.
+pub fn list(ui: &mut egui::Ui, game: &mut Game) -> bool {
+    let mut found = false;
     let marks = game.marks();
     egui::CollapsingHeader::new(format!("Meus marcadores ({}/{MAX_WAYPOINTS})", marks.len())).id_source("my_marks").default_open(!marks.is_empty()).show(ui, |ui| {
         if marks.is_empty() {
@@ -74,6 +76,7 @@ pub fn list(ui: &mut egui::Ui, game: &mut Game) {
                 game.route = None;
                 ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("route_refused"), why));
             } else {
+                found = true;
                 ui.ctx().data_mut(|d| d.remove::<String>(egui::Id::new("route_refused")));
             }
         }
@@ -88,6 +91,7 @@ pub fn list(ui: &mut egui::Ui, game: &mut Game) {
         ui.colored_label(super::hud_ui::AMBER, why);
     }
     ways(ui, game);
+    found
 }
 
 /// The ways found to a mark, side by side, for the player to choose.

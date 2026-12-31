@@ -136,6 +136,22 @@ impl Diagnostics {
                         *app_state = AppState::Paused;
                     }
                     "hud" => {}
+                    // The planet map with two marks and the way to the first.
+                    "mapa" => {
+                        let up = game.astronaut.normalize();
+                        let side = up.any_orthonormal_vector();
+                        for (east, north) in [(2600.0, 900.0), (-700.0, 1500.0)] {
+                            let d = (up + (side * east + up.cross(side) * north) / game.planet.radius_m).normalize();
+                            game.mark_waypoint(d * game.planet.radius_m);
+                        }
+                        if let Some(m) = game.marks().first().cloned() {
+                            if game.plan_route(m.at, m.title()).is_ok() {
+                                game.route.as_mut().expect("just planned").chosen = Some(0);
+                            }
+                        }
+                        viewport.ui.open_scanner_local(up);
+                        game.inventory.set_creative(false);
+                    }
                     // The flight panel, held in the air (see below).
                     voo if voo.starts_with("voo") => game.mode = Mode::Ship,
                     "craft" => {

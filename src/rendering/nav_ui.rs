@@ -110,6 +110,9 @@ impl NavUi {
     pub fn open_scanner_region(&mut self, direction: glam::DVec3) {
         self.scanner.focus_region(direction);
     }
+    pub fn open_scanner_local(&mut self, direction: glam::DVec3) {
+        self.scanner.focus_local(direction);
+    }
 
     /// Feed a window event to egui; returns whether egui consumed it.
     pub fn on_event(&mut self, window: &winit::window::Window, event: &WindowEvent) -> bool {

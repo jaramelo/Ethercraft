@@ -119,7 +119,7 @@ impl Game {
 
     /// Adds a mark on this planet. False when there is no room: a mark of the
     /// player is never thrown away for a new one.
-    pub(super) fn mark_waypoint(&mut self, at: DVec3) -> bool {
+    pub fn mark_waypoint(&mut self, at: DVec3) -> bool {
         self.mark_as(at, "", MarkKind::Place, "")
     }
 

@@ -12,6 +12,8 @@ use std::sync::{
 };
 
 const WIDTH: usize = 512;
+/// Closest zoom: some 9 km across on an Earth-sized world, for ways on foot.
+const LOCAL: u32 = 4096;
 const HEIGHT: usize = 256;
 
 pub fn direction(u: f64, v: f64) -> DVec3 {
@@ -84,6 +86,12 @@ impl PlanetScanner {
     pub fn open_map(&mut self, direction: DVec3) {
         self.focus_region(direction);
         self.zoom = 64;
+    }
+
+    /// The closest view around `direction`.
+    pub fn focus_local(&mut self, direction: DVec3) {
+        self.focus_region(direction);
+        self.zoom = LOCAL;
     }
 
     pub fn focus_region(&mut self, direction: DVec3) {
@@ -272,7 +280,9 @@ impl PlanetScanner {
         let mut open = self.open;
         egui::Window::new("SCANNER ORBITAL · mapa global de biomas")
             .open(&mut open).default_width(760.0).resizable(true)
-            .anchor(egui::Align2::CENTER_CENTER,[0.0,0.0]).show(ctx,|ui| {
+            .anchor(egui::Align2::CENTER_CENTER,[0.0,0.0])
+            // Small screens scroll instead of losing the button to land.
+            .vscroll(true).default_height(ctx.screen_rect().height() - 60.0).max_height(ctx.screen_rect().height() - 60.0).show(ctx,|ui| {
                 let orbital = game.altitude() > 120.0 && game.mode != crate::game::Mode::Foot;
                 let class=game.planet.class();
                 let air=game.planet.atmosphere();
@@ -305,7 +315,7 @@ impl PlanetScanner {
                     ui.small("Indícios regionais, não garantia de jazida. Recursos comuns também existem fora dos depósitos ricos.");
                 }
                 ui.horizontal(|ui| {
-                    for (zoom,label) in [(1,"GLOBO"),(8,"8×"),(64,"64×"),(512,"512×")] {
+                    for (zoom,label) in [(1,"GLOBO"),(8,"8×"),(64,"64×"),(512,"512×"),(LOCAL,"LOCAL")] {
                         if ui.add_enabled(self.result.is_none(),egui::Button::new(label).selected(self.zoom==zoom)).clicked() {
                             self.zoom=zoom;
                             self.center=if zoom==1 {egui::vec2(0.5,0.5)} else {coordinates(game.landing_site.map(DVec3::from_array).unwrap_or_else(||game.position()))};
@@ -452,13 +462,15 @@ impl PlanetScanner {
                 });
                 if let Some(texture) = &self.texture {
                     ui.label(if self.zoom==1 {"Globo inteiro: cada cor é um bioma. Clique para marcar o destino da SSTO."} else {"Biomas amostrados da região. Clique para marcar o destino; a identificação do ponto é exata."});
-                    let width = ui.available_width().clamp(200.0,900.0);
+                    // Leaves room below for the marks and the way to them.
+                    let width = ui.available_width().min((ctx.screen_rect().height() - 380.0) * 2.0).clamp(360.0,900.0);
                     let response = ui.add(egui::Image::new((texture.id(),egui::vec2(width,width*0.5))).sense(egui::Sense::click()));
                     let rect = response.rect;
+                    let (center, zoom) = (self.center, self.zoom as f32);
                     let project = |d| {
                         let uv=coordinates(d);
-                        let dx=(uv.x-self.center.x+0.5).rem_euclid(1.0)-0.5;
-                        rect.min+(egui::vec2(dx,uv.y-self.center.y)*self.zoom as f32+egui::vec2(0.5,0.5))*rect.size()
+                        let dx=(uv.x-center.x+0.5).rem_euclid(1.0)-0.5;
+                        rect.min+(egui::vec2(dx,uv.y-center.y)*zoom+egui::vec2(0.5,0.5))*rect.size()
                     };
                     let p = &ui.painter().clone();
                     for i in 1..8 {let x=rect.left()+rect.width()*i as f32/8.0; p.vline(x,rect.y_range(),egui::Stroke::new(0.5_f32,egui::Color32::from_white_alpha(55)));}
@@ -562,7 +574,18 @@ impl PlanetScanner {
                         let forward = game.forward_direction();
                         super::minimap::arrow(p, me, forward.dot(east).atan2(forward.dot(north)) as f32, 8.0, egui::Color32::YELLOW);
                     }
-                    super::marks_ui::list(ui, game);
+                    if super::marks_ui::list(ui, game) {
+                        // Both ends of the new way in sight.
+                        if let Some((from, to, metres)) = game.route.as_ref().map(|r| (game.position().normalize(), r.to.normalize(), r.ways[0].metres)) {
+                            let across = std::f64::consts::TAU * game.planet.radius_m;
+                            self.zoom = [LOCAL, 512].into_iter().find(|z| metres < across / f64::from(*z) * 0.4).unwrap_or(64);
+                            self.center = coordinates((from + to).normalize());
+                            let half = 0.5 / self.zoom as f32;
+                            self.center.y = self.center.y.clamp(half, 1.0 - half);
+                            (self.seed, self.texture) = (None, None);
+                            ctx.request_repaint();
+                        }
+                    }
                     if let Some(site)=game.landing_site {
                         let d=DVec3::from_array(site).normalize();
                         let at=project(d);
