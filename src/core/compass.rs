@@ -11,7 +11,8 @@ const POINTS: [&str; 8] = ["norte", "nordeste", "leste", "sudeste", "sul", "sudo
 
 /// (east, north) on the ground at `up`, as the player sees them.
 pub fn axes(up: DVec3) -> (DVec3, DVec3) {
-    let pole = if up.y.abs() > 0.98 { DVec3::X } else { DVec3::NEG_Y };
+    // Right on the pole itself every way is south: any answer will do there.
+    let pole = if up.x.hypot(up.z) < 1e-9 { DVec3::X } else { DVec3::NEG_Y };
     let north = (pole - up * pole.dot(up)).normalize_or_zero();
     (up.cross(north).normalize_or_zero(), north)
 }
@@ -51,7 +52,7 @@ mod tests {
 
     #[test]
     fn east_is_on_the_right_of_the_screen_when_facing_north_everywhere() {
-        for d in [DVec3::X, DVec3::new(0.3, 0.7, -0.4), DVec3::new(-0.6, -0.2, 0.7), DVec3::new(0.1, 0.99, 0.0), DVec3::new(0.01, 0.0, 1.0)] {
+        for d in [DVec3::Y, DVec3::X, DVec3::new(0.3, 0.7, -0.4), DVec3::new(-0.6, -0.2, 0.7), DVec3::new(0.1, 0.99, 0.0), DVec3::new(0.01, 0.0, 1.0)] {
             let from = d.normalize() * 6.0e5;
             let up = from.normalize();
             let (east, north) = axes(up);
@@ -85,6 +86,23 @@ mod tests {
             }
         }
         assert_eq!((rises, sets), (1, 1));
+    }
+
+    /// North used to be another point inside the polar caps: the needle leapt
+    /// at their edge.
+    #[test]
+    fn the_needle_never_leaps_on_a_way_past_the_pole() {
+        let up = |a: f64| DVec3::new(0.02, a.cos(), a.sin()).normalize();
+        let mut last = axes(up(-0.5)).1;
+        for i in -4999..5000 {
+            let north = axes(up(f64::from(i) * 1e-4)).1;
+            assert!(north.dot(last) > 0.9999, "leap at step {i}");
+            last = north;
+        }
+        for d in [DVec3::new(0.1, 0.99, 0.0), DVec3::new(0.0, -0.995, 0.1)] {
+            let at = d.normalize() * 6.0e6;
+            assert!(latitude_longitude(at + axes(at.normalize()).1 * 1000.0).0 > latitude_longitude(at).0);
+        }
     }
 
     #[test]

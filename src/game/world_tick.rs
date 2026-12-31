@@ -16,7 +16,12 @@ impl Game {
             before = Some((self.astronaut, self.ship));
             self.mobs_before.clear();
             self.mobs_before.extend(self.enemies.items.iter().map(|e| e.position).chain(self.exo.creatures.iter().map(|c| c.position)));
+            let (mode, from) = (self.mode, self.position());
             self.step_grounded(crate::core::clock::STEP_S, Some(chunks));
+            // Only a way really gone: whoever teleports sets the view anew.
+            if self.mode == mode && mode != Mode::Mothership && self.position().distance(from) < 200.0 {
+                self.yaw = carry_yaw(self.yaw, from, self.position());
+            }
             self.tick_bot(crate::core::clock::STEP_S, chunks);
         }
         before

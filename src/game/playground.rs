@@ -101,6 +101,58 @@ fn holding_jump_and_forward_leaves_any_pool() {
     assert!(stuck.is_empty(), "preso na água:\n{}", stuck.join("\n"));
 }
 
+/// Straight ahead stays straight ahead, also where the zero of the yaw leaps.
+#[test]
+fn going_straight_never_turns_the_view_nor_the_needle() {
+    use crate::core::compass;
+    // Past the edge of the cap around Z, past the Y pole, and along the equator.
+    for (from, way) in [(DVec3::new(0.25, 0.2, 0.948), DVec3::new(-0.1, 0.05, 1.0)), (DVec3::new(0.03, 0.97, 0.24), DVec3::new(0.0, 0.3, -1.0)), (DVec3::new(1.0, 0.1, 0.0), DVec3::new(0.0, 0.2, 1.0))] {
+        let mut up = from.normalize();
+        let mut ahead = (way - up * way.dot(up)).normalize();
+        let (e, n) = surface_axes(up);
+        let mut yaw = ahead.dot(e).atan2(ahead.dot(n));
+        for i in 0..4000 {
+            let next = (up + ahead * 1e-4).normalize();
+            ahead = glam::DQuat::from_rotation_arc(up, next) * ahead;
+            yaw = carry_yaw(yaw, up, next);
+            let was = compass::axes(up).1;
+            up = next;
+            let (e, n) = surface_axes(up);
+            assert!((e * yaw.sin() + n * yaw.cos()).dot(ahead) > 0.999_999, "the view turned at step {i} from {from}");
+            assert!(compass::axes(up).1.dot(was) > 0.999, "the needle leapt at step {i} from {from}");
+        }
+    }
+    assert_eq!(carry_yaw(7.0, DVec3::X, DVec3::X), 7.0);
+}
+
+/// Turning right moves the points of the compass to the left, and a mark on
+/// the right hand is on the right of the strip.
+#[test]
+fn the_strip_turns_with_the_view() {
+    let mut t = Track::new(pool(1, 4), [4.0, 16.5, 13.0]);
+    let g = &mut t.game;
+    let heading = |g: &Game| {
+        let (e, n) = crate::core::compass::axes(g.astronaut.normalize());
+        let f = g.forward_direction();
+        f.dot(e).atan2(f.dot(n))
+    };
+    let (e, n) = crate::core::compass::axes(g.astronaut.normalize());
+    let east = g.astronaut + e * 100.0;
+    for i in 0..36 {
+        let (before, seen) = (heading(g), g.bearing_to(east).1);
+        // The mouse to the right lowers the yaw.
+        g.yaw -= 0.1;
+        let turn = (heading(g) - before).rem_euclid(std::f64::consts::TAU);
+        assert!((turn - 0.1).abs() < 1e-9, "step {i}: {turn}");
+        let moved = (g.bearing_to(east).1 - seen).rem_euclid(std::f64::consts::TAU);
+        assert!((moved - (std::f64::consts::TAU - 0.1)).abs() < 1e-6);
+        // Strip and mark agree: east stands 90 degrees from north.
+        let gap = (g.bearing_to(east).1 + heading(g)).rem_euclid(std::f64::consts::TAU);
+        assert!((gap - std::f64::consts::FRAC_PI_2).abs() < 1e-3, "{gap}");
+        assert!(n.is_finite());
+    }
+}
+
 /// Forward alone is enough once the head is out: no secret key.
 #[test]
 fn a_swimmer_at_the_surface_climbs_out_by_going_forward() {

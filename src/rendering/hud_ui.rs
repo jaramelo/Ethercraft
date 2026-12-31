@@ -117,7 +117,10 @@ fn compass(ctx: &egui::Context, game: &Game) {
     let forward = game.forward_direction();
     // Only the points of the compass follow the magnetic field: the marks
     // below come from the suit's radio.
-    let heading = (forward.dot(east).atan2(forward.dot(north)) - game.compass_error()).to_degrees();
+    let error = game.compass_error().to_degrees();
+    let heading = forward.dot(east).atan2(forward.dot(north)).to_degrees() - error;
+    // A needle that lies has to say so.
+    let astray = error.abs() > 4.0;
     let center_x = ctx.screen_rect().center().x;
     let top = 4.0;
     let rect = egui::Rect::from_min_max(
@@ -134,7 +137,9 @@ fn compass(ctx: &egui::Context, game: &Game) {
             continue;
         }
         let major = i % 2 == 0;
-        let color = if i == 0 {
+        let color = if astray {
+            AMBER.gamma_multiply(if major { 1.0 } else { 0.6 })
+        } else if i == 0 {
             egui::Color32::from_rgb(255, 120, 100)
         } else if major {
             egui::Color32::from_gray(225)
@@ -163,6 +168,13 @@ fn compass(ctx: &egui::Context, game: &Game) {
     let marker = |at: glam::DVec3, glyph: &str, color: egui::Color32| {
         let (distance, bearing) = game.bearing_to(at);
         // Off-strip markers stick to the nearer edge, so they still guide.
+        // Straight behind, left and right are the same: keep the side it had,
+        // or the mark leaps from one end to the other at every step.
+        let bearing = ctx.data_mut(|d| {
+            let side = d.get_temp_mut_or(egui::Id::new(("compass side", glyph)), 1.0_f64);
+            if bearing.abs() < 2.8 { *side = bearing.signum(); }
+            if bearing.abs() < 2.8 { bearing } else { bearing.abs() * *side }
+        });
         let rel = bearing.to_degrees().clamp(-SPAN_DEG, SPAN_DEG);
         let far = if distance < 1000.0 { format!("{distance:.0} m") } else { format!("{:.1} km", distance / 1000.0) };
         // Off the strip: which way to turn.
@@ -218,6 +230,13 @@ fn compass(ctx: &egui::Context, game: &Game) {
     if let Some(t) = game.exo.titans.iter().filter(|t| t.pose.base.distance(me) < 40_000.0).min_by(|a, b| a.pose.base.distance(me).total_cmp(&b.pose.base.distance(me))) {
         let violet = egui::Color32::from_rgb(196, 150, 235);
         marker(t.pose.base, &format!("▲ {}", crate::universe::exobio::get(t.id).name), violet);
+    }
+    if astray {
+        let why = if game.magnetism.storm { "▲ tempestade magnética: a agulha não é confiável" } else { "▲ campo magnético: a agulha está torta" };
+        let text = painter.layout_no_wrap(why.into(), egui::FontId::proportional(11.0), AMBER);
+        let at = egui::pos2(rect.right() + 8.0, top + 8.0);
+        painter.rect_filled(egui::Rect::from_min_size(at, text.size()).expand(4.0), 4.0, egui::Color32::from_rgba_unmultiplied(8, 16, 24, 190));
+        painter.galley(at, text, AMBER);
     }
     painter.line_segment(
         [egui::pos2(center_x, top), egui::pos2(center_x, top + 5.0)],

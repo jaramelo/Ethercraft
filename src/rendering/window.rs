@@ -1155,11 +1155,18 @@ pub fn run(
                 let alpha = sim_clock.alpha();
                 let drawn_astronaut = crate::core::clock::blend(previous_astronaut, sim_astronaut, alpha);
                 let drawn_ship = crate::core::clock::blend(previous_ship, sim_ship, alpha);
+                let sim_yaw = game.yaw;
+                let stood = game.position();
                 game.astronaut = drawn_astronaut;
                 game.ship = drawn_ship;
+                if game.mode != Mode::Mothership {
+                    game.yaw = crate::game::carry_yaw(sim_yaw, stood, game.position());
+                }
+                let drawn_yaw = game.yaw;
                 let mobs = game.mobs_between(alpha);
                 let frame = if drawable { viewport.frame(&mut game, app_state, fps) } else { Ok(()) };
                 game.mobs_back(&mobs);
+                if game.yaw == drawn_yaw { game.yaw = sim_yaw; }
                 // Restore unless the frame itself deliberately moved them.
                 if game.astronaut == drawn_astronaut { game.astronaut = sim_astronaut; }
                 if game.ship == drawn_ship { game.ship = sim_ship; }

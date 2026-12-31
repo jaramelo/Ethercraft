@@ -492,6 +492,23 @@ pub fn surface_axes(up: DVec3) -> (DVec3, DVec3) {
     (east, up.cross(east).normalize())
 }
 
+/// The yaw that looks the same way after going from `from` to `to`. The zero
+/// of the yaw turns with the ground, and leaps where `surface_axes` changes
+/// its reference: left alone, the view and the compass turned by themselves.
+pub fn carry_yaw(yaw: f64, from: DVec3, to: DVec3) -> f64 {
+    let (from, to) = (from.normalize_or_zero(), to.normalize_or_zero());
+    if from == to || from.dot(to) < 0.9 {
+        return yaw;
+    }
+    let (e0, n0) = surface_axes(from);
+    let (e1, n1) = surface_axes(to);
+    // Another reference, or the same one a little farther: how far its north
+    // turned over the ground.
+    let n = glam::DQuat::from_rotation_arc(from, to) * (e0 * yaw.sin() + n0 * yaw.cos());
+    let turned = n.dot(e1).atan2(n.dot(n1)) - yaw;
+    yaw + (turned + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
+}
+
 impl Game {
     pub fn new(planet: Planet, galaxy_seed: u64) -> Self {
         let mut environment = crate::simulation::environment::Environment::new(planet.seed);
