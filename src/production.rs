@@ -45,10 +45,19 @@ fn name(id: u16) -> String {
 
 /// Raw items that the furnace turns into `id`.
 fn smelted_from(id: u16) -> Option<u16> {
-    [tools::IRON_LUMP, tools::COPPER_LUMP, tools::TIN_LUMP, tools::GOLD_LUMP, tools::MEAT, tools::EGG, crate::comfort::FISH, tools::FRUIT]
-        .into_iter()
-        .find(|raw| crate::stations::smelt(*raw) == Some(id))
-        .or_else(|| (1..1200).find(|raw| *raw != id && crate::items::definition(*raw).is_some() && crate::stations::smelt(*raw) == Some(id)))
+    static RAW: std::sync::OnceLock<std::collections::HashMap<u16, u16>> = std::sync::OnceLock::new();
+    RAW.get_or_init(|| {
+        let mut raw = std::collections::HashMap::new();
+        let plain = [tools::IRON_LUMP, tools::COPPER_LUMP, tools::TIN_LUMP, tools::GOLD_LUMP, tools::MEAT, tools::EGG, crate::comfort::FISH, tools::FRUIT];
+        for from in plain.into_iter().chain((1..1200).filter(|i| crate::items::definition(*i).is_some())) {
+            if let Some(to) = crate::stations::smelt(from).filter(|to| *to != from) {
+                raw.entry(to).or_insert(from);
+            }
+        }
+        raw
+    })
+    .get(&id)
+    .copied()
 }
 
 /// The recipe the chain follows for `id`: one the station at hand makes, or
@@ -165,8 +174,10 @@ fn kind_hint(i: &Ingredient) -> String {
 pub fn source(id: u16) -> Option<String> {
     use crate::voxel::block as b;
     if let Some(z) = fabrication::element_of(id) {
-        let rock = best_rocks(z, None).first().map(|r| name(r.0))?;
-        return Some(format!("minere {}", rock.to_lowercase()));
+        static ROCKS: std::sync::OnceLock<Vec<Option<u16>>> = std::sync::OnceLock::new();
+        let rocks = ROCKS.get_or_init(|| fabrication::ELEMENTS.iter().map(|z| best_rocks(*z, None).first().map(|r| r.0)).collect());
+        let rock = rocks[fabrication::ELEMENTS.iter().position(|e| *e == z)?]?;
+        return Some(format!("minere {}", name(rock).to_lowercase()));
     }
     let ore = |ore: u16| {
         let level = tools::required_level(ore);
@@ -221,14 +232,108 @@ pub fn element_hint(z: u8, planet: u64) -> String {
 }
 
 /// What is picked up, cut, hunted or found rather than made.
-fn gathered(_id: u16) -> Option<&'static str> {
-    None
+fn gathered(id: u16) -> Option<&'static str> {
+    use crate::universe::geology as g;
+    Some(match id {
+        g::PERIDOTITE => "manto: cave fundo, ou montanhas de crosta oceânica",
+        g::GRANITE | g::GNEISS | g::RHYOLITE | g::ANDESITE | g::SCHIST | g::BLUESCHIST | g::MARBLE => "montanhas e subsolo de continentes",
+        g::SANDSTONE | g::SHALE | g::LIMESTONE => "camadas de rocha em planícies e bacias",
+        g::HALITE | g::GYPSUM => "bacias secas e antigos mares",
+        crate::fabrication::ELECTRUM_RIDGE => "cristas de electrum em mundos metálicos",
+        292 => "crateras e fumarolas vulcânicas",
+        294..=299 | 293 => "jazidas de mundos especiais",
+        130..=133 => "árvores e solo da mata",
+        400 => "plantas da superfície (F)",
+        401 => "plantas resinosas (F)",
+        402 => "cogumelos e plantas que brilham (F)",
+        403 => "cristais soltos no chão (F)",
+        404 => "sucata solta no chão (F)",
+        405 => "gelo solto no chão (F)",
+        406 => "pedras soltas no chão (F)",
+        407 => "cristais em mundos irradiados (F)",
+        550 | 551 => "plantas e cogumelos do lugar (F)",
+        590..=595 => "plante e colha a semente",
+        tools::MILK => "ordenhe um animal domesticado",
+        tools::WOOL => "tosquie um animal domesticado",
+        tools::EGG => "crie animais que põem ovos",
+        tools::MEAT => "cace",
+        tools::HONEY => "colmeias",
+        crate::comfort::FISH => "pesque",
+        tools::WATER => "encha um frasco na água, ou derreta gelo na fornalha",
+        804 => "mundos de carne e ossadas",
+        crate::biomatter::CHITIN | crate::biomatter::RESIN | crate::biomatter::CORE => "criaturas exóticas",
+        987..=992 => "encha um frasco no mar desse líquido",
+        1179 | 1180 => "mata atingida pela chuva que petrifica",
+        1181 => "montanhas magnéticas",
+        817..=829 => "fontes termais, crostas e areias de mundos próprios",
+        831 => "formações cristalinas que colônias deixam no chão",
+        1182..=1184 => "tronco da dona-da-mata",
+        1345..=1358 => "troncos de árvores nativas",
+        _ if crate::rendering::rock_blocks::all_ids().any(|r| r == id) => "veios e geodos no subsolo",
+        _ if (30..=268).contains(&id) && crate::universe::biome::Biome::from_surface_id(id).is_some() => "solo de um bioma próprio",
+        _ if crate::orchard::fruit_of(id).is_some() => "pomares",
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    /// Every recipe can be followed down to things that the world gives.
+    #[test]
+    fn every_recipe_reaches_the_ground() {
+        let empty = Inventory { slots: [Default::default(); 117], ..Inventory::default() };
+        let mut broken = Vec::new();
+        for r in all_recipes() {
+            for i in r.ingredients.iter().filter(|i| i.exact != 0) {
+                for step in chain(i.exact, i.count, &empty, 0, &source) {
+                    if step.via == Via::Unknown {
+                        broken.push(format!("{} < {} ({})", name(r.result), step.label, step.id));
+                    }
+                }
+            }
+        }
+        broken.sort();
+        broken.dedup();
+        assert!(broken.is_empty(), "{} without origin:\n{}", broken.len(), broken.join("\n"));
+    }
+
+    /// No bench is a dead end, and no element asks for hundreds of blocks.
+    #[test]
+    fn every_bench_makes_something_and_no_element_is_a_slog() {
+        for (_, code, name, _) in fabrication::BENCHES {
+            assert!(all_recipes().any(|r| r.tier == code), "{name} makes nothing");
+        }
+        for r in all_recipes() {
+            for i in r.ingredients {
+                let Some(z) = fabrication::element_of(i.exact) else { continue };
+                let blocks = best_rocks(z, None).first().map_or(f64::MAX, |b| 1.0 / (b.1 * 2.5));
+                let refined = all_recipes().any(|r| r.result == i.exact && r.ingredients.iter().map(|i| i.count).sum::<u16>() <= 30);
+                assert!(blocks < 100.0 || refined, "{}: {blocks:.0} blocks each", name(i.exact));
+            }
+        }
+    }
+
+    #[test]
+    fn the_chain_uses_what_is_at_hand_and_says_what_is_missing() {
+        use crate::voxel::block::FORGE;
+        let mut bag = Inventory { slots: [Default::default(); 117], ..Inventory::default() };
+        let none = chain(FORGE, 1, &bag, 1, &source);
+        assert_eq!((none[0].id, none[0].want, none[0].have), (FORGE, 1, 0));
+        assert!(matches!(none[0].via, Via::Craft(2, false)), "{:?}", none[0]);
+        let iron = |steps: &[Step]| steps.iter().filter(|s| s.id == tools::IRON_INGOT).map(|s| s.want - s.have).sum::<u32>();
+        assert_eq!(iron(&none), 10, "two frames of two bars and six more: {none:#?}");
+        assert!(none.iter().any(|s| matches!(&s.via, Via::Smelt(raw) if *raw == tools::IRON_LUMP)));
+        for _ in 0..7 {
+            bag.add_block(tools::IRON_INGOT);
+        }
+        assert_eq!(iron(&chain(FORGE, 1, &bag, 1, &source)), 3);
+        // Nothing is counted twice, and the tree ends.
+        let long = chain(fabrication::MASTER_FABRICATOR, 1, &bag, 1, &source);
+        assert!(long.len() <= MAX_STEPS && long.iter().all(|s| s.have <= s.want));
+    }
 
     #[test]
     #[ignore = "prints the leaves of the recipe graph"]
@@ -251,6 +356,27 @@ mod tests {
             if !all_recipes().any(|r| r.ingredients.iter().any(|i| i.accepts(*id))) && crate::crafting::category(*id) == 6 {
                 println!("{id}\t{}", name(*id));
             }
+        }
+    }
+
+    #[test]
+    #[ignore = "prints the richest share of every element over many real planets"]
+    fn richest_shares() {
+        let planets: Vec<_> = (0..80u64)
+            .flat_map(|s| crate::universe::star_system::StarSystem::generate_version(crate::core::seed::mix64(s ^ 0xE7), 21, s == 0).planets)
+            .filter(|p| p.landable())
+            .collect();
+        for z in fabrication::ELEMENTS {
+            let item = fabrication::element_item(z).unwrap();
+            let mut best: Vec<(f64, u16, u64)> = Vec::new();
+            for p in &planets {
+                let top = (1..300).filter(|b| fabrication::host_of(*b).is_some()).filter_map(|b| Some((fabrication::share(b, item, p.seed)?, b, p.seed))).max_by(|a, b| a.0.total_cmp(&b.0));
+                best.extend(top);
+            }
+            best.sort_by(|a, b| b.0.total_cmp(&a.0));
+            let want: u32 = all_recipes().flat_map(|r| r.ingredients).filter(|i| i.exact == item).map(|i| u32::from(i.count)).sum();
+            let median = best.get(best.len() / 2).map_or(0.0, |b| b.0);
+            println!("{}\twant {want}\tbest {:.3}% in {}\tmedian {:.3}%\tplanets {}", name(item), best.first().map_or(0.0, |b| b.0 * 100.0), best.first().map_or(String::new(), |b| name(b.1)), median * 100.0, best.len());
         }
     }
 }

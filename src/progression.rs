@@ -157,12 +157,29 @@ pub struct Progress {
     /// Planet globes already pointed out in the ship's corridor.
     #[serde(default)]
     pub globes_seen: usize,
+    /// Giants of the sea met so far (see `game::deep`).
+    #[serde(default)]
+    pub giants: Vec<Giant>,
     /// Hunted regions, felled trees and the chronicle (see `ecomemory`).
     #[serde(default)]
     pub memory: crate::ecomemory::Memory,
     /// Set by `tick` the moment a crash begins (for Vesper).
     #[serde(skip)]
     pub crash_started: bool,
+}
+
+/// What is known of one species of giant, learned by watching it alive.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Giant {
+    pub species: u64,
+    pub planet: u64,
+    pub name: String,
+    /// Length, decimetres.
+    pub length_dm: u16,
+    /// Seconds watched from close by.
+    pub watched: f32,
+    /// How it takes visitors, once seen (`leviathan::Temper` label).
+    pub manner: Option<String>,
 }
 
 impl Progress {

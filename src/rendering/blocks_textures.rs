@@ -714,3 +714,53 @@ mod contact_sheet {
         eprintln!("layers={}", layers.len());
     }
 }
+
+/// Reading aid for the art: brightness, contrast and seams of every layer.
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+
+    /// (mean luminance, its spread, how much harder the wrap edge is than the inside)
+    fn measure(px: &[u8]) -> (f32, f32, f32) {
+        let n = TEX_SIZE as usize;
+        let l: Vec<f32> = px.chunks_exact(4).map(|p| (0.2126 * f32::from(p[0]) + 0.7152 * f32::from(p[1]) + 0.0722 * f32::from(p[2])) / 255.0).collect();
+        let mean = l.iter().sum::<f32>() / l.len() as f32;
+        let dev = (l.iter().map(|v| (v - mean).powi(2)).sum::<f32>() / l.len() as f32).sqrt();
+        let step = |a: usize, b: usize| (l[a] - l[b]).abs();
+        let (mut edge, mut inside) = (0.0, 0.0);
+        for i in 0..n {
+            edge += step(i * n, i * n + n - 1) + step(i, (n - 1) * n + i);
+            // Art pixels are 2 texels: compare across their borders.
+            inside += (1..n / 2).map(|k| step(i * n + k * 2, i * n + k * 2 - 1) + step(k * 2 * n + i, (k * 2 - 1) * n + i)).sum::<f32>() / (n / 2 - 1) as f32;
+        }
+        (mean, dev, edge / inside.max(1e-3))
+    }
+
+    #[test]
+    #[ignore = "report, not a check"]
+    fn report() {
+        let registry = DynamicBlockRegistry::load_default();
+        let layers = build_layers(&registry);
+        let mut rows = Vec::new();
+        for id in 1..1400_u16 {
+            let Some(d) = crate::items::definition(id) else { continue };
+            if !crate::items::is_placeable(id) { continue }
+            let t = registry.get(id).texture_index as usize;
+            let opaque = layers[t].iter().skip(3).step_by(4).all(|a| *a == 255);
+            rows.push((id, d.name, t, opaque, measure(&layers[t])));
+        }
+        println!("{} blocks, {} layers", rows.len(), layers.len());
+        let mut by = |what: &str, f: &dyn Fn(&(u16, String, usize, bool, (f32, f32, f32))) -> f32, high: bool| {
+            rows.sort_by(|a, b| if high { f(b).total_cmp(&f(a)) } else { f(a).total_cmp(&f(b)) });
+            println!("-- {what}");
+            for r in rows.iter().filter(|r| r.3).take(14) {
+                println!("  {} {} luz {:.2} contraste {:.3} emenda {:.2}", r.0, r.1, r.4 .0, r.4 .1, r.4 .2);
+            }
+        };
+        by("escuros", &|r| r.4 .0, false);
+        by("claros", &|r| r.4 .0, true);
+        by("lisos", &|r| r.4 .1, false);
+        by("ruidosos", &|r| r.4 .1, true);
+        by("emendas", &|r| r.4 .2, true);
+    }
+}

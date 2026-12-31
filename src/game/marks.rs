@@ -146,6 +146,7 @@ impl Game {
             return;
         };
         self.ore_detector.ping = Some((vein, ore, 0.0));
+        self.ore_detector.doubt = 0.0;
         self.ore_detector.layer = (mark == 6)
             .then(|| {
                 let cell = Cell::at(chunks.grid, vein);

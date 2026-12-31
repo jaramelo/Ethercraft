@@ -34,6 +34,39 @@ pub struct NavUi {
     scanner: super::planet_scanner::PlanetScanner,
 }
 
+/// What to know before going down (see `expedition`).
+fn expedition(ui: &mut egui::Ui, sheet: &crate::expedition::Sheet, rules: &[String]) {
+    const GOOD: egui::Color32 = egui::Color32::from_rgb(140, 214, 150);
+    const BAD: egui::Color32 = egui::Color32::from_rgb(240, 130, 100);
+    ui.horizontal_wrapped(|ui| {
+        if sheet.dangers.is_empty() {
+            ui.small(egui::RichText::new("Sem perigo ambiental").color(GOOD));
+        }
+        for d in &sheet.dangers {
+            let (tint, say) = if d.covered() { (GOOD, "traje segura") } else { (BAD, "traje não segura") };
+            ui.small(egui::RichText::new(format!("{} {}: {say}", d.name, d.level)).color(tint))
+                .on_hover_text(format!("Perigo nível {} de 5; seu traje cobre até {}", d.level, d.cover));
+        }
+    });
+    for rule in rules {
+        ui.small(rule);
+    }
+    if !sheet.rich.is_empty() {
+        let list: Vec<String> = sheet.rich.iter().map(|(e, times, rock)| if *times > 50.0 { format!("{e} em {rock}, quase ausente noutros mundos") } else { format!("{e} {times:.1}× em {rock}") }).collect();
+        ui.small(format!("Estimativa orbital, acima do comum: {}", list.join(" · ")));
+    }
+    if !sheet.reasons.is_empty() {
+        ui.small(format!("Motivos para ir: {}", sheet.reasons.join(" · ")));
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.small("Levar:");
+        for item in &sheet.pack {
+            let (mark, tint) = if item.have { ("✔", GOOD) } else { ("○", BAD) };
+            ui.small(egui::RichText::new(format!("{mark} {}", item.what)).color(tint)).on_hover_text(item.why);
+        }
+    });
+}
+
 impl NavUi {
     pub fn new(
         window: &winit::window::Window,
@@ -239,9 +272,6 @@ impl NavUi {
                             }
                             let selected = game.navigation.selected();
                             if let Some(planet) = planets.get(selected) {
-                                let hazards = crate::simulation::environment::planet_hazards(planet);
-                                let mark = hazards.iter().copied().max().unwrap_or(0).min(5);
-                                let roman = ["0", "I", "II", "III", "IV", "V"][usize::from(mark)];
                                 ui.group(|ui| {
                                     ui.strong(game.navigation.body_label(selected));
                                     ui.small(format!(
@@ -251,12 +281,17 @@ impl NavUi {
                                         planet.surface_gravity_m_s2,
                                         planet.semi_major_axis_m / crate::universe::formation::AU
                                     ));
-                                    ui.small(format!(
-                                        "Perigos C/F/P/R/Co: {}/{}/{}/{}/{} · traje Mark {} recomendado",
-                                        hazards[0], hazards[1], hazards[2], hazards[3], hazards[4], roman
-                                    ));
-                                    for rule in crate::game::planet_rules::rules(planet) {
-                                        ui.small(rule);
+                                    let sheet = crate::expedition::sheet(
+                                        planet,
+                                        &game.inventory,
+                                        game.progress.landed.contains(&planet.seed),
+                                        game.progress.ruin_planets.contains(&planet.seed),
+                                    );
+                                    expedition(ui, &sheet, &crate::game::planet_rules::rules(planet));
+                                    if selected == game.active_planet {
+                                        ui.small("Você está em órbita deste mundo ou sobre ele.");
+                                    } else if ui.add_enabled(!busy, egui::Button::new("VIAJAR PARA ESTE MUNDO")).clicked() {
+                                        self.panel_actions.push(PanelAction::EnteredOrbit { planet: selected });
                                     }
                                 });
                             }
@@ -295,13 +330,9 @@ impl NavUi {
                                     flesh_tag,
                                     ruin_tag
                                 );
-                                if ui
-                                    .add_enabled(!here && !busy, egui::Button::new(label))
-                                    .clicked()
-                                {
+                                // Choosing shows the sheet; the trip has its own button.
+                                if ui.selectable_label(index == selected, label).clicked() {
                                     game.navigation.set_selected(index);
-                                    self.panel_actions
-                                        .push(PanelAction::EnteredOrbit { planet: index });
                                 }
                             }
                         }

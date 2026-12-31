@@ -124,6 +124,12 @@ fn nearest(bodies: &[(usize, Pos2, f32)], at: Pos2) -> Option<usize> {
         .map(|(index, _, _)| *index)
 }
 
+/// "calor 3 · pressão 1", or that there is nothing to fear.
+pub fn hazard_line(hazards: &[u8; 5]) -> String {
+    let named: Vec<String> = hazards.iter().zip(crate::equipment::HAZARDS).filter(|(l, _)| **l > 0).map(|(l, n)| format!("{n} {l}")).collect();
+    if named.is_empty() { "sem perigo ambiental".into() } else { named.join(" · ") }
+}
+
 fn planet_card(planets: &[Planet], index: usize) -> String {
     let Some(p) = planets.get(index) else {
         return String::new();
@@ -140,8 +146,8 @@ fn planet_card(planets: &[Planet], index: usize) -> String {
         p.semi_major_axis_m / crate::universe::formation::AU,
     );
     text.push_str(&format!(
-        "\nPerigos C/F/P/R/Co: {}/{}/{}/{}/{} · Mark {}",
-        hazards[0], hazards[1], hazards[2], hazards[3], hazards[4], roman
+        "\n{} · Mark {roman}",
+        hazard_line(&hazards)
     ));
     if crate::universe::ecology::biosphere(p.seed) {
         text.push_str("\nVida detectada");

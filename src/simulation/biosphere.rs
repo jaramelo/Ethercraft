@@ -18,7 +18,7 @@ use crate::{
     restoration::{self, Care},
     voxel::{interaction::Cell, streamer::ChunkStreamer},
 };
-use super::hunt::{self, Act, Seen};
+use super::{hunt::{self, Act, Seen}, leviathan};
 use crate::universe::airtide;
 use glam::DVec3;
 use crate::ecomemory::{self, Thinned};
@@ -166,6 +166,8 @@ pub struct Motion {
     pub meat: f64,
     /// Run by another player's machine.
     pub remote: Option<crate::net::track::Track>,
+    /// What a giant of the sea makes of the swimmer near it.
+    pub mind: leviathan::Mind,
 }
 impl Motion {
     pub fn dead(&self) -> bool {
@@ -325,6 +327,10 @@ pub struct Biosphere {
     pub tremor: bool,
     /// A blow heard once, and how far it scares.
     pub bang: Option<(DVec3, f64)>,
+    /// Pace of the player in the water, m/s.
+    pub swim_speed: f64,
+    /// What the giants of the sea gave away: who, where, what.
+    pub signs: Vec<(u64, DVec3, leviathan::Sign)>,
 }
 /// What the site finder is asked for: where, when, and the state of the land.
 type Request = (Site, When, Arc<Thinned>, Arc<[Care]>, Arc<[succession::Scar]>);
@@ -377,6 +383,8 @@ impl Biosphere {
             studied: Vec::new(),
             tremor: false,
             bang: None,
+            swim_speed: 0.0,
+            signs: Vec::new(),
         }
     }
     #[allow(clippy::too_many_arguments)]
@@ -497,6 +505,7 @@ impl Biosphere {
         }).collect();
         // Bites on other animals: whom, how hard (0 = a mouthful of carcass).
         let mut mouthfuls: Vec<(usize, f64)> = Vec::new();
+        let angry: Vec<DVec3> = self.animals.iter().filter(|a| matches!(a.motion.mind.stage, leviathan::Stage::Warn | leviathan::Stage::Charge)).map(|a| a.position).collect();
         let trek = foodweb::passage(generator.seed(), player, self.day);
         let mut gone: Vec<u64> = Vec::new();
         for (index, animal) in self.animals.iter_mut().enumerate() {
@@ -601,6 +610,10 @@ impl Biosphere {
             if self.tremor {
                 animal.motion.alert = animal.motion.alert.max(3.0);
             }
+            // Small fish read a giant before any person does.
+            if animal.spawn.water.is_some() && species.size_m < leviathan::GIANT_M && angry.iter().any(|p| p.distance(animal.position) < 30.0) {
+                animal.motion.alert = animal.motion.alert.max(3.8);
+            }
             // Group alarm: a startled member of the same species within
             // 20 m spreads a weaker alert, so herds bolt together. The
             // decay (x0.9, capped below a strike) keeps it from looping.
@@ -612,7 +625,8 @@ impl Biosphere {
             animal.motion.alert = animal.motion.alert.max(alarm);
             let away = (animal.position - player).normalize_or_zero();
             let mut pace = 1.0;
-            let mut target = match behavior(species) {
+            let giant = animal.spawn.water.filter(|_| species.size_m >= leviathan::GIANT_M);
+            let mut target = match if giant.is_some() { Behavior::Curious } else { behavior(species) } {
                 // Even inquisitive animals retreat after being struck. A
                 // territorial lineage retains its defensive response.
                 temperament
@@ -729,6 +743,51 @@ impl Biosphere {
                 }
                 _ => wander,
             };
+            // The giants of the sea think for themselves (see `leviathan`).
+            let mut deep = None;
+            if let Some((_, top)) = giant {
+                let wet = player.length() < top + 0.4;
+                let sense = leviathan::Sense {
+                    distance: if wet { distance * known } else { f64::INFINITY },
+                    intrusion: player.distance(animal.spawn.home),
+                    speed: other.map_or(self.swim_speed, |p| if p.vibration > 0.3 { 2.0 } else { 0.0 }),
+                    hurt: animal.motion.hurt > 0.3,
+                };
+                let temper = leviathan::Temper::of(animal.spawn.id, species.diet == species::Diet::Herbivore);
+                let (go, speed, sign) = animal.motion.mind.think(temper, sense, step);
+                if let Some(sign) = sign.filter(|_| self.signs.len() < 32) {
+                    self.signs.push((species.id, animal.position, sign));
+                }
+                pace = speed;
+                use leviathan::Move;
+                if go != Move::Own {
+                    deep = Some(player.length());
+                }
+                target = match go {
+                    Move::Own => wander,
+                    Move::Face => animal.position + (player - animal.position).normalize_or_zero() * 3.0,
+                    Move::Ring(far) => {
+                        // Along the ring, always the same way round.
+                        let out = animal.position - player;
+                        let out = (out - up * out.dot(up)).normalize_or_zero();
+                        let side = if animal.spawn.id & 1 == 0 { up.cross(out) } else { out.cross(up) };
+                        player + (out + side * 0.7).normalize_or_zero() * far
+                    }
+                    Move::At => {
+                        let reach = species.size_m * 0.5 + 1.4;
+                        if distance <= reach && !animal.motion.mind.bitten {
+                            bite(&mut bites, bite_damage(species));
+                            animal.motion.strike = 1.4;
+                            animal.motion.mind.bitten = true;
+                        }
+                        player
+                    }
+                    Move::Away => {
+                        deep = None;
+                        animal.position + away * 30.0
+                    }
+                };
+            }
             // Individual rest/feeding intervals, with a longer sleep window
             // outside the lineage's preferred daylight cycle. Threats always
             // override rest; curious/territorial responses remain available.
@@ -743,7 +802,7 @@ impl Biosphere {
             let nap = if trek.is_some() { 8.0 } else { 18.0 };
             let shelled = matches!(species.taxon.order, "Testudines" | "Lithotestudines");
             let tucked = shelled && animal.motion.alert > 2.0 && animal.spawn.water.is_none();
-            if tucked || (quiet && (rest_phase < 4.5 || (sleeping && rest_phase < nap))) {
+            if tucked || giant.is_none() && (quiet && (rest_phase < 4.5 || (sleeping && rest_phase < nap))) {
                 target = animal.position;
             }
             let want_rest = if tucked || (quiet && sleeping && rest_phase < nap) {
@@ -865,13 +924,16 @@ impl Biosphere {
                 // Swim in 3-D between the seabed and the surface: horizontal
                 // steering from the behaviour, a slow depth oscillation, and
                 // the column limits so nothing leaves the water or the bed.
-                let half = species.size_m * 0.5;
+                // A long body is far less tall: giants reach near the surface.
+                let half = species.size_m * if giant.is_some() { 0.25 } else { 0.5 };
                 let low = bed + 0.4 + half;
                 let high = (top - 0.4 - half).max(low);
-                let cruise = low + (high - low) * (0.5 + 0.35 * (phase * 1.7).sin());
+                let cruise = deep.map_or(low + (high - low) * (0.5 + 0.35 * (phase * 1.7).sin()), |r: f64| r.clamp(low, high));
+                // A giant that wants to meet somebody dives and rises faster.
+                let rise = if deep.is_some() { 2.4 } else { 0.4 };
                 let mut next = animal.position + direction * species.speed_m_s * step * pace;
                 let r = next.length();
-                let r = (r + (cruise - r).clamp(-0.4 * step, 0.4 * step)).clamp(low, high);
+                let r = (r + (cruise - r).clamp(-rise * step, rise * step)).clamp(low, high);
                 next = next.normalize() * r;
                 // Reject dry shore cells as well as solids: a fish must not
                 // swim into air simply because its old home column was wet.
@@ -1551,6 +1613,65 @@ mod tests {
             }
         }
         assert!(found, "test seeds should include a viable biosphere");
+    }
+
+    /// A guard of the deep near a swimmer: (signs, bites before the rush, bites).
+    fn dive(swim_speed: f64) -> (Vec<leviathan::Sign>, f64, f64) {
+        let (planet, generator, mut stream, home) = level_ground();
+        // The sea over it.
+        let water = crate::voxel::block::Voxel { id: 270, orientation: 0, state_data: 0 };
+        let flooded: Vec<_> = stream
+            .chunks
+            .iter()
+            .map(|(pos, chunk)| {
+                let mut chunk = (**chunk).clone();
+                for i in 0..32 * 32 * 32 {
+                    let (x, y, z) = (i % 32, i / 32 % 32, i / 1024);
+                    if !chunk.get(x, y, z).is_solid() {
+                        chunk.set(x, y, z, water);
+                    }
+                }
+                (*pos, chunk)
+            })
+            .collect();
+        stream.seed(flooded);
+        let biome = crate::universe::biome::Biome::from_surface_id(161).unwrap();
+        let species = (0..60).map(|k| species::leviathan(k, biome, 0)).find(|s| s.diet == species::Diet::Carnivore).unwrap();
+        let id = (0..200).find(|id| leviathan::Temper::of(*id, false) == leviathan::Temper::Guard).unwrap();
+        let mut bio = Biosphere::new(&planet);
+        bio.swim_speed = swim_speed;
+        let top = home.length() + 30.0;
+        let player = home + home.normalize() * 28.0;
+        let start = home + home.normalize() * 12.0 + home.normalize().any_orthonormal_vector() * 16.0;
+        bio.animals.push(Animal {
+            position: start,
+            heading: 0.0,
+            active: true,
+            motion: Default::default(),
+            spawn: Spawn { id, home: start, species, phase: 1.2, water: Some((home.length(), top)) },
+        });
+        let (mut signs, mut early, mut all) = (Vec::new(), 0.0, 0.0);
+        for t in 0..700 {
+            bio.tick(0.05, player, f64::from(t) * 0.05, 1.0, &generator, planet.radius_m, 9.8, &stream);
+            signs.extend(std::mem::take(&mut bio.signs).into_iter().map(|s| s.2));
+            let b = std::mem::take(&mut bio.bites);
+            all += b;
+            if !signs.contains(&leviathan::Sign::Rush) {
+                early += b;
+            }
+            let Some(a) = bio.animals.first() else { break };
+            assert!(a.position.length() < top && a.position.length() > home.length());
+        }
+        (signs, early, all)
+    }
+
+    #[test]
+    fn a_giant_warns_the_swimmer_then_bites_and_leaves_the_still_alone() {
+        let (signs, early, all) = dive(2.0);
+        assert!(signs.contains(&leviathan::Sign::Warning) && signs.contains(&leviathan::Sign::Rush), "{signs:?}");
+        assert!(early == 0.0 && all > 0.0, "bites before {early}, in all {all}");
+        let (signs, _, all) = dive(0.0);
+        assert!(all == 0.0 && !signs.contains(&leviathan::Sign::Rush), "{signs:?}");
     }
 
     #[test]

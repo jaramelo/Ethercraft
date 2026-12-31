@@ -21,6 +21,7 @@ mod depot;
 mod automata;
 mod ecomemory;
 mod equipment;
+mod expedition;
 mod fabrication;
 mod graphics;
 mod game;

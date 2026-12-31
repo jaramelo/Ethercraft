@@ -21,6 +21,7 @@ mod away;
 mod combat;
 mod digging;
 pub mod demiurge;
+mod deep;
 mod dome;
 mod genetics;
 pub mod herd;
@@ -268,6 +269,8 @@ pub struct Game {
     /// In-game QA bot (`/bot on`). Runtime only; never saved.
     pub bot: Option<bot::Bot>,
     pub swimming: bool,
+    /// The giants of the sea around the player.
+    pub deep: deep::Deep,
     /// What the torso is in.
     pub torso_liquid: Option<u16>,
     pub brine: brine::Brine,
@@ -549,6 +552,7 @@ impl Game {
             bot: None,
             geoscan_timer: 0.0,
             swimming: false,
+            deep: Default::default(),
             torso_liquid: None,
             brine: Default::default(),
             thermal_bath: false,
@@ -1764,6 +1768,7 @@ impl Game {
             if let Some(stream) = chunks {
                 let gravity = self.player_gravity();
                 self.biosphere.noise = self.senses().noise;
+                self.biosphere.swim_speed = self.foot_velocity.length();
                 self.biosphere.day = self.ecology_day();
                 self.biosphere.year = self.world_year();
                 self.biosphere.tick(
@@ -1778,6 +1783,7 @@ impl Game {
                 );
             }
         }
+        self.tick_deep(dt);
         let raw_bites = std::mem::take(&mut self.biosphere.bites);
         let bites = raw_bites * self.armor_factor() * self.guard_damage_factor();
         if raw_bites > 0.0 && self.is_parrying() {

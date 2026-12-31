@@ -52,6 +52,7 @@ pub struct HudUi {
     only_craftable: bool,
     /// Recipe-book focus: (item, true = "para que serve", false = "como fazer").
     recipe_focus: Option<(u16, bool)>,
+    chain: super::crafting_ui::ChainView,
     move_from: Option<usize>,
     inventory_tab: InventoryTab,
     depot_message: String,
@@ -784,6 +785,7 @@ impl HudUi {
             recipe_category: 0,
             only_craftable: false,
             recipe_focus: None,
+            chain: Default::default(),
             move_from: None,
             inventory_tab: InventoryTab::Pack,
             depot_message: String::new(),
@@ -1191,6 +1193,18 @@ impl HudUi {
                                         }
                                     }
                                 });
+                            });
+                        }
+                        if !game.progress.giants.is_empty() {
+                            ui.separator();
+                            egui::CollapsingHeader::new(format!("Gigantes do mar · {}", game.progress.giants.len())).default_open(true).show(ui, |ui| {
+                                for g in game.progress.giants.iter().rev() {
+                                    let length = f32::from(g.length_dm) / 10.0;
+                                    ui.small(match &g.manner {
+                                        Some(m) => format!("{} · {length:.1} m · {} · {m}", g.name, game.world_name(g.planet)),
+                                        None => format!("Silhueta de uns {length:.0} m · {} · hábitos ainda desconhecidos", game.world_name(g.planet)),
+                                    });
+                                }
                             });
                         }
                         ui.separator();
@@ -1629,6 +1643,11 @@ impl HudUi {
                                 }
                                 if ui.small_button("× limpar").clicked() { self.recipe_focus = None; }
                             });
+                            if !uses {
+                                if let Some(next) = self.chain.show(ui, game, id, tier) {
+                                    self.recipe_focus = Some((next, false));
+                                }
+                            }
                             if count == 0 {
                                 ui.small(if uses { "Nenhuma receita usa este item." } else { "Não se fabrica: coleta, mineração, troca ou achado." });
                             }
@@ -1665,14 +1684,8 @@ impl HudUi {
                                 let required = crate::crafting::required_tier(recipe);
                                 let allowed = crate::crafting::station_allows(tier, recipe);
                                 ui.small(if allowed { needs } else { format!("{needs} · exige {}", crate::crafting::tier_name(required)) });
-                                let exact: Vec<u16> = recipe.ingredients.iter().map(|i| i.exact).filter(|&e| e != 0 && crate::crafting::all_recipes().any(|r| r.result == e)).collect();
-                                if !exact.is_empty() {
-                                    ui.horizontal_wrapped(|ui| {
-                                        for e in exact {
-                                            let label = crate::items::definition(e).map_or_else(|| format!("#{e}"), |d| d.name);
-                                            if ui.small_button(format!("↳ como fazer {label}")).clicked() { self.recipe_focus = Some((e, false)); }
-                                        }
-                                    });
+                                if focus.is_none() && !ready && ui.small_button("↳ ver a cadeia e o que falta").clicked() {
+                                    self.recipe_focus = Some((recipe.result, false));
                                 }
                                 if !ready && allowed {
                                     if crate::crafting::has_ingredients(&game.inventory, recipe) {
@@ -2442,6 +2455,17 @@ impl HudUi {
                                     let tint = if danger { egui::Color32::from_rgb(240, 120, 90) } else { AMBER };
                                     ui.label(egui::RichText::new(text).small().strong().color(tint));
                                 }
+                            });
+                        });
+                }
+                if let Some(text) = game.deep.seen.as_ref().filter(|_| game.exo.reading.is_none()) {
+                    egui::Area::new(egui::Id::new("deep_scanner"))
+                        .anchor(egui::Align2::CENTER_CENTER, [150.0, 0.0])
+                        .interactable(false)
+                        .show(ctx, |ui| {
+                            egui::Frame::none().fill(egui::Color32::from_black_alpha(160)).inner_margin(6.0).show(ui, |ui| {
+                                ui.set_max_width(230.0);
+                                ui.label(egui::RichText::new(text).small().color(AMBER));
                             });
                         });
                 }

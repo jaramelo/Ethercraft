@@ -59,6 +59,7 @@ pub mod gpu_particles;
 mod exo_models;
 mod ground_cover;
 pub mod hud_ui;
+mod crafting_ui;
 mod flight_ui;
 mod marks_ui;
 pub mod look_info;

@@ -12,6 +12,7 @@ pub mod flutter;
 pub mod hunt;
 pub mod fluids;
 pub mod item_drops;
+pub mod leviathan;
 pub mod livestock;
 pub mod nutrition;
 pub mod particles;
