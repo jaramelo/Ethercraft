@@ -127,7 +127,7 @@ pub const INSTANCE: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout
     attributes: &[wgpu::VertexAttribute { offset: 0, shader_location: 5, format: wgpu::VertexFormat::Float32x4 }],
 };
 
-fn work(jobs: &Mutex<mpsc::Receiver<Job>>, done: &mpsc::Sender<Done>, open: &Mutex<Option<(u64, Option<Arc<Cache>>)>>, blocks: &DynamicBlockRegistry) {
+fn work(jobs: &Mutex<mpsc::Receiver<Job>>, done: &mpsc::Sender<Done>, open: &Mutex<Option<(u64, Option<Arc<Cache>>)>>, blocks: &DynamicBlockRegistry, tones: &[[f32; 3]]) {
     crate::core::threads::lower_current_priority();
     loop {
         let Ok(job) = jobs.lock().expect("horizon queue").recv() else { return };
@@ -159,7 +159,7 @@ fn work(jobs: &Mutex<mpsc::Receiver<Job>>, done: &mpsc::Sender<Done>, open: &Mut
             }
         }
         let center = job.key.center(grid, samples.middle());
-        let mesh = horizon::mesh(&samples, job.key, grid, blocks, center);
+        let mesh = horizon::mesh(&samples, job.key, grid, blocks, tones, center);
         let (vertices, reach) = pack(&mesh);
         if done.send(Done { planet: job.planet, key: job.key, center, vertices, indices: mesh.indices, reach }).is_err() {
             return;
@@ -168,16 +168,16 @@ fn work(jobs: &Mutex<mpsc::Receiver<Job>>, done: &mpsc::Sender<Done>, open: &Mut
 }
 
 impl Horizon {
-    pub fn new(device: &wgpu::Device, blocks: Arc<DynamicBlockRegistry>, layout: &wgpu::BindGroupLayout) -> Self {
+    pub fn new(device: &wgpu::Device, blocks: Arc<DynamicBlockRegistry>, tones: Arc<[[f32; 3]]>, layout: &wgpu::BindGroupLayout) -> Self {
         let workers = (crate::core::threads::logical_cpus() / 2).clamp(1, 6);
         let (input, jobs) = mpsc::sync_channel(workers * 3); // Enough for a slow frame not to leave them idle.
         let (done, output) = mpsc::channel();
         let (jobs, open) = (Arc::new(Mutex::new(jobs)), Arc::new(Mutex::new(None)));
         for i in 0..workers {
-            let (jobs, done, open, blocks) = (jobs.clone(), done.clone(), open.clone(), blocks.clone());
+            let (jobs, done, open, blocks, tones) = (jobs.clone(), done.clone(), open.clone(), blocks.clone(), tones.clone());
             std::thread::Builder::new()
                 .name(format!("horizon-{i}"))
-                .spawn(move || work(&jobs, &done, &open, &blocks))
+                .spawn(move || work(&jobs, &done, &open, &blocks, &tones))
                 .expect("horizon worker");
         }
         let buffer = |label, size, usage| {

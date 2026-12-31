@@ -8,6 +8,7 @@ pub enum Destination {
     Current,
     NewUniverse(u64),
     Saved,
+    Training,
     /// A friend's world.
     Visit,
     Planet(usize),
@@ -56,6 +57,7 @@ impl Journey {
                     .to_uppercase()
             ),
             Destination::NewUniverse(_) => "GERANDO NOVO UNIVERSO".into(),
+            Destination::Training => "MONTANDO O CAMPO DE TREINO".into(),
             Destination::Saved => "RESTAURANDO EXPEDIÇÃO".into(),
             Destination::Visit => "ENTRANDO NO MUNDO DO ANFITRIÃO".into(),
             Destination::Current => "PREPARANDO EXPEDIÇÃO".into(),
@@ -115,6 +117,7 @@ impl Journey {
                     "Ano 5700: a Guerra no Céu extinguiu quase toda a humanidade. Restam estações, naves-mãe e mundos abandonados"
                 }
             }
+            Destination::Training => if ready { "Pronto para começar" } else { "Erguendo o percurso · nada daqui vai para o seu universo" },
             Destination::Visit => {
                 if ready {
                     "Mundo recebido"

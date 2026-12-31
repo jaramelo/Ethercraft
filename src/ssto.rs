@@ -121,6 +121,9 @@ impl Game {
     }
 
     pub fn request_ssto_recall(&mut self, chunks: &ChunkStreamer) -> Result<(), &'static str> {
+        if self.training.is_some() {
+            return Err("No treino não há nave.");
+        }
         if self.mode != Mode::Foot {
             return Err("O chamado remoto é usado a pé, na superfície.");
         }

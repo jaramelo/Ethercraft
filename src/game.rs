@@ -26,6 +26,7 @@ pub mod goal;
 pub mod route;
 mod snapshot;
 pub mod explored;
+pub mod training;
 mod dome;
 mod genetics;
 pub mod herd;
@@ -445,6 +446,8 @@ pub struct Game {
     pub view_bob: f32,
     /// Mouse or stick up looks down.
     pub invert_look: bool,
+    /// The lessons of the training ground, when this is it.
+    pub training: Option<training::Training>,
     /// Planet and place of the last look at the land (`game::explored`).
     explored_at: Option<(u64, DVec3)>,
     /// Softer flashes, tilt and glow (preferences).
@@ -694,6 +697,7 @@ impl Game {
             auto_jump: false,
             view_bob: 0.6,
             invert_look: false,
+            training: None,
             explored_at: None,
             calm_view: false,
             dynamic_fov: true,
@@ -1214,6 +1218,9 @@ impl Game {
 
     /// The HUD objective line for the current mode.
     pub fn short_objective(&self) -> String {
+        if let Some((_, _, text)) = self.lesson() {
+            return text;
+        }
         match self.mode {
             Mode::Mothership => "Abra o mapa (M), escolha um destino e desça com F".into(),
             Mode::Ship => "Pouse e saia com F; para voltar, use a navegação".into(),
@@ -1814,6 +1821,7 @@ impl Game {
         self.tick_goal(dt);
         self.tick_route();
         self.tick_explored();
+        self.tick_training(dt, chunks);
         let raw_bites = std::mem::take(&mut self.biosphere.bites);
         let bites = raw_bites * self.armor_factor() * self.guard_damage_factor();
         if raw_bites > 0.0 && self.is_parrying() {

@@ -26,6 +26,8 @@ pub enum MenuCommand {
     /// Criar um universo novo: modo criativo ou sobrevivência, e uma seed
     /// escolhida (texto ou número) ou aleatória.
     NewGame { creative: bool, demiurge: bool, seed: Option<u64> },
+    /// The training ground; the open universe waits, saved.
+    Training,
     QuitToMenu,
     LoadSave,
     Quit,
@@ -726,6 +728,12 @@ impl MenuUi {
                         true,
                     ),
                     (
+                        "CAMPO DE TREINO",
+                        "Andar, pular, nadar e construir sem risco; seu universo fica guardado",
+                        MenuCommand::Training,
+                        true,
+                    ),
+                    (
                         "JOGAR COM AMIGOS",
                         "Entrar no mundo de um amigo com um convite",
                         MenuCommand::JoinWorld(String::new()),
@@ -1026,6 +1034,9 @@ impl MenuUi {
                                 }
                             }
                             MenuMode::MainMenu => {
+                                if ui.button("Campo de treino").on_hover_text("Andar, pular, nadar, mergulhar, quebrar e colocar blocos, sem risco e sem mexer no seu universo.").clicked() {
+                                    self.commands.push(MenuCommand::Training);
+                                }
                                 if ui
                                     .button(egui::RichText::new("Novo universo"))
                                     .clicked()

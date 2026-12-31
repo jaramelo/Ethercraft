@@ -321,8 +321,9 @@ pub fn apply_edits(s: &mut Samples, key: Key, planet: u64, edited: &[ChunkPos], 
 }
 
 /// The tile as quads around `origin`, in planet axes.
-pub fn mesh(s: &Samples, key: Key, grid: Grid, registry: &DynamicBlockRegistry, origin: DVec3) -> TexturedMesh {
-    let mut out = Quads { mesh: TexturedMesh::default(), grid, key, base: s.base, origin };
+/// `tones` is the mean colour of each texture (`blocks_textures::tones`).
+pub fn mesh(s: &Samples, key: Key, grid: Grid, registry: &DynamicBlockRegistry, tones: &[[f32; 3]], origin: DVec3) -> TexturedMesh {
+    let mut out = Quads { mesh: TexturedMesh::default(), grid, key, base: s.base, origin, soft: Vec::new() };
     let block = |id, state_data| Voxel { id, orientation: 0, state_data };
     let texture = |v: Voxel, up| crate::rendering::blocks_pixel::face_layer(v, up > 0).unwrap_or_else(|| registry.voxel_face_texture(v, up));
     // Coarse cells round their heights to an eighth of a cell, a pixel or two
@@ -337,6 +338,18 @@ pub fn mesh(s: &Samples, key: Key, grid: Grid, registry: &DynamicBlockRegistry, 
     }).collect();
     let c = |x: i32, y: i32| cells[at(x, y)];
     let last = N as i32;
+    // One column answers for a cell of up to 256 m, so land made of patches
+    // came out as confetti. Each corner carries the mean of the four cells
+    // around it, and the shader leans on it with distance. Seas stay out.
+    let tone = |c: Column| (c.top != VOID && (c.crown > 0 || !liquid(c.block))).then(|| tones.get(texture(if c.crown > 0 { block(FOLIAGE, c.leaf) } else { block(c.block, 0) }, 1) as usize)).flatten();
+    let seen: Vec<Option<&[f32; 3]>> = cells.iter().map(|c| tone(*c)).collect();
+    out.soft = (0..=last)
+        .flat_map(|y| (0..=last).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            let around: Vec<_> = [(x - 1, y - 1), (x, y - 1), (x - 1, y), (x, y)].iter().filter_map(|(x, y)| seen[at(*x, *y)]).collect();
+            if around.is_empty() { 0 } else { shade565([0, 1, 2].map(|k| around.iter().map(|c| c[k]).sum::<f32>() / around.len() as f32)) }
+        })
+        .collect();
     // Flat ground and flat crowns merge into rectangles.
     for crowns in [false, true] {
         let face = |x: i32, y: i32| {
@@ -421,6 +434,13 @@ pub fn mesh(s: &Samples, key: Key, grid: Grid, registry: &DynamicBlockRegistry, 
     out.mesh
 }
 
+/// A linear colour in the upper half of a texture index: 5, 6 and 5 bits of
+/// its square root. Never 0, which means none.
+fn shade565(c: [f32; 3]) -> u32 {
+    let q = |v: f32, top: f32| (v.clamp(0.0, 1.0).sqrt() * top).round() as u32;
+    ((q(c[0], 31.0) << 11 | q(c[1], 63.0) << 5 | q(c[2], 31.0)).max(1)) << 16
+}
+
 /// Where a wall starts, and its foot, head, block and state.
 type Run = ([i32; 2], (i64, i64, u16, u8));
 
@@ -430,8 +450,13 @@ struct Quads {
     key: Key,
     base: i64,
     origin: DVec3,
+    /// Colour of the land at each corner of the cells, `N + 1` a side.
+    soft: Vec<u32>,
 }
 impl Quads {
+    fn soft(&self, x: f64, y: f64) -> u32 {
+        self.soft[x.round() as usize + y.round() as usize * (N + 1)]
+    }
     /// Metres of the patch at cell units `(x, y)`.
     fn metres(&self, x: f64, y: f64) -> (f64, f64) {
         ((f64::from(self.key.i) * N as f64 + x) * self.key.cell(), (f64::from(self.key.j) * N as f64 + y) * self.key.cell())
@@ -440,16 +465,16 @@ impl Quads {
         let (a, b) = self.metres(x, y);
         self.grid.world(self.key.face as usize, a, b, (self.base + h) as f64)
     }
-    fn quad(&mut self, corners: [DVec3; 4], normal: DVec3, uv: [[f64; 2]; 4], texture_index: u32, ao_light: f32) {
+    fn quad(&mut self, corners: [DVec3; 4], normal: DVec3, uv: [[f64; 2]; 4], texture_index: u32, soft: [u32; 4], ao_light: f32) {
         let first = self.mesh.vertices.len() as u32;
         // Texture coordinates start low but above zero: `horizon_view` packs them in u16.
         let shift = [0, 1].map(|k| ((uv[0][k] / 4096.0).floor() - 1.0) * 4096.0);
-        for (p, uv) in corners.into_iter().zip(uv) {
+        for ((p, uv), soft) in corners.into_iter().zip(uv).zip(soft) {
             self.mesh.vertices.push(VoxelVertex {
                 position: (p - self.origin).as_vec3().to_array(),
                 normal: normal.as_vec3().to_array(),
                 uv: [(uv[0] - shift[0]) as f32, (uv[1] - shift[1]) as f32],
-                texture_index,
+                texture_index: texture_index | soft,
                 ao_light,
             });
         }
@@ -459,7 +484,8 @@ impl Quads {
         let at = [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]].map(|p| p.map(f64::from));
         let corners = at.map(|[x, y]| self.point(x, y, h));
         let uv = at.map(|[x, y]| <[f64; 2]>::from(self.metres(x, y)));
-        self.quad(corners, corners[0].normalize(), uv, texture, 1.0);
+        let soft = at.map(|[x, y]| self.soft(x, y));
+        self.quad(corners, corners[0].normalize(), uv, texture, soft, 1.0);
     }
     /// Cells `from` up to, not including, `to`, seen from the side `d`.
     fn wall(&mut self, from: [i32; 2], to: [i32; 2], d: [i32; 2], low: i64, high: i64, texture: u32) {
@@ -475,7 +501,8 @@ impl Quads {
         let start = if from[0] == to[0] { self.metres(from[0], from[1]).1 } else { self.metres(from[0], from[1]).0 };
         let corners = [self.point(from[0], from[1], low), self.point(to[0], to[1], low), self.point(to[0], to[1], high), self.point(from[0], from[1], high)];
         let (l, h) = (-(self.base + low) as f64, -(self.base + high) as f64);
-        self.quad(corners, normal, [[start, h], [start + long, h], [start + long, l], [start, l]], texture, light);
+        let (a, b) = (self.soft(from[0], from[1]), self.soft(to[0], to[1]));
+        self.quad(corners, normal, [[start, h], [start + long, h], [start + long, l], [start, l]], texture, [a, b, b, a], light);
     }
     fn trunk(&mut self, cell: [i32; 2], low: i64, high: i64, texture: u32) {
         let [x, y] = cell.map(|v| f64::from(v) + 0.5);
@@ -685,7 +712,7 @@ mod tests {
         let key = Key::at(grid, at, 1);
         let origin = key.center(grid, planet.radius_m);
         let mut s = sample(&g, planet.radius_m, grid, key);
-        let plain = mesh(&s, key, grid, &registry, origin);
+        let plain = mesh(&s, key, grid, &registry, &[], origin);
         assert!(!plain.indices.is_empty() && plain.vertices.len() < 24_000, "{} vertices", plain.vertices.len());
         assert!(plain.vertices.iter().all(|v| v.position.iter().all(|x| x.is_finite() && x.abs() < 6000.0)));
         let high = |m: &TexturedMesh| m.vertices.iter().map(|v| (origin + DVec3::from(v.position.map(f64::from))).length()).fold(0.0, f64::max);
@@ -698,12 +725,12 @@ mod tests {
         for id in [crate::rendering::building_blocks::PARASITE_LEAVES, crate::rendering::building_blocks::PETRIFIED_LEAVES] {
             store.edit_many(planet.seed, pos, &[(xyz, Voxel { id, orientation: 0, state_data: 0 })]).unwrap();
             apply_edits(&mut s, key, planet.seed, &store.list(planet.seed).unwrap(), &store);
-            assert_eq!(high(&mesh(&s, key, grid, &registry, origin)), before);
+            assert_eq!(high(&mesh(&s, key, grid, &registry, &[], origin)), before);
         }
         store.edit_many(planet.seed, pos, &[(xyz, Voxel { id: super::super::block::GLASS, orientation: 0, state_data: 0 })]).unwrap();
         apply_edits(&mut s, key, planet.seed, &store.list(planet.seed).unwrap(), &store);
         assert!(Key::over(pos).any(|k| k == key));
-        assert!((high(&mesh(&s, key, grid, &registry, origin)) - peak.length()).abs() < 1.5);
+        assert!((high(&mesh(&s, key, grid, &registry, &[], origin)) - peak.length()).abs() < 1.5);
     }
 
     #[test]
@@ -718,7 +745,7 @@ mod tests {
             let start = std::time::Instant::now();
             let s = sample(&g, planet.radius_m, grid, key);
             let sampled = start.elapsed().as_secs_f64() * 1e3;
-            let m = mesh(&s, key, grid, &registry, key.center(grid, planet.radius_m));
+            let m = mesh(&s, key, grid, &registry, &[], key.center(grid, planet.radius_m));
             eprintln!("level {level}: sample {sampled:.1} ms, mesh {:.1} ms, {} vertices, {} crowns", start.elapsed().as_secs_f64() * 1e3 - sampled, m.vertices.len(), s.cells.iter().filter(|c| c.crown > 0).count());
         }
     }
@@ -741,7 +768,7 @@ mod tests {
                     let mut sum = (0, 0);
                     // One in three is enough for the size.
                     while let Some(key) = draw.get(next.fetch_add(3, std::sync::atomic::Ordering::Relaxed)) {
-                        let m = mesh(&sample(&g, planet.radius_m, grid, *key), *key, grid, &registry, key.center(grid, planet.radius_m));
+                        let m = mesh(&sample(&g, planet.radius_m, grid, *key), *key, grid, &registry, &[], key.center(grid, planet.radius_m));
                         sum = (sum.0 + m.vertices.len(), sum.1 + m.indices.len());
                     }
                     sum

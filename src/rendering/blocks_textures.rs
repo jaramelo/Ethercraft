@@ -613,6 +613,27 @@ mod tests {
         assert_eq!(a, b, "same registry → same layers");
     }
 }
+/// Mean colour of each layer in linear light, for the land seen from far away.
+pub fn tones(layers: &[Vec<u8>]) -> Vec<[f32; 3]> {
+    let linear: Vec<f32> = (0..256)
+        .map(|v| {
+            let v = v as f32 / 255.0;
+            if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        })
+        .collect();
+    layers
+        .iter()
+        .map(|layer| {
+            let (mut sum, mut n) = ([0.0_f32; 3], 0.0_f32);
+            // One texel of each art pixel; holes between leaves do not count.
+            for texel in layer.chunks_exact(4).step_by(3).filter(|t| t[3] > 127) {
+                (0..3).for_each(|k| sum[k] += linear[usize::from(texel[k])]);
+                n += 1.0;
+            }
+            sum.map(|s| s / n.max(1.0))
+        })
+        .collect()
+}
 /// Full mip pyramid for one sRGB layer. Average colors in linear light to
 /// avoid darkening bright ores/lava in distant terrain.
 pub fn mip_chain(base: &[u8]) -> Vec<Vec<u8>> {

@@ -32,6 +32,8 @@ struct VertexOutput {
     @location(6) @interpolate(flat) hue: vec3<f32>,
     // Horizon only: 1 = hidden where voxels are on screen.
     @location(7) @interpolate(flat) masked: f32,
+    // Horizon only: mean colour of the land around, square root; 0 = none.
+    @location(8) soft: vec3<f32>,
 };
 
 struct Horizon {
@@ -67,6 +69,7 @@ fn vertex(input: VertexInput) -> VertexOutput {
     out.ao_light = input.ao_light;
     out.world_pos = input.position;
     out.masked = 0.0;
+    out.soft = vec3<f32>(0.0);
     return out;
 }
 
@@ -83,11 +86,13 @@ fn vs_horizon(
     turned.position = to_local(spot.xyz * abs(place.w) + place.xyz);
     turned.normal = to_local(normal.xyz);
     turned.uv = vec2<f32>(uv);
-    turned.texture_index = texture_index;
+    turned.texture_index = texture_index & 0xffffu;
     turned.ao_light = spot.w;
     var out = vertex(turned);
     out.position = horizon.view_proj * vec4<f32>(turned.position, 1.0);
     out.masked = step(0.0, place.w);
+    let soft = texture_index >> 16u;
+    out.soft = vec3<f32>(f32(soft >> 11u) / 31.0, f32((soft >> 5u) & 63u) / 63.0, f32(soft & 31u) / 31.0);
     return out;
 }
 
@@ -139,6 +144,19 @@ fn fs_horizon(in: VertexOutput) -> @location(0) vec4<f32> {
         let low = valley_fog(in.world_pos);
         color = mix(own * (camera.sky_light.rgb + sun), camera.haze.rgb, max(1.0 - exp(-away * camera.haze.w), low));
         color = mix(mix(color, mirror, fresnel * 0.85), camera.haze.rgb, low);
+    }
+    else if dot(in.soft, in.soft) > 0.0 {
+        // Patches smaller than a cell blend into the colour of the land.
+        let own = max(textureSampleLevel(terrain_textures, tex_sampler, vec2<f32>(0.5), in.texture_index, 9.0).rgb, vec3<f32>(0.0));
+        let clear = exp(-away * camera.haze.w);
+        let lean = 0.95 * smoothstep(120.0, 600.0, away);
+        // The light on the cell, read off what it did to its own colour. A
+        // colour with next to none of one channel says little about that one.
+        let lit = max(color - camera.haze.rgb * (1.0 - clear), vec3<f32>(0.0));
+        let gray = vec3<f32>(0.2126, 0.7152, 0.0722);
+        let level = dot(lit, gray) / max(dot(own, gray), 0.004);
+        let light = (lit + 0.06 * level) / (own + 0.06);
+        color = mix(color, in.soft * in.soft * light + camera.haze.rgb * (1.0 - clear), lean);
     }
     // The last tiles dissolve into the air instead of ending at an edge.
     return vec4<f32>(mix(color, camera.haze.rgb, smoothstep(horizon.reach.x * 0.7, horizon.reach.x, away)), 1.0);

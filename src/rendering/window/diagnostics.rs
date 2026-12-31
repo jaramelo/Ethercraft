@@ -27,7 +27,6 @@ pub(super) struct Diagnostics {
     /// AETHER_CHAT="/cmd a;/cmd b": typed one by one after landing (playtests).
     chat_step: usize,
     chat_next: Option<Instant>,
-    shot_flown: Option<Instant>,
     /// AETHER_AUTOPLAY_SECONDS: the QA bot playing survival after landing.
     autoplay: Option<super::autoplay::Autoplay>,
 }
@@ -54,7 +53,6 @@ impl Diagnostics {
             spring_found: false,
             chat_step: 0,
             chat_next: None,
-            shot_flown: None,
             autoplay: None,
             wonder_found: false,
         }
@@ -182,8 +180,8 @@ impl Diagnostics {
             if let Some(speed) = std::env::var("AETHER_SHOT_SPEED").ok().and_then(|v| v.parse::<f64>().ok()).filter(|_| self.ui_shot_done && shot.starts_with("voo") && game.mode == Mode::Ship) {
                 let up = game.ship.normalize();
                 let ahead = (game.forward_direction() - up * game.forward_direction().dot(up)).normalize_or_zero();
-                let step = now.duration_since(self.shot_flown.replace(now).unwrap_or(now)).as_secs_f64().min(0.5);
-                let to = (game.ship + ahead * speed * step).normalize();
+                // The physics carries the ship along; here only the height is held.
+                let to = game.ship.normalize();
                 let ground = game.generator.exterior_radius(crate::core::math::Vec3d::new(to.x, to.y, to.z), game.planet.radius_m);
                 game.ship = to * (ground + shot[3..].parse::<f64>().unwrap_or(70.0));
                 game.ship_velocity = ahead * speed;

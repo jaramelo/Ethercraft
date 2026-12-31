@@ -2828,9 +2828,11 @@ fn objective_line(ctx: &egui::Context, game: &Game, chain: &mut super::crafting_
     if text.is_empty() && goal.is_none() {
         return;
     }
-    let text = game.keymap.prompt(&text);
+    // A lesson already names the keys the player chose.
+    let text = if game.training.is_some() { text.as_str().into() } else { game.keymap.prompt(&text) };
     let recalled = game.vesper.current.as_ref().is_some_and(|l| l.key == "step");
-    if goal.is_none() && !(news(ctx, "objective", &text, 14.0) || recalled || game.full_hud || game.hud_stage() < 2) {
+    let lesson = game.lesson();
+    if goal.is_none() && lesson.is_none() && !(news(ctx, "objective", &text, 14.0) || recalled || game.full_hud || game.hud_stage() < 2) {
         return;
     }
     egui::Area::new(egui::Id::new("objective_line"))
@@ -2848,8 +2850,12 @@ fn objective_line(ctx: &egui::Context, game: &Game, chain: &mut super::crafting_
                         chain.goal_line(ui, game, goal.id);
                         return;
                     }
-                    ui.label(egui::RichText::new("OBJETIVO").small().strong().color(AMBER));
+                    let head = lesson.as_ref().map_or("OBJETIVO".to_owned(), |(n, of, _)| format!("TREINO · {n}/{of}"));
+                    ui.label(egui::RichText::new(head).small().strong().color(AMBER));
                     ui.label(egui::RichText::new(text.as_ref()).color(egui::Color32::from_rgb(225, 235, 240)));
+                    if lesson.is_some() {
+                        return;
+                    }
                     // The craft that finishes the step is already possible.
                     if game.mode == Mode::Foot && !game.inventory.creative {
                         let tier = game.crafting_tier();

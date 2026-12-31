@@ -536,6 +536,8 @@ pub fn run(
     // Novo universo pedido em modo criativo: aplicado quando ele for gerado.
     let mut start_creative = false;
     let mut start_demiurge = false;
+    // Inside the training ground: the save directory to go back to.
+    let mut training_from: Option<Option<PathBuf>> = None;
     let mut journey = if start_in_menu {
         None
     } else {
@@ -716,6 +718,11 @@ pub fn run(
                         if let Some(session) = online.session.as_mut().filter(|_| live) {
                             session.depart(&game, &mut chunks);
                         }
+                        // The training ground has no ship and no sky to go to.
+                        if game.training.is_some() && !matches!(load.destination, Destination::Current | Destination::Training) {
+                            game.chat.print("O treino acontece só aqui. Volte ao menu para viajar.");
+                            load.destination = Destination::Current;
+                        }
                         match load.destination {
                             Destination::Current => {},
                             Destination::Visit => {
@@ -754,6 +761,22 @@ pub fn run(
                                 crate::session_save::save(&game,save_dir.as_deref(),true);
                                 if let (Some(root),Some(path))=(library_root.as_deref(),save_dir.as_deref()) {let _=crate::universe_library::select(root,path);}
                             },
+                            Destination::Training => {
+                                if !crate::session_save::save(&game, save_dir.as_deref(), true) {
+                                    viewport.menu_ui.unsaved = true;
+                                    load.destination = Destination::Current;
+                                    load.applied = true;
+                                    return;
+                                }
+                                // Nothing of the lessons reaches a save.
+                                training_from = Some(save_dir.take());
+                                let (mut fresh, store) = crate::game::training::start();
+                                crate::preferences::Preferences::capture(&game, false).apply(&mut fresh);
+                                chunks = ChunkStreamer::with_store(fresh.planet.seed, fresh.planet.radius_m, Some(store));
+                                game = fresh;
+                                chunks.request(game.stream_position());
+                                viewport.remesh(&chunks, &game);
+                            }
                             Destination::Saved => {
                                 if !resume_world_from_save(&mut game, &mut chunks, &mut viewport, save_dir.as_deref(), world_seed) {
                                     save_dir=previous_save_dir.clone();
@@ -1200,8 +1223,21 @@ pub fn run(
                             app_state = AppState::Loading;
                             eprintln!("[NEW GAME] Novo universo criado com seed {new_seed}");
                         }
+                        MenuCommand::Training => {
+                            online.leave(&mut game, &mut chunks, &mut viewport, &mut save_dir);
+                            journey = Some(super::journey::Journey::new(super::journey::Destination::Training));
+                            app_state = AppState::Loading;
+                        }
                         MenuCommand::QuitToMenu => {
                             online.leave(&mut game, &mut chunks, &mut viewport, &mut save_dir);
+                            if let Some(back) = training_from.take() {
+                                save_dir = back;
+                                if !resume_world_from_save(&mut game, &mut chunks, &mut viewport, save_dir.as_deref(), world_seed) {
+                                    new_game_with_seed(&mut game, &mut chunks, &mut viewport, save_dir.as_deref(), world_seed);
+                                }
+                                viewport.ui.set_save_dir(save_dir.clone());
+                                viewport.menu_ui.set_save_dir(save_dir.clone());
+                            }
                             world_seed = game.navigation.galaxy_seed();
                             app_state = AppState::MainMenu;
                             eprintln!("[SISTEMA] Retornando ao terminal de boot inicial.");
