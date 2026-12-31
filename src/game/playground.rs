@@ -1,0 +1,197 @@
+//! Small hand-made test tracks (thesis 06): a pool with banks, a stair, a
+//! course of odd blocks. Nothing here depends on procedural terrain, so a
+//! failure is always a failure of the movement itself.
+use super::*;
+use crate::voxel::{block::Voxel, chunk::{ChunkData, ChunkPos}};
+
+pub(crate) struct Track {
+    pub game: Game,
+    pub chunks: ChunkStreamer,
+    pos: ChunkPos,
+}
+
+const DT: f64 = 1.0 / 60.0;
+
+fn water() -> Voxel {
+    Voxel { id: 270, orientation: 0, state_data: 0 }
+}
+
+impl Track {
+    /// One 32³ chunk painted by `paint(x, y, z)`; the player stands with the
+    /// feet at `feet`, facing +x.
+    pub fn new(paint: impl Fn(usize, usize, usize) -> Voxel, feet: [f64; 3]) -> Self {
+        let mut game = Game::new(Planet::generate(72, 0), 17);
+        game.mode = Mode::Foot;
+        let mut chunks = ChunkStreamer::new(17, game.planet.seed, game.planet.radius_m, None);
+        let (pos, _) = chunks.grid.cell(game.astronaut);
+        let mut data = ChunkData::empty();
+        for z in 0..32 {
+            for y in 0..32 {
+                for x in 0..32 {
+                    data.set(x, y, z, paint(x, y, z));
+                }
+            }
+        }
+        chunks.seed([(pos, data)]);
+        let torso = crate::core::player::PLAYER_TORSO_HEIGHT_M;
+        let at = |x: f64, y: f64, z: f64| chunks.grid.chunk_point(pos, x, y, z);
+        game.astronaut = at(feet[0], feet[1], feet[2] + torso);
+        let ahead = (at(feet[0] + 1.0, feet[1], feet[2]) - at(feet[0], feet[1], feet[2])).normalize();
+        let (east, _, north) = game.basis();
+        game.yaw = ahead.dot(east).atan2(ahead.dot(north));
+        game.pitch = 0.0;
+        game.stamina = 100.0;
+        Self { game, chunks, pos }
+    }
+
+    /// Runs until the feet are past `x` and at least `height` up.
+    pub fn reaches(&mut self, seconds: f64, x: f64, height: f64) -> bool {
+        (0..(seconds / DT) as usize).any(|_| {
+            self.run(DT);
+            let f = self.feet();
+            f[0] > x && f[2] > height
+        })
+    }
+
+    pub fn run(&mut self, seconds: f64) {
+        for _ in 0..(seconds / DT).round() as usize {
+            self.game.step_grounded(DT, Some(&self.chunks));
+        }
+    }
+
+    /// Feet in chunk cells, `[x, y, height]`.
+    pub fn feet(&self) -> [f64; 3] {
+        let g = &self.game;
+        let c = self.chunks.grid.locate(g.astronaut);
+        let base = self.chunks.grid.chunk_point(self.pos, 0.0, 0.0, 0.0).length();
+        [c.a.rem_euclid(32.0), c.b.rem_euclid(32.0), g.astronaut.length() - crate::core::player::PLAYER_TORSO_HEIGHT_M - base]
+    }
+}
+
+/// A pool: rock bank from x = 20 whose top is `bank` blocks above the first
+/// dry layer (12), water below it down to `bottom`.
+fn pool(bank: usize, bottom: usize) -> impl Fn(usize, usize, usize) -> Voxel {
+    move |x, _, z| {
+        if z < bottom || x >= 20 && z < 12 + bank {
+            Voxel::BASALT
+        } else if z < 12 {
+            water()
+        } else {
+            Voxel::AIR
+        }
+    }
+}
+
+#[test]
+fn holding_jump_and_forward_leaves_any_pool() {
+    let mut stuck = Vec::new();
+    for bottom in [4, 10, 11] {
+        for bank in [0, 1] {
+            for (label, sprint, jump) in [("nadando", false, true), ("correndo", true, true)] {
+                let mut t = Track::new(pool(bank, bottom), [16.0, 16.5, bottom as f64 + 0.1]);
+                t.game.input.forward = true;
+                t.game.input.up = jump;
+                t.game.input.sprint = sprint;
+                if !t.reaches(8.0, 20.4, 11.95 + bank as f64) {
+                    stuck.push(format!("fundo {bottom}, margem +{bank}, {label}: {:.2?}", t.feet()));
+                }
+            }
+        }
+    }
+    assert!(stuck.is_empty(), "preso na água:\n{}", stuck.join("\n"));
+}
+
+/// Forward alone is enough once the head is out: no secret key.
+#[test]
+fn a_swimmer_at_the_surface_climbs_out_by_going_forward() {
+    let mut t = Track::new(pool(1, 4), [16.0, 16.5, 11.3]);
+    t.game.input.forward = true;
+    assert!(t.reaches(4.0, 20.4, 12.95), "{:.2?}", t.feet());
+    assert_eq!(t.game.health, 100.0);
+}
+
+/// A sheer wall is not a bank: the swimmer floats at it, it does not fly.
+#[test]
+fn a_wall_too_tall_to_reach_keeps_the_swimmer_in_the_water() {
+    let mut t = Track::new(pool(2, 4), [16.0, 16.5, 8.0]);
+    (t.game.input.forward, t.game.input.up) = (true, true);
+    for _ in 0..80 {
+        t.run(0.1);
+        assert!(t.feet()[2] < 11.8, "lifted to {:.2?}", t.feet());
+    }
+}
+
+/// Under a roof there is no room for the body: nobody is pushed into rock.
+#[test]
+fn a_flooded_cave_mouth_does_not_push_the_swimmer_into_the_roof() {
+    let cave = |x: usize, _: usize, z: usize| {
+        if z < 4 || z >= 13 || x >= 20 && z < 12 { Voxel::BASALT } else if z < 12 { water() } else { Voxel::AIR }
+    };
+    let mut t = Track::new(cave, [16.0, 16.5, 9.0]);
+    (t.game.input.forward, t.game.input.up) = (true, true);
+    t.run(4.0);
+    let f = t.feet();
+    assert!(f[0] < 20.0 && f[2] < 11.3, "{f:.2?}");
+}
+
+/// The way out does not depend on the frame rate.
+#[test]
+fn leaving_the_water_takes_the_same_time_at_any_frame_rate() {
+    let time = |dt: f64| {
+        let mut t = Track::new(pool(1, 4), [17.0, 16.5, 8.0]);
+        (t.game.input.forward, t.game.input.up) = (true, true);
+        let mut clock = 0.0;
+        while clock < 8.0 && t.feet()[0] < 20.5 {
+            t.game.step_grounded(dt, Some(&t.chunks));
+            clock += dt;
+        }
+        clock
+    };
+    let (slow, fast) = (time(1.0 / 25.0), time(1.0 / 144.0));
+    assert!(slow < 7.0 && (slow - fast).abs() < 0.8, "{slow:.2} s at 25 fps, {fast:.2} s at 144 fps");
+}
+
+/// Half steps and stairs are walked up; a full block needs a jump; a wall of
+/// two stops the body.
+#[test]
+fn stairs_and_slabs_are_walked_and_walls_are_not() {
+    use crate::voxel::block::STAIRS;
+    let track = |kind: u8| {
+        move |x: usize, _: usize, z: usize| {
+            let step = x.saturating_sub(17).min(4);
+            if z < 12 {
+                Voxel::BASALT
+            } else if kind == 0 && x >= 18 && z < 12 + step {
+                // A flight of stairs facing the climb.
+                if z == 11 + step { Voxel { id: STAIRS, orientation: 0, state_data: 0 }.with_facing(0) } else { Voxel::BASALT }
+            } else if kind == 1 && x >= 18 && z == 12 {
+                Voxel::BASALT.with_quarters(2)
+            } else if kind == 2 && x >= 18 && z == 12 || kind == 3 && x >= 18 && z < 14 {
+                Voxel::BASALT
+            } else {
+                Voxel::AIR
+            }
+        }
+    };
+    let walk = |kind: u8, jump: bool| {
+        let mut t = Track::new(track(kind), [16.0, 16.5, 12.0]);
+        t.game.auto_jump = false;
+        t.game.grounded = true;
+        t.game.input.forward = true;
+        for _ in 0..24 {
+            t.game.input.up = jump && !t.game.input.up;
+            t.run(0.1);
+        }
+        t.feet()
+    };
+    let stairs = walk(0, false);
+    assert!(stairs[2] > 15.0, "escada: {stairs:.2?}");
+    let slab = walk(1, false);
+    assert!(slab[0] > 19.0 && (slab[2] - 12.5).abs() < 0.05, "laje: {slab:.2?}");
+    let block = walk(2, false);
+    assert!(block[0] < 18.0 && block[2] < 12.1, "bloco inteiro sem pulo: {block:.2?}");
+    let jumped = walk(2, true);
+    assert!(jumped[0] > 18.2 && jumped[2] > 12.9, "bloco inteiro com pulo: {jumped:.2?}");
+    let wall = walk(3, true);
+    assert!(wall[0] < 18.0, "parede de dois: {wall:.2?}");
+}

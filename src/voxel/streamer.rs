@@ -396,6 +396,17 @@ impl ChunkStreamer {
         out
     }
 
+    /// Nobody needs the ground now (space, orbit): forgets the queued work.
+    /// Cancelling is only of work not started; edits live in the delta store.
+    pub fn idle(&mut self) {
+        self.work.replace(std::iter::empty());
+    }
+
+    /// Chunks waiting for a generator and being generated.
+    pub fn load(&self) -> (usize, usize) {
+        self.work.state.lock().map_or((0, 0), |s| (s.queue.len(), s.in_flight.len()))
+    }
+
     /// Called every frame without computing any procedural surface samples.
     pub fn request(&mut self, position: DVec3) -> bool {
         let center = self.chunk_at(position);

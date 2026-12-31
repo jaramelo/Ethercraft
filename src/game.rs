@@ -445,6 +445,10 @@ pub struct Game {
     pub feedback_bursts: Vec<(DVec3, [f32; 3])>,
     pub fluids: crate::simulation::fluids::FluidWorld,
     pub(crate) jump_latched: bool,
+    /// Seconds left of pulling up onto a bank (see `movement::ledge_ahead`).
+    pub(crate) hauling: f64,
+    /// A bank within arm's reach of the swimmer.
+    pub bank_ahead: bool,
     /// Última posição onde o jogador esteve no chão com certeza.
     /// Usado para evitar reposicionamento acidental para o SDF analítico
     /// quando chunks abaixo não estão carregados durante uma queda.
@@ -671,6 +675,8 @@ impl Game {
             feedback_bursts: Vec::new(),
             fluids: crate::simulation::fluids::FluidWorld::default(),
             jump_latched: false,
+            hauling: 0.0,
+            bank_ahead: false,
             last_safe_position: DVec3::ZERO,
         }
     }
@@ -1940,6 +1946,8 @@ pub fn to_core(v: DVec3) -> Vec3d {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod playground;
 
 #[cfg(test)]
 mod aim_tests {
