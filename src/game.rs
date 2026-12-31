@@ -24,6 +24,7 @@ pub mod demiurge;
 mod deep;
 pub mod goal;
 pub mod route;
+mod snapshot;
 mod dome;
 mod genetics;
 pub mod herd;
@@ -443,6 +444,8 @@ pub struct Game {
     pub view_bob: f32,
     /// Mouse or stick up looks down.
     pub invert_look: bool,
+    /// Softer flashes, tilt and glow (preferences).
+    pub calm_view: bool,
     pub dynamic_fov: bool,
     /// Tutorial guide A.I. of the stasis capsule.
     pub vesper: crate::vesper::Vesper,
@@ -688,6 +691,7 @@ impl Game {
             auto_jump: false,
             view_bob: 0.6,
             invert_look: false,
+            calm_view: false,
             dynamic_fov: true,
             vesper: crate::vesper::Vesper::new(),
             journal_open: false,
@@ -1983,6 +1987,8 @@ pub fn to_core(v: DVec3) -> Vec3d {
 mod tests;
 #[cfg(test)]
 mod playground;
+#[cfg(test)]
+mod expedition_run;
 
 #[cfg(test)]
 mod aim_tests {

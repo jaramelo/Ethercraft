@@ -275,7 +275,7 @@ fn controls_window(ctx: &egui::Context, game: &mut Game) {
         ("Sistema", &[
             ("F1", "esconder o HUD"),
             ("F2", "captura de tela"),
-            ("F3", "depuração (F3+F distância, F3+H dicas, F3+T malhas, F3+D log)"),
+            ("F3", "depuração (F3+F distância, F3+H dicas, F3+T malhas, F3+S diagnóstico em arquivo, F3+D limpa o chat)"),
             ("G · Espaço duas vezes", "voar (modo criativo)"),
             ("F11", "tela cheia"),
         ]),
@@ -1056,6 +1056,19 @@ impl HudUi {
                                 }
                             });
                         });
+                        if !game.vesper.said.is_empty() {
+                            egui::CollapsingHeader::new("O que Vesper disse").default_open(false).show(ui, |ui| {
+                                egui::ScrollArea::vertical().id_source("vesper_said").max_height(180.0).show(ui, |ui| {
+                                    for (at, mood, text) in game.vesper.said.iter().rev() {
+                                        let ago = ((game.vesper.now() - at) / 60.0) as u32;
+                                        let when = if ago == 0 { "agora há pouco".to_owned() } else { format!("há {ago} min") };
+                                        use crate::vesper::Mood;
+                                        let mark = match mood { Mood::Info => "", Mood::Warn => "▲ ", Mood::Alert => "▲▲ " };
+                                        ui.small(format!("{mark}{when} · {text}"));
+                                    }
+                                });
+                            });
+                        }
                         super::relativity_ui::dossier(ui, game);
                         let seed = game.planet.seed;
                         if crate::universe::formation::v9(seed) && crate::universe::ecology::biosphere(seed) {
@@ -2277,7 +2290,7 @@ impl HudUi {
             }
             if game.hurt_flash > 0.0 {
                 // Red damage flash over the whole view.
-                let alpha = (game.hurt_flash / 0.45 * 110.0) as u8;
+                let alpha = (game.hurt_flash / 0.45 * if game.calm_view { 30.0 } else { 110.0 }) as u8;
                 ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("hurt_flash")))
                     .rect_filled(ctx.screen_rect(), 0.0, egui::Color32::from_rgba_unmultiplied(200, 20, 15, alpha));
             }

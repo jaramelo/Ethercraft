@@ -206,6 +206,8 @@ struct Viewport {
     water_depth: super::water_depth::WaterDepth,
     film: super::film::Film,
     gpu_timer: Option<super::gpu_timer::GpuTimer>,
+    /// Name, kind and driver of the graphics card.
+    gpu_name: String,
     rays: super::rays::Rays,
     /// Sun shadow map sampled by the terrain shader (bind group 3).
     shadow: super::shadow::Shadow,

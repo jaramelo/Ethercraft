@@ -65,6 +65,8 @@ pub struct Line {
 pub const TYPE_RATE: f64 = 45.0;
 /// Extra seconds a line stays after it is fully typed.
 const HOLD_S: f64 = 7.0;
+/// Lines kept to be read again.
+const SAID_MAX: usize = 60;
 
 #[derive(Clone, Debug)]
 pub struct Vesper {
@@ -78,6 +80,8 @@ pub struct Vesper {
     /// Next idle remark (game seconds); counts which ones were used.
     next_quip: f64,
     quips_said: u64,
+    /// What she said this session: (her clock, mood, words), the newest last.
+    pub said: std::collections::VecDeque<(f64, Mood, String)>,
 }
 
 impl Default for Vesper {
@@ -96,7 +100,12 @@ impl Vesper {
             muted: false,
             next_quip: 150.0,
             quips_said: 0,
+            said: Default::default(),
         }
+    }
+
+    pub fn now(&self) -> f64 {
+        self.clock
     }
 
     /// True while the current line is still being typed (her mouth moves).
@@ -124,6 +133,12 @@ impl Vesper {
 
     fn say(&mut self, key: &'static str, mood: Mood, text: String, again_s: f64) {
         self.cooldown.insert(key, self.clock + again_s);
+        // The same notice again only moves to the end.
+        self.said.retain(|s| s.2 != text);
+        self.said.push_back((self.clock, mood, text.clone()));
+        if self.said.len() > SAID_MAX {
+            self.said.pop_front();
+        }
         self.current = Some(Line {
             key,
             text,
@@ -306,6 +321,21 @@ mod tests {
         }
         assert!((bat.position - eye).dot(fwd) > 1.5, "in front of the camera while talking");
         assert!(bat.excited > 0.9 && bat.facing.dot(-fwd) > 0.8, "faces the player");
+    }
+
+    #[test]
+    fn what_she_said_can_be_read_again() {
+        let mut v = Vesper::new();
+        for n in 0..SAID_MAX + 5 {
+            v.announce("teste", Mood::Info, format!("aviso {n}"));
+        }
+        assert_eq!(v.said.len(), SAID_MAX, "bounded");
+        v.announce("teste", Mood::Warn, "aviso 30");
+        assert_eq!(v.said.len(), SAID_MAX, "a repeated notice is not listed twice");
+        assert_eq!(v.said.back().unwrap().2, "aviso 30");
+        v.muted = true;
+        v.announce("teste", Mood::Info, "silêncio");
+        assert_eq!(v.said.back().unwrap().2, "aviso 30", "muted, she says nothing");
     }
 
     #[test]

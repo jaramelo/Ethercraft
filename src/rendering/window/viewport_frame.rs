@@ -199,7 +199,7 @@ impl Viewport {
         self.water_depth
             .set_planes(&self.queue, 0.05, far, game.eye_liquid.is_some());
         // Damage tilt: the view rolls briefly sideways when hurt.
-        let tilt = if game.mode == Mode::Foot && game.hurt_flash > 0.0 {
+        let tilt = if game.mode == Mode::Foot && game.hurt_flash > 0.0 && !game.calm_view {
             ((game.hurt_flash / 0.45) as f32 * std::f32::consts::PI).sin() * 0.14
         } else {
             0.0
@@ -609,7 +609,7 @@ impl Viewport {
         let (at, tint, power) = lamp.unwrap_or((self.origin, [0.0; 3], 0.0));
         let at = scene::local(at, self.origin, self.basis);
         let t = (game.environment.time_s % 3600.0) as f32;
-        let flicker = 0.86 + 0.09 * (t * 9.1).sin() + 0.05 * (t * 23.7).sin();
+        let flicker = if game.calm_view { 0.86 } else { 0.86 + 0.09 * (t * 9.1).sin() + 0.05 * (t * 23.7).sin() };
         camera_data.extend([at.x, at.y, at.z, power * flicker, tint[0], tint[1], tint[2], self.cloud_time]);
         self.queue
             .write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&camera_data));
@@ -1095,7 +1095,7 @@ impl Viewport {
         }
         // Halos follow the shadows switch, so the low preset pays nothing.
         let dark = 1.0 - (game.environment.daylight as f32 * 2.5).min(1.0);
-        self.film.draw(&self.queue, &mut encoder, &view, if game.graphics.shadows { 0.25 + 0.55 * dark } else { 0.0 });
+        self.film.draw(&self.queue, &mut encoder, &view, if game.graphics.shadows { (0.25 + 0.55 * dark) * if game.calm_view { 0.35 } else { 1.0 } } else { 0.0 });
         if let Some(timer) = &mut self.gpu_timer { timer.stamp(&mut encoder, 4); }
         // Nav overlay goes on top of the 3D pass, same encoder, LoadOp::Load.
         let trace_scene = trace_start.elapsed().as_secs_f64() * 1000.0;

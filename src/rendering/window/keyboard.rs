@@ -128,6 +128,17 @@ pub(super) fn handle_code(
                      game.chat.print("Malhas refeitas; as texturas vêm embutidas no jogo.");
                      true
                  }
+                 KeyCode::KeyS => {
+                     let folder = save_dir.map(std::path::Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
+                     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                     let path = folder.join(format!("diagnostico-{stamp}.txt"));
+                     let text = game.diagnostic(chunks.load(), (viewport.config.width, viewport.config.height), &viewport.gpu_name);
+                     game.chat.print(match std::fs::write(&path, text) {
+                         Ok(()) => format!("Diagnóstico salvo em {}", path.display()),
+                         Err(error) => format!("Falha ao salvar o diagnóstico: {error}"),
+                     });
+                     true
+                 }
                  KeyCode::KeyD => {
                      game.chat.log.clear();
                      true

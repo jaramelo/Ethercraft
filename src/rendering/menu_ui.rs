@@ -1108,6 +1108,7 @@ impl MenuUi {
                          ui.checkbox(&mut game.dynamic_fov, "FOV dinâmico ao correr/nadar");
                          ui.add(egui::Slider::new(&mut game.view_bob, 0.0..=1.0).text("Balanço e tremor da câmera"));
                          ui.checkbox(&mut game.invert_look, "Inverter o eixo vertical do olhar");
+                         ui.checkbox(&mut game.calm_view, "Reduzir clarões, inclinação e brilho");
                          // Applied when the slider is released, so the menu does not resize under the cursor.
                          let mut scale = game.ui_scale;
                          let slider = ui.add(egui::Slider::new(&mut scale, 0.75..=2.0).step_by(0.05).text("Escala da interface"));

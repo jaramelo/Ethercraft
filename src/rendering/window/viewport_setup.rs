@@ -23,6 +23,8 @@ impl Viewport {
             })
             .await
             .ok_or("no compatible GPU adapter found")?;
+        let info = adapter.get_info();
+        let gpu_name = format!("{} ({:?}, {:?}, {})", info.name, info.device_type, info.backend, info.driver_info);
         let (device, queue) = adapter
             .request_device(
                 &wgpu::DeviceDescriptor {
@@ -626,6 +628,7 @@ impl Viewport {
             config,
             water_depth,
             gpu_timer,
+            gpu_name,
             film,
             rays,
             shadow,
