@@ -25,6 +25,7 @@ mod deep;
 pub mod goal;
 pub mod route;
 mod snapshot;
+pub mod explored;
 mod dome;
 mod genetics;
 pub mod herd;
@@ -444,6 +445,8 @@ pub struct Game {
     pub view_bob: f32,
     /// Mouse or stick up looks down.
     pub invert_look: bool,
+    /// Planet and place of the last look at the land (`game::explored`).
+    explored_at: Option<(u64, DVec3)>,
     /// Softer flashes, tilt and glow (preferences).
     pub calm_view: bool,
     pub dynamic_fov: bool,
@@ -691,6 +694,7 @@ impl Game {
             auto_jump: false,
             view_bob: 0.6,
             invert_look: false,
+            explored_at: None,
             calm_view: false,
             dynamic_fov: true,
             vesper: crate::vesper::Vesper::new(),
@@ -1809,6 +1813,7 @@ impl Game {
         self.tick_deep(dt);
         self.tick_goal(dt);
         self.tick_route();
+        self.tick_explored();
         let raw_bites = std::mem::take(&mut self.biosphere.bites);
         let bites = raw_bites * self.armor_factor() * self.guard_damage_factor();
         if raw_bites > 0.0 && self.is_parrying() {
