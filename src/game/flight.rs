@@ -32,6 +32,15 @@ pub enum ShipState {
     Called,
 }
 
+impl Game {
+    /// Too fast and high over the ground for its blocks to matter. `was`
+    /// keeps a small change of speed from loading and dropping them again.
+    pub fn skimming(&self, was: bool) -> bool {
+        let (speed, clear) = if was { (60.0, 45.0) } else { (110.0, 80.0) };
+        self.mode == Mode::Ship && self.ship_velocity.length() > speed && self.altitude() > clear
+    }
+}
+
 impl ShipState {
     pub fn label(self) -> &'static str {
         match self {

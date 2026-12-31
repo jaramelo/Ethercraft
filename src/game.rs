@@ -23,6 +23,7 @@ mod digging;
 pub mod demiurge;
 mod deep;
 pub mod goal;
+pub mod route;
 mod dome;
 mod genetics;
 pub mod herd;
@@ -337,6 +338,8 @@ pub struct Game {
     /// `environment.time_s` at death). Cleared on reaching it or when the
     /// dropped items would have despawned.
     pub death_site: Option<(u64, DVec3, f64)>,
+    /// Ways found to a mark (not saved).
+    pub route: Option<route::Plan>,
     goal_clock: (f64, u64),
     /// Hunters, then exotic creatures, before the last step.
     mobs_before: Vec<DVec3>,
@@ -606,6 +609,7 @@ impl Game {
             last_health: 100.0,
             hurt_flash: 0.0,
             death_site: None,
+            route: None,
             goal_clock: (0.0, 0),
             mobs_before: Vec::new(),
             depot: Default::default(),
@@ -1800,6 +1804,7 @@ impl Game {
         }
         self.tick_deep(dt);
         self.tick_goal(dt);
+        self.tick_route();
         let raw_bites = std::mem::take(&mut self.biosphere.bites);
         let bites = raw_bites * self.armor_factor() * self.guard_damage_factor();
         if raw_bites > 0.0 && self.is_parrying() {

@@ -265,6 +265,14 @@ impl Minimap {
                         super::strata_ui::marks(&painter, rect, game, spot);
                         super::atlas_ui::marks(&painter, rect, game, spot);
                         super::sensors_ui::marks(&painter, rect, game, spot);
+                        if let Some(way) = game.route.as_ref().and_then(|r| r.ways.get(r.chosen?).filter(|_| r.planet == game.planet.seed)) {
+                            for pair in way.path.windows(2) {
+                                let (a, b) = (rect.center() + spot(pair[0]), rect.center() + spot(pair[1]));
+                                if rect.contains(a) && rect.contains(b) {
+                                    painter.line_segment([a, b], egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(120, 235, 200)));
+                                }
+                            }
+                        }
                         for m in game.marks() {
                             let v = spot(m.at);
                             if rect.shrink(6.0).contains(rect.center() + v) {

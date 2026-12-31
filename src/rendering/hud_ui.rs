@@ -196,6 +196,9 @@ fn compass(ctx: &egui::Context, game: &Game) {
             marker(at, "◆ marcador", egui::Color32::from_rgb(150, 230, 150));
         }
     }
+    if let Some(at) = game.route_ahead() {
+        marker(at, "➤ rota", egui::Color32::from_rgb(120, 235, 200));
+    }
     // The nearest few: the rest is on the map.
     let mut marks: Vec<_> = game.marks().into_iter().map(|m| (m.at.distance(me), m)).filter(|m| m.0 > 4.0).collect();
     marks.sort_by(|a, b| a.0.total_cmp(&b.0));

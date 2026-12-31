@@ -89,7 +89,7 @@ impl Key {
 
 /// What to draw from `eye` and what is still missing for it, nearest first.
 /// A tile stands in for its four children until all of them are ready.
-pub fn select(grid: Grid, radius: f64, eye: DVec3, ready: impl Fn(Key) -> bool) -> (Vec<Key>, Vec<Key>) {
+pub fn select(grid: Grid, radius: f64, eye: DVec3, ahead: DVec3, finest: u8, ready: impl Fn(Key) -> bool) -> (Vec<Key>, Vec<Key>) {
     let up = eye.normalize();
     let ground = up * radius;
     let (east, north) = {
@@ -108,7 +108,8 @@ pub fn select(grid: Grid, radius: f64, eye: DVec3, ready: impl Fn(Key) -> bool) 
         }
     }
     // Height counts too: from the air the ground below is far.
-    let away = |k: Key| (k.center(grid, eye.length().min(radius + 400.0)).distance(eye) - k.width() * 0.70).max(0.0);
+    let from = |p: DVec3, k: Key| (k.center(grid, eye.length().min(radius + 400.0)).distance(p) - k.width() * 0.70).max(0.0);
+    let away = |k: Key| from(eye, k);
     let (mut draw, mut want) = (Vec::new(), Vec::new());
     let mut stack: Vec<Key> = roots.into_values().collect();
     while let Some(k) = stack.pop() {
@@ -116,7 +117,7 @@ pub fn select(grid: Grid, radius: f64, eye: DVec3, ready: impl Fn(Key) -> bool) 
             want.push(k);
             continue;
         }
-        if k.level > 0 && away(k) < k.width() * DETAIL {
+        if k.level > finest && away(k) < k.width() * DETAIL {
             let children = k.children();
             if children.iter().all(|c| ready(*c)) {
                 stack.extend(children);
@@ -127,7 +128,7 @@ pub fn select(grid: Grid, radius: f64, eye: DVec3, ready: impl Fn(Key) -> bool) 
         draw.push(k);
     }
     // The whole horizon first, in coarse; then detail from the feet outwards.
-    want.sort_by(|a, b| (a.level != TOP).cmp(&(b.level != TOP)).then(away(*a).total_cmp(&away(*b))).then(b.level.cmp(&a.level)));
+    want.sort_by(|a, b| (a.level != TOP).cmp(&(b.level != TOP)).then(from(ahead, *a).total_cmp(&from(ahead, *b))).then(b.level.cmp(&a.level)));
     (draw, want)
 }
 
@@ -610,17 +611,17 @@ mod tests {
         let grid = Grid::new(radius);
         let eye = DVec3::new(0.3, 0.8, 0.5).normalize() * (radius + 2.0);
         let mut ready = HashSet::new();
-        let (draw, want) = select(grid, radius, eye, |_| false);
+        let (draw, want) = select(grid, radius, eye, eye, 0, |_| false);
         assert!(draw.is_empty() && want.iter().all(|k| k.level == TOP));
         let mut rounds = 0;
         loop {
-            let (_, want) = select(grid, radius, eye, |k| ready.contains(&k));
+            let (_, want) = select(grid, radius, eye, eye, 0, |k| ready.contains(&k));
             if want.is_empty() { break }
             ready.extend(want);
             rounds += 1;
             assert!(rounds <= i32::from(TOP) + 1);
         }
-        let (draw, _) = select(grid, radius, eye, |k| ready.contains(&k));
+        let (draw, _) = select(grid, radius, eye, eye, 0, |k| ready.contains(&k));
         eprintln!("{} tiles drawn, {} held", draw.len(), ready.len());
         assert!((100..700).contains(&draw.len()), "{} tiles", draw.len());
         assert!(draw.iter().any(|k| k.level == 0) && draw.iter().any(|k| k.level >= 5));
@@ -732,7 +733,7 @@ mod tests {
         let registry = DynamicBlockRegistry::load_default();
         for height in [2.0, 300.0, 1500.0] {
             let eye = at + at.normalize() * height;
-            let (draw, _) = select(grid, planet.radius_m, eye, |_| true);
+            let (draw, _) = select(grid, planet.radius_m, eye, eye, 0, |_| true);
             let next = std::sync::atomic::AtomicUsize::new(0);
             let totals: Vec<(usize, usize)> = std::thread::scope(|scope| {
                 let jobs: Vec<_> = (0..4).map(|_| scope.spawn(|| {

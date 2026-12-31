@@ -863,6 +863,10 @@ pub fn run(
                 // found no terrain. Only real ascent drops the shell.
                 let orbit_floor = if chunks.radius == 0 { 600.0 } else { 1500.0 };
                 let in_orbit = game.altitude() > orbit_floor && !landing;
+                // Skimming the land at speed, blocks 1 m wide pass by before
+                // they are drawn: the distant land gets their share of the CPU.
+                let skimming = game.skimming(chunks.radius == 0) && !landing;
+                let in_orbit = in_orbit || skimming;
                 let stream_radius = if in_orbit { 0 } else { game.stream_radius };
                 if chunks.radius != stream_radius {
                     chunks.set_radius(stream_radius);

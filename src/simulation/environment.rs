@@ -120,6 +120,7 @@ fn v8_climate(class: u8) -> Option<(f64, &'static [(Weather, u32)])> {
     })
 }
 
+#[derive(Clone)]
 pub struct Environment {
     pub time_s: f64,
     pub oxygen: f64,

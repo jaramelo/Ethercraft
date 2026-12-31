@@ -28,6 +28,8 @@ const FAR: f32 = 40_000.0;
 const MASK: i64 = 32;
 const MAX_TILES: usize = 1200;
 /// Tiles out of use stay this long, for whoever turns back.
+/// Faster than this over the land, its finest tiles pass by unseen.
+const SKIM_M_S: f64 = 150.0;
 const KEEP: Duration = Duration::from_secs(20);
 
 /// Half a `VoxelVertex`: positions as fractions of the mesh's reach, metres of
@@ -167,8 +169,8 @@ fn work(jobs: &Mutex<mpsc::Receiver<Job>>, done: &mpsc::Sender<Done>, open: &Mut
 
 impl Horizon {
     pub fn new(device: &wgpu::Device, blocks: Arc<DynamicBlockRegistry>, layout: &wgpu::BindGroupLayout) -> Self {
-        let workers = (crate::core::threads::logical_cpus() / 2).clamp(1, 4);
-        let (input, jobs) = mpsc::sync_channel(workers);
+        let workers = (crate::core::threads::logical_cpus() / 2).clamp(1, 6);
+        let (input, jobs) = mpsc::sync_channel(workers * 3); // Enough for a slow frame not to leave them idle.
         let (done, output) = mpsc::channel();
         let (jobs, open) = (Arc::new(Mutex::new(jobs)), Arc::new(Mutex::new(None)));
         for i in 0..workers {
@@ -225,7 +227,7 @@ impl Horizon {
 
     /// `busy`: near chunks still wait for the CPU, which they get first.
     #[allow(clippy::too_many_arguments)]
-    pub fn service(&mut self, queue: &wgpu::Queue, planet: u64, radius: f64, eye: DVec3, store: Option<&Arc<DeltaStore>>, busy: bool) {
+    pub fn service(&mut self, queue: &wgpu::Queue, planet: u64, radius: f64, eye: DVec3, drift: DVec3, store: Option<&Arc<DeltaStore>>, busy: bool) {
         if self.planet != planet {
             (self.planet, self.radius) = (planet, radius);
             self.tiles.clear();
@@ -250,7 +252,9 @@ impl Horizon {
         }
         if self.selected.0.distance(eye) > 8.0 || self.fresh && self.selected.1.elapsed() > Duration::from_millis(100) {
             let used = RefCell::new(Vec::new());
-            let (draw, want) = horizon::select(Grid::new(radius), radius, eye, |k| {
+            // What a fast flight meets next is made first.
+            let ahead = eye + drift * 2.0;
+            let (draw, want) = horizon::select(Grid::new(radius), radius, eye, ahead, u8::from(drift.length() > SKIM_M_S), |k| {
                 let ready = self.tiles.contains_key(&k);
                 if ready { used.borrow_mut().push(k) }
                 ready
@@ -266,7 +270,7 @@ impl Horizon {
             return;
         }
         self.full = None;
-        let next: Vec<Key> = self.want.iter().chain(&self.stale).copied().filter(|k| !self.pending.contains(k)).take(4).collect();
+        let next: Vec<Key> = self.want.iter().chain(&self.stale).copied().filter(|k| !self.pending.contains(k)).take(8).collect();
         for key in next {
             if busy && !self.pending.is_empty() {
                 break;

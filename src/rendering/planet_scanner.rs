@@ -537,6 +537,16 @@ impl PlanetScanner {
                             }
                         }
                     }
+                    if let Some(plan) = game.route.as_ref().filter(|r| r.planet == game.planet.seed) {
+                        for (i, way) in plan.ways.iter().enumerate() {
+                            let line: Vec<egui::Pos2> = way.path.iter().map(|q| project(*q)).collect();
+                            let on = plan.chosen.map_or(i == 0, |c| c == i);
+                            let color = egui::Color32::from_rgb(120, 235, 200).gamma_multiply(if on { 1.0 } else { 0.45 });
+                            for pair in line.windows(2).filter(|w| rect.contains(w[0]) && rect.contains(w[1])) {
+                                p.line_segment([pair[0], pair[1]], egui::Stroke::new(if on { 2.0_f32 } else { 1.2 }, color));
+                            }
+                        }
+                    }
                     for m in game.marks() {
                         let at = project(m.at);
                         if rect.contains(at) {

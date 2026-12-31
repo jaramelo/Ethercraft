@@ -25,7 +25,7 @@ pub fn list(ui: &mut egui::Ui, game: &mut Game) {
             return;
         }
         let friends = game.party.on && !game.party.peers.is_empty();
-        let (mut change, mut gone, mut share, mut land) = (None, None, None, None);
+        let (mut change, mut gone, mut share, mut land, mut way) = (None, None, None, None, None);
         egui::ScrollArea::vertical().id_source("marks_scroll").max_height(132.0).show(ui, |ui| {
             egui::Grid::new("marks_grid").num_columns(5).spacing([8.0, 4.0]).show(ui, |ui| {
                 for m in &marks {
@@ -49,6 +49,9 @@ pub fn list(ui: &mut egui::Ui, game: &mut Game) {
                         if ui.small_button("Pousar aqui").on_hover_text("Faz deste lugar o destino da SSTO.").clicked() {
                             land = Some(m.at);
                         }
+                        if ui.small_button("Rota").on_hover_text("Tempo a pé, subidas, água e o que o traje gasta até lá.").clicked() {
+                            way = Some((m.at, m.title()));
+                        }
                         if friends && ui.small_button("Enviar").on_hover_text("Manda uma cópia aos amigos da sessão.").clicked() {
                             share = Some(m.clone());
                         }
@@ -66,6 +69,14 @@ pub fn list(ui: &mut egui::Ui, game: &mut Game) {
         if let Some(at) = land {
             game.landing_site = Some(at.normalize().to_array());
         }
+        if let Some((at, title)) = way {
+            if let Err(why) = game.plan_route(at, title.clone()) {
+                game.route = None;
+                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("route_refused"), why));
+            } else {
+                ui.ctx().data_mut(|d| d.remove::<String>(egui::Id::new("route_refused")));
+            }
+        }
         if let Some(mark) = share {
             game.share_mark(&mark);
         }
@@ -73,4 +84,40 @@ pub fn list(ui: &mut egui::Ui, game: &mut Game) {
             game.forget_mark(at);
         }
     });
+    if let Some(why) = ui.ctx().data(|d| d.get_temp::<String>(egui::Id::new("route_refused"))) {
+        ui.colored_label(super::hud_ui::AMBER, why);
+    }
+    ways(ui, game);
+}
+
+/// The ways found to a mark, side by side, for the player to choose.
+fn ways(ui: &mut egui::Ui, game: &mut Game) {
+    let Some(plan) = game.route.as_mut().filter(|p| p.planet == game.planet.seed) else { return };
+    let mut close = false;
+    ui.separator();
+    ui.horizontal(|ui| {
+        ui.strong(format!("Rota a pé: {}", plan.title));
+        close = ui.small_button("Fechar").clicked();
+    });
+    for (i, way) in plan.ways.iter().enumerate() {
+        ui.horizontal(|ui| {
+            let on = plan.chosen == Some(i);
+            let name = if i == 0 { "Direta" } else { "Contorno" };
+            if ui.selectable_label(on, name).on_hover_text("Mostra o caminho na bússola e no mapa.").clicked() {
+                plan.chosen = (!on).then_some(i);
+            }
+            ui.small(format!(
+                "{} · ~{:.0} min · sobe {:.0} m · água {:.0} m · chega com bateria {:.0}%, O₂ {:.0}%, alimento {:.0}%",
+                super::flight_ui::metres(way.metres), (way.seconds / 60.0).max(1.0), way.climb_m, way.water_m, way.battery, way.oxygen, way.hunger
+            ));
+        });
+        match way.risk() {
+            Some(why) => ui.label(RichText::new(format!("▲ {why}")).small().color(super::hud_ui::AMBER)),
+            None => ui.label(RichText::new("✔ sem barreira conhecida").small().color(super::good())),
+        };
+    }
+    ui.small("Estimativa pelo relevo visto de órbita: não conta árvores, cavernas nem construções.");
+    if close {
+        game.route = None;
+    }
 }
