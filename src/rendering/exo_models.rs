@@ -748,3 +748,17 @@ mod tests {
         assert!(kept[0] * 10 < kept[1] * 7, "{kept:?}");
     }
 }
+
+/// A still of a kind standing on its own, for the catalogue: unit size, seen
+/// from the front and a little above, `x` to the right and `z` towards the eye.
+pub(super) fn portrait(id: exobio::Id) -> Mesh {
+    let mut mesh = Mesh::default();
+    let ground = DVec3::Y * 1_000.0;
+    let mut body = figure(id, 1 << 4, ground, DVec3::new(0.62, 0.0, 0.78), 1.0);
+    // Mid-step: the legs are told apart.
+    body.gait = 0.2;
+    // Seen from 18° above.
+    let (sin, cos) = 0.314_f64.sin_cos();
+    creature(&mut mesh, &body, 0.0, None, ground, (DVec3::X, DVec3::new(0.0, cos, -sin), DVec3::new(0.0, sin, cos)));
+    mesh
+}

@@ -10,15 +10,15 @@ Documentos: [fichas](audits/fichas_95_teses.md) · [antes e depois](audits/gamep
 
 **B · Ciclo essencial.** Nadador sai da água; passo curto diz o motivo; recusas explicam; campo de treino; uma meta fixada. Resta: uma pessoa nova jogando.
 
-**C · Navegação.** Bússola, minimapa, setas e marcadores na mesma mão da tela; norte sem salto; a vista não gira sozinha; mapa separa visto de estimado; rota com custo; detector com margem; catálogo com ficha, busca e comparação. Resta: assinatura própria por tipo de lugar no sensor.
+**C · Navegação.** Bússola, minimapa, setas e marcadores na mesma mão da tela; norte sem salto; a vista não gira sozinha; mapa separa visto de estimado; rota com custo; detector com margem; catálogo com retrato, ficha, busca e comparação. Resta: assinatura própria por tipo de lugar no sensor.
 
-**D · Nave.** Painel de voo, estado deduzido em um lugar, saída segura, nave pousada parada, chão até 3 km, fila cancelada em órbita. Resta: falha e manutenção da nave.
+**D · Nave.** Painel de voo, estado deduzido em um lugar, saída segura, nave pousada parada, chão até 3 km, fila cancelada em órbita. Batida forte gasta o casco; em falha a nave perde o turbo e parte do empuxo, mas sobe; conserta com aço ou na nave-mãe.
 
 **E · Recursos.** Refinaria e pigmentos com receita; cadeia completa do chão ao item; matriz de 700 sistemas. Resta: linhas com esteiras.
 
 **F · Gigantes do mar.** Presença, aviso, investida e retirada; observar completa a ficha sem matar e revela o ponto fraco da espécie. Os golpes, que só acertavam o meio do corpo, agora acertam de ponta a ponta. O cardume já fugia do gigante irritado. Resta: marcas que fiquem no lugar.
 
-**G · Visual e som.** A cadeia de texturas é madura e foi mantida; cor média no chão distante; divisas sem tira; opção de menos clarão; cores comuns, com a opção para daltônicos valendo em todos os painéis. Resta: som abafado por parede.
+**G · Visual e som.** A cadeia de texturas é madura e foi mantida; cor média no chão distante; divisas sem tira; opção de menos clarão; cores comuns, com a opção para daltônicos valendo em todos os painéis. Som abafado pelas paredes no caminho.
 
 **H · Rede, saves e determinismo.** Ordem de chegada não muda o terreno; inimigos desenhados entre dois passos; saves antigos abrem com os campos novos no valor padrão. Resta: duas redes reais.
 

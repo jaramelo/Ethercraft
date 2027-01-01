@@ -66,6 +66,11 @@ pub(super) fn show(ui: &mut Ui, game: &mut Game) {
                     ui.label(RichText::new(life::get(id).name).strong().color(super::AMBER));
                 }
                 ui.end_row();
+                ui.label("");
+                for id in [a, b] {
+                    super::portrait::show(ui, id);
+                }
+                ui.end_row();
                 for ((name, left), (_, right)) in card(a).into_iter().zip(card(b)) {
                     ui.label(RichText::new(name).small().color(super::FAINT));
                     for value in [left, right] {
@@ -94,12 +99,17 @@ pub(super) fn show(ui: &mut Ui, game: &mut Game) {
                     let mark = if p.hostile() { RichText::new(format!("▲ {} · hostil", p.name)).color(super::bad()) } else { RichText::new(p.name) };
                     egui::CollapsingHeader::new(mark).id_source(("phylum", id)).show(ui, |ui| {
                         ui.label(RichText::new(p.latin).small().italics().color(super::FAINT));
-                        for (name, value) in card(id) {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(RichText::new(name).small().color(super::FAINT));
-                                ui.small(value);
+                        ui.horizontal_top(|ui| {
+                            super::portrait::show(ui, id);
+                            ui.vertical(|ui| {
+                                for (name, value) in card(id) {
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.label(RichText::new(name).small().color(super::FAINT));
+                                        ui.small(value);
+                                    });
+                                }
                             });
-                        }
+                        });
                         let on = shelf.beside.contains(&id);
                         if ui.small_button(if on { "Tirar da comparação" } else { "Comparar" }).clicked() {
                             if on {

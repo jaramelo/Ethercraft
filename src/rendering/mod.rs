@@ -58,6 +58,7 @@ pub mod blocks_textures;
 pub mod clouds;
 mod crack_overlay;
 mod catalog_ui;
+mod portrait;
 mod creative_ui;
 mod dome_ui;
 mod frame_capture;

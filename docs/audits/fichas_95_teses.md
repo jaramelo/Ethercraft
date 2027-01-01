@@ -4,8 +4,8 @@ Como ler: **validado** tem teste automático, medição ou captura. **Já existi
 
 | Estado | Teses |
 |---|---|
-| validado | 62 |
-| validado (já existia, auditado) | 22 |
+| validado | 63 |
+| validado (já existia, auditado) | 21 |
 | implementado | 10 |
 | não aplicável | 1 |
 
@@ -228,7 +228,7 @@ Como ler: **validado** tem teste automático, medição ou captura. **Já existi
 - **Arquivos:** game/deep.rs, audio/mix.rs
 - **Testes:** testes de áudio existentes
 - **Estado:** validado (já existia, auditado)
-- **Dívida técnica:** Filtro por obstáculo e sonar com eco
+- **Dívida técnica:** Sonar com eco
 
 ## T18 · O jogador deve poder estudar, não apenas matar, a megafauna
 
@@ -510,11 +510,11 @@ Como ler: **validado** tem teste automático, medição ou captura. **Já existi
 - **Evidência:** Linha com nome e tamanho
 - **Causa confirmada:** o próprio sintoma, visto no código
 - **Risco:** Baixo
-- **Solução:** Ficha com lugar, risco, material e dica; busca; comparação
-- **Arquivos:** rendering/catalog_ui.rs
-- **Testes:** every_card_is_whole_and_found_by_what_it_says; visto na tela
+- **Solução:** Ficha com retrato, lugar, risco, material e dica; busca; comparação
+- **Arquivos:** rendering/catalog_ui.rs, rendering/portrait.rs
+- **Testes:** every_card_is_whole_and_found_by_what_it_says; every_kind_has_a_picture_of_its_own; visto na tela
 - **Estado:** validado
-- **Dívida técnica:** Sem imagem da criatura
+- **Dívida técnica:** As 8 árvores gigantes ficam sem retrato: são feitas de blocos do mundo
 
 ## T40 · A HUD deve ser testada em movimento e sob pressão
 
@@ -1040,14 +1040,14 @@ Como ler: **validado** tem teste automático, medição ou captura. **Já existi
 
 - **Sistema:** Som
 - **Sintoma:** Ligação com a física
-- **Evidência:** Som por material, lugar e distância existe
-- **Causa:** não confirmada
-- **Risco:** —
-- **Solução:** Mantido
-- **Arquivos:** audio/
-- **Testes:** testes existentes
-- **Estado:** validado (já existia, auditado)
-- **Dívida técnica:** Abafamento por parede
+- **Evidência:** Som por material, lugar e distância existia; parede não contava
+- **Causa confirmada:** o próprio sintoma, visto no código
+- **Risco:** Baixo
+- **Solução:** Som de bicho, tiro e trovão chega mais baixo e surdo atrás de parede
+- **Arquivos:** game/muffle.rs, audio/mod.rs
+- **Testes:** a_wall_dulls_what_is_behind_it_and_a_gap_does_not
+- **Estado:** validado
+- **Dívida técnica:** Tons gerados (gigante, diapasão) não são abafados
 
 ## T81 · A interface visual precisa ser responsiva e não esconder o jogo
 
