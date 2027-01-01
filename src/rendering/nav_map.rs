@@ -14,7 +14,6 @@ use crate::{
 
 const BG: Color32 = Color32::from_rgb(8, 12, 20);
 const STAR: Color32 = Color32::from_rgb(255, 214, 120);
-const AMBER: Color32 = Color32::from_rgb(255, 190, 80);
 const FAINT: Color32 = Color32::from_rgb(70, 90, 120);
 
 const CLASS_COLORS: [Color32; 8] = [
@@ -223,7 +222,7 @@ pub fn system_map(
         if index == current {
             painter.circle_stroke(pos, radius + 3.0, Stroke::new(1.5_f32, Color32::WHITE));
         } else if index == selected {
-            painter.circle_stroke(pos, radius + 3.0, Stroke::new(1.5_f32, AMBER));
+            painter.circle_stroke(pos, radius + 3.0, Stroke::new(1.5_f32, super::AMBER));
         }
         painter.text(
             pos + Vec2::new(0.0, -radius - 8.0),
@@ -242,11 +241,11 @@ pub fn system_map(
         .filter_map(|seed| planets.iter().position(|p| p.seed == *seed).and_then(place))
         .collect();
     for pair in heard.windows(2) {
-        painter.line_segment([pair[0], pair[1]], Stroke::new(1.5_f32, AMBER));
+        painter.line_segment([pair[0], pair[1]], Stroke::new(1.5_f32, super::AMBER));
     }
     if let (Some(from), Some(to)) = (heard.last(), trail.1.and_then(place)) {
-        painter.extend(egui::Shape::dashed_line(&[*from, to], Stroke::new(1.5_f32, AMBER), 6.0, 5.0));
-        painter.text(to + Vec2::new(0.0, 18.0), Align2::CENTER_CENTER, "eco", FontId::monospace(9.0), AMBER);
+        painter.extend(egui::Shape::dashed_line(&[*from, to], Stroke::new(1.5_f32, super::AMBER), 6.0, 5.0));
+        painter.text(to + Vec2::new(0.0, 18.0), Align2::CENTER_CENTER, "eco", FontId::monospace(9.0), super::AMBER);
     }
 
     corner_card(&painter, response.rect, planet_card(planets, selected));
@@ -331,12 +330,12 @@ pub fn galaxy_map(
         let rec = recommended == Some(neighbors[index]);
         painter.line_segment(
             [center, *point],
-            Stroke::new(if rec { 2.0_f32 } else { 1.0_f32 }, if rec { AMBER } else { FAINT }),
+            Stroke::new(if rec { 2.0_f32 } else { 1.0_f32 }, if rec { super::AMBER } else { FAINT }),
         );
     }
     painter.circle_filled(center, 6.0, star_style(here_kind).1);
-    painter.circle_stroke(center, 10.0, Stroke::new(1.0_f32, AMBER));
-    painter.text(center + Vec2::new(0.0, 16.0), Align2::CENTER_CENTER, "VOCÊ", FontId::monospace(9.0), AMBER);
+    painter.circle_stroke(center, 10.0, Stroke::new(1.0_f32, super::AMBER));
+    painter.text(center + Vec2::new(0.0, 16.0), Align2::CENTER_CENTER, "VOCÊ", FontId::monospace(9.0), super::AMBER);
     let mut bodies: Vec<(usize, Pos2, f32)> = Vec::new();
     for (index, point) in points.iter().enumerate() {
         let (cell, system) = &systems[index];
@@ -344,7 +343,7 @@ pub fn galaxy_map(
         let radius = if rec { 6.0 } else { 4.5 };
         painter.circle_filled(*point, radius, star_style(system.star_kind).1);
         if rec {
-            painter.circle_stroke(*point, radius + 2.0, Stroke::new(1.5_f32, AMBER));
+            painter.circle_stroke(*point, radius + 2.0, Stroke::new(1.5_f32, super::AMBER));
         }
         if index == selected {
             painter.circle_stroke(*point, radius + 4.0, Stroke::new(1.5_f32, Color32::WHITE));

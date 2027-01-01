@@ -1,15 +1,13 @@
 //! Panel of the ship's biosphere, in the expedition page of the inventory.
-use super::hud_ui::AMBER;
+use super::AMBER;
 use crate::{
     game::{ship, Game, Mode},
     genetics::{self, Record},
     universe::exobio as life,
     vivarium::{self, Climate, Dome, Role, CAPSULES, COST, CURE, PER_SECTOR, SPARE},
 };
-use egui::{Button, Color32, RichText};
+use egui::{Button, RichText};
 
-const GREEN: Color32 = Color32::from_rgb(130, 220, 150);
-const RED: Color32 = Color32::from_rgb(230, 110, 95);
 
 /// What a click asks for; applied once the panel is drawn.
 enum Ask {
@@ -167,10 +165,10 @@ fn draw(ui: &mut egui::Ui, game: &Game) -> Option<Ask> {
                     ui.colored_label(AMBER, "a quarentena corre a bordo");
                 }
                 Some(true) => {
-                    ui.colored_label(GREEN, "saudável");
+                    ui.colored_label(super::good(), "saudável");
                 }
                 Some(false) => {
-                    ui.colored_label(RED, "contaminada");
+                    ui.colored_label(super::bad(), "contaminada");
                     if cure(ui) {
                         ask = Some(Ask::CureSample(i));
                     }
@@ -209,7 +207,7 @@ fn draw(ui: &mut egui::Ui, game: &Game) -> Option<Ask> {
         return ask;
     }
     if !game.ship_systems.powered() {
-        ui.colored_label(RED, "Núcleo sem potência: os setores estão no escuro e esfriando.");
+        ui.colored_label(super::bad(), "Núcleo sem potência: os setores estão no escuro e esfriando.");
     }
     for (i, sector) in dome.sectors.iter().enumerate() {
         ui.separator();
@@ -225,7 +223,7 @@ fn draw(ui: &mut egui::Ui, game: &Game) -> Option<Ask> {
                 });
             });
             if sector.balanced() {
-                ui.colored_label(GREEN, "em equilíbrio: recicla água do núcleo e rende mais");
+                ui.colored_label(super::good(), "em equilíbrio: recicla água do núcleo e rende mais");
             } else if let Some(missing) = [(Role::Producer, "produtores"), (Role::Grazer, "quem come os produtores"), (Role::Hunter, "um caçador")].iter().find(|(r, _)| sector.sum(*r) <= 0.2).filter(|_| !sector.colonies.is_empty()) {
                 ui.colored_label(AMBER, format!("falta: {}", missing.1));
             } else if !sector.colonies.is_empty() {
@@ -239,10 +237,10 @@ fn draw(ui: &mut egui::Ui, game: &Game) -> Option<Ask> {
             ui.horizontal_wrapped(|ui| {
                 ui.label(format!("{} · {} · {:.0}%", life::get(c.id).name, vivarium::role(c.id).label(), c.n * 100.0));
                 if sector.climate.comfort(c.id) < 0.4 {
-                    ui.colored_label(RED, "clima errado");
+                    ui.colored_label(super::bad(), "clima errado");
                 }
                 if c.sick {
-                    ui.colored_label(RED, "doente");
+                    ui.colored_label(super::bad(), "doente");
                     if aboard && cure(ui) {
                         ask = Some(Ask::CureColony(i, j));
                     }

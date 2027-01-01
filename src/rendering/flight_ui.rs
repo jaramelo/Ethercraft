@@ -1,5 +1,5 @@
 //! Flight panel of the small ship: what a pilot asks while flying by hand.
-use super::hud_ui::AMBER;
+use super::AMBER;
 use crate::game::{
     flight::{ShipState, FIRM_TOUCH_M_S, PAD_SURVEY_M},
     Game, Mode,

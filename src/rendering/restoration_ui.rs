@@ -7,7 +7,6 @@ use crate::{
 use egui::{Color32, RichText};
 use glam::DVec3;
 
-const GREEN: Color32 = Color32::from_rgb(126, 214, 120);
 const SOIL: Color32 = Color32::from_rgb(186, 140, 92);
 const FAUNA: Color32 = Color32::from_rgb(240, 190, 96);
 
@@ -25,7 +24,7 @@ pub(super) fn show(ui: &mut egui::Ui, game: &Game) {
                         ui.add(egui::ProgressBar::new(share as f32).desired_width(92.0).fill(color).text(RichText::new(what).small().color(Color32::WHITE)));
                     };
                     bar("solo", p.soil, SOIL.gamma_multiply(0.75));
-                    bar("plantas", p.plants, GREEN.gamma_multiply(0.6));
+                    bar("plantas", p.plants, super::good().gamma_multiply(0.6));
                     if p.living {
                         bar("animais", p.fauna, FAUNA.gamma_multiply(0.65));
                     }
@@ -43,7 +42,7 @@ pub(super) fn show(ui: &mut egui::Ui, game: &Game) {
         let done = groups(&at).iter().map(|g| (g.iter().filter(|i| all[**i].0.complete()).count(), g.len())).max();
         ui.separator();
         match done {
-            Some((n, of)) if n >= RESERVE && n == of => ui.colored_label(GREEN, "Reserva natural formada."),
+            Some((n, of)) if n >= RESERVE && n == of => ui.colored_label(super::good(), "Reserva natural formada."),
             Some((n, _)) => ui.small(format!("Reserva natural: {} de {RESERVE} estações ligadas e completas. Elas se ligam a menos de {} uma da outra.", n.min(RESERVE), metres(LINK_M))),
             None => ui.small(""),
         };
@@ -56,12 +55,12 @@ pub(super) fn marks(painter: &egui::Painter, rect: egui::Rect, game: &Game, scal
     for c in game.restoration.care.iter().filter(|c| c.years > 0.0) {
         let (a, b) = (rect.center() + spot(c.a), rect.center() + spot(c.b));
         if c.a == c.b {
-            painter.circle_stroke(a, c.reach as f32 * scale, egui::Stroke::new(1.5_f32, GREEN));
+            painter.circle_stroke(a, c.reach as f32 * scale, egui::Stroke::new(1.5_f32, super::good()));
         } else {
-            painter.line_segment([a, b], egui::Stroke::new(1.5_f32, GREEN.gamma_multiply(0.7)));
+            painter.line_segment([a, b], egui::Stroke::new(1.5_f32, super::good().gamma_multiply(0.7)));
         }
     }
     for (_, at) in game.plots() {
-        painter.circle_filled(rect.center() + spot(at), 3.5, GREEN);
+        painter.circle_filled(rect.center() + spot(at), 3.5, super::good());
     }
 }

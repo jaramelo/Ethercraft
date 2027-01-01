@@ -88,7 +88,7 @@ pub fn list(ui: &mut egui::Ui, game: &mut Game) -> bool {
         }
     });
     if let Some(why) = ui.ctx().data(|d| d.get_temp::<String>(egui::Id::new("route_refused"))) {
-        ui.colored_label(super::hud_ui::AMBER, why);
+        ui.colored_label(super::AMBER, why);
     }
     ways(ui, game);
     found
@@ -116,7 +116,7 @@ fn ways(ui: &mut egui::Ui, game: &mut Game) {
             ));
         });
         match way.risk() {
-            Some(why) => ui.label(RichText::new(format!("▲ {why}")).small().color(super::hud_ui::AMBER)),
+            Some(why) => ui.label(RichText::new(format!("▲ {why}")).small().color(super::AMBER)),
             None => ui.label(RichText::new("✔ sem barreira conhecida").small().color(super::good())),
         };
     }

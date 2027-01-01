@@ -97,6 +97,36 @@ pub enum Home {
     Anomaly,
 }
 
+impl Home {
+    /// Where to look for another one.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Home::Any => "qualquer lugar",
+            Home::Plain => "campo aberto",
+            Home::Desert => "deserto",
+            Home::Forest => "mata",
+            Home::Mountain => "montanha",
+            Home::Volcano => "terra vulcânica",
+            Home::Cold => "terra fria",
+            Home::Cryo => "gelo profundo",
+            Home::Cave => "caverna",
+            Home::Sea => "mar",
+            Home::Deep => "mar profundo",
+            Home::Polar => "água gelada",
+            Home::Shore => "praia",
+            Home::Storm => "tempestade",
+            Home::Night => "noite",
+            Home::Radiation => "terra radioativa",
+            Home::Ruin => "ruína",
+            Home::Sky => "céu",
+            Home::Bright => "sol forte",
+            Home::Salt => "salina",
+            Home::Metal => "terra metálica",
+            Home::Anomaly => "anomalia",
+        }
+    }
+}
+
 /// What a phylum does to the world around it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Act {

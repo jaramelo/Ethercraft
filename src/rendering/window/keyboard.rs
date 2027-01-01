@@ -218,7 +218,7 @@ pub(super) fn handle_code(
                         viewport.menu_ui.unsaved = false;
                         eprintln!("[SISTEMA] Fluxo de simulação ativa retomado.");
                     }
-                    AppState::MainMenu => {} // o terminal de boot tem o seu próprio ABORTAR
+                    AppState::MainMenu => viewport.menu_ui.back(),
                     AppState::Loading => {}
                 }
             }

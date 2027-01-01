@@ -8,7 +8,6 @@ use egui::{Color32, RichText};
 use glam::DVec3;
 
 const LOOSE: Color32 = Color32::from_rgb(220, 116, 204);
-const HELD: Color32 = Color32::from_rgb(126, 214, 120);
 
 /// What the crop does now.
 fn state(s: &Sight) -> String {
@@ -33,7 +32,7 @@ pub(super) fn show(ui: &mut egui::Ui, game: &mut Game) {
         for s in &all {
             let d = s.crop.design;
             let known = s.samples >= SAMPLES;
-            let color = if s.works.powered() { HELD } else { LOOSE };
+            let color = if s.works.powered() { super::good() } else { LOOSE };
             ui.colored_label(color, RichText::new(format!("{}  {}", s.crop.name(), game.bearing_text(s.at))).strong());
             ui.label(format!("Toma {} em volta de uma instalação antiga. {}", metres(s.reach), state(s)));
             ui.small(if known {
@@ -53,7 +52,7 @@ pub(super) fn core_section(ui: &mut egui::Ui, s: &Sight) {
     if s.reach > 0.0 {
         ui.colored_label(LOOSE, format!("Cultivo fugido: {} toma {} em volta. {}", s.crop.name(), metres(s.reach), state(s)));
     } else {
-        ui.colored_label(HELD, format!("Os drones seguram aqui um cultivo de laboratório, {}. Sem energia, ele foge.", s.crop.name()));
+        ui.colored_label(super::good(), format!("Os drones seguram aqui um cultivo de laboratório, {}. Sem energia, ele foge.", s.crop.name()));
     }
     ui.separator();
 }
@@ -62,7 +61,7 @@ pub(super) fn core_section(ui: &mut egui::Ui, s: &Sight) {
 pub(super) fn marks(painter: &egui::Painter, rect: egui::Rect, game: &Game, scale: f32, spot: impl Fn(DVec3) -> egui::Vec2) {
     let painter = painter.with_clip_rect(rect);
     for s in game.escaped() {
-        let color = if s.works.powered() { HELD.gamma_multiply(0.7) } else { LOOSE };
+        let color = if s.works.powered() { super::good().gamma_multiply(0.7) } else { LOOSE };
         // The edge is ragged; this is its mean.
         painter.circle_stroke(rect.center() + spot(s.at), (s.reach * 0.8) as f32 * scale, egui::Stroke::new(1.5_f32, color));
     }

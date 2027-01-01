@@ -7,7 +7,6 @@ use crate::{
 use egui::{Color32, RichText};
 
 const VIOLET: Color32 = Color32::from_rgb(196, 150, 255);
-const CHANGED: Color32 = Color32::from_rgb(255, 196, 84);
 const CELL: f32 = 5.0;
 
 pub(super) fn show(ui: &mut egui::Ui, game: &mut Game) {
@@ -102,7 +101,7 @@ fn map(ui: &mut egui::Ui, scene: &Scene, change: Option<&Change>) {
             };
             mesh.add_colored_rect(egui::Rect::from_min_size(at, egui::Vec2::splat(CELL)), color);
             if change.is_some_and(|c| c.cells.get(i) == Some(&true)) {
-                mesh.add_colored_rect(egui::Rect::from_min_size(at, egui::Vec2::splat(2.0)), CHANGED);
+                mesh.add_colored_rect(egui::Rect::from_min_size(at, egui::Vec2::splat(2.0)), super::AMBER);
             }
         }
         ui.painter().add(mesh);

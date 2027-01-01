@@ -1,5 +1,5 @@
 //! Panel of the herd, in the expedition page of the inventory.
-use super::hud_ui::AMBER;
+use super::AMBER;
 use crate::{
     game::Game,
     lineage::{self, Gene},

@@ -28,7 +28,7 @@ impl ChainView {
         let name = crate::items::definition(id).map_or_else(|| format!("#{id}"), |d| d.name);
         let done = self.steps.iter().skip(1).filter(|s| s.have >= s.want).count();
         let of = self.steps.len().saturating_sub(1);
-        ui.label(RichText::new(if of > 0 { format!("★ META · {name} · {done}/{of}") } else { format!("★ META · {name}") }).small().strong().color(super::hud_ui::AMBER));
+        ui.label(RichText::new(if of > 0 { format!("★ META · {name} · {done}/{of}") } else { format!("★ META · {name}") }).small().strong().color(super::AMBER));
         if let Some(step) = crate::game::goal::next_step(&self.steps) {
             ui.label(RichText::new(crate::game::goal::advice(step)).color(Color32::from_rgb(225, 235, 240)));
         }
@@ -73,7 +73,7 @@ impl ChainView {
                                 Via::Gather(place) => place.clone(),
                                 Via::Unknown => "origem desconhecida".into(),
                             };
-                            let tint = if matches!(step.via, Via::Craft(_, false)) { super::hud_ui::AMBER } else { Color32::from_rgb(150, 180, 195) };
+                            let tint = if matches!(step.via, Via::Craft(_, false)) { super::AMBER } else { Color32::from_rgb(150, 180, 195) };
                             ui.add(egui::Label::new(RichText::new(how).small().color(tint)).truncate());
                         });
                     }

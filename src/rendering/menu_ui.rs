@@ -60,7 +60,6 @@ enum Page {
 }
 
 const PHOSPHOR: egui::Color32 = egui::Color32::from_rgb(205, 228, 238);
-const AMBER: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xB0, 0x00);
 
 fn radmin_steps(ui: &mut egui::Ui) {
     ui.collapsing("Como jogar pelo Radmin VPN", |ui| {
@@ -216,6 +215,12 @@ pub struct MenuUi {
 }
 
 impl MenuUi {
+    /// Esc on the title screen: from any page back to the title.
+    pub fn back(&mut self) {
+        self.page = Page::System;
+        self.confirm_trash = None;
+    }
+
     pub fn new(
         window: &winit::window::Window,
         device: &wgpu::Device,
@@ -335,7 +340,7 @@ impl MenuUi {
             radmin_steps(ui);
         }
         if !self.net.status.is_empty() {
-            ui.colored_label(AMBER, &self.net.status);
+            ui.colored_label(super::AMBER, &self.net.status);
         }
         if !self.net.active {
             return;
@@ -369,7 +374,7 @@ impl MenuUi {
         ui.strong("Mundos abertos no Radmin VPN e na rede local");
         self.my_address(ui);
         let Some(Some(search)) = &self.search else {
-            ui.colored_label(AMBER, "O sistema não deixou procurar na rede. Use o convite.");
+            ui.colored_label(super::AMBER, "O sistema não deixou procurar na rede. Use o convite.");
             return;
         };
         let worlds = search.worlds();
@@ -390,9 +395,9 @@ impl MenuUi {
                 ui.small(format!("{players} · {}", world.at.ip()));
             });
             if let Some(version) = &world.other_version {
-                ui.colored_label(AMBER, format!("Versão diferente da sua ({version}). Os dois precisam do mesmo jogo."));
+                ui.colored_label(super::AMBER, format!("Versão diferente da sua ({version}). Os dois precisam do mesmo jogo."));
             } else if world.full() {
-                ui.colored_label(AMBER, "Este mundo está cheio.");
+                ui.colored_label(super::AMBER, "Este mundo está cheio.");
             }
         }
         ui.horizontal(|ui| {
@@ -862,7 +867,7 @@ impl MenuUi {
             .resizable(false)
             .collapsible(false)
             .show(ctx, |ui| {
-                ui.colored_label(AMBER, "Não consegui gravar seu progresso no disco. Se sair agora, você perde o que fez desde o último save.");
+                ui.colored_label(super::AMBER, "Não consegui gravar seu progresso no disco. Se sair agora, você perde o que fez desde o último save.");
                 if let Some(error) = crate::session_save::last_error() {
                     ui.small(error);
                 }
@@ -1195,7 +1200,7 @@ impl MenuUi {
                                     if ui.add_enabled(!active,egui::Button::new("Excluir...")).clicked() {self.confirm_trash=Some(entry.path.clone());}
                                 });
                                 if self.confirm_trash.as_ref()==Some(&entry.path) {
-                                    ui.colored_label(AMBER,"Confirmar exclusão deste universo da biblioteca?");
+                                    ui.colored_label(super::AMBER,"Confirmar exclusão deste universo da biblioteca?");
                                     if entry.legacy {ui.label("Legado: somente o registro será arquivado. Dados auxiliares serão preservados.");}
                                     ui.horizontal(|ui| {
                                         if ui.button("SIM, MOVER PARA LIXEIRA").clicked() {

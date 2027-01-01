@@ -36,14 +36,12 @@ pub struct NavUi {
 
 /// What to know before going down (see `expedition`).
 fn expedition(ui: &mut egui::Ui, sheet: &crate::expedition::Sheet, rules: &[String]) {
-    const GOOD: egui::Color32 = egui::Color32::from_rgb(140, 214, 150);
-    const BAD: egui::Color32 = egui::Color32::from_rgb(240, 130, 100);
     ui.horizontal_wrapped(|ui| {
         if sheet.dangers.is_empty() {
-            ui.small(egui::RichText::new("Sem perigo ambiental").color(GOOD));
+            ui.small(egui::RichText::new("Sem perigo ambiental").color(super::good()));
         }
         for d in &sheet.dangers {
-            let (tint, say) = if d.covered() { (GOOD, "traje segura") } else { (BAD, "traje não segura") };
+            let (tint, say) = if d.covered() { (super::good(), "traje segura") } else { (super::bad(), "traje não segura") };
             ui.small(egui::RichText::new(format!("{} {}: {say}", d.name, d.level)).color(tint))
                 .on_hover_text(format!("Perigo nível {} de 5; seu traje cobre até {}", d.level, d.cover));
         }
@@ -61,7 +59,7 @@ fn expedition(ui: &mut egui::Ui, sheet: &crate::expedition::Sheet, rules: &[Stri
     ui.horizontal_wrapped(|ui| {
         ui.small("Levar:");
         for item in &sheet.pack {
-            let (mark, tint) = if item.have { ("✔", GOOD) } else { ("○", BAD) };
+            let (mark, tint) = if item.have { ("✔", super::good()) } else { ("○", super::bad()) };
             ui.small(egui::RichText::new(format!("{mark} {}", item.what)).color(tint)).on_hover_text(item.why);
         }
     });
