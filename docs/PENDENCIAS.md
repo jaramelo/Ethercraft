@@ -6,6 +6,12 @@ e o que falta.
 
 ---
 
+## Revisão de 01/01/2027
+
+Feito nas [95 teses](REVISAO_95_TESES.md). Continua pendente, por prioridade: restaurar blocos junto com
+a cópia antiga do save; cardume e partes vulneráveis dos gigantes; falha e manutenção da SSTO;
+som abafado por parede; imagem da criatura no catálogo; dividir `run()` e `frame()`.
+
 ## Revisão de 29/12/2026
 
 O texto abaixo é de 21/11 e parte dele já foi resolvida. Conferido no código:
