@@ -1134,7 +1134,7 @@ pub fn run(
                         music: game.music_volume,
                         effects: game.effects_volume,
                         ambience: game.ambience_volume,
-                        sounds: std::mem::take(&mut game.sounds),
+                        sounds: game.heard(&chunks),
                         dt: dt as f32,
                         ctx: game.audio_context(),
                         furnace_near: game.furnace_near(),

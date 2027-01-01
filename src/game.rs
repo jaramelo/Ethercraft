@@ -64,6 +64,7 @@ mod movement;
 pub use movement::SKY_M;
 pub mod flight;
 pub mod hull;
+mod muffle;
 mod currents;
 mod regrowth;
 pub mod planet_rules;
@@ -958,7 +959,7 @@ impl Game {
     ) -> Option<crate::audio::Sfx> {
         let (distance, bearing) = self.bearing_to(at);
         crate::audio::spatialize(volume, distance, bearing, range)
-            .map(|(v, pan, behind)| crate::audio::Sfx::AnyAt(clips, v, pan, behind))
+            .map(|(v, pan, behind)| crate::audio::Sfx::AnyAt(clips, v, pan, behind, at))
     }
 
     /// Distance (m) and bearing (radians, 0 = straight ahead, positive to the

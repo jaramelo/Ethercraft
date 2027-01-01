@@ -350,3 +350,25 @@ fn a_short_step_tells_why_and_a_full_one_says_nothing() {
     t.game.input.sprint = true;
     assert!(t.game.slowed().unwrap().contains("coma"));
 }
+
+/// A call from the other side of a wall comes lower and duller; with a gap in
+/// the way it does not.
+#[test]
+fn a_wall_dulls_what_is_behind_it_and_a_gap_does_not() {
+    let hear = |gap: bool| {
+        let paint = move |x: usize, y: usize, z: usize| {
+            let wall = (19..22).contains(&x) && !(gap && (15..18).contains(&y) && z < 16);
+            if z < 12 || wall { Voxel::BASALT } else { Voxel::AIR }
+        };
+        let mut t = Track::new(paint, [16.0, 16.5, 12.0]);
+        let at = t.chunks.grid.chunk_point(t.pos, 25.0, 16.5, 12.9);
+        let clear = t.game.sound_at(crate::audio::mix::steps(crate::audio::mix::Surface::Stone), 1.0, at, 30.0).unwrap();
+        t.game.sounds = vec![clear];
+        let heard = t.game.heard(&t.chunks);
+        let (crate::audio::Sfx::AnyAt(_, was, ..), crate::audio::Sfx::AnyAt(_, now, _, dull, _)) = (clear, heard[0]) else { panic!() };
+        (now / was, dull)
+    };
+    assert_eq!(hear(true), (1.0, false));
+    let (left, dull) = hear(false);
+    assert!(dull && (0.3..0.7).contains(&left), "{left}");
+}

@@ -42,7 +42,8 @@ pub enum Sfx {
     /// A positioned clip list: volume already attenuated by distance, stereo
     /// pan from -1 (left) to 1 (right), and whether the source is behind the
     /// listener (rendered slightly muffled so front and back differ).
-    AnyAt(&'static [Clip], f32, f32, bool),
+    /// The place it comes from lets walls in between dull it (`game::muffle`).
+    AnyAt(&'static [Clip], f32, f32, bool, glam::DVec3),
     /// One generated tone, placed like `AnyAt`.
     Tone(synth::Gen, f32, f32, bool),
 }
@@ -334,7 +335,7 @@ impl AudioEngine {
                 0.4,
             ),
             Sfx::Tone(tone, volume, pan, behind) => self.emit(Clip::Gen(tone), volume * self.effects_gain, Some((pan, behind))),
-            Sfx::AnyAt(list, volume, pan, behind) => {
+            Sfx::AnyAt(list, volume, pan, behind, _) => {
                 if !list.is_empty() {
                     let clip = list[self.roll() as usize % list.len()];
                     self.emit(clip, volume * self.effects_gain, Some((pan, behind)));
