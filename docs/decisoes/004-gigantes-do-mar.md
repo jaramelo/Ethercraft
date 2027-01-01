@@ -9,3 +9,5 @@
 **Rede.** O estágio viaja num byte (protocolo /22). A morte e a mordida continuam com quem cuida do animal.
 
 **Custo.** Quem abre um universo já existente encontra os anciões também. O terreno é o mesmo.
+
+**Onde dói (01/01/2027).** O golpe era medido contra uma bola no meio do corpo: cabeça e cauda de um animal de dez metros não podiam ser atingidas. Agora o corpo inteiro conta. A cabeça deixa passar metade; cada espécie tem um lugar macio (barriga, flancos ou cauda) que vale o dobro, revelado na ficha de quem a observa por 12 segundos.

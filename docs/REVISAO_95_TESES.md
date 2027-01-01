@@ -16,7 +16,7 @@ Documentos: [fichas](audits/fichas_95_teses.md) · [antes e depois](audits/gamep
 
 **E · Recursos.** Refinaria e pigmentos com receita; cadeia completa do chão ao item; matriz de 700 sistemas. Resta: linhas com esteiras.
 
-**F · Gigantes do mar.** Presença, aviso, investida e retirada; observar completa a ficha sem matar. Resta: partes vulneráveis e cardume que reage.
+**F · Gigantes do mar.** Presença, aviso, investida e retirada; observar completa a ficha sem matar e revela o ponto fraco da espécie. Os golpes, que só acertavam o meio do corpo, agora acertam de ponta a ponta. O cardume já fugia do gigante irritado. Resta: marcas que fiquem no lugar.
 
 **G · Visual e som.** A cadeia de texturas é madura e foi mantida; cor média no chão distante; divisas sem tira; opção de menos clarão; cores comuns, com a opção para daltônicos valendo em todos os painéis. Resta: som abafado por parede.
 
@@ -34,7 +34,6 @@ Documentos: [fichas](audits/fichas_95_teses.md) · [antes e depois](audits/gamep
 ## Próximos passos, por prioridade
 
 1. Jogar 30 minutos com um amigo nas duas máquinas, com a mesma versão.
-2. Trazer de volta os blocos junto com a cópia antiga do save.
-3. Cardume que foge do gigante e partes vulneráveis (pede rede).
-4. Falha e manutenção da SSTO.
-5. Dividir `run()` e `frame()`.
+2. Falha e manutenção da SSTO.
+3. Dividir `run()` e `frame()`.
+4. Trazer de volta os blocos junto com a cópia antiga do save. Só importa quando o arquivo principal se perde, e mexer nesse caminho arrisca os saves que hoje estão seguros.

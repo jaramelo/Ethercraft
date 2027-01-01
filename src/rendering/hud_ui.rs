@@ -1221,7 +1221,7 @@ impl HudUi {
                                 for g in game.progress.giants.iter().rev() {
                                     let length = f32::from(g.length_dm) / 10.0;
                                     ui.small(match &g.manner {
-                                        Some(m) => format!("{} · {length:.1} m · {} · {m}", g.name, game.world_name(g.planet)),
+                                        Some(m) => format!("{} · {length:.1} m · {} · {m} · ponto fraco: {}", g.name, game.world_name(g.planet), crate::simulation::leviathan::Spot::weak(g.species).label()),
                                         None => format!("Silhueta de uns {length:.0} m · {} · hábitos ainda desconhecidos", game.world_name(g.planet)),
                                     });
                                 }

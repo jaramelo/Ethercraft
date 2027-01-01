@@ -3,6 +3,7 @@
 //! and only then comes. Every step has an answer that ends it: stillness,
 //! distance, a blow. Pure: what goes in is what the giant perceives.
 use crate::core::seed::{mix64, unit_float};
+use glam::DVec3;
 
 /// Swimmers from this length on think with this module.
 pub const GIANT_M: f64 = 4.5;
@@ -53,6 +54,57 @@ impl Temper {
             Self::Curious => "curioso: chega perto para ver",
             Self::Shy => "arisco: foge ao notar alguém",
             Self::Guard => "territorial: cerca, avisa e ataca quem fica",
+        }
+    }
+}
+
+/// Where a blow lands on the long body of a giant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spot {
+    /// The bony front: the worst place to face.
+    Head,
+    Belly,
+    Flank,
+    Tail,
+}
+
+impl Spot {
+    /// `at`: where the blow landed, from the middle of the body. `ahead` and
+    /// `up`: unit axes of the body.
+    pub fn struck(at: DVec3, ahead: DVec3, up: DVec3, length: f64) -> Self {
+        let along = at.dot(ahead);
+        let above = (at - ahead * along).normalize_or_zero().dot(up);
+        if along > length * 0.28 {
+            Self::Head
+        } else if along < -length * 0.25 {
+            Self::Tail
+        } else if above < -0.5 {
+            Self::Belly
+        } else {
+            Self::Flank
+        }
+    }
+
+    /// The soft place of a species, the same in every one of its kind.
+    pub fn weak(species: u64) -> Self {
+        [Self::Belly, Self::Flank, Self::Tail][(mix64(species ^ 0x5765_616B) % 3) as usize]
+    }
+
+    /// How much of a blow goes through.
+    pub fn share(self, species: u64) -> f64 {
+        match self {
+            Self::Head => 0.5,
+            s if s == Self::weak(species) => 2.0,
+            _ => 1.0,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Head => "cabeça",
+            Self::Belly => "barriga, por baixo",
+            Self::Flank => "flancos, de lado",
+            Self::Tail => "cauda, por trás",
         }
     }
 }
@@ -233,6 +285,21 @@ mod tests {
         }
         (mind, log, signs)
     }
+    #[test]
+    fn the_same_blow_counts_by_where_it_lands() {
+        let (ahead, up) = (DVec3::X, DVec3::Y);
+        let side = |x, y, z| Spot::struck(DVec3::new(x, y, z), ahead, up, 10.0);
+        assert_eq!([side(4.0, 0.1, 0.2), side(-4.0, 0.2, 0.0), side(0.1, 0.3, 1.0), side(0.5, -1.0, 0.0)], [Spot::Head, Spot::Tail, Spot::Flank, Spot::Belly]);
+        let mut seen = Vec::new();
+        for species in 0..60 {
+            let weak = Spot::weak(species);
+            assert!(weak != Spot::Head && weak.share(species) == 2.0 && Spot::Head.share(species) == 0.5);
+            assert_eq!([Spot::Belly, Spot::Flank, Spot::Tail].iter().filter(|s| s.share(species) > 1.0).count(), 1);
+            if !seen.contains(&weak) { seen.push(weak) }
+        }
+        assert_eq!(seen.len(), 3);
+    }
+
     const NEAR: Sense = Sense { distance: 14.0, intrusion: 5.0, speed: 2.0, hurt: false };
 
     #[test]

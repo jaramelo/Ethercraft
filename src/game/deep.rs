@@ -20,7 +20,33 @@ pub struct Deep {
     pub seen: Option<String>,
 }
 
-fn is_giant(a: &crate::simulation::biosphere::Animal) -> bool {
+/// How far along the view an animal is touched. A giant is long: a ball in its
+/// middle let blows on the head and the tail go through.
+pub(super) fn touch(a: &crate::simulation::biosphere::Animal, eye: DVec3, forward: DVec3, reach: f64) -> Option<f64> {
+    if !is_giant(a) {
+        let girth = (a.spawn.species.size_m * 0.3).max(0.85);
+        return ray_hit(eye, forward, a.position + a.position.normalize() * (girth - 0.25), girth, reach);
+    }
+    let ahead = crate::net::party::heading(a.position, a.heading).0;
+    let length = a.spawn.species.size_m;
+    (-3..=3)
+        .filter_map(|k| {
+            let along = f64::from(k) / 3.0;
+            // Thickest in the middle.
+            let girth = (length * 0.13 * (1.0 - along * along * 0.5)).max(0.6);
+            ray_hit(eye, forward, a.position + ahead * (along * length * 0.42), girth, reach)
+        })
+        .min_by(f64::total_cmp)
+}
+
+/// Where a blow along the view lands on a giant.
+pub(super) fn spot(a: &crate::simulation::biosphere::Animal, eye: DVec3, forward: DVec3, reach: f64) -> leviathan::Spot {
+    let (ahead, up) = crate::net::party::heading(a.position, a.heading);
+    let at = eye + forward * touch(a, eye, forward, reach).unwrap_or(0.0);
+    leviathan::Spot::struck(at - a.position, ahead, up, a.spawn.species.size_m)
+}
+
+pub(super) fn is_giant(a: &crate::simulation::biosphere::Animal) -> bool {
     a.active && !a.motion.dead() && a.spawn.water.is_some() && a.spawn.species.size_m >= leviathan::GIANT_M
 }
 
@@ -118,7 +144,7 @@ impl Game {
         }
         let g = &self.progress.giants[at];
         self.deep.seen = Some(match &g.manner {
-            Some(m) => format!("{} · {size:.1} m\n{m}", g.name),
+            Some(m) => format!("{} · {size:.1} m\n{m}\nponto fraco: {}", g.name, leviathan::Spot::weak(id).label()),
             None => format!("Gigante desconhecido · uns {size:.0} m\nobservando {:.0}%", 100.0 * g.watched / HABITS_S),
         });
     }
@@ -131,5 +157,42 @@ impl Game {
             Stage::Circle => ("ESTÁ CERCANDO VOCÊ", true),
             _ => ("ALGO GRANDE NA ÁGUA", false),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::simulation::biosphere::{Animal, Spawn};
+    use leviathan::Spot;
+
+    #[test]
+    fn a_giant_is_softer_where_its_kind_is() {
+        let mut g = Game::new(crate::universe::planet::Planet::generate(72, 0), 72);
+        let biome = crate::universe::biome::Biome::from_surface_id(161).unwrap();
+        let species = (0..90).map(|k| crate::universe::species::leviathan(k, biome, 0)).find(|s| Spot::weak(s.id) == Spot::Flank && s.size_m > 6.0).unwrap();
+        let length = species.size_m;
+        let up = g.astronaut.normalize();
+        let at = g.astronaut;
+        let (ahead, _) = crate::net::party::heading(at, 0.0);
+        let side = up.cross(ahead);
+        g.biosphere.animals = vec![Animal { position: at, heading: 0.0, active: true, motion: Default::default(), spawn: Spawn { id: 7, home: at, species, phase: 0.0, water: Some((at.length() - 50.0, at.length() + 50.0)) } }];
+        // One blow from `from` metres off the middle, looking back at the body.
+        let mut blow = |along: f64| {
+            g.animal_hits.clear();
+            g.attack_cooldown = 0.0;
+            g.grounded = true;
+            let target = at + ahead * along;
+            let eye = target + side * 3.0;
+            g.astronaut += eye - g.eye_position();
+            let (east, _, north) = g.basis();
+            let look = target - g.eye_position();
+            g.yaw = look.dot(east).atan2(look.dot(north));
+            g.pitch = 0.0;
+            assert!(g.try_break_non_block(10.0), "nothing touched at {along}");
+            g.animal_hits.get(&7).copied().unwrap_or(0)
+        };
+        let (flank, head, tail) = (blow(0.0), blow(length * 0.42), blow(-length * 0.42));
+        assert!(head > 0 && flank == head * 4 && tail == head * 2, "{flank} {head} {tail}");
     }
 }

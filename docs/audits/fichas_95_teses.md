@@ -4,10 +4,9 @@ Como ler: **validado** tem teste automático, medição ou captura. **Já existi
 
 | Estado | Teses |
 |---|---|
-| validado | 61 |
+| validado | 62 |
 | validado (já existia, auditado) | 22 |
-| implementado | 9 |
-| adiado com justificativa | 2 |
+| implementado | 10 |
 | não aplicável | 1 |
 
 ## T01 · O jogo precisa ser avaliado pelo tempo de gameplay de qualidade, não pela quantidade de sistemas
@@ -186,11 +185,11 @@ Como ler: **validado** tem teste automático, medição ou captura. **Já existi
 - **Evidência:** Leitura
 - **Causa confirmada:** o próprio sintoma, visto no código
 - **Risco:** Médio
-- **Solução:** Não feito: pede partes do corpo com colisão própria
-- **Arquivos:** —
-- **Testes:** —
-- **Estado:** adiado com justificativa
-- **Dívida técnica:** Partes vulneráveis por espécie
+- **Solução:** Cabeça dura, e um ponto fraco por espécie (barriga, flancos ou cauda) que a observação revela
+- **Arquivos:** simulation/leviathan.rs, game/actions.rs
+- **Testes:** the_same_blow_counts_by_where_it_lands; a_giant_is_softer_where_its_kind_is
+- **Estado:** validado
+- **Dívida técnica:** Quatro regiões, sem partes que se soltam
 
 ## T15 · A água deve ter profundidade funcional e não apenas estética
 
@@ -208,15 +207,15 @@ Como ler: **validado** tem teste automático, medição ou captura. **Já existi
 ## T16 · Criaturas aquáticas devem afetar o ambiente ao redor
 
 - **Sistema:** Ecologia
-- **Sintoma:** Gigante não mexe no cardume
-- **Evidência:** Leitura
-- **Causa confirmada:** o próprio sintoma, visto no código
+- **Sintoma:** Gigante não mexia na vida em volta?
+- **Evidência:** Leitura: o peixe pequeno a menos de 30 m de um gigante irritado já foge
+- **Causa:** parcial
 - **Risco:** Médio: custo e rede
-- **Solução:** Não feito
-- **Arquivos:** —
-- **Testes:** —
-- **Estado:** adiado com justificativa
-- **Dívida técnica:** Cardume que foge por região
+- **Solução:** Mantido: o cardume avisa antes do gigante
+- **Arquivos:** simulation/biosphere.rs
+- **Testes:** a_giant_warns_the_swimmer…
+- **Estado:** implementado
+- **Dívida técnica:** Sem marcas que fiquem no lugar
 
 ## T17 · O som subaquático deve orientar e assustar sem virar radar perfeito
 
