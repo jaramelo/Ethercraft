@@ -193,6 +193,9 @@ pub struct Giant {
     pub watched: f32,
     /// How it takes visitors, once seen (`leviathan::Temper` label).
     pub manner: Option<String>,
+    /// What it lives on, once seen. Empty in saves from before.
+    #[serde(default)]
+    pub eats: String,
 }
 
 impl Progress {

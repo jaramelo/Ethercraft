@@ -241,7 +241,7 @@ Como ler: **validado** tem teste automático, medição ou captura. **Já existi
 - **Arquivos:** game/deep.rs, progression.rs
 - **Testes:** every_temper_exists_and_belongs_to_the_animal
 - **Estado:** validado
-- **Dívida técnica:** Dieta e reprodução não entram na ficha
+- **Dívida técnica:** Reprodução não entra na ficha
 
 ## T19 · Sair da água deve ser uma ação confiável e reconhecível
 
@@ -354,11 +354,11 @@ Como ler: **validado** tem teste automático, medição ou captura. **Já existi
 - **Evidência:** Troca de teclas com aviso e padrão já existe
 - **Causa:** não confirmada
 - **Risco:** —
-- **Solução:** Mantido; eixo invertido acrescentado
+- **Solução:** Mantido; eixo invertido e conjunto de teclas para canhoto
 - **Arquivos:** rendering/keymap.rs
 - **Testes:** testes de keymap
 - **Estado:** validado (já existia, auditado)
-- **Dívida técnica:** Conjuntos prontos (canhoto, controle)
+- **Dívida técnica:** Controle de videogame usa um conjunto só
 
 ## T28 · A HUD precisa priorizar o estado atual, não despejar todos os dados disponíveis
 
@@ -783,11 +783,11 @@ Como ler: **validado** tem teste automático, medição ou captura. **Já existi
 - **Evidência:** Maravilhas, ruínas e arcas já têm recompensa
 - **Causa:** não confirmada
 - **Risco:** —
-- **Solução:** Mantido; marco desconhecido sem nome até a visita
+- **Solução:** Marco desconhecido sem nome até a visita; lista das maravilhas que faltam em lugares como este
 - **Arquivos:** planet_scanner.rs
 - **Testes:** testes existentes
 - **Estado:** validado (já existia, auditado)
-- **Dívida técnica:** Lista das 425 maravilhas que faltam
+- **Dívida técnica:** nenhuma conhecida
 
 ## T61 · A exploração precisa evitar a repetição de recompensas sem perder a coerência procedural
 
@@ -1056,11 +1056,11 @@ Como ler: **validado** tem teste automático, medição ou captura. **Já existi
 - **Evidência:** Esc não saía das páginas do menu; listas do dossiê com 64 px
 - **Causa confirmada:** o próprio sintoma, visto no código
 - **Risco:** Baixo
-- **Solução:** Esc volta; listas abertas; janelas cabem em 1280×720
+- **Solução:** Esc volta; setas e Tab percorrem o menu; listas abertas; janelas cabem em 1280×720, e o menu em 960×540
 - **Arquivos:** keyboard.rs, menu_ui.rs, hud_ui.rs
 - **Testes:** capturas
 - **Estado:** validado
-- **Dívida técnica:** Setas só movem o foco depois de Tab
+- **Dívida técnica:** nenhuma conhecida
 
 ## T82 · Vesper deve participar da leitura do mundo sem substituir o jogador
 

@@ -326,6 +326,36 @@ fn resolve_site(generator: &PlanetGenerator, radius: f64, grid: Grid, face: usiz
     }
     let ground = generator.surface_radius(core, radius);
     let center = dir * ground;
+    let (world, candidates) = kinds_at(generator, dir);
+    let total: f64 = candidates.iter().map(|i| catalog()[*i].rarity).sum();
+    if total <= 0.0 {
+        return None;
+    }
+    let mut pick = unit_float(mix64(hash ^ 3)) * total;
+    let mut chosen = *candidates.last()?;
+    for i in &candidates {
+        let w = catalog()[*i].rarity;
+        if pick < w {
+            chosen = *i;
+            break;
+        }
+        pick -= w;
+    }
+    Some(Site {
+        center,
+        def: chosen,
+        key: spatial_seed(seed, 0x4b45_59, face as i64, sx, sy),
+        hash,
+        dry: world.airless,
+        v10: super::formation::v10(seed),
+    })
+}
+
+/// The wonders (catalogue indices) that may stand on dry land at `dir`, and
+/// the surroundings they were chosen for.
+fn kinds_at(generator: &PlanetGenerator, dir: DVec3) -> (World, Vec<usize>) {
+    let seed = generator.seed();
+    let core = Vec3d::new(dir.x, dir.y, dir.z);
     let air = Planet::air_at(seed, dir);
     let biome = generator.biome_at(core);
     let region = super::ecology::region(seed, biome, core);
@@ -354,28 +384,19 @@ fn resolve_site(generator: &PlanetGenerator, radius: f64, grid: Grid, face: usiz
             .map(|(i, _)| i)
             .collect();
     }
-    let total: f64 = candidates.iter().map(|i| catalog()[*i].rarity).sum();
-    if total <= 0.0 {
-        return None;
+    (world, candidates)
+}
+
+/// Wonders still to be seen that may stand in surroundings like those at
+/// `dir`, commonest first, and how many kinds live there in all.
+pub fn missing_at(generator: &PlanetGenerator, dir: DVec3, seen: &[u16]) -> (Vec<&'static WonderDef>, usize) {
+    if !super::formation::v9(generator.seed()) {
+        return (Vec::new(), 0);
     }
-    let mut pick = unit_float(mix64(hash ^ 3)) * total;
-    let mut chosen = *candidates.last()?;
-    for i in &candidates {
-        let w = catalog()[*i].rarity;
-        if pick < w {
-            chosen = *i;
-            break;
-        }
-        pick -= w;
-    }
-    Some(Site {
-        center,
-        def: chosen,
-        key: spatial_seed(seed, 0x4b45_59, face as i64, sx, sy),
-        hash,
-        dry: world.airless,
-        v10: super::formation::v10(seed),
-    })
+    let (_, kinds) = kinds_at(generator, dir);
+    let mut missing: Vec<_> = kinds.iter().map(|i| &catalog()[*i]).filter(|d| !seen.contains(&d.id)).collect();
+    missing.sort_by(|a, b| b.rarity.total_cmp(&a.rarity).then(a.id.cmp(&b.id)));
+    (missing, kinds.len())
 }
 
 fn sites_near(generator: &PlanetGenerator, radius: f64, near: DVec3, reach: i64) -> Vec<Site> {
@@ -2092,5 +2113,30 @@ mod tests {
         // v8 worlds never place wonders.
         let v8 = PlanetGenerator::new(0xA378_0300_1270_0042);
         assert!(nearest(&v8, 6_000_000.0, DVec3::new(0.0, 6_000_000.0, 0.0), 1e9).is_none());
+    }
+}
+
+#[cfg(test)]
+mod missing_tests {
+    use super::*;
+
+    /// What stands nearby is always on the list of its own spot, until seen.
+    #[test]
+    fn a_wonder_is_missing_where_it_stands_until_it_is_seen() {
+        let mut checked = 0;
+        for planet in crate::universe::star_system::StarSystem::generate_version(777, 21, true).planets.iter().take(4) {
+            let generator = PlanetGenerator::new(planet.seed);
+            for s in sites_near(&generator, planet.radius_m, DVec3::new(0.4, 0.3, 0.8).normalize() * planet.radius_m, 3) {
+                let dir = s.center.normalize();
+                let id = s.def().id;
+                let (left, kinds) = missing_at(&generator, dir, &[]);
+                assert!(left.len() == kinds && left.iter().any(|d| d.id == id));
+                let (after, same) = missing_at(&generator, dir, &[id]);
+                assert!(same == kinds && after.len() + 1 == kinds && after.iter().all(|d| d.id != id));
+                checked += 1;
+            }
+        }
+        println!("{checked} maravilhas conferidas");
+        assert!(checked > 0);
     }
 }

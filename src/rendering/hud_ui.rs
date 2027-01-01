@@ -1212,6 +1212,26 @@ impl HudUi {
                                             .show(ui, |ui| { ui.label(&d.text); });
                                     }
                                 });
+                                // Looked up again only after a walk or a find.
+                                let here = game.position().normalize_or_zero();
+                                let spot = (game.planet.seed, (here * 400.0).as_ivec3(), game.progress.wonder_ids.len());
+                                let memory = egui::Id::new("wonders_missing");
+                                let (_, left, kinds) = ui.data(|d| d.get_temp::<((u64, glam::IVec3, usize), Vec<String>, usize)>(memory)).filter(|m| m.0 == spot).unwrap_or_else(|| {
+                                    let (left, kinds) = crate::universe::landmarks_v9::missing_at(&game.generator, here, &game.progress.wonder_ids);
+                                    let found = (spot, left.iter().map(|d| format!("nº {} · {}", d.id, d.name)).collect(), kinds);
+                                    ui.data_mut(|d| d.insert_temp(memory, found.clone()));
+                                    found
+                                });
+                                if kinds > 0 {
+                                    egui::CollapsingHeader::new(format!("Faltam nesta região · {} de {kinds}", left.len())).id_source("wonders_left").show(ui, |ui| {
+                                        ui.small("Maravilhas que podem existir em terra firme de um lugar como este, das mais comuns às mais raras.");
+                                        egui::ScrollArea::vertical().id_source("wonders_left_scroll").max_height(160.0).min_scrolled_height(160.0).show(ui, |ui| {
+                                            for name in &left {
+                                                ui.small(name);
+                                            }
+                                        });
+                                    });
+                                }
                             });
                         }
                         if crate::universe::formation::v10(game.planet.seed) {
@@ -1224,7 +1244,7 @@ impl HudUi {
                                 for g in game.progress.giants.iter().rev() {
                                     let length = f32::from(g.length_dm) / 10.0;
                                     ui.small(match &g.manner {
-                                        Some(m) => format!("{} · {length:.1} m · {} · {m} · ponto fraco: {}", g.name, game.world_name(g.planet), crate::simulation::leviathan::Spot::weak(g.species).label()),
+                                        Some(m) => format!("{} · {length:.1} m · {} · {m}{}{} · ponto fraco: {}", g.name, game.world_name(g.planet), if g.eats.is_empty() { "" } else { " · " }, g.eats, crate::simulation::leviathan::Spot::weak(g.species).label()),
                                         None => format!("Silhueta de uns {length:.0} m · {} · hábitos ainda desconhecidos", game.world_name(g.planet)),
                                     });
                                 }

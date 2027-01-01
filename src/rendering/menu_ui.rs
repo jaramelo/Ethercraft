@@ -910,7 +910,8 @@ impl MenuUi {
     ) {
         self.fps_ema = self.fps_ema * 0.9 + fps_ema * 0.1;
         self.ctx.set_zoom_factor(game.ui_scale);
-        let raw_input = self.state.take_egui_input(window);
+        let mut raw_input = self.state.take_egui_input(window);
+        enter_by_arrows(&self.ctx, &mut raw_input);
         let save_dir = self.save_dir.clone();
         // Load page only makes sense in the main menu; fall back otherwise.
         if (self.page == Page::Load) && mode == MenuMode::Pause {
@@ -1162,10 +1163,16 @@ impl MenuUi {
                                      if i % 2 == 1 { ui.end_row(); }
                                  }
                              });
-                             if ui.button("Restaurar teclas padrão").clicked() {
-                                 game.keymap.reset();
-                                 game.rebinding = None;
-                             }
+                             ui.horizontal(|ui| {
+                                 if ui.button("Restaurar teclas padrão").clicked() {
+                                     game.keymap.reset();
+                                     game.rebinding = None;
+                                 }
+                                 if ui.button("Usar conjunto para canhoto").on_hover_text("Andar em I J K L e as ações em volta, com o mouse na mão esquerda. Troca as teclas que você mudou.").clicked() {
+                                     game.keymap.left_handed();
+                                     game.rebinding = None;
+                                 }
+                             });
                          });
                         let mut tutorial = !game.vesper.muted;
                         if ui.checkbox(&mut tutorial, "Orientação de Vesper").changed() { game.vesper.muted = !tutorial; }
@@ -1264,6 +1271,21 @@ impl MenuUi {
 }
 
 /// A text seed, hashed the same way every time (FNV-1a, 64 bit).
+/// Arrows move the focus once something has it; this gives the first one.
+fn enter_by_arrows(ctx: &egui::Context, input: &mut egui::RawInput) {
+    use egui::{Event, Key};
+    if ctx.memory(|m| m.focused()).is_some() {
+        return;
+    }
+    for event in &mut input.events {
+        if let Event::Key { key, pressed: true, modifiers, .. } = event {
+            if matches!(key, Key::ArrowDown | Key::ArrowUp) {
+                (*key, modifiers.shift) = (Key::Tab, *key == Key::ArrowUp);
+            }
+        }
+    }
+}
+
 fn seed_from_text(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
 }

@@ -124,6 +124,7 @@ impl Game {
             return;
         };
         let (species, manner) = (&a.spawn.species, temper(a).label());
+        let eats = if species.diet == crate::universe::species::Diet::Herbivore { "filtra plâncton" } else { "caça peixes" };
         let (id, name, size) = (species.id, species.name.clone(), species.size_m);
         let planet = self.planet.seed;
         let at = self.progress.giants.iter().position(|g| g.species == id && g.planet == planet).unwrap_or_else(|| {
@@ -134,8 +135,13 @@ impl Game {
         });
         let g = &mut self.progress.giants[at];
         g.watched += dt as f32;
+        if g.manner.is_some() && g.eats.is_empty() {
+            // Studied before its diet was written down.
+            g.eats = eats.into();
+        }
         if g.manner.is_none() && g.watched >= HABITS_S {
             g.manner = Some(manner.into());
+            g.eats = eats.into();
             g.name.clone_from(&name);
             self.progress.xp += 25;
             self.sounds.push(Sfx::Confirm);
@@ -144,7 +150,7 @@ impl Game {
         }
         let g = &self.progress.giants[at];
         self.deep.seen = Some(match &g.manner {
-            Some(m) => format!("{} · {size:.1} m\n{m}\nponto fraco: {}", g.name, leviathan::Spot::weak(id).label()),
+            Some(m) => format!("{} · {size:.1} m\n{m} · {eats}\nponto fraco: {}", g.name, leviathan::Spot::weak(id).label()),
             None => format!("Gigante desconhecido · uns {size:.0} m\nobservando {:.0}%", 100.0 * g.watched / HABITS_S),
         });
     }
