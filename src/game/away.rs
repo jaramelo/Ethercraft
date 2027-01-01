@@ -26,7 +26,7 @@ impl Game {
 
     /// Touchdown: grows what was left here and tells the planet's rules once.
     pub(crate) fn arrive_on_surface(&mut self) {
-        self.horizon = Default::default();
+        self.horizon = super::horizon::Horizon::landed();
         let mut news = self.catch_up();
         let seed = self.planet.seed;
         if !self.progress.landed.contains(&seed) {

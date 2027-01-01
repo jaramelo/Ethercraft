@@ -22,6 +22,8 @@ pub struct Peer {
     /// Where they are drawn.
     pub at: DVec3,
     pub ship: DVec3,
+    /// Where the ship pointed when last flown; zero if nobody saw.
+    pub ship_way: DVec3,
     pub walk_phase: f64,
     /// Eased 0..1: sprinting and swimming.
     pub sprint: f64,
@@ -203,6 +205,7 @@ mod tests {
             pose: Some(Pose { planet: 5, at, health: 1.0, ..Default::default() }),
             track: Track::new(id, at, 0.0),
             ship_track: Track::default(),
+            ship_way: DVec3::ZERO,
             at,
             ship: DVec3::ZERO,
             walk_phase: 0.0,

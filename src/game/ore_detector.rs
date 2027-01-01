@@ -155,8 +155,10 @@ impl Game {
 
     /// Arrow toward `at` relative to where the player looks, distance, depth.
     fn bearing_line(&self, name: &str, at: DVec3) -> String {
-        let up = self.astronaut.normalize_or_zero();
-        let to = at - self.astronaut;
+        // From the pilot's seat while flying, not from where the body was left.
+        let eye = self.body();
+        let up = eye.normalize_or_zero();
+        let to = at - eye;
         let depth = -to.dot(up);
         let flat = to + up * depth;
         let forward = {

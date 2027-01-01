@@ -89,7 +89,9 @@ impl Viewport {
         );
         let trophies = super::super::ship_art::Trophies::of(game);
         let key = game.mothership.as_ref().map(|g| (g.anchor, g.revision, trophies.clone()));
-        if key != self.hull_key {
+        // A shift of the drawing origin forgets the key: without a ship there
+        // was no other sign that the last one still had to go.
+        if key != self.hull_key || key.is_none() && self.mothership.count > 0 {
             if let Some(grid) = game.mothership.as_ref() {
                 if !self.hull_mesh.as_ref().is_some_and(|(r, t, _)| *r == grid.revision && *t == trophies) {
                     let hull = scene::mothership_local(grid, &trophies);
@@ -941,7 +943,7 @@ impl Viewport {
                 pass.set_pipeline(&self.pipeline);
                 self.orbit_ship.as_ref().unwrap().draw(&mut pass);
             } else {
-                // AETHER_DEBUG_HIDE=far,terrain,hull,actors,particles isolates
+                // AETHER_DEBUG_HIDE=far,terrain,sky,clouds,hull,actors,particles isolates
                 // render layers when diagnosing artifacts.
                 let hidden = std::env::var("AETHER_DEBUG_HIDE").unwrap_or_default();
                 let show = |layer: &str| !hidden.split(',').any(|h| h.trim() == layer);
@@ -1003,8 +1005,8 @@ impl Viewport {
                         pass.set_pipeline(&self.horizon_pipeline);
                         self.horizon.draw(&mut pass, &horizon_seen);
                     }
-                    self.sky.draw(&mut pass);
-                    if game.graphics.clouds && underwater.is_none() { self.clouds.draw(&mut pass); }
+                    if show("sky") { self.sky.draw(&mut pass); }
+                    if show("clouds") && game.graphics.clouds && underwater.is_none() { self.clouds.draw(&mut pass); }
                     pass.set_bind_group(0, &self.camera_bind_group, &[]);
                     pass.set_viewport(0.0, 0.0, wide, high, 0.0, 0.5);
                 }
@@ -1086,7 +1088,7 @@ impl Viewport {
             }
         }
         if let Some(timer) = &mut self.gpu_timer { timer.stamp(&mut encoder, 3); }
-        if self.shadow.matrix.is_some() {
+        if self.shadow.matrix.is_some() && !std::env::var("AETHER_DEBUG_HIDE").unwrap_or_default().contains("rays") {
             // Dense air and a low sun show the beams; a closed sky hides them.
             let low = 1.0 - (elevation * 1.6).clamp(0.0, 1.0);
             let strength = profile.pressure.clamp(0.0, 1.0).sqrt() * (0.9 + 0.8 * low) * (1.0 - weather_opacity * 0.8);

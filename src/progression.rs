@@ -163,6 +163,10 @@ pub struct Progress {
     /// Land seen from close by, for the map (see `game::explored`).
     #[serde(default)]
     pub explored: crate::game::explored::Explored,
+    /// Which way the SSTO points, in the axes of its planet. Zero: an old
+    /// save, drawn facing north.
+    #[serde(default)]
+    pub ship_way: [f64; 3],
     /// The recipe the player pinned (see `game::goal`).
     #[serde(default)]
     pub goal: Option<crate::game::goal::Goal>,

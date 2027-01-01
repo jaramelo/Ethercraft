@@ -2003,7 +2003,11 @@ impl Game {
         };
         match self.mode {
             Mode::Foot => self.step_foot(dt, chunks, controls),
-            Mode::Ship => self.step_ship(dt, chunks, controls),
+            Mode::Ship => {
+                self.step_ship(dt, chunks, controls);
+                // Kept for whoever steps out: the parked ship stays as it was left.
+                self.progress.ship_way = crate::net::party::heading(self.ship, self.yaw).0.to_array();
+            }
             Mode::Mothership => self.step_mothership(dt, controls),
         }
     }

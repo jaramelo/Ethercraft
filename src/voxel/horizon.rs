@@ -87,6 +87,9 @@ impl Key {
     }
 }
 
+/// How closely `select` follows a seam of the grid, metres.
+const SEAM_M: f64 = 128.0;
+
 /// What to draw from `eye` and what is still missing for it, nearest first.
 /// A tile stands in for its four children until all of them are ready.
 pub fn select(grid: Grid, radius: f64, eye: DVec3, ahead: DVec3, finest: u8, ready: impl Fn(Key) -> bool) -> (Vec<Key>, Vec<Key>) {
@@ -98,12 +101,40 @@ pub fn select(grid: Grid, radius: f64, eye: DVec3, ahead: DVec3, finest: u8, rea
     };
     let (mut roots, step) = (std::collections::BTreeMap::new(), (CELL_M << TOP) as f64 * N as f64 * 0.5);
     let n = (REACH_M / step).ceil() as i32;
+    let mut root = |x: f64, y: f64| {
+        let key = Key::at(grid, ground + east * x + north * y, TOP);
+        roots.insert((key.face, key.i, key.j), key);
+        key.face
+    };
     for x in -n..=n {
         for y in -n..=n {
-            let p = ground + east * (f64::from(x) * step) + north * (f64::from(y) * step);
-            if p.distance(ground) <= REACH_M + step {
-                let key = Key::at(grid, p, TOP);
-                roots.insert((key.face, key.i, key.j), key);
+            let (x, y) = (f64::from(x) * step, f64::from(y) * step);
+            if x.hypot(y) > REACH_M + step {
+                continue;
+            }
+            // A seam of the grid cuts tiles into wedges that slip between the
+            // points: both its sides are followed closely.
+            let mut squares = vec![(x, y, step)];
+            while let Some((x, y, size)) = squares.pop() {
+                let corners = [(x, y), (x + size, y), (x, y + size), (x + size, y + size)];
+                let faces = corners.map(|(x, y)| root(x, y));
+                if faces.iter().all(|f| *f == faces[0]) {
+                    continue;
+                }
+                if size > SEAM_M {
+                    let half = size * 0.5;
+                    squares.extend([(x, y), (x + half, y), (x, y + half), (x + half, y + half)].map(|(x, y)| (x, y, half)));
+                    continue;
+                }
+                for k in 1..4 {
+                    let (mut a, mut b) = (corners[0], corners[k]);
+                    if faces[k] != faces[0] {
+                        while (a.0 - b.0).hypot(a.1 - b.1) > 1.0 {
+                            let mid = ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5);
+                            if root(mid.0, mid.1) == faces[0] { a = mid } else { b = mid }
+                        }
+                    }
+                }
             }
         }
     }
@@ -630,6 +661,36 @@ mod tests {
             }
         }
         panic!("no wood found");
+    }
+
+    /// Near the seams of the grid too, where tiles are cut into wedges.
+    #[test]
+    fn no_strip_of_land_is_forgotten_at_the_seams() {
+        let radius = 6.0e5;
+        let grid = Grid::new(radius);
+        let (mut seams, mut bare, mut slowest) = (0, 0, 0.0_f64);
+        for n in 0..400_u64 {
+            let r = |i| unit_float(mix64(n * 3 + i)) * 2.0 - 1.0;
+            let eye = DVec3::new(r(0), r(1), r(2)).normalize() * (radius + 2.0);
+            let east = eye.normalize().any_orthonormal_vector();
+            let north = eye.normalize().cross(east);
+            let spot = |x: f64, y: f64| eye + east * x + north * y;
+            let home = Key::at(grid, eye, TOP).face;
+            let (Some(k), true) = ((0..40).find(|k| Key::at(grid, spot(f64::from(*k) * 100.0, 0.0), TOP).face != home), seams < 12) else { continue };
+            seams += 1;
+            let began = std::time::Instant::now();
+            let (_, want) = select(grid, radius, eye, eye, 0, |_| false);
+            slowest = slowest.max(began.elapsed().as_secs_f64() * 1000.0);
+            let have: HashSet<(u32, i32, i32)> = want.iter().map(|k| (k.face, k.i, k.j)).collect();
+            for x in -40..40 {
+                for y in -100..100 {
+                    let key = Key::at(grid, spot(f64::from(k) * 100.0 + f64::from(x) * 17.0, f64::from(y) * 90.0), TOP);
+                    bare += usize::from(!have.contains(&(key.face, key.i, key.j)));
+                }
+            }
+        }
+        eprintln!("{seams} seams, {bare} bare points, {slowest:.2} ms");
+        assert!(seams == 12 && bare == 0);
     }
 
     #[test]

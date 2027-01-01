@@ -139,6 +139,7 @@ pub fn start() -> (Game, Arc<DeltaStore>) {
     }
     game.mode = Mode::Foot;
     game.first_person = true;
+    game.orbit_view = false;
     // No ship to leave with, and no mothership to call.
     game.ship = -game.ship;
     game.mothership = None;

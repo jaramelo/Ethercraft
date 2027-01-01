@@ -132,7 +132,10 @@ fn fs_horizon(in: VertexOutput) -> @location(0) vec4<f32> {
         }
     }
     let away = distance(in.world_pos, camera.eye_day.xyz);
-    var color = shade(in, in.uv).rgb;
+    let paint = shade(in, in.uv);
+    // Nothing stands behind these columns: what glass lets through is pale air,
+    // not the black its texture keeps under a hole.
+    var color = mix(camera.haze.rgb, paint.rgb, paint.a);
     let material = materials.values[in.texture_index];
     if material.y < 0.1 && material.w > 0.0 && material.w < 0.85 {
         // Open water: one deep colour under the sky it mirrors, as in `fs_liquid`.
