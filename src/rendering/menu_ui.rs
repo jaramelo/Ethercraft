@@ -687,7 +687,9 @@ impl MenuUi {
         );
         self.backdrop(ctx, false, false, tint);
         let has_save = self.library_root.is_some();
+        // Areas that take clicks are Tab stops of their own, with nothing to show.
         egui::Area::new(egui::Id::new("main_frontend"))
+            .sense(egui::Sense::hover())
             .anchor(
                 egui::Align2::LEFT_CENTER,
                 [ctx.screen_rect().width() * 0.08, 0.0],
@@ -695,10 +697,13 @@ impl MenuUi {
             .show(ctx, |ui| {
                 Self::style_frontend(ui);
                 let width = 330.0_f32.min(ctx.screen_rect().width() * 0.75);
+                // A low window gets a tighter menu: the last buttons fell off it.
+                let k = (ctx.screen_rect().height() / 720.0).clamp(0.55, 1.0);
+                ui.spacing_mut().item_spacing.y *= k;
                 ui.set_width(width);
                 ui.label(
                     egui::RichText::new("Jaramelocraft")
-                        .size(42.0)
+                        .size(42.0 * k)
                         .color(egui::Color32::from_rgb(228, 240, 246)),
                 );
                 ui.label(
@@ -711,14 +716,14 @@ impl MenuUi {
                     ui.allocate_exact_size(egui::vec2(width, 1.0), egui::Sense::hover());
                 ui.painter()
                     .rect_filled(rect, 0.0, egui::Color32::from_rgb(38, 66, 84));
-                ui.add_space(14.0);
+                ui.add_space(14.0 * k);
                 ui.label(
                     egui::RichText::new(
                         "Um universo determinístico. Planetas inteiros por explorar.",
                     )
                     .size(13.0),
                 );
-                ui.add_space(26.0);
+                ui.add_space(26.0 * k);
                 let entries = [
                     (
                         "CONTINUAR",
@@ -755,7 +760,7 @@ impl MenuUi {
                     let text = egui::RichText::new(format!("  {label}")).size(17.0);
                     let response = ui.add_enabled(
                         enabled,
-                        egui::Button::new(text).min_size(egui::vec2(width, 46.0)),
+                        egui::Button::new(text).min_size(egui::vec2(width, 46.0 * k)),
                     );
                     if response.clicked() {
                         if matches!(command, MenuCommand::LoadSave) {
@@ -770,25 +775,25 @@ impl MenuUi {
                         }
                     }
                     response.on_hover_text(hint);
-                    ui.add_space(6.0);
+                    ui.add_space(6.0 * k);
                 }
-                ui.add_space(6.0);
+                ui.add_space(6.0 * k);
                 ui.horizontal(|ui| {
                     let half = (width - ui.spacing().item_spacing.x) / 2.0;
                     if ui
-                        .add_sized([half, 34.0], egui::Button::new("CONFIGURAÇÕES"))
+                        .add_sized([half, 34.0 * k], egui::Button::new("CONFIGURAÇÕES"))
                         .clicked()
                     {
                         *page = Page::Calibration;
                     }
                     if ui
-                        .add_sized([half, 34.0], egui::Button::new("SAIR"))
+                        .add_sized([half, 34.0 * k], egui::Button::new("SAIR"))
                         .clicked()
                     {
                         self.commands.push(MenuCommand::Quit);
                     }
                 });
-                ui.add_space(30.0);
+                ui.add_space(30.0 * k);
                 if ui.button("CRÉDITOS").clicked() {
                     *page = Page::Credits;
                 }
@@ -807,6 +812,7 @@ impl MenuUi {
                 );
             });
         egui::Area::new(egui::Id::new("frontend_version"))
+            .sense(egui::Sense::hover())
             .anchor(egui::Align2::RIGHT_BOTTOM, [-18.0, -12.0])
             .show(ctx, |ui| {
                 ui.label(

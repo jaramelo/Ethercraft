@@ -192,7 +192,8 @@ fn compass(ctx: &egui::Context, game: &Game) {
             taken.push(spot);
         }
     };
-    if game.ship.distance(me) > 6.0 && game.ship.length() < game.planet.radius_m + 2_000.0 {
+    // The training ground has no ship.
+    if game.training.is_none() && game.ship.distance(me) > 6.0 && game.ship.length() < game.planet.radius_m + 2_000.0 {
         marker(game.ship, "▲ SSTO", egui::Color32::from_rgb(130, 210, 235));
     }
     for peer in &game.party.peers {
@@ -232,8 +233,10 @@ fn compass(ctx: &egui::Context, game: &Game) {
     }
     if astray {
         let why = if game.magnetism.storm { "▲ tempestade magnética: a agulha não é confiável" } else { "▲ campo magnético: a agulha está torta" };
-        let text = painter.layout_no_wrap(why.into(), egui::FontId::proportional(11.0), super::AMBER);
         let at = egui::pos2(rect.right() + 8.0, top + 8.0);
+        // In a narrow window it folds before the minimap.
+        let room = (ctx.screen_rect().right() - super::minimap::TAKES - at.x - 8.0).max(80.0);
+        let text = painter.layout(why.into(), egui::FontId::proportional(11.0), super::AMBER, room);
         painter.rect_filled(egui::Rect::from_min_size(at, text.size()).expand(4.0), 4.0, egui::Color32::from_rgba_unmultiplied(8, 16, 24, 190));
         painter.galley(at, text, super::AMBER);
     }

@@ -11,6 +11,8 @@ use std::sync::mpsc;
 const PIXELS: usize = 72;
 const METERS_PER_PIXEL: f64 = 6.0;
 const PANEL: f32 = 156.0;
+/// Width it takes from the right side of the screen, margin and frame included.
+pub(super) const TAKES: f32 = PANEL + 12.0 + 16.0;
 
 pub(crate) fn local_axes(up: DVec3) -> (DVec3, DVec3) {
     crate::core::compass::axes(up)
