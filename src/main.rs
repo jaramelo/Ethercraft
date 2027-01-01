@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod acoustics;
+mod production;
 mod agent;
 mod app;
 mod audio;
@@ -20,6 +21,7 @@ mod depot;
 mod automata;
 mod ecomemory;
 mod equipment;
+mod expedition;
 mod fabrication;
 mod graphics;
 mod game;

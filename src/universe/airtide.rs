@@ -62,10 +62,7 @@ pub fn scent(wind: DVec3, to: DVec3) -> f64 {
 
 /// Eight points of the compass, for where a wind comes from or goes to.
 pub fn point(at: DVec3, way: DVec3) -> &'static str {
-    const POINTS: [&str; 8] = ["norte", "nordeste", "leste", "sudeste", "sul", "sudoeste", "oeste", "noroeste"];
-    let (east, north) = super::v10::frame(at.normalize_or_zero());
-    let turn = way.dot(east).atan2(way.dot(north)).to_degrees().rem_euclid(360.0);
-    POINTS[(turn / 45.0).round() as usize % 8]
+    crate::core::compass::point(at, way)
 }
 
 #[cfg(test)]

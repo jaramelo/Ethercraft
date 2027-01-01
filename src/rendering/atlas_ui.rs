@@ -9,7 +9,6 @@ use crate::game::{
 use egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Stroke};
 use glam::DVec3;
 
-const CHANGED: Color32 = Color32::from_rgb(255, 196, 92);
 const SIDE: f32 = 300.0;
 /// Half of the map's width, metres.
 const SPANS: [f64; 4] = [600.0, 2_500.0, 10_000.0, 40_000.0];
@@ -134,7 +133,7 @@ impl AtlasView {
             painter.circle_filled(at, 5.0, color(r.place.kind));
             painter.circle_stroke(at, 5.0, Stroke::new(1.0_f32, Color32::BLACK));
             if r.now.is_some() && r.place.kind != Kind::Route {
-                painter.circle_stroke(at, 8.0, Stroke::new(2.0_f32, CHANGED));
+                painter.circle_stroke(at, 8.0, Stroke::new(2.0_f32, super::AMBER));
             }
             if let Some(d) = response.hover_pos().map(|p| p.distance(at)).filter(|d| *d < 10.0) {
                 if hover.as_ref().is_none_or(|h| d < h.0) {
@@ -142,10 +141,10 @@ impl AtlasView {
                 }
             }
         }
-        for (n, at) in game.planet_waypoints() {
-            let at = spot(at);
+        for m in game.marks() {
+            let at = spot(m.at);
             if rect.contains(at) {
-                painter.text(at, Align2::CENTER_CENTER, n.to_string(), FontId::proportional(12.0), Color32::from_rgb(120, 200, 255));
+                super::marks_ui::dot(&painter, at, &m);
             }
         }
         let forward = game.forward_direction();
@@ -180,7 +179,7 @@ fn list(ui: &mut egui::Ui, game: &Game, rows: &[&Row]) -> Option<crate::game::at
             } else if !p.state.is_empty() {
                 ui.small(format!("Visto {when}: {}.", p.state));
                 if let Some(now) = &r.now {
-                    ui.colored_label(CHANGED, format!("Estimativa de hoje: {now}. Vale conferir."));
+                    ui.colored_label(super::AMBER, format!("Estimativa de hoje: {now}. Vale conferir."));
                 }
             } else {
                 ui.small(format!("Visto {when}."));

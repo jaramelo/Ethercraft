@@ -14,10 +14,46 @@ impl Game {
         let mut before = None;
         for _ in 0..steps {
             before = Some((self.astronaut, self.ship));
+            self.mobs_before.clear();
+            self.mobs_before.extend(self.enemies.items.iter().map(|e| e.position).chain(self.exo.creatures.iter().map(|c| c.position)));
+            let (mode, from) = (self.mode, self.position());
             self.step_grounded(crate::core::clock::STEP_S, Some(chunks));
+            // Only a way really gone: whoever teleports sets the view anew.
+            if self.mode == mode && mode != Mode::Mothership && self.position().distance(from) < 200.0 {
+                self.yaw = carry_yaw(self.yaw, from, self.position());
+            }
             self.tick_bot(crate::core::clock::STEP_S, chunks);
         }
         before
+    }
+
+    /// Puts the hunters and the exotic creatures between their last two steps
+    /// for one drawing; returns where they really are, for `mobs_back`.
+    /// Animals carry a pose of their own (`Motion::lag`).
+    pub fn mobs_between(&mut self, alpha: f64) -> Vec<DVec3> {
+        let real: Vec<DVec3> = self.enemies.items.iter().map(|e| e.position).chain(self.exo.creatures.iter().map(|c| c.position)).collect();
+        // One came or went: the lists no longer match, so this frame has none.
+        if real.len() == self.mobs_before.len() {
+            let before = std::mem::take(&mut self.mobs_before);
+            for ((at, before), real) in self.mob_places().zip(&before).zip(&real) {
+                // A leap this long is a jump or another creature.
+                if before.distance_squared(*real) < 4.0 {
+                    *at = before.lerp(*real, alpha);
+                }
+            }
+            self.mobs_before = before;
+        }
+        real
+    }
+
+    pub fn mobs_back(&mut self, real: &[DVec3]) {
+        for (at, real) in self.mob_places().zip(real) {
+            *at = *real;
+        }
+    }
+
+    fn mob_places(&mut self) -> impl Iterator<Item = &mut DVec3> {
+        self.enemies.items.iter_mut().map(|e| &mut e.position).chain(self.exo.creatures.iter_mut().map(|c| &mut c.position))
     }
 
     /// Crops, machines, falling blocks and villages. True when blocks changed.

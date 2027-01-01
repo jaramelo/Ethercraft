@@ -523,7 +523,7 @@ fn pixel(d: &Def, x: i32, y: i32, h: &dyn Fn(i32, i32, u64) -> f32) -> (f32, u8)
             let shade = if groove { 0.72 } else if diamond { 0.86 } else if lx == 0 || ly == 0 { 1.10 } else { 1.0 };
             (shade * (0.98 + n * 0.04), 255)
         }
-        Style::Concrete => (0.97 + n * 0.05, 255),
+        Style::Concrete => (0.90 + n * 0.17, 255),
         Style::Textile => {
             // Knit: rows of small "v" stitches.
             let stitch = ((x.rem_euclid(4) as f32 - 1.5).abs() as i32) == y.rem_euclid(3);
@@ -790,6 +790,27 @@ pub fn recipes() -> &'static [crate::crafting::Recipe] {
         }
         for k in 0..crate::orchard::WOODS.len() as u16 {
             add(OWN_PLANKS_FIRST + k, 4, vec![exact(crate::orchard::HEARTWOOD_FIRST + k, 1)]);
+        }
+        // The pigment minerals that no formation holds, and the ones that only
+        // one family of worlds has, are ground and fired from common finds.
+        {
+            use super::spring_blocks as m;
+            use crate::{tools as t, universe::geology as g};
+            for (pigment, parts) in [
+                (m::MALACHITE, vec![exact(t::COPPER_LUMP, 1), any_of(Family::Rock, 2)]),
+                (m::CHRYSOCOLLA, vec![exact(t::COPPER_LUMP, 1), any_of(Family::Sediment, 2)]),
+                (m::LAPIS, vec![exact(t::COPPER_LUMP, 1), exact(t::CRYSTAL, 1), any_of(Family::Sediment, 2)]),
+                (m::CELESTINE, vec![exact(t::CRYSTAL, 1), exact(t::TIN_LUMP, 1), any_of(Family::Sediment, 2)]),
+                (m::AMETHYST, vec![exact(t::CRYSTAL, 1), exact(t::IRON_LUMP, 1), any_of(Family::Rock, 2)]),
+                (m::ROSE_QUARTZ, vec![exact(t::CRYSTAL, 1), any_of(Family::Rock, 2)]),
+                (m::JASPER, vec![exact(t::IRON_LUMP, 1), any_of(Family::Rock, 2)]),
+                (m::BLACK_TOURMALINE, vec![exact(t::COAL_LUMP, 1), any_of(Family::Rock, 2)]),
+                (m::OCHRE, vec![exact(t::IRON_LUMP, 1), any_of(Family::Sediment, 2)]),
+                (m::DARK_SAND, vec![exact(t::COAL_LUMP, 1), any_of(Family::Sediment, 2)]),
+                (m::AUTUNITE, vec![exact(g::SULFUR, 1), exact(t::COPPER_LUMP, 1), any_of(Family::Sediment, 2)]),
+            ] {
+                add(pigment, 2, parts);
+            }
         }
         let metal = first(Style::Metal);
         use crate::tools as t;

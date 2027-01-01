@@ -396,6 +396,29 @@ impl ChunkStreamer {
         out
     }
 
+    /// Nobody needs the ground now (space, orbit): forgets the queued work.
+    /// Cancelling is only of work not started; edits live in the delta store.
+    pub fn idle(&mut self) {
+        self.work.replace(std::iter::empty());
+        // What was loaded stays behind, far away: meshing it again at every
+        // move of the drawing origin only took time from the land in sight.
+        for pos in self.chunks.keys().copied().collect::<Vec<_>>() {
+            self.recent.extend(self.chunks.remove(&pos).map(|chunk| (pos, chunk)));
+            self.mesh_versions.remove(&pos);
+            self.invalidate(pos);
+        }
+        if let Some(center) = self.center.filter(|_| self.recent.len() > MAX_RECENT) {
+            self.evict(center);
+        }
+        // The next `request` starts afresh, even from the same place.
+        self.center = None;
+    }
+
+    /// Chunks waiting for a generator and being generated.
+    pub fn load(&self) -> (usize, usize) {
+        self.work.state.lock().map_or((0, 0), |s| (s.queue.len(), s.in_flight.len()))
+    }
+
     /// Called every frame without computing any procedural surface samples.
     pub fn request(&mut self, position: DVec3) -> bool {
         let center = self.chunk_at(position);

@@ -164,15 +164,12 @@ impl Game {
 
     /// A finished garden tells where the closest unfinished one is.
     pub(super) fn next_garden(&mut self, from: DVec3) {
-        let (radius, planet) = (self.planet.radius_m, self.planet.seed);
+        let radius = self.planet.radius_m;
         let next = terragarden::near(&self.generator, radius, from, KNOWN_M)
             .into_iter()
             .find(|g| g.base.distance(from) > 100.0 && !self.progress.memory.plots.iter().any(|p| p.key == self.station_key(g.core(radius))));
         let Some(g) = next else { return };
-        let marked = self.waypoints.len() < MAX_WAYPOINTS;
-        if marked {
-            self.waypoints.push((planet, g.base.to_array()));
-        }
+        let marked = self.mark_waypoint(g.base);
         self.vesper.announce("garden_next", Mood::Info, format!("Com o jardim completo, o núcleo achou outro da mesma rede: {}.{}", livestorm::whence(from, g.base), if marked { " Marquei no seu mapa." } else { "" }));
     }
 

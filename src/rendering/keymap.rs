@@ -51,6 +51,11 @@ impl KeyMap {
     }
 
     /// Key that now does what `default` does in the default layout.
+    /// The key as a sentence names it ("Space" reads "Espaço").
+    pub fn say(&self, default: &str) -> String {
+        spoken(&self.now(default))
+    }
+
     pub fn now(&self, default: &str) -> String {
         ACTIONS.iter().position(|(code, _)| key_name(*code) == default).map_or(default.to_string(), |i| self.key_of(i))
     }
@@ -121,6 +126,18 @@ impl KeyMap {
     pub fn reset(&mut self) {
         self.0.clear();
     }
+
+    /// Everything under the right hand, for who holds the mouse in the left.
+    /// What was on those keys goes to the ones left free.
+    pub fn left_handed(&mut self) {
+        use KeyCode::*;
+        self.reset();
+        for (default, key) in [(KeyW, KeyI), (KeyS, KeyK), (KeyA, KeyJ), (KeyD, KeyL), (KeyF, KeyO), (KeyE, KeyU), (KeyR, KeyP), (KeyQ, KeyY)] {
+            let action = ACTIONS.iter().position(|(code, _)| *code == default);
+            let bound = action.is_some_and(|i| self.bind(i, key));
+            debug_assert!(bound, "{default:?}");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -134,6 +151,18 @@ mod tests {
         assert_eq!(map.prompt(text), text);
         assert!(map.bind(8, KeyCode::KeyY) && map.bind(16, KeyCode::KeyL));
         assert_eq!(map.prompt(text), "Y: coletar · abra o mapa (L). A nave desce com Y; Meta: Forjar");
+    }
+
+    #[test]
+    fn the_left_handed_set_keeps_every_action_on_a_key_of_its_own() {
+        let mut map = KeyMap::default();
+        map.bind(0, KeyCode::KeyH);
+        map.left_handed();
+        let keys: std::collections::BTreeSet<_> = (0..ACTIONS.len()).map(|i| map.key_of(i)).collect();
+        assert_eq!(keys.len(), ACTIONS.len());
+        for (pressed, does) in [(KeyCode::KeyI, KeyCode::KeyW), (KeyCode::KeyJ, KeyCode::KeyA), (KeyCode::KeyO, KeyCode::KeyF), (KeyCode::KeyS, KeyCode::KeyK)] {
+            assert_eq!(map.translate(pressed), Some(does));
+        }
     }
 
     #[test]
@@ -155,4 +184,14 @@ mod tests {
         map.reset();
         assert_eq!(map, KeyMap::default());
     }
+}
+
+pub fn spoken(key: &str) -> String {
+    match key {
+        "Space" => "Espaço",
+        "ShiftLeft" => "Shift",
+        "ControlLeft" => "Ctrl",
+        other => other,
+    }
+    .to_owned()
 }

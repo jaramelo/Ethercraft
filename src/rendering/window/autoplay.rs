@@ -239,7 +239,7 @@ impl Autoplay {
             self.task = Task::Fight;
             self.task_until = t + 2.0;
             let (_, bearing) = game.bearing_to(at);
-            game.yaw += bearing.clamp(-0.2, 0.2);
+            game.yaw -= bearing.clamp(-0.2, 0.2);
             game.pitch = -0.1;
             if let Some(sword) = game.inventory.slots.iter().position(|s| s.count > 0 && matches!(crate::tools::tool(s.id).map(|t| t.kind), Some(crate::tools::ToolKind::Sword))) {
                 if sword < 9 {
@@ -389,7 +389,7 @@ impl Autoplay {
                 match target {
                     Some((d, at)) if d < 60.0 => {
                         let (_, bearing) = game.bearing_to(at);
-                        game.yaw += bearing.clamp(-0.15, 0.15);
+                        game.yaw -= bearing.clamp(-0.15, 0.15);
                         game.input.forward = d > 1.8;
                         if d < 2.6 && game.interact() {
                             self.event(t, "pegou uma pedra solta (F)");

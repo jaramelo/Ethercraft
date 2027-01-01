@@ -294,7 +294,9 @@ impl Viewport {
         if game.mode == Mode::Mothership || game.orbit_view || matches!(game.planet.class().id, 41 | 42) {
             return;
         }
-        self.horizon.service(&self.queue, planet, radius, eye, chunks.store.as_ref(), !self.mesh_pending.is_empty());
+        let up = eye.normalize();
+        let drift = if game.mode == crate::game::Mode::Ship { game.ship_velocity - up * game.ship_velocity.dot(up) } else { DVec3::ZERO };
+        self.horizon.service(&self.queue, planet, radius, eye, drift, chunks.store.as_ref(), !self.mesh_pending.is_empty());
         if self.mask_dirty {
             self.mask_dirty = false;
             let waiting = chunks.chunks.keys().filter(|pos| !self.terrain.contains_key(pos)).copied();

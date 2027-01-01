@@ -89,7 +89,9 @@ impl Viewport {
         );
         let trophies = super::super::ship_art::Trophies::of(game);
         let key = game.mothership.as_ref().map(|g| (g.anchor, g.revision, trophies.clone()));
-        if key != self.hull_key {
+        // A shift of the drawing origin forgets the key: without a ship there
+        // was no other sign that the last one still had to go.
+        if key != self.hull_key || key.is_none() && self.mothership.count > 0 {
             if let Some(grid) = game.mothership.as_ref() {
                 if !self.hull_mesh.as_ref().is_some_and(|(r, t, _)| *r == grid.revision && *t == trophies) {
                     let hull = scene::mothership_local(grid, &trophies);
@@ -108,7 +110,7 @@ impl Viewport {
             self.hull_key = key;
         }
         let trace_actors = trace_start.elapsed().as_secs_f64() * 1000.0;
-        let orbit = game.orbit_view || (game.mode == Mode::Ship && game.altitude() > 120.0);
+        let orbit = game.orbit_view || (game.mode == Mode::Ship && game.altitude() > crate::game::SKY_M);
         let (eye, target, far) = if orbit {
             let radial = game.ship.normalize().as_vec3();
             let orbit_pos = radial
@@ -151,7 +153,7 @@ impl Viewport {
                 0.0
             };
             let t = game.environment.time_s as f32;
-            let shake = Vec3::new((t * 61.0).sin(), (t * 47.0).cos(), (t * 53.0).sin()) * 0.035 * game.camera_kick as f32;
+            let shake = Vec3::new((t * 61.0).sin(), (t * 47.0).cos(), (t * 53.0).sin()) * 0.035 * game.camera_kick as f32 * (game.view_bob / 0.6).min(1.0);
             let eye_local = actor + Vec3::Y * ((eye_axes - torso) as f32 + bob) + shake;
             // Cover the distant terrain. The enclosed-spawn wall was a hull
             // placement bug, not a far-plane issue.
@@ -184,7 +186,7 @@ impl Viewport {
             (
                 target + (wanted - target) * self.camera_clearance,
                 target,
-                10_000.0,
+                50_000.0,
             )
         };
         let lens = (game.fov_deg
@@ -199,7 +201,7 @@ impl Viewport {
         self.water_depth
             .set_planes(&self.queue, 0.05, far, game.eye_liquid.is_some());
         // Damage tilt: the view rolls briefly sideways when hurt.
-        let tilt = if game.mode == Mode::Foot && game.hurt_flash > 0.0 {
+        let tilt = if game.mode == Mode::Foot && game.hurt_flash > 0.0 && !game.calm_view {
             ((game.hurt_flash / 0.45) as f32 * std::f32::consts::PI).sin() * 0.14
         } else {
             0.0
@@ -453,6 +455,16 @@ impl Viewport {
             crate::simulation::environment::Weather::IonStorm => 0.0035,
         };
         let weather = if game.exo.fog { weather.max(0.030) } else { weather };
+        // Bad weather hugs the ground: from the air the eye crosses it only at
+        // the end of the way, and a pilot above it still sees the land.
+        let weather = if game.mode == Mode::Ship && !orbit {
+            const LAYER_M: f64 = 250.0;
+            const CLEAR: f64 = 0.00012;
+            let h = (game.altitude() / LAYER_M).max(0.01);
+            CLEAR.min(weather) + (weather - CLEAR).max(0.0) * (1.0 - (-h).exp()) / h
+        } else {
+            weather
+        };
         // Dense air thickens the haze, but sub-linearly (Venus-like worlds
         // are murky, not blind) and never past ~15 m of visibility.
         let fog_density = |density: f64, weather: f64| (density.max(0.0).sqrt() * weather).min(0.02);
@@ -599,7 +611,7 @@ impl Viewport {
         let (at, tint, power) = lamp.unwrap_or((self.origin, [0.0; 3], 0.0));
         let at = scene::local(at, self.origin, self.basis);
         let t = (game.environment.time_s % 3600.0) as f32;
-        let flicker = 0.86 + 0.09 * (t * 9.1).sin() + 0.05 * (t * 23.7).sin();
+        let flicker = if game.calm_view { 0.86 } else { 0.86 + 0.09 * (t * 9.1).sin() + 0.05 * (t * 23.7).sin() };
         camera_data.extend([at.x, at.y, at.z, power * flicker, tint[0], tint[1], tint[2], self.cloud_time]);
         self.queue
             .write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&camera_data));
@@ -931,7 +943,7 @@ impl Viewport {
                 pass.set_pipeline(&self.pipeline);
                 self.orbit_ship.as_ref().unwrap().draw(&mut pass);
             } else {
-                // AETHER_DEBUG_HIDE=far,terrain,hull,actors,particles isolates
+                // AETHER_DEBUG_HIDE=far,terrain,sky,clouds,hull,actors,particles isolates
                 // render layers when diagnosing artifacts.
                 let hidden = std::env::var("AETHER_DEBUG_HIDE").unwrap_or_default();
                 let show = |layer: &str| !hidden.split(',').any(|h| h.trim() == layer);
@@ -993,8 +1005,8 @@ impl Viewport {
                         pass.set_pipeline(&self.horizon_pipeline);
                         self.horizon.draw(&mut pass, &horizon_seen);
                     }
-                    self.sky.draw(&mut pass);
-                    if game.graphics.clouds && underwater.is_none() { self.clouds.draw(&mut pass); }
+                    if show("sky") { self.sky.draw(&mut pass); }
+                    if show("clouds") && game.graphics.clouds && underwater.is_none() { self.clouds.draw(&mut pass); }
                     pass.set_bind_group(0, &self.camera_bind_group, &[]);
                     pass.set_viewport(0.0, 0.0, wide, high, 0.0, 0.5);
                 }
@@ -1076,7 +1088,7 @@ impl Viewport {
             }
         }
         if let Some(timer) = &mut self.gpu_timer { timer.stamp(&mut encoder, 3); }
-        if self.shadow.matrix.is_some() {
+        if self.shadow.matrix.is_some() && !std::env::var("AETHER_DEBUG_HIDE").unwrap_or_default().contains("rays") {
             // Dense air and a low sun show the beams; a closed sky hides them.
             let low = 1.0 - (elevation * 1.6).clamp(0.0, 1.0);
             let strength = profile.pressure.clamp(0.0, 1.0).sqrt() * (0.9 + 0.8 * low) * (1.0 - weather_opacity * 0.8);
@@ -1085,7 +1097,7 @@ impl Viewport {
         }
         // Halos follow the shadows switch, so the low preset pays nothing.
         let dark = 1.0 - (game.environment.daylight as f32 * 2.5).min(1.0);
-        self.film.draw(&self.queue, &mut encoder, &view, if game.graphics.shadows { 0.25 + 0.55 * dark } else { 0.0 });
+        self.film.draw(&self.queue, &mut encoder, &view, if game.graphics.shadows { (0.25 + 0.55 * dark) * if game.calm_view { 0.35 } else { 1.0 } } else { 0.0 });
         if let Some(timer) = &mut self.gpu_timer { timer.stamp(&mut encoder, 4); }
         // Nav overlay goes on top of the 3D pass, same encoder, LoadOp::Load.
         let trace_scene = trace_start.elapsed().as_secs_f64() * 1000.0;
@@ -1120,7 +1132,13 @@ impl Viewport {
             );
         }
         // Gameplay HUD: dock prompt when the small ship is in vacuum orbit.
+        // Behind the navigation panel it would only cover the text, except
+        // when the suit is in trouble.
+        let reading_map = (game.navigation.panel_open() || self.ui.scanner_open())
+            && game.health > 50.0
+            && !(game.inventory_open || game.chat.open || game.journal_open || game.controls_open);
         if app_state == AppState::Playing
+            && !reading_map
             && (!game.hud_hidden || game.inventory_open || game.chat.open)
         {
             self.hud_ui.render(

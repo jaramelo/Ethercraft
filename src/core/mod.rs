@@ -1,4 +1,5 @@
 pub mod clock;
+pub mod compass;
 pub mod gamepad;
 pub mod logger;
 pub mod math;

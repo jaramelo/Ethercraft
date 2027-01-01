@@ -157,12 +157,45 @@ pub struct Progress {
     /// Planet globes already pointed out in the ship's corridor.
     #[serde(default)]
     pub globes_seen: usize,
+    /// Giants of the sea met so far (see `game::deep`).
+    #[serde(default)]
+    pub giants: Vec<Giant>,
+    /// Land seen from close by, for the map (see `game::explored`).
+    #[serde(default)]
+    pub explored: crate::game::explored::Explored,
+    /// Which way the SSTO points, in the axes of its planet. Zero: an old
+    /// save, drawn facing north.
+    #[serde(default)]
+    pub ship_way: [f64; 3],
+    /// Wear of the SSTO from hard landings, 0 to 1 (see `game::hull`).
+    #[serde(default)]
+    pub ship_strain: f64,
+    /// The recipe the player pinned (see `game::goal`).
+    #[serde(default)]
+    pub goal: Option<crate::game::goal::Goal>,
     /// Hunted regions, felled trees and the chronicle (see `ecomemory`).
     #[serde(default)]
     pub memory: crate::ecomemory::Memory,
     /// Set by `tick` the moment a crash begins (for Vesper).
     #[serde(skip)]
     pub crash_started: bool,
+}
+
+/// What is known of one species of giant, learned by watching it alive.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Giant {
+    pub species: u64,
+    pub planet: u64,
+    pub name: String,
+    /// Length, decimetres.
+    pub length_dm: u16,
+    /// Seconds watched from close by.
+    pub watched: f32,
+    /// How it takes visitors, once seen (`leviathan::Temper` label).
+    pub manner: Option<String>,
+    /// What it lives on, once seen. Empty in saves from before.
+    #[serde(default)]
+    pub eats: String,
 }
 
 impl Progress {

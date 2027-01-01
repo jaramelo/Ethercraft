@@ -22,7 +22,15 @@ pub struct Horizon {
     pub call: Option<Call>,
     reached: Vec<u64>,
     wait: f64,
-    looked: bool,
+    /// Just landed: the first look faces the call.
+    face: bool,
+}
+
+impl Horizon {
+    /// For a landing. A loaded game keeps the view it was saved with.
+    pub fn landed() -> Self {
+        Self { face: true, ..Default::default() }
+    }
 }
 
 const REACHED_M: f64 = 40.0;
@@ -46,13 +54,14 @@ impl Game {
             return;
         }
         self.horizon.call = self.find_call();
+        // Later than the first moment, turning the view would take it from the
+        // player's hand.
+        let face = std::mem::take(&mut self.horizon.face);
         match self.horizon.call {
-            // The first look after touchdown already faces it.
-            Some(call) if !self.horizon.looked => {
+            Some(call) if face => {
                 let (east, _, north) = self.basis();
                 let to = call.at - self.astronaut;
                 self.yaw = to.dot(east).atan2(to.dot(north));
-                self.horizon.looked = true;
             }
             Some(_) => {}
             None => self.horizon.wait = 30.0,

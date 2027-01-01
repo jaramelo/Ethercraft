@@ -1,4 +1,9 @@
 # STATUS (23/12/2026)
+- **Revisão das 95 teses (01/01/2027; terreno v21 igual; protocolo de rede `/22`):** ver `docs/REVISAO_95_TESES.md`.
+  - bússola e mapas na mesma mão da tela, norte sem salto, vista que não gira sozinha, nave pousada que fica parada;
+  - nadador sai da água, campo de treino no menu, meta fixada, rota com custo, mapa do que se viu, catálogo de seres;
+  - gigantes do mar avisam antes de atacar; Refinaria e pigmentos com receita; painel de voo; chão até 3 km;
+  - **falta:** jogar com uma pessoa nova, duas redes reais, máquina mínima e Windows 10.
 - **Marés do ar (28/12/2026; bateria completa com a arte real: 951 passaram, nenhuma falha; terreno, saves e rede iguais):**
   - `universe/airtide.rs` e `game/airtide.rs`: a estrela e o gigante gasoso puxam o ar; a pressão sobe e desce duas vezes por dia e o vento sopra nas viradas; ver `docs/MARES_DO_AR.md`;
   - o vento leva o cheiro do jogador até os animais, junta as manadas, carrega as aves em V e recolhe os insetos; pressão em queda faz os peixes morderem antes;

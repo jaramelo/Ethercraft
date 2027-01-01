@@ -172,7 +172,7 @@ impl PadInput {
             }
             let turn = LOOK_RAD_S * dt * game.look_sensitivity;
             game.yaw -= pad.right[0] * turn;
-            game.pitch = (game.pitch + pad.right[1] * turn).clamp(-1.55, 1.55);
+            game.pitch = (game.pitch + pad.right[1] * turn * game.look_up()).clamp(-1.55, 1.55);
         }
         for (now, before, button) in [
             (pad.right_trigger, last.right_trigger, MouseButton::Left),

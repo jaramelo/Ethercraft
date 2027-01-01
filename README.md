@@ -22,8 +22,8 @@ cargo build --release
 | **Mouse** (1ª pessoa com **V**) | Yaw/Pitch da câmera; cursor travado automaticamente ao entrar em 1ª pessoa, liberado com **Esc** |
 | **Setas ← →** | Virar; **↑ ↓** controlam inclinação da nave |
 | **Espaço** | Pular (com estamina) / subir com a nave |
-| **Shift** | Sprint com estamina (no chão) / descer com a nave |
-| **Ctrl** | Agachar (reduz hitbox; devagar) |
+| **Shift** | Agachar (reduz a hitbox; devagar), descer com a nave e afundar no nado |
+| **Ctrl** ou **W duas vezes** | Correr, com estamina |
 | **L** | Despejar uma lata de teste de fluido (salmoura mineral) no caminho |
 | **R** (segurar) | Minerar o bloco apontado (dentro do raio de alcance; desativado dentro do casco) |
 | **Q** | Colocar o bloco selecionado no vazio adjacente |
@@ -36,9 +36,15 @@ cargo build --release
 | **Mouse esq./dir./meio** | Minerar / colocar bloco / (criativo) copiar o bloco apontado para a hotbar |
 | **Roda do mouse** | Trocar o slot da hotbar |
 | **E** | Inventário de 36 slots (9 de hotbar + 27 de mochila), pilhas de 64; clique numa pilha e no destino para mover/juntar |
+| **M** | Mapa do planeta: nítido onde você já passou, pálido onde é estimativa; aproxima até LOCAL |
+| **K** | Dossiê: memória, falas da Vesper, catálogo de seres com busca e comparação |
+| **/meta** nome | Fixa um item como meta: a HUD mostra o próximo passo e o detector segue o que falta |
+| **F3** / **F3+S** | Dados de depuração / grava `diagnostico-….txt` na pasta do save |
 | **/gamemode** | (chat, T) Alternar Criativo/Sobrevivência (criativo: catálogo pesquisável com todos os blocos, blocos infinitos, mineração instantânea, sem dano/peso) |
 | **G** | (criativo) ligar/desligar voo livre — Espaço sobe, Shift desce/acelera |
 | **N** | Painel de viagem em qualquer modo: planetas do sistema, sistemas vizinhos, **DESCER** (SSTO assistida, 8 s) e **SUBIR E REACOPLAR** |
+
+O **Campo de treino**, no menu inicial, ensina andar, correr, pular, nadar, sair da água, minerar e construir. Nada dele é gravado.
 
 | Menu | Conteúdo |
 | --- | --- |
@@ -51,7 +57,7 @@ O boot direto do `RUN.bat` vai para o jogo sem menu; `aether_engine --play --men
 
 O título da janela mostra o modo atual, a **fase de voo SSTO** (`Atmospheric`/`Vacuum`) e a altitude acima da superfície.
 
-O astronauta caminha na superfície esférica usando amostras do campo procedural; a estamina cai ao correr/pular e o peso do inventário reduz a velocidade e aumenta o consumo. Os chunks voxel são gerados em background ao redor do herói e o relevo é classificado por um **catálogo de 104 biomas especulativos** em 10 classes estruturais (hidrocarbonetos, mundos metálicos, oceânicos/subglaciais, de lava, gelo criogênico, acoplamento de maré, hiper-áridos, atmosferas densas, radiação extrema e biosferas exóticas): temperatura/umidade resolvem o centro climático mais próximo do catálogo e cada bioma pinta a casca de 2 m de superfície com cor e propriedades próprias da sua classe (densidade, dureza Mohs, ponto de fusão, carga estrutural e resistência à corrosão em `Voxel::properties()`); o tempo de mineração por classe vem de `hardness_seconds`; o fundo é basalto e minério de ferro aparece em profundidade. Os quatro biomas originais (Tundra Congelada, Deserto Árido, Ermos Temperados, Pântano Tóxico) continuam nos ids 5/10/12/18, então saves antigos renderizam idênticos. A nave tem aceleração, gravidade radial e contato com o solo; acima de 120 m a malha orbital de baixa resolução é mostrada na escala orbital. O arquivo de deltas registra apenas edições de voxels; a posição do jogador/nave **não** é salva.
+O astronauta caminha na superfície esférica usando amostras do campo procedural; a estamina cai ao correr/pular e o peso do inventário reduz a velocidade e aumenta o consumo. Os chunks voxel são gerados em background ao redor do herói e o relevo é classificado por um **catálogo de 104 biomas especulativos** em 10 classes estruturais (hidrocarbonetos, mundos metálicos, oceânicos/subglaciais, de lava, gelo criogênico, acoplamento de maré, hiper-áridos, atmosferas densas, radiação extrema e biosferas exóticas): temperatura/umidade resolvem o centro climático mais próximo do catálogo e cada bioma pinta a casca de 2 m de superfície com cor e propriedades próprias da sua classe (densidade, dureza Mohs, ponto de fusão, carga estrutural e resistência à corrosão em `Voxel::properties()`); o tempo de mineração por classe vem de `hardness_seconds`; o fundo é basalto e minério de ferro aparece em profundidade. Os quatro biomas originais (Tundra Congelada, Deserto Árido, Ermos Temperados, Pântano Tóxico) continuam nos ids 5/10/12/18, então saves antigos renderizam idênticos. A nave tem aceleração, gravidade radial e contato com o solo; acima de 3 km a malha orbital de baixa resolução é mostrada na escala orbital. O arquivo de deltas registra apenas edições de voxels; a posição do jogador/nave **não** é salva.
 
 **Escala do avatar (traje pesado)** — `core::player`: 1,85 m em pé (squash vertical por `CROUCH_SQUASH` = 1,10/1,85 ≈ 0,595), olhos a 1,70 m (0,90 agachado), hitbox 0,6 m de largura (0,3 m de raio) e 1,10 m de altura agachado — igual ao padrão de um traje pesado de Hard Sci-Fi. O modelo 3D do astronauta é reescalado para esses tamanhos, e o encaixe de pés/corpo usa `PLAYER_TORSO_HEIGHT_M`/`PLAYER_CROUCH_TORSO_HEIGHT_M` (1,00/0,60 m). A tecla **V** alterna entre 3ª pessoa e **1ª pessoa** (câmera na altura dos olhos, mesma regra de agachar).
 

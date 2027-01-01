@@ -26,14 +26,54 @@ const AIR_GRIP: f64 = 1.89; // -ln(0.91) * 20
 const JUMP_APEX_M: f64 = 1.32;
 /// Ship: below this altitude the craft has a safe top speed.
 pub const LOW_FLIGHT_M: f64 = 30_000.0;
+/// Up to here the land itself is drawn; higher, the planet as a globe.
+pub const SKY_M: f64 = 3_000.0;
 pub const LOW_FLIGHT_SPEED: f64 = 340.0;
 /// Ship: above this altitude only a held climb keeps gaining height.
 pub const ATMOSPHERE_GATE_M: f64 = 40_000.0;
 /// Extra forward push of a sprint jump (Minecraft's 0.2 block/tick, tuned
 /// so the sprint-jump average lands near 7 m/s).
 const SPRINT_JUMP_BOOST: f64 = 2.5;
+/// How far above the feet a swimmer reaches the top of a bank: one whole block
+/// above the waterline, since the feet of a floating body hang up to 1.8 m below.
+const BANK_REACH_M: [f64; 5] = [0.6, 1.1, 1.6, 2.15, 2.72];
+/// A swimmer who stops this little below the surface comes back up alone.
+const FLOAT_BACK_M: f64 = 1.2;
+/// Pace of the pull up onto it, and how long it goes on without contact.
+const HAUL_M_S: f64 = 3.4;
+const HAUL_S: f64 = 0.25;
 
 impl Game {
+    /// Why the step is short right now and what helps, for the HUD: the
+    /// strongest cause alone, and only while it is felt.
+    pub fn slowed(&self) -> Option<String> {
+        if self.mode != Mode::Foot || self.inventory.creative {
+            return None;
+        }
+        let keep = |f: f64| (f * 100.0).round();
+        let mut causes: Vec<(f64, &str)> = vec![
+            (1.0 - self.chill / 14.0, "frio nas juntas. Procure calor ou um traje melhor"),
+            (self.crust_factor(), "crosta de pedra no traje. Abrigue-se ou lave na água"),
+            (self.exo.pace_factor(), "algo aqui segura seus passos. Afaste-se da criatura"),
+        ];
+        if self.progress.crash > 0.0 {
+            causes.push((0.85, "rebote do estimulante. Passa sozinho"));
+        }
+        if self.swimming {
+            causes.push((self.bath().swim().pace, "líquido espesso"));
+        }
+        if let Some((factor, why)) = causes.into_iter().filter(|c| c.0 < 0.9).min_by(|a, b| a.0.total_cmp(&b.0)) {
+            return Some(format!("Passo a {:.0}%: {why}", keep(factor)));
+        }
+        if !self.input.sprint {
+            return None;
+        }
+        if self.hunger <= 6.0 {
+            return Some("Sem forças para correr: coma algo".into());
+        }
+        (self.swimming && self.sprint_exhausted).then(|| "Sem fôlego para nadar rápido: descanse um pouco".into())
+    }
+
     /// Player gravity: Minecraft's at Earth gravity, scaled by the planet.
     pub(super) fn player_gravity(&self) -> f64 {
         MC_GRAVITY_EARTH * self.planet.surface_gravity_m_s2 / EARTH_G * self.exo.gravity_factor()
@@ -194,6 +234,7 @@ impl Game {
         };
         let mut auto_jump = false;
         let mut climbing_wall = false;
+        let mut bank = false;
         if let Some(stream) = chunks {
             let height = if self.crouched {
                 crate::core::player::PLAYER_CROUCH_HEIGHT_M
@@ -259,6 +300,12 @@ impl Game {
                 }
             }
             next = at.normalize();
+            // Out of the water: the swimmer pushes against a bank whose top is
+            // within reach and has room for the body.
+            // Someone wading does the same with the jump key held down.
+            let wading = self.input.up && stream.voxel_at(at.normalize() * (foot + 0.3), &self.generator, self.planet.radius_m).is_liquid();
+            let afloat = self.swimming && self.eye_liquid.is_none() || self.hauling > 0.0 || wading;
+            bank = afloat && !self.crouched && moving && wall.is_some_and(|dir| BANK_REACH_M.iter().any(|h| !blocked(dir, *h) && !blocked(at.normalize(), *h)));
             if wall.is_some() {
                 climbing_wall = climbing_gear
                     && !self.swimming
@@ -306,6 +353,8 @@ impl Game {
         // Measure the ground under the *new* direction, honoring player
         // edits: walking off a ledge starts a fall, walking into a wall
         // blocks nothing (no hull physics on foot yet).
+        self.bank_ahead = bank;
+        self.hauling = if bank { HAUL_S } else { (self.hauling - dt).max(0.0) };
         let ground = chunks.map_or_else(
             || self.ground_along(next, None, 80.0),
             |stream| {
@@ -390,6 +439,10 @@ impl Game {
             let swim = self.bath().swim();
             // With the head out one pushes off the surface, in any liquid.
             let out = self.eye_liquid.is_none();
+            let shallow_dip = !out && chunks.is_some_and(|s| {
+                let over = self.astronaut + up * (0.8 + FLOAT_BACK_M);
+                !s.voxel_at(over, &self.generator, self.planet.radius_m).is_liquid()
+            });
             let target = if self.input.up {
                 if out { swim.up.max(3.2) } else { swim.up }
             } else if self.input.down || self.input.crouch {
@@ -401,6 +454,9 @@ impl Game {
             } else if out {
                 // What floats stays at the surface.
                 swim.idle.min(0.0)
+            } else if swim.idle > -0.2 && shallow_dip {
+                // Just under the surface the body floats back to it.
+                0.7
             } else {
                 swim.idle
             };
@@ -412,12 +468,14 @@ impl Game {
             self.grounded = false;
             self.stamina = (self.stamina - dt * 18.0).max(0.0);
         }
-        if grip.is_some() {
+        if grip.is_some() || bank {
             self.grounded = false;
         }
         if !self.grounded {
             if let Some(climb) = grip {
                 self.vertical_speed = climb;
+            } else if bank {
+                self.vertical_speed = HAUL_M_S;
             } else if self.swimming {
                 // Active buoyancy and dive steering above already
                 // apply drag; do not fight the controls with gravity.
@@ -479,7 +537,7 @@ impl Game {
         }
     }
 
-    pub(super) fn step_ship(&mut self, dt: f64, c: Controls) {
+    pub(super) fn step_ship(&mut self, dt: f64, chunks: Option<&ChunkStreamer>, c: Controls) {
         let Controls {
             forward,
             right,
@@ -493,7 +551,8 @@ impl Game {
         let target = DVec3::new(throttle, strafe, lift);
         self.ship_stick += (target - self.ship_stick) * (1.0 - (-dt.max(0.0) * 6.0).exp());
         let (throttle, strafe, lift) = (self.ship_stick.x, self.ship_stick.y, self.ship_stick.z);
-        let boost = if self.input.sprint { 1.5 } else { 1.0 };
+        let (push, boosts) = self.ship_push();
+        let boost = push * if self.input.sprint && boosts { 1.5 } else { 1.0 };
         let radial = self.ship.normalize();
         let r = self.ship.length();
         let gravity =
@@ -538,6 +597,7 @@ impl Game {
                 self.ceiling_warned = false;
             }
         }
+        let from = self.ship;
         self.ship += self.ship_velocity * dt;
         let surface = self
             .generator
@@ -549,8 +609,17 @@ impl Game {
             let normal = self.ship.normalize();
             self.ship = normal * surface;
             let inward_speed = self.ship_velocity.dot(normal).min(0.0);
+            self.touch_down(-inward_speed);
             self.ship_velocity -= normal * inward_speed;
             self.ship_velocity *= (-2.0 * dt).exp();
+            self.ship_resting = true;
+        } else {
+            let was = std::mem::take(&mut self.ship_resting);
+            if let Some(s) = chunks {
+                // `touch_down` must know a ship that keeps resting from one that lands.
+                self.ship_resting = was;
+                self.ship_resting = self.ship_against_blocks(from, s);
+            }
         }
     }
 

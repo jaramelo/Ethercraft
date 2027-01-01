@@ -4,11 +4,8 @@ use crate::{
     game::Game,
     relativity::{self as rel, Tone, CRUISES, LOOPS, LOOP_ENERGY},
 };
-use egui::{Color32, Ui};
+use egui::Ui;
 
-const AMBER: Color32 = Color32::from_rgb(255, 190, 80);
-const CYAN: Color32 = Color32::from_rgb(120, 215, 235);
-const FAINT: Color32 = Color32::from_rgb(170, 175, 185);
 
 /// Speed of the next trip, and the trip back to the same star. Returns the
 /// years outside of the trip the player asked for.
@@ -29,7 +26,7 @@ pub fn cruise(ui: &mut Ui, game: &mut Game, busy: bool) -> Option<f64> {
     let c = game.progress.memory.time.cruise();
     ui.small(game.ship_systems.label());
     if game.ship_systems.energy < c.energy {
-        ui.colored_label(AMBER, "Falta energia para esse cruzeiro. O núcleo recarrega enquanto a nave espera.");
+        ui.colored_label(super::AMBER, "Falta energia para esse cruzeiro. O núcleo recarrega enquanto a nave espera.");
     }
     ui.horizontal_wrapped(|ui| {
         ui.label("Ida e volta a esta estrela, em anos lá fora:");
@@ -44,7 +41,7 @@ pub fn cruise(ui: &mut Ui, game: &mut Game, busy: bool) -> Option<f64> {
         }
     });
     if !game.radio.note.is_empty() {
-        ui.colored_label(CYAN, &game.radio.note);
+        ui.colored_label(super::CYAN, &game.radio.note);
     }
     away
 }
@@ -62,9 +59,9 @@ pub fn dossier(ui: &mut Ui, game: &mut Game) {
             "Lá fora: {:.0} anos · hibernando a bordo: {:.0} anos · em órbita: {} · em solo: {}",
             game.progress.years, game.progress.memory.ship_years, rel::lived(orbit), rel::lived(ground)
         ));
-        egui::ScrollArea::vertical().id_source("relativity_scroll").max_height(230.0).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_source("relativity_scroll").max_height(230.0).min_scrolled_height(230.0).show(ui, |ui| {
             if !time.visits.is_empty() {
-                ui.colored_label(AMBER, "Mundos visitados");
+                ui.colored_label(super::AMBER, "Mundos visitados");
             }
             for v in time.visits.iter().rev() {
                 let far = rel::light_years(v.sector, here);
@@ -77,11 +74,11 @@ pub fn dossier(ui: &mut Ui, game: &mut Game) {
                 };
                 ui.small(format!("{} · desde o ano {:.0} · em solo {}, em órbita {} · {since}", v.name, rel::calendar(v.first), rel::lived(v.ground_s), rel::lived(v.orbit_s)));
                 if far > 0.0 {
-                    ui.small(egui::RichText::new(format!("     a {far:.0} anos-luz: daqui só dá para ver esse mundo como era no ano {:.0}", rel::calendar(now - far))).color(FAINT));
+                    ui.small(egui::RichText::new(format!("     a {far:.0} anos-luz: daqui só dá para ver esse mundo como era no ano {:.0}", rel::calendar(now - far))).color(super::FAINT));
                 }
             }
             if !time.voyages.is_empty() {
-                ui.colored_label(AMBER, "Viagens");
+                ui.colored_label(super::AMBER, "Viagens");
             }
             for t in time.voyages.iter().rev() {
                 let route = if t.returns() { "ida e volta à mesma estrela".to_string() } else { format!("setor {:?} → {:?}", t.from, t.to) };
@@ -92,18 +89,18 @@ pub fn dossier(ui: &mut Ui, game: &mut Game) {
     });
     let mut land = None;
     egui::CollapsingHeader::new(format!("Arquivo de vozes · {} registro(s)", time.voices.len())).id_source("voices").default_open(false).show(ui, |ui| {
-        egui::ScrollArea::vertical().id_source("voices_scroll").max_height(260.0).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_source("voices_scroll").max_height(260.0).min_scrolled_height(260.0).show(ui, |ui| {
             if time.voices.is_empty() {
                 ui.small("Nada gravado. Estações ambientais, de restauração e instalações suas transmitem sozinhas, na velocidade da luz. Em NAV, Galáxia, OUVIR aponta a antena para outra estrela.");
             }
             for (i, v) in time.voices.iter().enumerate().rev() {
-                let color = match v.tone { Tone::Station => CYAN, Tone::Ancient => AMBER, Tone::Star => FAINT };
+                let color = match v.tone { Tone::Station => super::CYAN, Tone::Ancient => super::AMBER, Tone::Star => super::FAINT };
                 ui.colored_label(color, format!("{} · {}", v.tone.label(), v.place));
                 ui.small(format!("Enviado no ano {:.0}, ouvido no ano {:.0}", rel::calendar(v.sent), rel::calendar(v.heard)));
                 ui.label(&v.text);
                 let mine = v.site != 0 && game.progress.memory.works.iter().any(|w| (w.planet, w.site) == (v.planet, v.site));
                 let reading = if mine { "Hoje essa instalação obedece à gente.".into() } else { v.reading(now, here, cruise) };
-                ui.small(egui::RichText::new(format!("Vesper: \"{reading}\"")).italics().color(CYAN));
+                ui.small(egui::RichText::new(format!("Vesper: \"{reading}\"")).italics().color(super::CYAN));
                 let near = v.at.is_some() && v.planet == game.planet.seed && game.altitude() > 120.0;
                 if near && ui.button("Pousar perto deste sinal").clicked() {
                     land = Some(i);

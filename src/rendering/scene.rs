@@ -1322,9 +1322,22 @@ fn push_wonder_silhouettes(
         if loaded.contains_key(&grid.chunk(mid)) || loaded.contains_key(&grid.chunk(part.base + part.axis * 1.5)) {
             continue;
         }
+        // Seen from inside, its walls would shut out the whole sky.
+        if inside_frustum(player, part.base, part.axis, part.length, part.base_r, part.top_r) {
+            continue;
+        }
         let texture = registry.get(part.block).texture_index;
         push_frustum(mesh, part.base, part.axis, part.length, part.base_r, part.top_r, texture, origin, basis);
     }
+}
+
+/// Whether `at` stands within a tapered column, or so near that its walls
+/// would pass through the eye.
+fn inside_frustum(at: DVec3, base: DVec3, axis: DVec3, length: f64, base_r: f64, top_r: f64) -> bool {
+    const NEAR_M: f64 = 3.0;
+    let along = (at - base).dot(axis);
+    let r = base_r + (top_r - base_r) * (along / length.max(0.1)).clamp(0.0, 1.0);
+    (-NEAR_M..length + NEAR_M).contains(&along) && (at - base - axis * along).length() < r + NEAR_M
 }
 
 /// An eight-sided tapered column with a top cap, both windings.
@@ -1771,10 +1784,17 @@ pub fn characters(game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) -> M
     add_ship(
         &mut mesh,
         ship_position,
-        Mat3::from_rotation_y(game.yaw as f32),
+        // Parked, it stays as it was left and not as the player looks.
+        Mat3::from_rotation_y(if game.mode == Mode::Ship { game.yaw as f32 } else { parked(game.ship, DVec3::from_array(game.progress.ship_way), basis) }),
         1.0,
     );
     mesh
+}
+
+/// Turn of a ship at `at` that points along `way`, or north when nobody knows.
+fn parked(at: DVec3, way: DVec3, basis: (DVec3, DVec3, DVec3)) -> f32 {
+    let way = if way == DVec3::ZERO { crate::net::party::heading(at, 0.0).0 } else { way };
+    way.dot(basis.0).atan2(way.dot(basis.2)) as f32
 }
 
 const CLOTH: [f32; 3] = [0.25, 0.36, 0.43];
@@ -1828,7 +1848,7 @@ fn add_peer(mesh: &mut Mesh, game: &Game, peer: &crate::net::party::Peer, origin
         });
     }
     if pose.flags & flag::SHIP_OUT != 0 && peer.ship.distance_squared(origin) < 3000.0_f64.powi(2) {
-        add_ship(mesh, local(peer.ship, origin, basis), Mat3::from_rotation_y(turned(peer.ship)), 1.0);
+        add_ship(mesh, local(peer.ship, origin, basis), Mat3::from_rotation_y(parked(peer.ship, peer.ship_way, basis)), 1.0);
     }
 }
 
@@ -3645,6 +3665,20 @@ pub fn orbit_ship(game: &Game) -> Mesh {
 
 #[cfg(test)]
 mod tests {
+    /// Looking around on foot must not turn the ship that was left behind.
+    #[test]
+    fn a_parked_ship_keeps_its_way_and_a_shape_seen_from_inside_is_not_drawn() {
+        use glam::DVec3;
+        let basis = (DVec3::X, DVec3::Y, DVec3::Z);
+        let at = DVec3::Y * 6.0e6;
+        assert!((super::parked(at, DVec3::X, basis) - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
+        let north = crate::net::party::heading(at, 0.0).0;
+        assert_eq!(super::parked(at, DVec3::ZERO, basis), super::parked(at, north, basis));
+        let inside = |p: DVec3| super::inside_frustum(p, DVec3::ZERO, DVec3::Y, 100.0, 50.0, 10.0);
+        assert!(inside(DVec3::new(40.0, 5.0, 0.0)) && inside(DVec3::new(0.0, 99.0, 0.0)));
+        assert!(!inside(DVec3::new(40.0, 90.0, 0.0)) && !inside(DVec3::new(0.0, 120.0, 0.0)));
+    }
+
     #[test]
     fn window_cells_are_not_drawn() {
         use glam::DVec3;

@@ -23,6 +23,8 @@ impl Viewport {
             })
             .await
             .ok_or("no compatible GPU adapter found")?;
+        let info = adapter.get_info();
+        let gpu_name = format!("{} ({:?}, {:?}, {})", info.name, info.device_type, info.backend, info.driver_info);
         let (device, queue) = adapter
             .request_device(
                 &wgpu::DeviceDescriptor {
@@ -196,6 +198,7 @@ impl Viewport {
         // ---- Data-driven materials + procedural texture_2d_array ----
         let blocks = Arc::new(DynamicBlockRegistry::load_default());
         let layers = blocks_textures::build_layers(&blocks);
+        let tones: Arc<[[f32; 3]]> = blocks_textures::tones(&layers).into();
         let surface_maps = crate::rendering::blocks_surface::build(&blocks, &layers);
         let item_icons = crate::rendering::item_icons::build(&blocks, &layers);
         let layer_count = layers.len() as u32;
@@ -605,7 +608,7 @@ impl Viewport {
         let terrain = std::collections::HashMap::new();
         let far_anchor = game.position();
         let mesh_arena = MeshArena::new(&device, 128, 32);
-        let horizon = crate::rendering::horizon_view::Horizon::new(&device, blocks.clone(), &horizon_group);
+        let horizon = crate::rendering::horizon_view::Horizon::new(&device, blocks.clone(), tones, &horizon_group);
         let props = GpuMesh::new(&device, &scene::Mesh::default());
         let actors = GpuMesh::new(&device, &scene::characters(game, origin, basis));
         let mothership = GpuMesh::new(&device, &scene::mothership(game, origin, basis));
@@ -626,6 +629,7 @@ impl Viewport {
             config,
             water_depth,
             gpu_timer,
+            gpu_name,
             film,
             rays,
             shadow,

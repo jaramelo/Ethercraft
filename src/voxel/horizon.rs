@@ -87,9 +87,12 @@ impl Key {
     }
 }
 
+/// How closely `select` follows a seam of the grid, metres.
+const SEAM_M: f64 = 128.0;
+
 /// What to draw from `eye` and what is still missing for it, nearest first.
 /// A tile stands in for its four children until all of them are ready.
-pub fn select(grid: Grid, radius: f64, eye: DVec3, ready: impl Fn(Key) -> bool) -> (Vec<Key>, Vec<Key>) {
+pub fn select(grid: Grid, radius: f64, eye: DVec3, ahead: DVec3, finest: u8, ready: impl Fn(Key) -> bool) -> (Vec<Key>, Vec<Key>) {
     let up = eye.normalize();
     let ground = up * radius;
     let (east, north) = {
@@ -98,17 +101,46 @@ pub fn select(grid: Grid, radius: f64, eye: DVec3, ready: impl Fn(Key) -> bool) 
     };
     let (mut roots, step) = (std::collections::BTreeMap::new(), (CELL_M << TOP) as f64 * N as f64 * 0.5);
     let n = (REACH_M / step).ceil() as i32;
+    let mut root = |x: f64, y: f64| {
+        let key = Key::at(grid, ground + east * x + north * y, TOP);
+        roots.insert((key.face, key.i, key.j), key);
+        key.face
+    };
     for x in -n..=n {
         for y in -n..=n {
-            let p = ground + east * (f64::from(x) * step) + north * (f64::from(y) * step);
-            if p.distance(ground) <= REACH_M + step {
-                let key = Key::at(grid, p, TOP);
-                roots.insert((key.face, key.i, key.j), key);
+            let (x, y) = (f64::from(x) * step, f64::from(y) * step);
+            if x.hypot(y) > REACH_M + step {
+                continue;
+            }
+            // A seam of the grid cuts tiles into wedges that slip between the
+            // points: both its sides are followed closely.
+            let mut squares = vec![(x, y, step)];
+            while let Some((x, y, size)) = squares.pop() {
+                let corners = [(x, y), (x + size, y), (x, y + size), (x + size, y + size)];
+                let faces = corners.map(|(x, y)| root(x, y));
+                if faces.iter().all(|f| *f == faces[0]) {
+                    continue;
+                }
+                if size > SEAM_M {
+                    let half = size * 0.5;
+                    squares.extend([(x, y), (x + half, y), (x, y + half), (x + half, y + half)].map(|(x, y)| (x, y, half)));
+                    continue;
+                }
+                for k in 1..4 {
+                    let (mut a, mut b) = (corners[0], corners[k]);
+                    if faces[k] != faces[0] {
+                        while (a.0 - b.0).hypot(a.1 - b.1) > 1.0 {
+                            let mid = ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5);
+                            if root(mid.0, mid.1) == faces[0] { a = mid } else { b = mid }
+                        }
+                    }
+                }
             }
         }
     }
     // Height counts too: from the air the ground below is far.
-    let away = |k: Key| (k.center(grid, eye.length().min(radius + 400.0)).distance(eye) - k.width() * 0.70).max(0.0);
+    let from = |p: DVec3, k: Key| (k.center(grid, eye.length().min(radius + 400.0)).distance(p) - k.width() * 0.70).max(0.0);
+    let away = |k: Key| from(eye, k);
     let (mut draw, mut want) = (Vec::new(), Vec::new());
     let mut stack: Vec<Key> = roots.into_values().collect();
     while let Some(k) = stack.pop() {
@@ -116,7 +148,7 @@ pub fn select(grid: Grid, radius: f64, eye: DVec3, ready: impl Fn(Key) -> bool) 
             want.push(k);
             continue;
         }
-        if k.level > 0 && away(k) < k.width() * DETAIL {
+        if k.level > finest && away(k) < k.width() * DETAIL {
             let children = k.children();
             if children.iter().all(|c| ready(*c)) {
                 stack.extend(children);
@@ -127,7 +159,7 @@ pub fn select(grid: Grid, radius: f64, eye: DVec3, ready: impl Fn(Key) -> bool) 
         draw.push(k);
     }
     // The whole horizon first, in coarse; then detail from the feet outwards.
-    want.sort_by(|a, b| (a.level != TOP).cmp(&(b.level != TOP)).then(away(*a).total_cmp(&away(*b))).then(b.level.cmp(&a.level)));
+    want.sort_by(|a, b| (a.level != TOP).cmp(&(b.level != TOP)).then(from(ahead, *a).total_cmp(&from(ahead, *b))).then(b.level.cmp(&a.level)));
     (draw, want)
 }
 
@@ -320,8 +352,9 @@ pub fn apply_edits(s: &mut Samples, key: Key, planet: u64, edited: &[ChunkPos], 
 }
 
 /// The tile as quads around `origin`, in planet axes.
-pub fn mesh(s: &Samples, key: Key, grid: Grid, registry: &DynamicBlockRegistry, origin: DVec3) -> TexturedMesh {
-    let mut out = Quads { mesh: TexturedMesh::default(), grid, key, base: s.base, origin };
+/// `tones` is the mean colour of each texture (`blocks_textures::tones`).
+pub fn mesh(s: &Samples, key: Key, grid: Grid, registry: &DynamicBlockRegistry, tones: &[[f32; 3]], origin: DVec3) -> TexturedMesh {
+    let mut out = Quads { mesh: TexturedMesh::default(), grid, key, base: s.base, origin, soft: Vec::new() };
     let block = |id, state_data| Voxel { id, orientation: 0, state_data };
     let texture = |v: Voxel, up| crate::rendering::blocks_pixel::face_layer(v, up > 0).unwrap_or_else(|| registry.voxel_face_texture(v, up));
     // Coarse cells round their heights to an eighth of a cell, a pixel or two
@@ -336,6 +369,18 @@ pub fn mesh(s: &Samples, key: Key, grid: Grid, registry: &DynamicBlockRegistry, 
     }).collect();
     let c = |x: i32, y: i32| cells[at(x, y)];
     let last = N as i32;
+    // One column answers for a cell of up to 256 m, so land made of patches
+    // came out as confetti. Each corner carries the mean of the four cells
+    // around it, and the shader leans on it with distance. Seas stay out.
+    let tone = |c: Column| (c.top != VOID && (c.crown > 0 || !liquid(c.block))).then(|| tones.get(texture(if c.crown > 0 { block(FOLIAGE, c.leaf) } else { block(c.block, 0) }, 1) as usize)).flatten();
+    let seen: Vec<Option<&[f32; 3]>> = cells.iter().map(|c| tone(*c)).collect();
+    out.soft = (0..=last)
+        .flat_map(|y| (0..=last).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            let around: Vec<_> = [(x - 1, y - 1), (x, y - 1), (x - 1, y), (x, y)].iter().filter_map(|(x, y)| seen[at(*x, *y)]).collect();
+            if around.is_empty() { 0 } else { shade565([0, 1, 2].map(|k| around.iter().map(|c| c[k]).sum::<f32>() / around.len() as f32)) }
+        })
+        .collect();
     // Flat ground and flat crowns merge into rectangles.
     for crowns in [false, true] {
         let face = |x: i32, y: i32| {
@@ -420,6 +465,13 @@ pub fn mesh(s: &Samples, key: Key, grid: Grid, registry: &DynamicBlockRegistry, 
     out.mesh
 }
 
+/// A linear colour in the upper half of a texture index: 5, 6 and 5 bits of
+/// its square root. Never 0, which means none.
+fn shade565(c: [f32; 3]) -> u32 {
+    let q = |v: f32, top: f32| (v.clamp(0.0, 1.0).sqrt() * top).round() as u32;
+    ((q(c[0], 31.0) << 11 | q(c[1], 63.0) << 5 | q(c[2], 31.0)).max(1)) << 16
+}
+
 /// Where a wall starts, and its foot, head, block and state.
 type Run = ([i32; 2], (i64, i64, u16, u8));
 
@@ -429,8 +481,13 @@ struct Quads {
     key: Key,
     base: i64,
     origin: DVec3,
+    /// Colour of the land at each corner of the cells, `N + 1` a side.
+    soft: Vec<u32>,
 }
 impl Quads {
+    fn soft(&self, x: f64, y: f64) -> u32 {
+        self.soft[x.round() as usize + y.round() as usize * (N + 1)]
+    }
     /// Metres of the patch at cell units `(x, y)`.
     fn metres(&self, x: f64, y: f64) -> (f64, f64) {
         ((f64::from(self.key.i) * N as f64 + x) * self.key.cell(), (f64::from(self.key.j) * N as f64 + y) * self.key.cell())
@@ -439,16 +496,16 @@ impl Quads {
         let (a, b) = self.metres(x, y);
         self.grid.world(self.key.face as usize, a, b, (self.base + h) as f64)
     }
-    fn quad(&mut self, corners: [DVec3; 4], normal: DVec3, uv: [[f64; 2]; 4], texture_index: u32, ao_light: f32) {
+    fn quad(&mut self, corners: [DVec3; 4], normal: DVec3, uv: [[f64; 2]; 4], texture_index: u32, soft: [u32; 4], ao_light: f32) {
         let first = self.mesh.vertices.len() as u32;
         // Texture coordinates start low but above zero: `horizon_view` packs them in u16.
         let shift = [0, 1].map(|k| ((uv[0][k] / 4096.0).floor() - 1.0) * 4096.0);
-        for (p, uv) in corners.into_iter().zip(uv) {
+        for ((p, uv), soft) in corners.into_iter().zip(uv).zip(soft) {
             self.mesh.vertices.push(VoxelVertex {
                 position: (p - self.origin).as_vec3().to_array(),
                 normal: normal.as_vec3().to_array(),
                 uv: [(uv[0] - shift[0]) as f32, (uv[1] - shift[1]) as f32],
-                texture_index,
+                texture_index: texture_index | soft,
                 ao_light,
             });
         }
@@ -458,7 +515,8 @@ impl Quads {
         let at = [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]].map(|p| p.map(f64::from));
         let corners = at.map(|[x, y]| self.point(x, y, h));
         let uv = at.map(|[x, y]| <[f64; 2]>::from(self.metres(x, y)));
-        self.quad(corners, corners[0].normalize(), uv, texture, 1.0);
+        let soft = at.map(|[x, y]| self.soft(x, y));
+        self.quad(corners, corners[0].normalize(), uv, texture, soft, 1.0);
     }
     /// Cells `from` up to, not including, `to`, seen from the side `d`.
     fn wall(&mut self, from: [i32; 2], to: [i32; 2], d: [i32; 2], low: i64, high: i64, texture: u32) {
@@ -474,7 +532,8 @@ impl Quads {
         let start = if from[0] == to[0] { self.metres(from[0], from[1]).1 } else { self.metres(from[0], from[1]).0 };
         let corners = [self.point(from[0], from[1], low), self.point(to[0], to[1], low), self.point(to[0], to[1], high), self.point(from[0], from[1], high)];
         let (l, h) = (-(self.base + low) as f64, -(self.base + high) as f64);
-        self.quad(corners, normal, [[start, h], [start + long, h], [start + long, l], [start, l]], texture, light);
+        let (a, b) = (self.soft(from[0], from[1]), self.soft(to[0], to[1]));
+        self.quad(corners, normal, [[start, h], [start + long, h], [start + long, l], [start, l]], texture, [a, b, b, a], light);
     }
     fn trunk(&mut self, cell: [i32; 2], low: i64, high: i64, texture: u32) {
         let [x, y] = cell.map(|v| f64::from(v) + 0.5);
@@ -604,23 +663,53 @@ mod tests {
         panic!("no wood found");
     }
 
+    /// Near the seams of the grid too, where tiles are cut into wedges.
+    #[test]
+    fn no_strip_of_land_is_forgotten_at_the_seams() {
+        let radius = 6.0e5;
+        let grid = Grid::new(radius);
+        let (mut seams, mut bare, mut slowest) = (0, 0, 0.0_f64);
+        for n in 0..400_u64 {
+            let r = |i| unit_float(mix64(n * 3 + i)) * 2.0 - 1.0;
+            let eye = DVec3::new(r(0), r(1), r(2)).normalize() * (radius + 2.0);
+            let east = eye.normalize().any_orthonormal_vector();
+            let north = eye.normalize().cross(east);
+            let spot = |x: f64, y: f64| eye + east * x + north * y;
+            let home = Key::at(grid, eye, TOP).face;
+            let (Some(k), true) = ((0..40).find(|k| Key::at(grid, spot(f64::from(*k) * 100.0, 0.0), TOP).face != home), seams < 12) else { continue };
+            seams += 1;
+            let began = std::time::Instant::now();
+            let (_, want) = select(grid, radius, eye, eye, 0, |_| false);
+            slowest = slowest.max(began.elapsed().as_secs_f64() * 1000.0);
+            let have: HashSet<(u32, i32, i32)> = want.iter().map(|k| (k.face, k.i, k.j)).collect();
+            for x in -40..40 {
+                for y in -100..100 {
+                    let key = Key::at(grid, spot(f64::from(k) * 100.0 + f64::from(x) * 17.0, f64::from(y) * 90.0), TOP);
+                    bare += usize::from(!have.contains(&(key.face, key.i, key.j)));
+                }
+            }
+        }
+        eprintln!("{seams} seams, {bare} bare points, {slowest:.2} ms");
+        assert!(seams == 12 && bare == 0);
+    }
+
     #[test]
     fn the_view_is_covered_once_and_fills_from_coarse_to_fine() {
         let radius = 6.9e6;
         let grid = Grid::new(radius);
         let eye = DVec3::new(0.3, 0.8, 0.5).normalize() * (radius + 2.0);
         let mut ready = HashSet::new();
-        let (draw, want) = select(grid, radius, eye, |_| false);
+        let (draw, want) = select(grid, radius, eye, eye, 0, |_| false);
         assert!(draw.is_empty() && want.iter().all(|k| k.level == TOP));
         let mut rounds = 0;
         loop {
-            let (_, want) = select(grid, radius, eye, |k| ready.contains(&k));
+            let (_, want) = select(grid, radius, eye, eye, 0, |k| ready.contains(&k));
             if want.is_empty() { break }
             ready.extend(want);
             rounds += 1;
             assert!(rounds <= i32::from(TOP) + 1);
         }
-        let (draw, _) = select(grid, radius, eye, |k| ready.contains(&k));
+        let (draw, _) = select(grid, radius, eye, eye, 0, |k| ready.contains(&k));
         eprintln!("{} tiles drawn, {} held", draw.len(), ready.len());
         assert!((100..700).contains(&draw.len()), "{} tiles", draw.len());
         assert!(draw.iter().any(|k| k.level == 0) && draw.iter().any(|k| k.level >= 5));
@@ -684,7 +773,7 @@ mod tests {
         let key = Key::at(grid, at, 1);
         let origin = key.center(grid, planet.radius_m);
         let mut s = sample(&g, planet.radius_m, grid, key);
-        let plain = mesh(&s, key, grid, &registry, origin);
+        let plain = mesh(&s, key, grid, &registry, &[], origin);
         assert!(!plain.indices.is_empty() && plain.vertices.len() < 24_000, "{} vertices", plain.vertices.len());
         assert!(plain.vertices.iter().all(|v| v.position.iter().all(|x| x.is_finite() && x.abs() < 6000.0)));
         let high = |m: &TexturedMesh| m.vertices.iter().map(|v| (origin + DVec3::from(v.position.map(f64::from))).length()).fold(0.0, f64::max);
@@ -697,12 +786,12 @@ mod tests {
         for id in [crate::rendering::building_blocks::PARASITE_LEAVES, crate::rendering::building_blocks::PETRIFIED_LEAVES] {
             store.edit_many(planet.seed, pos, &[(xyz, Voxel { id, orientation: 0, state_data: 0 })]).unwrap();
             apply_edits(&mut s, key, planet.seed, &store.list(planet.seed).unwrap(), &store);
-            assert_eq!(high(&mesh(&s, key, grid, &registry, origin)), before);
+            assert_eq!(high(&mesh(&s, key, grid, &registry, &[], origin)), before);
         }
         store.edit_many(planet.seed, pos, &[(xyz, Voxel { id: super::super::block::GLASS, orientation: 0, state_data: 0 })]).unwrap();
         apply_edits(&mut s, key, planet.seed, &store.list(planet.seed).unwrap(), &store);
         assert!(Key::over(pos).any(|k| k == key));
-        assert!((high(&mesh(&s, key, grid, &registry, origin)) - peak.length()).abs() < 1.5);
+        assert!((high(&mesh(&s, key, grid, &registry, &[], origin)) - peak.length()).abs() < 1.5);
     }
 
     #[test]
@@ -717,8 +806,39 @@ mod tests {
             let start = std::time::Instant::now();
             let s = sample(&g, planet.radius_m, grid, key);
             let sampled = start.elapsed().as_secs_f64() * 1e3;
-            let m = mesh(&s, key, grid, &registry, key.center(grid, planet.radius_m));
+            let m = mesh(&s, key, grid, &registry, &[], key.center(grid, planet.radius_m));
             eprintln!("level {level}: sample {sampled:.1} ms, mesh {:.1} ms, {} vertices, {} crowns", start.elapsed().as_secs_f64() * 1e3 - sampled, m.vertices.len(), s.cells.iter().filter(|c| c.crown > 0).count());
+        }
+    }
+
+    /// Vertex megabytes that the whole view asks for, by height: the size of
+    /// the arena in `rendering::horizon_view` rests on this.
+    #[test]
+    #[ignore = "memory probe"]
+    fn probe_horizon_memory() {
+        let (planet, at) = living();
+        let grid = Grid::new(planet.radius_m);
+        let registry = DynamicBlockRegistry::load_default();
+        for height in [2.0, 300.0, 1500.0] {
+            let eye = at + at.normalize() * height;
+            let (draw, _) = select(grid, planet.radius_m, eye, eye, 0, |_| true);
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            let totals: Vec<(usize, usize)> = std::thread::scope(|scope| {
+                let jobs: Vec<_> = (0..4).map(|_| scope.spawn(|| {
+                    let g = PlanetGenerator::new(planet.seed);
+                    let mut sum = (0, 0);
+                    // One in three is enough for the size.
+                    while let Some(key) = draw.get(next.fetch_add(3, std::sync::atomic::Ordering::Relaxed)) {
+                        let m = mesh(&sample(&g, planet.radius_m, grid, *key), *key, grid, &registry, &[], key.center(grid, planet.radius_m));
+                        sum = (sum.0 + m.vertices.len(), sum.1 + m.indices.len());
+                    }
+                    sum
+                })).collect();
+                jobs.into_iter().map(|j| j.join().unwrap()).collect()
+            });
+            let (v, i) = totals.iter().fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+            let mb = |n: usize, size: usize| (n * 3 * size) as f64 / (1 << 20) as f64;
+            eprintln!("height {height}: {} tiles, about {:.0} MB of vertices and {:.0} MB of indices", draw.len(), mb(v, 20), mb(i, 4));
         }
     }
 }

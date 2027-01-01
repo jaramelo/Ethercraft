@@ -509,6 +509,9 @@ impl Session {
             let Some(pose) = &peer.pose else { continue };
             peer.at = peer.track.glide(dt).0;
             peer.ship = peer.ship_track.glide(dt).0;
+            if pose.mode == 1 {
+                peer.ship_way = party::heading(peer.ship, pose.yaw).0;
+            }
             let up = peer.at.normalize_or_zero();
             let speed = (pose.velocity - up * pose.velocity.dot(up)).length();
             peer.walk_phase = (peer.walk_phase + speed.min(10.0) * dt * 2.4).rem_euclid(std::f64::consts::TAU);
@@ -1111,7 +1114,7 @@ impl Session {
 
     fn meet(&mut self, game: &mut Game, id: PlayerId, name: String) {
         game.party.peers.retain(|p| p.id != id);
-        game.party.peers.push(Peer { id, name, pose: None, track: Track::default(), ship_track: Track::default(), at: DVec3::ZERO, ship: DVec3::ZERO, walk_phase: 0.0, sprint: 0.0, swim: 0.0 });
+        game.party.peers.push(Peer { id, name, pose: None, track: Track::default(), ship_track: Track::default(), at: DVec3::ZERO, ship: DVec3::ZERO, ship_way: DVec3::ZERO, walk_phase: 0.0, sprint: 0.0, swim: 0.0 });
         game.party.peers.sort_by_key(|p| p.id);
         self.heard.remove(&id);
     }

@@ -176,6 +176,7 @@ impl Game {
         fresh.drone = std::mem::take(&mut self.drone);
         fresh.producers = std::mem::take(&mut self.producers);
         fresh.waypoints = std::mem::take(&mut self.waypoints);
+        fresh.mark_notes = std::mem::take(&mut self.mark_notes);
         fresh.quarter_bank = std::mem::take(&mut self.quarter_bank);
         fresh.saved_hotbars = std::mem::take(&mut self.saved_hotbars);
         // Settings read Vesper's mute, so they go before she is moved.
@@ -427,7 +428,7 @@ impl Game {
         let t = transfer.progress();
         self.ship = transfer.position_at(t);
         self.astronaut = self.ship;
-        self.orbit_view = self.altitude() > 120.0;
+        self.orbit_view = self.altitude() > crate::game::SKY_M;
         if t < 1.0 {
             self.transfer = Some(transfer);
         } else if transfer.landing {

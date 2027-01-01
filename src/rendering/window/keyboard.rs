@@ -128,6 +128,17 @@ pub(super) fn handle_code(
                      game.chat.print("Malhas refeitas; as texturas vêm embutidas no jogo.");
                      true
                  }
+                 KeyCode::KeyS => {
+                     let folder = save_dir.map(std::path::Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
+                     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                     let path = folder.join(format!("diagnostico-{stamp}.txt"));
+                     let text = game.diagnostic(chunks.load(), (viewport.config.width, viewport.config.height), &viewport.gpu_name);
+                     game.chat.print(match std::fs::write(&path, text) {
+                         Ok(()) => format!("Diagnóstico salvo em {}", path.display()),
+                         Err(error) => format!("Falha ao salvar o diagnóstico: {error}"),
+                     });
+                     true
+                 }
                  KeyCode::KeyD => {
                      game.chat.log.clear();
                      true
@@ -207,7 +218,7 @@ pub(super) fn handle_code(
                         viewport.menu_ui.unsaved = false;
                         eprintln!("[SISTEMA] Fluxo de simulação ativa retomado.");
                     }
-                    AppState::MainMenu => {} // o terminal de boot tem o seu próprio ABORTAR
+                    AppState::MainMenu => viewport.menu_ui.back(),
                     AppState::Loading => {}
                 }
             }
@@ -294,7 +305,7 @@ pub(super) fn handle_code(
                 }
             }
             KeyCode::KeyR => game.input.mine = pressed,
-            KeyCode::KeyF if pressed && !repeat => { if !game.interact() { eprintln!("Get near the ship (or land and slow down) to use F"); } },
+            KeyCode::KeyF if pressed && !repeat => { game.interact_on(Some(chunks)); },
             KeyCode::KeyB if pressed && !repeat => game.orbit_view = !game.orbit_view,
             KeyCode::KeyX if pressed && !repeat => { if game.input.crouch { game.order_survey() } else { game.toggle_drone() } }
             KeyCode::KeyO if pressed && !repeat => game.send_vesper(),

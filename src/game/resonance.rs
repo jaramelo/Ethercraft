@@ -246,6 +246,7 @@ impl Game {
         let vein = super::ore_detector::nearest_ore(chunks, self.astronaut, ORES_M, Voxel::is_ore);
         if let Some((at, ore)) = vein {
             self.ore_detector.ping = Some((at, ore, 0.0));
+            self.ore_detector.doubt = 0.0;
             self.ore_detector.layer = None;
         }
         // The shaken seal falls; what somebody built there stays.
