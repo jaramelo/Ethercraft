@@ -50,3 +50,18 @@ As duas versões são praticamente iguais. A rodada 2 do `main` na classe 21 foi
 - Duas máquinas em duas redes reais, com o Radmin VPN.
 - A máquina mínima de `BENCHMARK_V10.md` (i5-4590 com RX 580).
 - Windows 10.
+
+## Sessão longa na nuvem (01/01/2027, commit 6930dbc)
+
+Quatro janelas ao mesmo tempo, sem placa de vídeo, 1 a 2 quadros por segundo. Memória do processo em MB:
+
+| Partida | Duração | 10 min | 30 min | Fim |
+|---|---|---|---|---|
+| Voando | 60 min | 1133 | 1211 | 1190 |
+| Presa numa cova | 60 min | 1072 | 1241 | 1306 |
+| A pé, semente 777 | 50 min | 1130 | 1196 | 1261 |
+| A pé, semente 2026 | 50 min | 1121 | 1203 | 1261 |
+
+Nenhuma queda. A memória sobe em degraus, com trechos longos parados; recolher a memória livre devolveu de 36 a 110 MB. A simulação sem janela, com o robô, jogou 4 horas de jogo (semente 777) e foi de 38 a 177 MB, também em degraus.
+
+**Limite:** com tão poucos quadros, um vazamento pequeno por quadro não apareceria. FPS, engasgos e memória da placa em sessão longa continuam sem medir num PC de verdade.
