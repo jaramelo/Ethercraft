@@ -549,11 +549,11 @@ Como ler: **validado** tem teste automático, medição ou captura. **Já existi
 - **Evidência:** Leitura
 - **Causa confirmada:** o próprio sintoma, visto no código
 - **Risco:** Baixo
-- **Solução:** Um estado por vez, deduzido
-- **Arquivos:** game/flight.rs, decisão 002
-- **Testes:** pistas da nave
+- **Solução:** Um estado por vez, deduzido; casco com desgaste de batida forte, falha (sem turbo, menos empuxo, mas sobe) e conserto com aço ou na nave-mãe
+- **Arquivos:** game/flight.rs, game/hull.rs, decisão 002
+- **Testes:** pistas da nave; only_hard_hits_count_and_a_failing_ship_still_climbs; steel_mends_it…
 - **Estado:** validado
-- **Dívida técnica:** Não há estados de manutenção nem de falha
+- **Dívida técnica:** Falha única: os motores não falham em separado
 
 ## T43 · A pilotagem precisa ensinar inércia, aceleração e frenagem
 

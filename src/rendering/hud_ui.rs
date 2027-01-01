@@ -1978,6 +1978,17 @@ impl HudUi {
                             else if game.mode == Mode::Ship { format!("altitude {:.0} m", game.altitude()) }
                             else { format!("{:.0} m de você", distance) };
                         ui.label(format!("Estado: {status}"));
+                        let cost = game.repair_cost();
+                        if cost > 0 {
+                            ui.label(format!("Casco {:.0}% · {}", (1.0 - game.progress.ship_strain) * 100.0, game.ship_condition().label()));
+                            if ui.button(format!("Consertar com {cost} de aço")).on_hover_text("Lingotes de aço da mochila, com a SSTO pousada ao seu lado. Na nave-mãe o conserto é de graça.").clicked() {
+                                let said = match game.repair_ship() {
+                                    Ok(n) => format!("SSTO consertada com {n} de aço."),
+                                    Err(why) => why,
+                                };
+                                game.chat.print(said);
+                            }
+                        }
                         ui.horizontal(|ui| {
                             if ui.add_enabled(game.mode == Mode::Foot && game.ssto_recall.is_none() && distance > 30.0,
                                 egui::Button::new("Chamar e pousar aqui")).clicked() {
@@ -2126,7 +2137,7 @@ impl HudUi {
                             ui.monospace(format!("Face {} · coluna {:.0} {:.0} · camada {:.0}", g.face, g.a, g.b, g.r));
                             ui.monospace(format!("Altitude {:.1} m", game.altitude()));
                             ui.monospace(format!("Movimento {} · {:.1} m/s · vertical {:+.1}", game.stance().label(), game.foot_velocity.length(), game.vertical_speed));
-                            ui.monospace(format!("SSTO {} · {:.0} m/s", game.ship_state().label(), game.ship_velocity.length()));
+                            ui.monospace(format!("SSTO {} · {:.0} m/s · casco {:.0}%", game.ship_state().label(), game.ship_velocity.length(), (1.0 - game.progress.ship_strain) * 100.0));
                             ui.monospace(format!("Terreno v{} · fila {} · gerando {}", game.navigation.generation_version(), self.chunk_load.0, self.chunk_load.1));
                             ui.monospace(format!("Bioma {}", game.generator.biome_at(core).name()));
                             ui.monospace(format!("Planeta {}", game.planet.seed));

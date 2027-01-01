@@ -167,6 +167,9 @@ pub struct Progress {
     /// save, drawn facing north.
     #[serde(default)]
     pub ship_way: [f64; 3],
+    /// Wear of the SSTO from hard landings, 0 to 1 (see `game::hull`).
+    #[serde(default)]
+    pub ship_strain: f64,
     /// The recipe the player pinned (see `game::goal`).
     #[serde(default)]
     pub goal: Option<crate::game::goal::Goal>,

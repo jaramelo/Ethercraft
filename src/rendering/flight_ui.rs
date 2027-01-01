@@ -2,6 +2,7 @@
 use super::AMBER;
 use crate::game::{
     flight::{ShipState, FIRM_TOUCH_M_S, PAD_SURVEY_M},
+    hull::Condition,
     Game, Mode,
 };
 use egui::{Color32, RichText};
@@ -50,8 +51,15 @@ pub fn panel(ctx: &egui::Context, game: &Game) {
                     let hard = climb < -FIRM_TOUCH_M_S && height < -climb * 4.0;
                     let arrow = if climb > 0.5 { "▲" } else if climb < -0.5 { "▼" } else { "–" };
                     row("Vertical", format!("{arrow} {:.0} m/s", climb.abs()), if hard { AMBER } else { INK });
+                    let strain = game.progress.ship_strain;
+                    if strain > 0.005 {
+                        row("Casco", format!("{:.0}%", (1.0 - strain) * 100.0), if game.ship_condition() == Condition::Sound { INK } else { AMBER });
+                    }
                     row("Rumo", format!("{heading:03.0}° {}", cardinal(heading)), INK);
                 });
+                if game.ship_condition() != Condition::Sound {
+                    ui.colored_label(AMBER, format!("SSTO {}", game.ship_condition().label()));
+                }
                 if climb < -FIRM_TOUCH_M_S && height < -climb * 4.0 {
                     ui.colored_label(AMBER, format!("Freie a descida: segure {}", game.keymap.say("Space")));
                 }

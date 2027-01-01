@@ -8,7 +8,7 @@ e o que falta.
 
 ## Revisão de 01/01/2027
 
-Feito nas [95 teses](REVISAO_95_TESES.md). Continua pendente, por prioridade: falha e manutenção da SSTO; restaurar
+Feito nas [95 teses](REVISAO_95_TESES.md). Continua pendente, por prioridade: restaurar
 blocos junto com a cópia antiga do save; som abafado por parede; imagem da criatura no catálogo; dividir `run()` e `frame()`.
 
 ## Revisão de 29/12/2026

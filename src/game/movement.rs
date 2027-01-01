@@ -551,7 +551,8 @@ impl Game {
         let target = DVec3::new(throttle, strafe, lift);
         self.ship_stick += (target - self.ship_stick) * (1.0 - (-dt.max(0.0) * 6.0).exp());
         let (throttle, strafe, lift) = (self.ship_stick.x, self.ship_stick.y, self.ship_stick.z);
-        let boost = if self.input.sprint { 1.5 } else { 1.0 };
+        let (push, boosts) = self.ship_push();
+        let boost = push * if self.input.sprint && boosts { 1.5 } else { 1.0 };
         let radial = self.ship.normalize();
         let r = self.ship.length();
         let gravity =

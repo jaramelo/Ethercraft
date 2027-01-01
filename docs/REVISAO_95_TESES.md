@@ -34,6 +34,5 @@ Documentos: [fichas](audits/fichas_95_teses.md) · [antes e depois](audits/gamep
 ## Próximos passos, por prioridade
 
 1. Jogar 30 minutos com um amigo nas duas máquinas, com a mesma versão.
-2. Falha e manutenção da SSTO.
-3. Dividir `run()` e `frame()`.
-4. Trazer de volta os blocos junto com a cópia antiga do save. Só importa quando o arquivo principal se perde, e mexer nesse caminho arrisca os saves que hoje estão seguros.
+2. Dividir `run()` e `frame()`.
+3. Trazer de volta os blocos junto com a cópia antiga do save. Só importa quando o arquivo principal se perde, e mexer nesse caminho arrisca os saves que hoje estão seguros.

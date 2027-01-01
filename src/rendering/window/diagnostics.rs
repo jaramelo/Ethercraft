@@ -151,7 +151,12 @@ impl Diagnostics {
                         game.inventory.set_creative(false);
                     }
                     // The flight panel, held in the air (see below).
-                    voo if voo.starts_with("voo") => game.mode = Mode::Ship,
+                    voo if voo.starts_with("voo") => {
+                        game.mode = Mode::Ship;
+                        if let Some(s) = std::env::var("AETHER_SHIP_STRAIN").ok().and_then(|v| v.parse().ok()) {
+                            game.progress.ship_strain = s;
+                        }
+                    }
                     "craft" => {
                         game.inventory.set_creative(false);
                         game.inventory_open = true;

@@ -63,6 +63,7 @@ mod life;
 mod movement;
 pub use movement::SKY_M;
 pub mod flight;
+pub mod hull;
 mod currents;
 mod regrowth;
 pub mod planet_rules;
@@ -2008,7 +2009,10 @@ impl Game {
                 // Kept for whoever steps out: the parked ship stays as it was left.
                 self.progress.ship_way = crate::net::party::heading(self.ship, self.yaw).0.to_array();
             }
-            Mode::Mothership => self.step_mothership(dt, controls),
+            Mode::Mothership => {
+                self.step_mothership(dt, controls);
+                self.tick_workshop();
+            }
         }
     }
 }
