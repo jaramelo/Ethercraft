@@ -170,6 +170,11 @@ impl ChunkData {
         crate::universe::lodestone::stamp(&mut chunk, pos, generator, radius_m);
         // v21 fallen arks; a seed check elsewhere.
         crate::universe::hulk::stamp(&mut chunk, pos, generator, radius_m);
+        // v22 buried towns; a seed check elsewhere.
+        crate::universe::warren::stamp(&mut chunk, pos, generator, radius_m);
+        // v23 dead metropolises and vents of the deep; a seed check elsewhere.
+        crate::universe::metropolis::stamp(&mut chunk, pos, generator, radius_m);
+        crate::universe::vents::stamp(&mut chunk, pos, generator, radius_m);
         for (y, row) in owned.iter().enumerate() {
             for (x, cell) in row.iter().enumerate() {
                 if !cell {

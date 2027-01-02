@@ -20,15 +20,28 @@ pub(super) fn mouse_button(
     save_dir: Option<&std::path::Path>,
 ) {
     match button {
+        MouseButton::Left if game.mode == Mode::Foot && crate::handling::gun(game.held_id()).is_some() => {
+            game.input.trigger = pressed;
+            game.input.mine = false;
+        }
+        MouseButton::Left if game.mode == Mode::Ship => game.input.trigger = pressed && game.piloting(),
         MouseButton::Left => {
+            game.input.trigger = false;
             let wall = interaction::raycast(game.eye_position(), game.forward_direction(), chunks, 8.0)
                 .map_or(f64::MAX, |h| h.cell.center(chunks.grid).distance(game.eye_position()));
             let struck = pressed && game.mode == Mode::Foot
                 && (game.try_melee(wall) || game.try_break_non_block(wall));
             game.input.mine = pressed && !struck;
+            // A blade cuts the air too.
+            if game.input.mine && game.mode == Mode::Foot && game.attack_readiness() >= 1.0
+                && game.inventory.selected_tool().is_some_and(|t| t.kind == crate::tools::ToolKind::Sword) {
+                game.swing_arm();
+            }
         }
-        MouseButton::Right if pressed => {
+        MouseButton::Right if !pressed => game.input.aim = false,
+        MouseButton::Right => {
             if game.mode == Mode::Foot {
+                game.input.aim = crate::handling::gun(game.held_id()).is_some();
                 if viewport.build(chunks, game) { viewport.remesh(chunks, game); }
             } else if game.mode == Mode::Mothership && viewport.build_hull(game) {
                 save_mothership(game, save_dir);
@@ -170,7 +183,7 @@ impl PadInput {
                     game.inventory.selected = (game.inventory.selected as i32 + turn).rem_euclid(9) as usize;
                 }
             }
-            let turn = LOOK_RAD_S * dt * game.look_sensitivity;
+            let turn = LOOK_RAD_S * dt * game.look_sensitivity / game.hands.zoom();
             game.yaw -= pad.right[0] * turn;
             game.pitch = (game.pitch + pad.right[1] * turn).clamp(-1.55, 1.55);
         }

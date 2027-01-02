@@ -74,6 +74,7 @@ impl Game {
                 living: self.environment.living,
                 gravity: self.player_gravity(),
                 shot: self.exo.pace_factor(),
+                noise: heard.noise,
                 sense_m: crate::simulation::enemies::SENSE_M * if self.crouched { 0.5 } else if heard.vibration >= 3.0 { 1.4 } else { 1.0 },
             };
             let generator = &self.generator;
@@ -87,6 +88,9 @@ impl Game {
                 if floor.is_see_through() || floor.quarters() < 4 || super::angling::lit(stream, generator, radius, spot) {
                     self.enemies.items.pop();
                 }
+            }
+            for (kind, from, to) in std::mem::take(&mut outcome.launches) {
+                self.spider_fires(kind, from, to);
             }
             // Blows of creatures that other players keep.
             let wound = std::mem::take(&mut self.party.wound);
@@ -124,6 +128,8 @@ impl Game {
                 let raw =
                     outcome.damage * armor + outcome.thermal_damage * self.environment.suit.hot_use;
                 self.health = (self.health - raw * block * self.progress.damage_factor() * self.difficulty.factor()).max(0.0);
+                let who = self.enemies.items.iter().min_by(|a, b| a.position.distance(self.astronaut).total_cmp(&b.position.distance(self.astronaut))).map(|e| e.kind);
+                self.note_wound(who.map_or(Wound::Blow, Wound::Enemy), raw * block);
                 if std::env::var_os("AETHER_QA_DAMAGE").is_some() {
                     let closest = self
                         .enemies

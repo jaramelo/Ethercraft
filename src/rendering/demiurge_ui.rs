@@ -1,6 +1,6 @@
 //! The menu of Demiurge mode: any star and planet at one click, a workshop
 //! of planets and another of species. It only asks; `game::demiurge` acts.
-use super::minimap::Surveyor;
+use super::{gameplay_hud::{icon_cell, Icon}, minimap::Surveyor};
 use crate::{
     game::Game,
     universe::{
@@ -21,6 +21,7 @@ use glam::{DVec3, Vec3};
 
 const GOLD: Color32 = Color32::from_rgb(255, 206, 110);
 const GREEN: Color32 = Color32::from_rgb(130, 220, 150);
+const SKY: Color32 = Color32::from_rgb(130, 205, 245);
 const RED: Color32 = Color32::from_rgb(255, 130, 110);
 /// Cells around the centre of the list of stars.
 const REACH: i64 = 2;
@@ -64,7 +65,20 @@ pub struct DemiurgeUi {
     fierce: bool,
     editing: Option<u8>,
     turn: f32,
+    /// How many of a new species appear at once.
+    herd: u32,
+    /// Diagnostics only: the button of the page is down.
+    pressed: bool,
     message: Option<(bool, String)>,
+}
+
+/// A parameter with its picture in front.
+fn mark<T>(ui: &mut Ui, icon: Icon, color: Color32, add: impl FnOnce(&mut Ui) -> T) -> T {
+    ui.horizontal(|ui| {
+        icon_cell(ui, icon, 17.0, color);
+        add(ui)
+    })
+    .inner
 }
 
 fn kinds() -> impl Iterator<Item = &'static Kind> {
@@ -139,13 +153,16 @@ impl DemiurgeUi {
             fierce: false,
             editing: None,
             turn: 0.7,
+            herd: 4,
+            pressed: false,
             message: None,
         }
     }
 
     /// Diagnostics only: opens a page by name.
     pub fn open(&mut self, page: &str) {
-        self.tab = match page {
+        self.pressed = page.ends_with("-gerar");
+        self.tab = match page.trim_end_matches("-gerar") {
             "planeta" => Tab::World,
             "especie" => Tab::Beast,
             "criacoes" => Tab::Works,
@@ -172,7 +189,10 @@ impl DemiurgeUi {
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    for (tab, label) in [(Tab::Travel, "Viajar"), (Tab::World, "Criar planeta"), (Tab::Beast, "Criar espécie"), (Tab::Works, "Minhas criações")] {
+                    icon_cell(ui, Icon::Demiurge, 34.0, GOLD);
+                    ui.add_space(6.0);
+                    for (tab, icon, label) in [(Tab::Travel, Icon::Ship, "Viajar"), (Tab::World, Icon::Planet, "Gerar mundo"), (Tab::Beast, Icon::Paw, "Criar espécie"), (Tab::Works, Icon::Book, "Minhas criações")] {
+                        icon_cell(ui, icon, 18.0, if self.tab == tab { GOLD } else { Color32::from_gray(150) });
                         if ui.selectable_label(self.tab == tab, RichText::new(label).size(16.0)).clicked() {
                             self.tab = tab;
                             self.message = None;
@@ -296,37 +316,37 @@ impl DemiurgeUi {
             ui.label(why);
             return None;
         }
-        ui.label(format!("O planeta nasce no sistema {}, na órbita em que a estrela dá a temperatura pedida. Depois de criado, ele não muda.", game.navigation.system_name()));
+        ui.label(format!("Escolha cada parâmetro. O mundo nasce no sistema {}, na órbita que dá a temperatura pedida, e você pousa nele em seguida.", game.navigation.system_name()));
         let system = game.navigation.active_system().clone();
         let mut born = None;
         ui.columns(2, |columns| {
             let ui = &mut columns[0];
             let order = &mut self.order;
-            ui.horizontal(|ui| {
+            mark(ui, Icon::Book, GOLD, |ui| {
                 ui.label("Nome");
                 ui.add(egui::TextEdit::singleline(&mut order.name).char_limit(demiurge::MAX_NAME).desired_width(220.0));
             });
             let before = order.class;
-            egui::ComboBox::from_label("Tipo").width(260.0).selected_text(class_name(order.class)).show_ui(ui, |ui| {
+            mark(ui, Icon::Planet, GREEN, |ui| egui::ComboBox::from_label("Tipo").width(260.0).selected_text(class_name(order.class)).show_ui(ui, |ui| {
                 for c in CLASSES.iter().filter(|c| formation_v8::landable(c.id)) {
                     ui.selectable_value(&mut order.class, c.id, class_name(c.id));
                 }
-            });
+            }));
             if before != order.class {
                 let (c, a) = (order.celsius_range(), order.atm_range());
                 (order.celsius, order.atm) = ((c.0 + c.1) / 2.0, (a.0 + a.1) / 2.0);
             }
             let (c, a) = (order.celsius_range(), order.atm_range());
-            ui.add(egui::Slider::new(&mut order.celsius, c.0..=c.1).fixed_decimals(0).text("Temperatura média, °C"));
-            ui.add_enabled(a.1 > a.0, egui::Slider::new(&mut order.atm, a.0..=a.1).fixed_decimals(2).text("Pressão do ar, atm"));
+            mark(ui, Icon::Sun, GOLD, |ui| ui.add(egui::Slider::new(&mut order.celsius, c.0..=c.1).fixed_decimals(0).text("Temperatura média, °C")));
+            mark(ui, Icon::Cloud, SKY, |ui| ui.add_enabled(a.1 > a.0, egui::Slider::new(&mut order.atm, a.0..=a.1).fixed_decimals(2).text("Pressão do ar, atm")));
             let mut km = order.radius_m / 1000.0;
-            ui.add(egui::Slider::new(&mut km, demiurge::RADIUS_M.0 / 1000.0..=demiurge::RADIUS_M.1 / 1000.0).fixed_decimals(0).text("Raio, km"));
+            mark(ui, Icon::Ruler, SKY, |ui| ui.add(egui::Slider::new(&mut km, demiurge::RADIUS_M.0 / 1000.0..=demiurge::RADIUS_M.1 / 1000.0).fixed_decimals(0).text("Raio, km")));
             order.radius_m = km * 1000.0;
             let mut g = order.gravity / 9.80665;
-            ui.add(egui::Slider::new(&mut g, 0.05..=2.9).fixed_decimals(2).text("Gravidade, g"));
+            mark(ui, Icon::Down, RED, |ui| ui.add(egui::Slider::new(&mut g, 0.05..=2.9).fixed_decimals(2).text("Gravidade, g")));
             order.gravity = g * 9.80665;
-            ui.add(egui::Slider::new(&mut order.day_min, demiurge::DAY_MIN.0..=demiurge::DAY_MIN.1).fixed_decimals(0).text("Duração do dia, min"));
-            ui.horizontal(|ui| {
+            mark(ui, Icon::Clock, GOLD, |ui| ui.add(egui::Slider::new(&mut order.day_min, demiurge::DAY_MIN.0..=demiurge::DAY_MIN.1).fixed_decimals(0).text("Duração do dia, min")));
+            mark(ui, Icon::Peak, GREEN, |ui| {
                 ui.label("Relevo e mapa: variação");
                 ui.add(egui::DragValue::new(&mut order.variation));
                 if ui.button("Outra").clicked() {
@@ -365,19 +385,20 @@ impl DemiurgeUi {
                         ui.small(rule);
                     }
                     ui.add_space(8.0);
-                    if ui.button(RichText::new("Criar este planeta").size(17.0).color(GOLD)).clicked() {
+                    if ui.button(RichText::new("Gerar mundo e ir para lá").size(17.0).color(GOLD)).clicked() || std::mem::take(&mut self.pressed) {
                         born = Some(self.order.clone());
                     }
                 }
             }
         });
         if let Some(order) = born {
-            let result = game.create_world(&order);
-            if result.is_ok() {
-                self.tab = Tab::Works;
-                self.order.variation = self.order.variation.wrapping_add(1);
+            match game.create_world(&order) {
+                Ok(planet) => {
+                    self.order.variation = self.order.variation.wrapping_add(1);
+                    return Some(Trip { sector: game.navigation.sector(), planet, land: true });
+                }
+                Err(why) => self.say(Err(why)),
             }
-            self.say(result.map(|_| format!("{} foi criado neste sistema.", order.name.trim())));
         }
         None
     }
@@ -415,7 +436,7 @@ impl DemiurgeUi {
             return;
         }
         ui.horizontal(|ui| {
-            ui.label("O corpo vem de uma linhagem da Terra. O resto é com você.");
+            ui.label("O corpo vem de uma linhagem da Terra. O resto é com você. Ela nasce à sua frente.");
             if self.editing.is_some() && ui.button("Começar outra").clicked() {
                 (self.editing, self.beast) = (None, fresh_beast());
             }
@@ -424,56 +445,59 @@ impl DemiurgeUi {
         ui.columns(2, |columns| {
             let ui = &mut columns[0];
             let b = &mut self.beast;
-            ui.horizontal(|ui| {
+            mark(ui, Icon::Book, GOLD, |ui| {
                 ui.label("Nome");
                 ui.add(egui::TextEdit::singleline(&mut b.name).char_limit(demiurge::MAX_NAME).desired_width(220.0));
             });
             let kind = crate::universe::wildlife::find(&b.genus).unwrap_or(&BEASTS[0]);
             let label = |k: &Kind| format!("{} · {}", body_name(k.body), k.taxon.ancestor);
-            egui::ComboBox::from_label("Corpo").width(260.0).selected_text(label(kind)).show_ui(ui, |ui| {
+            mark(ui, Icon::Paw, GOLD, |ui| egui::ComboBox::from_label("Corpo").width(260.0).selected_text(label(kind)).show_ui(ui, |ui| {
                 for k in kinds() {
                     if ui.selectable_label(b.genus == k.taxon.genus, label(k)).clicked() {
                         b.genus = k.taxon.genus.to_owned();
                     }
                 }
-            });
+            }));
             if b.body() == BodyPlan::Predator {
                 b.diet = Diet::Carnivore;
-                ui.label("Come: carne. Todo predador caça.");
+                mark(ui, Icon::Food, RED, |ui| ui.label("Come: carne. Todo predador caça."));
             } else {
-                egui::ComboBox::from_label("Come").selected_text(diet_name(b.diet)).show_ui(ui, |ui| {
+                mark(ui, Icon::Food, GREEN, |ui| egui::ComboBox::from_label("Come").selected_text(diet_name(b.diet)).show_ui(ui, |ui| {
                     for (diet, name) in DIETS {
                         ui.selectable_value(&mut b.diet, diet, name);
                     }
-                });
+                }));
             }
-            ui.add(egui::Slider::new(&mut b.size_m, demiurge::SIZE_M.0..=demiurge::SIZE_M.1).logarithmic(true).fixed_decimals(2).text("Tamanho, m"));
-            ui.add(egui::Slider::new(&mut b.speed, demiurge::SPEED.0..=demiurge::SPEED.1).fixed_decimals(1).text("Velocidade, m/s"));
-            ui.horizontal(|ui| {
+            mark(ui, Icon::Ruler, SKY, |ui| ui.add(egui::Slider::new(&mut b.size_m, demiurge::SIZE_M.0..=demiurge::SIZE_M.1).logarithmic(true).fixed_decimals(2).text("Tamanho, m")));
+            mark(ui, Icon::Runner, GREEN, |ui| ui.add(egui::Slider::new(&mut b.speed, demiurge::SPEED.0..=demiurge::SPEED.1).fixed_decimals(1).text("Velocidade, m/s")));
+            mark(ui, Icon::Brush, GOLD, |ui| {
                 ui.color_edit_button_rgb(&mut b.color);
                 ui.label("Cor do corpo");
                 ui.color_edit_button_rgb(&mut b.accent);
                 ui.label("Cor dos detalhes");
             });
-            egui::ComboBox::from_label("Desenho da pele").selected_text(PATTERNS[usize::from(self.pattern)]).show_ui(ui, |ui| {
+            mark(ui, Icon::Brush, SKY, |ui| egui::ComboBox::from_label("Desenho da pele").selected_text(PATTERNS[usize::from(self.pattern)]).show_ui(ui, |ui| {
                 for (i, name) in PATTERNS.iter().enumerate() {
                     ui.selectable_value(&mut self.pattern, i as u8, *name);
                 }
-            });
-            ui.horizontal(|ui| {
+            }));
+            mark(ui, Icon::Moon, SKY, |ui| {
                 ui.checkbox(&mut b.glows, "Brilha no escuro");
                 ui.checkbox(&mut b.nocturnal, "Noturna");
             });
             if matches!(b.body(), BodyPlan::Grazer | BodyPlan::Herptile) && b.diet == Diet::Herbivore {
-                ui.checkbox(&mut self.fierce, "Defende o território");
+                mark(ui, Icon::Shield, RED, |ui| ui.checkbox(&mut self.fierce, "Defende o território"));
             }
             let [lo, hi] = &mut b.celsius;
-            ui.add(egui::Slider::new(lo, -270.0..=500.0).fixed_decimals(0).text("Aguenta frio até, °C"));
-            ui.add(egui::Slider::new(hi, -270.0..=500.0).fixed_decimals(0).text("Aguenta calor até, °C"));
+            mark(ui, Icon::Diamond, SKY, |ui| ui.add(egui::Slider::new(lo, -270.0..=500.0).fixed_decimals(0).text("Aguenta frio até, °C")));
+            mark(ui, Icon::Sun, GOLD, |ui| ui.add(egui::Slider::new(hi, -270.0..=500.0).fixed_decimals(0).text("Aguenta calor até, °C")));
             *hi = hi.max(*lo);
             let mut share = b.plenty * 100.0;
-            ui.add(egui::Slider::new(&mut share, 5.0..=100.0).fixed_decimals(0).suffix("%").text("Abundância"));
+            mark(ui, Icon::Leaf, GREEN, |ui| ui.add(egui::Slider::new(&mut share, 5.0..=100.0).fixed_decimals(0).suffix("%").text("Abundância no planeta")));
             b.plenty = share / 100.0;
+            if self.editing.is_none() {
+                mark(ui, Icon::Paw, GREEN, |ui| ui.add(egui::Slider::new(&mut self.herd, 1..=12).text("Quantas nascem à sua frente")));
+            }
             ui.small("Ela ocupa só os lugares que a natureza deixou vazios: nenhum animal nativo some.");
 
             let ui = &mut columns[1];
@@ -491,8 +515,8 @@ impl DemiurgeUi {
                 ui.label("Vive na água funda. Só aparece onde há mar.");
             }
             ui.add_space(8.0);
-            let label = if self.editing.is_some() { "Salvar mudanças" } else { "Criar e soltar neste planeta" };
-            done = ui.button(RichText::new(label).size(17.0).color(GOLD)).clicked();
+            let label = if self.editing.is_some() { "Salvar mudanças" } else { "Gerar espécie neste mundo" };
+            done = ui.button(RichText::new(label).size(17.0).color(GOLD)).clicked() || std::mem::take(&mut self.pressed);
         });
         if done {
             let name = self.beast.name.trim().to_owned();
@@ -500,11 +524,19 @@ impl DemiurgeUi {
             if self.editing.is_none() {
                 beast.planets = vec![game.planet.seed];
             }
+            let fresh = self.editing.is_none();
             let result = game.create_beast(beast, self.editing);
             if result.is_ok() {
                 (self.editing, self.beast, self.tab) = (None, fresh_beast(), Tab::Works);
             }
-            self.say(result.map(|_| format!("{name} está pronta e vive neste universo.")));
+            self.say(result.map(|slot| {
+                if !fresh {
+                    return format!("{name} mudou.");
+                }
+                let said = game.spawn_beast(slot, self.herd);
+                game.chat.print(said.clone());
+                said
+            }));
         }
     }
 
@@ -513,7 +545,7 @@ impl DemiurgeUi {
     fn works(&mut self, ui: &mut Ui, game: &mut Game) -> Option<Trip> {
         let works = game.navigation.works().clone();
         let mut trip = None;
-        ui.heading("Planetas");
+        mark(ui, Icon::Planet, GOLD, |ui| ui.heading("Planetas"));
         if works.worlds.is_empty() {
             ui.label("Nenhum ainda.");
         }
@@ -540,7 +572,7 @@ impl DemiurgeUi {
             });
         }
         ui.add_space(8.0);
-        ui.heading("Espécies");
+        mark(ui, Icon::Paw, GOLD, |ui| ui.heading("Espécies"));
         if works.beasts.is_empty() {
             ui.label("Nenhuma ainda.");
         }
@@ -597,7 +629,7 @@ fn go(ui: &mut Ui, planet: &Planet, sector: GalaxyCell, index: usize, current: b
 }
 
 fn plants(ui: &mut Ui, order: &mut WorldOrder) {
-    ui.strong("Árvores");
+    mark(ui, Icon::Leaf, GREEN, |ui| ui.strong("Árvores"));
     if !formation_v8::living(order.class) {
         ui.small("Só os tipos marcados com \"vida\" têm matas.");
         return;

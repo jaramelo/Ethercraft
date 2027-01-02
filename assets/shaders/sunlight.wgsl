@@ -17,6 +17,8 @@ struct Camera {
     exo_lamp: vec4<f32>,
     // w = cloud clock (s), the same one clouds.wgsl drifts by.
     exo_tint: vec4<f32>,
+    // Fires, blasts and lamps: place and strength, then colour, eight times.
+    lights: array<vec4<f32>, 16>,
 };
 @group(0) @binding(0) var<uniform> camera: Camera;
 

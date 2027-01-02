@@ -4,6 +4,9 @@ use super::*;
 /// Past this the curtain has nothing left to hide.
 const CURTAIN_GONE_M: f32 = 6_000.0;
 
+/// Above this the ground is the globe and the sky is black.
+pub(super) const SPACE_VIEW_M: f64 = 20_000.0;
+
 impl Viewport {
     /// Menus render only their own backdrop and projected hull model. Do not
     /// rebuild the hidden terrain, actors, orbital planet or weather here.
@@ -108,7 +111,10 @@ impl Viewport {
             self.hull_key = key;
         }
         let trace_actors = trace_start.elapsed().as_secs_f64() * 1000.0;
-        let orbit = game.orbit_view || (game.mode == Mode::Ship && game.altitude() > 120.0);
+        let orbit = game.orbit_view;
+        // No ground outside: the mothership, and the SSTO far up.
+        let void = game.mode == Mode::Mothership || (game.mode == Mode::Ship && game.altitude() > SPACE_VIEW_M);
+        let mut roof = Vec3::Y;
         let (eye, target, far) = if orbit {
             let radial = game.ship.normalize().as_vec3();
             let orbit_pos = radial
@@ -121,6 +127,19 @@ impl Viewport {
                 orbit_pos * 0.5,
                 50_000.0,
             )
+        } else if game.first_person && game.mode == Mode::Ship {
+            let (eye, (_, up, ahead)) = game.cabin_view();
+            let axis = |v: DVec3| Vec3::new(v.dot(self.basis.0) as f32, v.dot(self.basis.1) as f32, v.dot(self.basis.2) as f32);
+            let t = game.environment.time_s as f32;
+            let shake = Vec3::new((t * 61.0).sin(), (t * 47.0).cos(), (t * 53.0).sin()) * 0.04 * game.camera_kick as f32;
+            let eye = axis(eye - self.origin) + shake;
+            roof = axis(up);
+            (eye, eye + axis(ahead) * 10.0 + shake * 3.0, 50_000.0)
+        } else if let Some(grid) = game.mothership.as_ref().filter(|_| game.space.helm) {
+            // The helm looks through a camera on the roof of the hull.
+            let axis = |v: DVec3| Vec3::new(v.dot(self.basis.0) as f32, v.dot(self.basis.1) as f32, v.dot(self.basis.2) as f32);
+            let eye = axis(grid.hull_center() + grid.frame.1 * (grid.half_sizes[1] as f64 + 26.0) - self.origin);
+            (eye, eye + axis(game.forward_direction()) * 10.0, 50_000.0)
         } else if game.first_person && matches!(game.mode, Mode::Foot | Mode::Mothership) {
             let delta = game.astronaut - self.origin;
             let actor = Vec3::new(
@@ -168,11 +187,12 @@ impl Viewport {
             } else {
                 1.0
             };
-            let length = if game.mode == Mode::Ship { 11.0 } else { 7.0 };
-            let target = actor + Vec3::Y;
+            let length = if game.mode == Mode::Ship { 19.0 } else { 7.0 };
+            let target = actor + Vec3::Y * if game.mode == Mode::Ship { 2.0 } else { 1.0 };
             let wanted = if game.mode == Mode::Ship {
-                let direction = Vec3::new(game.yaw.sin() as f32, 0.0, game.yaw.cos() as f32) * side;
-                actor - direction * length + Vec3::new(0.0, 3.5, 0.0)
+                let (p, y) = (if void { game.pitch as f32 } else { 0.0 }, game.yaw as f32);
+                let direction = Vec3::new(y.sin() * p.cos(), p.sin(), y.cos() * p.cos()) * side;
+                actor - direction * length + Vec3::new(0.0, 6.0, 0.0)
             } else {
                 // On foot the camera orbits the head with the mouse, up and
                 // down too, as Minecraft's F5 views do.
@@ -184,7 +204,7 @@ impl Viewport {
             (
                 target + (wanted - target) * self.camera_clearance,
                 target,
-                10_000.0,
+                40_000.0,
             )
         };
         let lens = (game.fov_deg
@@ -194,6 +214,7 @@ impl Viewport {
                     0.0
                 })
             .to_radians();
+        let lens = if game.mode == Mode::Foot { 2.0 * ((lens * 0.5).tan() / game.hands.zoom() as f32).atan() } else { lens };
         let aspect = self.config.width as f32 / self.config.height as f32;
         let projection = Mat4::perspective_rh(lens, aspect, 0.05, far);
         self.water_depth
@@ -204,7 +225,7 @@ impl Viewport {
         } else {
             0.0
         };
-        let view_up = Quat::from_axis_angle((target - eye).normalize_or_zero(), tilt) * Vec3::Y;
+        let view_up = Quat::from_axis_angle((target - eye).normalize_or_zero(), tilt) * roof;
         let look = Mat4::look_at_rh(eye, target, view_up);
         let mvp = (projection * look).to_cols_array();
         let on_screen = Mat4::from_cols_array(&mvp);
@@ -220,12 +241,27 @@ impl Viewport {
                 (distance < 80.0 && clip.w > 0.1).then(|| (p.name.clone(), [clip.x / clip.w, clip.y / clip.w], pose.health))
             })
             .collect();
+        // The landing site, drawn over the world while this side faces it.
+        self.hud_ui.target = game.landing_site.map(glam::DVec3::from_array).and_then(|site| {
+            let out = site.normalize_or_zero();
+            let on_foot = game.mode == Mode::Foot;
+            let here = game.position();
+            let at = out * if on_foot { here.length() } else { game.planet.radius_m };
+            let metres = at.distance(here);
+            if game.mode == Mode::Mothership || (on_foot && metres < 30.0) || (!on_foot && (here - at).dot(out) <= 0.0) {
+                return None;
+            }
+            let clip = on_screen * crate::rendering::scene::local(at, self.origin, self.basis).extend(1.0);
+            (clip.w > 0.1).then(|| crate::rendering::gameplay_hud::Target { name: if on_foot { "Marcador" } else { "Local de pouso" }, at: [clip.x / clip.w, clip.y / clip.w], metres })
+                .filter(|t| t.at.iter().all(|v| v.abs() < 0.95))
+        });
         // The echo is drawn over the rock: it shows what the eye cannot see.
         let on_glass = |p: DVec3| {
             let clip = on_screen * crate::rendering::scene::local(p, self.origin, self.basis).extend(1.0);
             let at = [clip.x / clip.w, clip.y / clip.w];
             (clip.w > 0.1 && at[0].abs() < 1.05 && at[1].abs() < 1.05).then_some((at, clip.w))
         };
+        self.hud_ui.signs = crate::rendering::space_hud::signs(game, |p| on_glass(p).map(|g| g.0));
         self.hud_ui.echo_walls.clear();
         self.hud_ui.echo_life.clear();
         if game.mode == Mode::Foot {
@@ -249,7 +285,7 @@ impl Viewport {
             }));
         }
         self.service_globes(game);
-        if game.mode == Mode::Mothership && !orbit {
+        if void && !orbit {
             let seed = game.planet.seed;
             if self.hull_globe.as_ref().map(|g| g.0) != Some(seed) {
                 // Until the background build lands, the windows show space only.
@@ -375,12 +411,12 @@ impl Viewport {
                     eclipse,
                 ),
                 // The mothership parks 250 km up: black sky with stars.
-                space: orbit || game.mode == Mode::Mothership,
+                space: orbit || void,
                 // The horizon fades into the terrain fog colour so fully
                 // fogged distant silhouettes disappear into the sky.
                 fog: {
                     let c = murk(daylight).unwrap_or_else(|| profile.fog_color(daylight, elevation, weather_opacity));
-                    let on = !orbit && game.mode != Mode::Mothership;
+                    let on = !orbit && !void;
                     // Above one, the rest is the metres of liquid overhead.
                     [c[0], c[1], c[2], if on { 1.0 + sunk } else { 0.0 }]
                 },
@@ -473,7 +509,8 @@ impl Viewport {
         // global voxel cells for per-block variation.
         // The curtain only makes sense from the ground: in flight the camera
         // radius is nowhere near the terrain the sampled chunks represent.
-        let visibility_end = if !orbit && game.mode == Mode::Foot {
+        // On the crown of a giant, kilometres up, there is no terrain to wait for.
+        let visibility_end = if !orbit && game.mode == Mode::Foot && game.altitude() < 1500.0 {
             // Visibility follows UPLOADED, contiguous near terrain, not the
             // configured radius or the coarse fallback. Sample spherical
             // ground tracks without procedural sampling on the render thread.
@@ -528,7 +565,7 @@ impl Viewport {
             0.0
         };
         // `axis_n.w` carries the hue of the ground patches, 0 = none.
-        let accent = if game.mode == Mode::Mothership { 0.0 } else { crate::rendering::sky_profile::ground_accent(profile.horizon) };
+        let accent = if void { 0.0 } else { crate::rendering::sky_profile::ground_accent(profile.horizon) };
         // `axis_u.w` carries the helper drone's lamp.
         for (axis, w) in [(self.basis.0, visibility_end), (self.basis.1, game.drone.light()), (self.basis.2, accent)] {
             camera_data.extend([axis.x as f32, axis.y as f32, axis.z as f32, w]);
@@ -568,7 +605,7 @@ impl Viewport {
             ambient[0],
             ambient[1],
             ambient[2],
-            if game.mode == Mode::Mothership {
+            if void {
                 1.0
             } else {
                 0.0
@@ -601,6 +638,17 @@ impl Viewport {
         let t = (game.environment.time_s % 3600.0) as f32;
         let flicker = 0.86 + 0.09 * (t * 9.1).sin() + 0.05 * (t * 23.7).sin();
         camera_data.extend([at.x, at.y, at.z, power * flicker, tint[0], tint[1], tint[2], self.cloud_time]);
+        // The eight strongest lights, as the eye gets them.
+        let eye_at = game.eye_position();
+        game.wild.lights.sort_by(|a, b| {
+            let felt = |l: &(DVec3, [f32; 3], f32)| f64::from(l.2) / (1.0 + l.0.distance_squared(eye_at) * 0.05);
+            felt(b).total_cmp(&felt(a))
+        });
+        for i in 0..8 {
+            let (at, tint, power) = game.wild.lights.get(i).copied().unwrap_or((self.origin, [0.0; 3], 0.0));
+            let at = scene::local(at, self.origin, self.basis);
+            camera_data.extend([at.x, at.y, at.z, power, tint[0], tint[1], tint[2], 0.0]);
+        }
         self.queue
             .write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&camera_data));
         let trace_prepare = trace_start.elapsed().as_secs_f64() * 1000.0;
@@ -617,7 +665,7 @@ impl Viewport {
         if let Some(timer) = &mut self.gpu_timer { timer.stamp(&mut encoder, 0); }
         // Sun shadows: fit the light around what the player looks at (the
         // avatar in third person), then render the nearby terrain from the sun.
-        if !orbit && game.mode != Mode::Mothership && game.graphics.shadows {
+        if !orbit && !void && game.graphics.shadows {
             let clouds = [if game.graphics.clouds { coverage } else { 0.0 }, cloud_base];
             self.shadow.update(&self.queue, target, sun_dir.as_vec3(), clouds);
             let grid = crate::voxel::cubesphere::Grid::new(game.planet.radius_m);
@@ -832,6 +880,11 @@ impl Viewport {
             let at = [d.dot(self.basis.0) as f32, d.dot(self.basis.1) as f32, d.dot(self.basis.2) as f32];
             self.gpu_particles.emit_fireball(&self.queue, at, life);
         }
+        for s in game.wild.sparks.drain(..) {
+            let at = scene::local(s.at, self.origin, self.basis).to_array();
+            let vel = scene::local(self.origin + s.vel, self.origin, self.basis).to_array();
+            self.gpu_particles.emit_spark(&self.queue, at, vel, s.life, s.kind, s.color, s.size);
+        }
         for (position, color) in game.feedback_bursts.drain(..) {
             let delta = position - self.origin;
             let position = [
@@ -866,7 +919,7 @@ impl Viewport {
             right.to_array(),
             up.to_array(),
         );
-        let horizon_seen = if orbit || game.mode == Mode::Mothership {
+        let horizon_seen = if orbit || void {
             Vec::new()
         } else {
             self.horizon.prepare(&self.queue, |near, far| Mat4::perspective_rh(lens, aspect, near, far), look, eye, self.origin, self.basis)
@@ -899,7 +952,7 @@ impl Viewport {
                 occlusion_query_set: None,
             });
             // On the ground the sky comes after the terrain, below.
-            let on_ground = !orbit && game.mode != Mode::Mothership;
+            let on_ground = !orbit && !void;
             if !on_ground { self.sky.draw(&mut pass); }
             // Voxels take the nearer half of the depth range, the horizon the
             // farther one with its own planes: neither fights the other.
@@ -936,7 +989,7 @@ impl Viewport {
                 let hidden = std::env::var("AETHER_DEBUG_HIDE").unwrap_or_default();
                 let show = |layer: &str| !hidden.split(',').any(|h| h.trim() == layer);
                 pass.set_pipeline(&self.pipeline);
-                if game.mode == Mode::Mothership {
+                if void {
                     if let Some((_, _, globe)) = &self.hull_globe {
                         pass.set_pipeline(&self.orbital.surface);
                         pass.set_bind_group(1, &self.orbital.group, &[]);
@@ -1002,10 +1055,10 @@ impl Viewport {
                 if show("actors") {
                     self.actors.draw(&mut pass);
                 }
-                if show("props") && !orbit && game.mode != Mode::Mothership {
+                if show("props") && !orbit && !void {
                     self.props.draw(&mut pass);
                 }
-                if show("liquid") && !orbit && game.mode != Mode::Mothership && game.graphics.ground_cover {
+                if show("liquid") && !orbit && !void && game.graphics.ground_cover {
                     pass.set_pipeline(&self.cover_pipeline);
                     pass.set_bind_group(0, &self.camera_bind_group, &[]);
                     pass.set_bind_group(1, &self.texture_bind_group, &[]);

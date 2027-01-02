@@ -145,12 +145,20 @@ impl Game {
     /// Uses the held tool once; corrosive air and acid rain eat metal faster.
     /// True when it broke.
     pub(super) fn wear_tool(&mut self, roll: u64) -> bool {
+        if chance(roll ^ 0x5745_4152, self.kit.stats.get(crate::compendium::K::Upkeep)) {
+            return false;
+        }
         let rain = matches!(self.environment.weather, crate::simulation::environment::Weather::AcidRain);
         let acid = u64::from(self.environment.hazards[4]).max(u64::from(rain) * 3);
         let metal = crate::tools::mark(self.inventory.slots[self.inventory.selected].id) >= 2;
         self.inventory.wear_selected()
             || metal && crate::core::seed::mix64(roll) % 6 < acid && self.inventory.wear_selected()
     }
+}
+
+/// True in `share` of the rolls.
+pub(super) fn chance(roll: u64, share: f64) -> bool {
+    share > 0.0 && (crate::core::seed::mix64(roll) % 10_000) as f64 / 10_000.0 < share
 }
 
 #[cfg(test)]

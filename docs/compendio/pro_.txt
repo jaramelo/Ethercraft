@@ -1,0 +1,50 @@
+a1 fe*4 PRO23 > ship s 3 eng thr=.08
+i1 LIG7*3 PRO22 PRO24 > ship s 7 eng thr=.35
+i1 LIG7*3 PRO22 PRO23*2 > ship s 6 eng thr=.3,beam=.1
+i1 LIG7*4 PRO22 PRO24 cryf*2 > ship s 7 eng thr=.42
+a1 fe*5 PRO23 MEC22 > ship s 4 eng thr=.15
+i1 PRO31 PRO23 > ship s 4 eng thr=.2
+i1 LIG7*4 PRO22*2 PRO24 > ship s 9 eng thr=.3,beam=.3
+i1 LIG7*2 PRO21 PRO23 > ship s 4 man thr=.05,land=1
+e1 PRO10 PRO23 > ship s 2 man call=.15
+c1 LIG37 valv fe > ship s 2 man call=.1
+a1 valv fe LIG11
+i1 coil*3 eAg LIG17 > ship l 4 ion call=.1,jump=.1
+i1 coil*3 LIG18 ELE41 > ship l 5 ion jump=.15
+i1 LIG9*2 coil*4 core > ship l 7 ion jump=.25
+i1 rxn*2 LIG7*3 PRO20 > ship l 8 ion jump=.3
+i1 PRO15 PRO13 > ship l 9 ion jump=.35,een=.1
+m1 rxn*3 LIG47*4 PRO20 ENE39 > ship l 12 ion jump=.5,een=.2
+i1 LIG7*4 PRO20*2 > ship s 6 eng thr=.38
+m1 PRO2 mot*3 LIG7*2 > ship s 9 eng thr=.55,call=.1
+u1 LIG7*2 MEC32
+e1 MEC33*2 LIG8*2
+u1 LIG36 MEC22 LIG7
+e1 LIG7 MEC21
+u1 LIG7*2 MEC29
+a1 LIG3*3 MEC46 > ship s 3 tank beam=.1
+u1 LIG3*3 LIG31*2 > ship s 4 tank beam=.15,thr=.03
+u1 LIG3*3 LIG31 MEC19 > ship s 3 tank so2=1.2
+u1 LIG3*3 LIG31 MEC20 > ship s 3 tank beam=.12
+a1 LIG16*2 MEC20 > ship l 3 tank jump=.1
+a1 fe*3 MEC20 > ship l 2 tank jump=.05
+c1 MIN32*3 LIG42 fe*2 > ship s 2 tank thr=.06
+e1 MEC20 ELE27 > ship s 1 sys thr=.04
+a2 LIG5*2 LIG31
+e1 MIN32 MEC4 > ship s 1 sep thr=.05
+a1 MEC4*2 PRO34 > ship s 2 sep thr=.08
+a1 fe*3 MEC44 > ship s 1 sep beam=.08
+a1 LIG3*3 > ship s 1 aero thr=.05
+a1 LIG24*2 > ship s 2 aero thr=.08
+a1 LIG18*2 LIG31 > ship s 2 heat sarm=1
+e1 ELE43 ELE1 > ship s 1 sys call=.1
+e1 ELE5 ELE2 > ship s 2 fly call=.2
+e1 ELE37 ELE2 > ship s 2 fly call=.25
+e1 ELE13 ELE2 > ship s 3 fly scn=1,call=.1
+a1 LIG33*4 MEC13*2 > ship s 1 land land=1
+u1 LIG48*3 fe*2 > ship s 3 heat sarm=1,land=1
+a1 LIG6*3 MEC15*2 > ship s 2 land land=1,thr=-.02
+a1 MEC4 ELE29 > ship s 1 land call=.05
+a1 PRO33 MEC22 > ship s 2 tank call=.15
+i1 LIG38 MEC29 PRO33 > dev load 4|make MIN50:2>#393:1 60|make #563:2>#564:3 40
+a1 LIG44*2 PRO23 MEC49 > use shipfix

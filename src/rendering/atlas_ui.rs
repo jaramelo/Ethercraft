@@ -53,7 +53,7 @@ impl AtlasView {
     pub fn show(&mut self, ui: &mut egui::Ui, game: &mut Game) {
         let all = &game.atlas.rows;
         let elsewhere = game.progress.memory.atlas.iter().filter(|p| p.planet != game.planet.seed).count();
-        if all.is_empty() && elsewhere == 0 {
+        if all.is_empty() && elsewhere == 0 && game.planet_waypoints().next().is_none() {
             return;
         }
         let changed = all.iter().filter(|r| r.now.is_some() && r.place.kind != Kind::Route).count();
@@ -68,6 +68,35 @@ impl AtlasView {
                 ui.horizontal_top(|ui| {
                     self.map(ui, game, &rows);
                     ui.vertical(|ui| mark = list(ui, game, &rows));
+                });
+            }
+            let marks: Vec<(usize, DVec3)> = game.planet_waypoints().collect();
+            if !marks.is_empty() {
+                ui.label(RichText::new("Seus marcadores").strong());
+            }
+            for (n, at) in marks {
+                ui.horizontal(|ui| {
+                    ui.label(format!("{n}"));
+                    let mut name = game.waypoint_name(at).unwrap_or_default().to_owned();
+                    if ui.add(egui::TextEdit::singleline(&mut name).hint_text("nome").desired_width(150.0)).changed() {
+                        game.name_waypoint(at, &name);
+                    }
+                    let (kind, kinds) = (game.waypoint_kind(at), &crate::game::gear::MARK_KINDS);
+                    let text = |k: usize| RichText::new(format!("{} {}", kinds[k].1, kinds[k].0)).color(Color32::from_rgb(kinds[k].2[0], kinds[k].2[1], kinds[k].2[2]));
+                    let mut pick = kind;
+                    egui::ComboBox::from_id_source(("mark", n)).selected_text(text(kind)).show_ui(ui, |ui| {
+                        for k in 0..kinds.len() {
+                            ui.selectable_value(&mut pick, k, text(k));
+                        }
+                    });
+                    if pick != kind {
+                        game.set_waypoint_kind(at, pick);
+                    }
+                    ui.small(game.bearing_text(at));
+                    if ui.small_button("Apagar").clicked() {
+                        let gone = (game.planet.seed, at.to_array());
+                        game.waypoints.retain(|w| *w != gone);
+                    }
                 });
             }
             if elsewhere > 0 {
@@ -143,9 +172,10 @@ impl AtlasView {
             }
         }
         for (n, at) in game.planet_waypoints() {
-            let at = spot(at);
+            let [r, g, b] = crate::game::gear::MARK_KINDS[game.waypoint_kind(at)].2;
+            let (at, tone) = (spot(at), Color32::from_rgb(r, g, b));
             if rect.contains(at) {
-                painter.text(at, Align2::CENTER_CENTER, n.to_string(), FontId::proportional(12.0), Color32::from_rgb(120, 200, 255));
+                painter.text(at, Align2::CENTER_CENTER, n.to_string(), FontId::proportional(12.0), tone);
             }
         }
         let forward = game.forward_direction();

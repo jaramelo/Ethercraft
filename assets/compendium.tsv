@@ -1,0 +1,1000 @@
+MIN-001	Minério de ferro	Veios superficiais e profundos em planetas rochosos.	Fundido em ferro bruto; base de chapas, ferramentas, trilhos e estruturas.	=20			
+MIN-002	Minério de cobre	Veios em crostas vulcânicas e continentais.	Refinado em cobre; conduz energia e compõe cabos, motores e circuitos.	=7			
+MIN-003	Bauxita	Depósitos sedimentares em regiões antigas e úmidas.	Processada em alumina e alumínio; usada em cascos leves e dissipadores.	raw sed 48			
+MIN-004	Minério de níquel	Veios em basaltos e crateras metálicas.	Entra em superligas resistentes a calor, corrosão e fadiga.	raw ign 54			
+MIN-005	Minério de estanho	Veios rasos em terrenos graníticos.	Refinado para soldas e ligas de bronze de baixa temperatura.	=8			
+MIN-006	Minério de zinco	Veios hidrotermais.	Fornece zinco para galvanização, baterias e ligas anticorrosivas.	raw vein 10			
+MIN-007	Minério de chumbo	Veios densos em rochas metamórficas.	Usado em blindagem radiológica e contrapesos; exige manejo tóxico.	raw meta 54			
+MIN-008	Minério de prata	Veios raros associados a sulfetos.	Fonte de contatos elétricos de alta qualidade e sensores de precisão.	raw vein 14			
+MIN-009	Minério de ouro	Pequenos filões e depósitos aluviais.	Usado em conectores confiáveis, circuitos de navegação e comércio.	=9			
+MIN-010	Minério de platina	Intrusões ultramáficas e asteroides metálicos.	Catalisador de células de combustível e conversores químicos.	raw deep 60			
+MIN-011	Minério de titânio	Rochas ígneas e areias minerais.	Refinado para ligas estruturais de alta resistência e baixo peso.	raw ign 60			
+MIN-012	Minério de cromo	Camadas ultramáficas.	Fornece revestimentos resistentes à abrasão e ligas para motores.	raw deep 24			
+MIN-013	Minério de manganês	Nódulos e veios sedimentares.	Ingrediente de aços resistentes e baterias de grande capacidade.	raw sed 60			
+MIN-014	Minério de cobalto	Veios hidrotermais e crostas oceânicas.	Usado em superligas, catalisadores e baterias térmicas.	raw vein 14			
+MIN-015	Minério de tungstênio	Veios de alta temperatura.	Produz ferramentas de corte, brocas e componentes resistentes ao calor.	raw deep 30			
+MIN-016	Minério de molibdênio	Intrusões profundas.	Aumenta a resistência de aços usados em juntas e turbinas.	raw deep 34			
+MIN-017	Minério de vanádio	Camadas sedimentares e rochas máficas.	Entra em ligas elásticas e baterias de fluxo.	raw meta 78			
+MIN-018	Minério de lítio	Salmouras evaporíticas e pegmatitos.	Fonte de eletrólitos e baterias recarregáveis para equipamentos.	raw sed 66			
+MIN-019	Minério de berílio	Pegmatitos raros.	Produz janelas de sensores e componentes rígidos de baixa massa; requer proteção.	raw ign 132			
+MIN-020	Minério de zircônio	Areias pesadas e rochas alcalinas.	Usado em cerâmicas térmicas, reatores e revestimentos de alta temperatura.	raw ign 102			
+MIN-021	Minério de terras-raras	Veios alcalinos e depósitos de argila.	Separado em elementos para ímãs, motores, lasers e equipamentos de análise.	raw ign 120			
+MIN-022	Minério de urânio	Rochas antigas e depósitos radioativos.	Combustível nuclear após processamento controlado; também gera material radiológico perigoso.	raw rad 24			
+MIN-023	Minério de tório	Veios em rochas alcalinas.	Matéria-prima de ciclos nucleares alternativos e blindagens especializadas.	raw rad 36			
+MIN-024	Minério de silício	Veios de quartzo e areia cristalina.	Purificado para wafers, vidro técnico e semicondutores.	raw sed 36			
+MIN-025	Quartzo piezoelétrico	Geodos e cavidades cristalinas.	Converte pressão em sinal; necessário para sismógrafos e sensores de vibração.	raw cry 5			
+MIN-026	Cristal de safira	Cavernas de alta pressão.	Cortado em lentes resistentes e janelas de instrumentos.	raw cry 8			
+MIN-027	Cristal de espinélio	Cavernas metamórficas.	Usado em cerâmicas de corte e filtros ópticos.	raw cry 9			
+MIN-028	Cristal de fluorita	Veios hidrotermais.	Produz lentes UV e fluxos químicos de refino.	raw cry 7			
+MIN-029	Cristal de sal	Planícies evaporíticas e lagos secos.	Purificado em sais industriais para baterias térmicas e conservação de alimentos.	raw sed 42			
+MIN-030	Enxofre bruto	Fumarolas e regiões vulcânicas.	Reagente para fertilizantes, polímeros e síntese química.	raw hot 24			
+MIN-031	Fosfato rochoso	Camadas sedimentares antigas.	Base de fertilizantes; indispensável para agricultura de longa duração.	raw sed 48			
+MIN-032	Nitrato mineral	Cavernas secas e desertos.	Fornece nitrogênio para fertilizantes e compostos oxidantes industriais.	raw sed 66			
+MIN-033	Grafite natural	Rochas metamórficas.	Usado em eletrodos, lubrificantes secos e ânodos de bateria.	raw meta 48			
+MIN-034	Diamante bruto	Profundezas sob alta pressão e meteoritos.	Ponta de perfuração, abrasivo industrial e bigorna de precisão.	raw deep 90			
+MIN-035	Boro mineral	Evaporitos e depósitos alcalinos.	Entra em vidro resistente, detergentes técnicos e absorvedores de nêutrons.	raw sed 78			
+MIN-036	Feldspato	Rochas ígneas abundantes.	Fundente para cerâmicas, vidro e isoladores elétricos.	raw ign 30			
+MIN-037	Basalto vítreo	Fluxos de lava resfriados rapidamente.	Derretido em fibra mineral para isolamento e reforço estrutural.	raw hot 27			
+MIN-038	Obsidiana	Bordas de antigos fluxos vulcânicos.	Cortada em lâminas de precisão e usada em ferramentas primitivas avançadas.	raw hot 33			
+MIN-039	Magnetita	Depósitos ferruginosos e leitos vulcânicos.	Fonte de ferro e material magnético para separadores de minério.	=1181			
+MIN-040	Hematita	Crostas oxidadas e regiões desérticas.	Fonte de ferro e pigmento para tintas protetoras.	raw met 7			
+MIN-041	Ilmenita	Areias negras e rochas lunares.	Fonte de titânio e oxigênio por redução; útil em mundos sem atmosfera.	raw met 12			
+MIN-042	Regolito rico em alumínio	Superfícies pulverizadas de luas.	Processado localmente para alumínio, reduzindo carga transportada da Terra.	raw dust 27			
+MIN-043	Regolito rico em hélio-3	Superfícies expostas ao vento estelar.	Separado em instalações especializadas para combustível de fusão de alto nível.	raw dust 120			
+MIN-044	Nódulo polimetálico	Leitos oceânicos e planícies abissais.	Contém níquel, cobre, cobalto e manganês; alimenta linhas de refino multimetal.	raw sea 7			
+MIN-045	Crosta de sulfeto	Chaminés hidrotermais submarinas.	Fonte concentrada de cobre, zinco e metais raros para bases oceânicas.	raw sea 9			
+MIN-046	Areia de sílica pura	Dunas e praias de quartzo.	Fundida em vidro óptico, fibra e componentes de laboratório.	raw dust 21			
+MIN-047	Argila refratária	Bacias sedimentares e cavernas.	Queimada em tijolos térmicos, cadinhos e filtros cerâmicos.	raw sed 33			
+MIN-048	Gelo de água	Polos, cometas e cavernas frias.	Derretido para água potável, eletrólise e refrigeração de sistemas.	=405			
+MIN-049	Gelo de amônia	Luas frias e depósitos subterrâneos.	Reagente para fertilizantes e refrigeração química; tóxico sem tratamento.	raw ice 9			
+MIN-050	Gelo de metano	Planícies criogênicas e cometas.	Fonte de hidrocarbonetos para combustível e síntese de polímeros.	raw ice 12			
+LIG-001	Barra de ferro	Fundição de minério de ferro em forno industrial.	Usada em ferramentas iniciais, vigas, chassis, trilhos e placas de máquina.	3	2	2039:2 530:1	
+LIG-002	Barra de cobre	Fundição de minério de cobre.	Componente de cabos, bobinas, motores e placas eletrônicas.	=541			
+LIG-003	Lingote de alumínio	Eletrólise de alumina.	Forma estruturas leves, tanques, carcaças e peças de veículos.	23	2	2002:2 318:2	
+LIG-004	Aço-carbono	Ferro refinado com carbono controlado.	Material barato para ferramentas, suportes, dobradiças e estruturas de base.	=540			
+LIG-005	Aço inoxidável	Aço ligado com cromo e níquel.	Resiste a água salgada e químicos; usado em cozinhas, tubulações e módulos oceânicos.	=384			
+LIG-006	Aço-manganês	Fusão de ferro com manganês.	Resiste a impacto; empregado em brocas, rodas e portas de abrigo.	3	2	540:2 2012:1	
+LIG-007	Superliga de níquel	Níquel, cromo e molibdênio em forno de vácuo.	Fabrica turbinas, válvulas e componentes de motores expostos a calor extremo.	=387			
+LIG-008	Liga de titânio	Titânio com alumínio e vanádio.	Produz suportes de traje, ferramentas leves e peças de pouso.	=385			
+LIG-009	Liga de tungstênio	Tungstênio sinterizado com níquel e ferro.	Cria brocas, contrapesos, blindagem compacta e bicos de propulsor.	24	2	2014:2 331:1 540:1	
+LIG-010	Bronze técnico	Cobre com estanho.	Usado em buchas, engrenagens de baixa fricção e conectores resistentes.	=544			
+LIG-011	Latão de precisão	Cobre com zinco.	Peças de válvulas, instrumentos, fechaduras e adaptadores roscados.	3	2	541:2 2005:1	
+LIG-012	Liga de níquel-titânio	Níquel e titânio tratados termicamente.	Faz atuadores que retornam à forma original e juntas flexíveis de robôs.	24	1	331:2 2010:2	
+LIG-013	Liga de magnésio	Magnésio com alumínio e zinco.	Estruturas ultraleves para drones e carenagens; exige proteção contra corrosão.	3	2	317:3 318:1 2005:1	
+LIG-014	Liga de cobre-berílio	Cobre com pequena fração de berílio.	Molas condutoras e contatos que não produzem faísca; requer fabricação isolada.	25	1	541:3 2018:1	
+LIG-015	Liga de cobalto-cromo	Cobalto, cromo e molibdênio.	Implantes, ferramentas médicas e válvulas de longa vida útil.	24	1	2013:2 2011:1 2015:1	
+LIG-016	Aço de blindagem	Aço laminado e tratado contra impacto.	Placas de portas, veículos, caixas de transporte e abrigos contra detritos.	3	2	2055:2 327:1	
+LIG-017	Cerâmica de alumina	Alumina prensada e sinterizada.	Isoladores, bocais térmicos, placas resistentes a abrasão e filtros.	3	2	2052:1 2046:2	
+LIG-018	Cerâmica de zircônia	Pó de zircônia estabilizada.	Protege câmaras quentes, sensores e componentes de reentrada.	3	2	2019:2 2046:1	
+LIG-019	Carbeto de tungstênio	Pó de tungstênio e carbono sinterizados.	Pontas de brocas, serras, fresas e ferramentas de mineração pesada.	24	2	2014:2 530:2	
+LIG-020	Carbeto de silício	Sílica e carbono em forno de alta temperatura.	Semicondutores de potência, abrasivos e placas térmicas.	24	2	2023:2 530:2	
+LIG-021	Vidro laminado	Sílica, polímero e camadas de reforço.	Janelas de cabines, viseiras e estufas pressurizadas.	2	2	134:2 360:1	
+LIG-022	Vidro borossilicato	Sílica com boro em fundição controlada.	Tubos laboratoriais, recipientes térmicos e lentes resistentes a choque.	3	2	2045:2 2034:1	
+LIG-023	Vidro óptico	Sílica ultrapura com dopantes controlados.	Lentes de telescópios, scanners, câmeras e espectrômetros.	=390			
+LIG-024	Fibra de carbono	Filamentos de carbono em matriz polimérica.	Cascos leves, braços robóticos, asas e estruturas de drones.	=388			
+LIG-025	Compósito de grafeno	Grafeno disperso em resina condutora.	Membranas de filtragem, dissipadores e eletrodos de alto desempenho.	24	1	388:1 2032:3	
+LIG-026	Polímero de impacto	Polímero elastomérico com fibras.	Solas de botas, amortecedores, vedações e proteção contra queda.	20	2	401:2 400:2	
+LIG-027	Polímero fluorinado	Resina fluorada polimerizada.	Mangueiras químicas, juntas de oxigênio e superfícies antiaderentes.	20	2	401:2 2027:1	
+LIG-028	Policarbonato balístico	Policarbonato multicamada.	Visores, escudos transparentes e janelas de veículos.	20	1	2076:1 134:2	
+LIG-029	Borracha vulcanizada	Elastômero curado com enxofre.	Pneus, luvas, juntas, correias e isoladores vibratórios.	20	2	401:2 2029:1	
+LIG-030	Espuma cerâmica	Cerâmica expandida em estrutura porosa.	Isolamento de reatores, cápsulas de carga e paredes contra calor.	3	2	2046:2 530:1	
+LIG-031	Aerogel isolante	Sílica ou carbono em rede ultraporosa.	Reduz perda térmica de trajes, tanques criogênicos e módulos habitáveis.	20	2	2045:2 563:1 2035:1	
+LIG-032	Fibra mineral	Basalto fundido e fiado.	Painéis acústicos, isolamento de cabos e reforço de concreto.	3	3	2036:2	
+LIG-033	Tecido técnico	Fibras sintéticas tecidas com trama resistente.	Roupas de trabalho, filtros, mochilas e camadas internas de trajes.	1	3	400:4	
+LIG-034	Membrana semipermeável	Polímero microporoso tratado.	Filtros de água, separadores de bateria e sistemas de recuperação de umidade.	20	2	2076:1 2601:2	
+LIG-035	Eletrólito gelificado	Sais de lítio em matriz polimérica.	Baterias seguras para trajes, drones e equipamentos portáteis.	20	2	2017:2 401:1 2603:1	
+LIG-036	Eletrólito criogênico	Mistura iônica estável em baixa temperatura.	Baterias para luas frias e sensores criogênicos.	20	2	2017:1 2048:2	
+LIG-037	Catalisador de platina	Platina depositada em suporte cerâmico.	Aumenta rendimento de refinarias, células de combustível e purificadores.	25	1	2009:1 2066:1	
+LIG-038	Catalisador de níquel	Níquel poroso ativado.	Usado em síntese de metano, tratamento de água e processamento de combustível.	23	2	331:2 2066:1	
+LIG-039	Pó de fósforo	Fosfatos tratados em reator químico.	Fertilizantes, marcadores luminosos e compostos de laboratório.	20	3	2030:2 321:1	
+LIG-040	Sal de bateria	Sais purificados de lítio, sódio ou magnésio.	Eletrólito de baterias e células de armazenamento estacionário.	20	3	2017:1 2028:2	
+LIG-041	Pasta térmica	Óxidos metálicos em ligante estável.	Melhora contato térmico entre processadores, dissipadores e módulos de reator.	20	2	2005:1 401:1	
+LIG-042	Resina estrutural	Polímero de cura rápida com carga mineral.	Repara casco, fixa painéis e sela rachaduras em campo.	20	2	401:2 2035:1	
+LIG-043	Adesivo de vácuo	Resina de cura sem solvente volátil.	Cola placas, cabos e vedações sem evaporar em ambientes despressurizados.	20	2	401:1 2034:1	
+LIG-044	Selante pressurizado	Elastômero expansivo de cura controlada.	Fecha vazamentos de oxigênio, água e combustível em tubulações.	20	2	2078:1 401:1	
+LIG-045	Pó magnético	Partículas ferromagnéticas calibradas.	Alimentação de separadores, freios magnéticos e sistemas de retenção de detritos.	1	3	1181:2	
+LIG-046	Fibra óptica	Sílica ultrapura estirada em filamento.	Transmite dados entre módulos sem interferência eletromagnética.	24	3	2045:2 134:1	
+LIG-047	Supercondutor cerâmico	Cerâmica complexa processada em atmosfera controlada.	Bobinas de levitação, motores compactos e anéis de contenção avançados.	=391			
+LIG-048	Material ablativo	Compósito que se sacrifica sob calor intenso.	Protege a nave na reentrada e cápsulas de descida atmosférica.	24	2	388:1 2080:1	
+LIG-049	Liga de memória	Metal com transição de fase programada.	Atuadores compactos, travas térmicas e mecanismos de emergência.	24	1	2061:1 541:1	
+LIG-050	Liga de cobre-níquel	Cobre e níquel fundidos em proporção controlada.	Produz tubulações e trocadores de calor para água salgada.	3	2	541:2 331:1	
+MEC-001	Parafuso estrutural M8	Usinado em aço ou liga de titânio.	Prende placas de casco, suportes de máquina e módulos de base.	1	8	540:1	
+MEC-002	Porca autotravante	Usinada com anel de retenção.	Evita que vibração solte peças de veículos, drones e turbinas.	1	8	540:1	
+MEC-003	Arruela de pressão	Estampada em aço elástico.	Mantém tensão em juntas que sofrem vibração durante voo.	1	8	540:1	
+MEC-004	Pino de cisalhamento	Usinado para romper sob carga definida.	Protege mecanismos de pouso e guinchos contra sobrecarga.	1	4	540:1	
+MEC-005	Eixo de transmissão	Torneado em aço tratado.	Transfere torque entre motor, redutor, roda e bomba.	2	2	540:2	
+MEC-006	Engrenagem reta	Cortada em aço temperado.	Transmite movimento em guinchos, esteiras e mecanismos de portas.	2	3	540:2	
+MEC-007	Engrenagem planetária	Conjunto de engrenagens compactas.	Reduz rotação de motores de rover e braços robóticos.	2	1	2105:3 540:1	
+MEC-008	Rolamento selado	Esferas cerâmicas em carcaça vedada.	Permite rotação em poeira, vácuo parcial e atmosferas corrosivas.	2	2	540:1 2066:1	
+MEC-009	Bucha autolubrificante	Bronze poroso impregnado.	Reduz desgaste em juntas de veículos e dobradiças de escotilha.	2	3	544:1	
+MEC-010	Correia dentada	Borracha reforçada com fibras.	Sincroniza bombas, esteiras e mecanismos de alimentação.	2	2	2078:1 400:2	
+MEC-011	Corrente industrial	Elo de aço tratado.	Move elevadores de carga, guinchos e sistemas de mineração.	2	2	540:3	
+MEC-012	Cabo de aço	Fios trançados de aço.	Iça contêineres, ancora plataformas e resgata veículos presos.	2	2	540:2	
+MEC-013	Cabo de fibra sintética	Fibras de alta tenacidade.	Alternativa leve para guinchos e linhas de segurança.	1	2	400:6	
+MEC-014	Mola de retorno	Aço elástico conformado.	Fecha válvulas, retorna gatilhos e mantém travas mecânicas.	1	4	540:1	
+MEC-015	Amortecedor hidráulico	Cilindro com fluido e pistão.	Absorve impactos de pouso, suspensão e ferramentas de impacto.	2	1	540:2 2113:1 563:1	
+MEC-016	Amortecedor magnetorreológico	Fluido controlado por campo magnético.	Ajusta suspensão de rover conforme gravidade e terreno.	22	1	2114:1 2094:1 362:1	
+MEC-017	Junta universal	Cruzeta e rolamentos.	Transmite torque em eixos com ângulo variável.	2	1	2107:1 2104:1	
+MEC-018	Junta flexível de pressão	Fole metálico com vedação.	Une tubulações que vibram sem perder atmosfera ou fluido.	2	2	540:1 2078:1	
+MEC-019	Válvula de retenção	Corpo metálico e obturador.	Impede retorno de oxigênio, água, combustível e refrigerante.	2	2	2060:1	
+MEC-020	Válvula reguladora	Diafragma e mola calibrada.	Mantém pressão estável em trajes e módulos habitáveis.	2	2	2060:1 2113:1	
+MEC-021	Válvula solenoide	Bobina e núcleo móvel.	Abre ou fecha linhas de fluidos por comando elétrico.	22	2	2118:1 362:1	
+MEC-022	Bomba centrífuga	Rotor e carcaça selada.	Circula água, refrigerante e combustível em instalações.	2	1	540:2 371:1	
+MEC-023	Bomba peristáltica	Rolo e mangueira substituível.	Transporta reagentes corrosivos sem contaminar o mecanismo.	2	1	371:1 2078:1	
+MEC-024	Bomba de diafragma	Membrana e válvulas.	Move lama, água suja e combustível com partículas.	2	1	371:1 2075:1	
+MEC-025	Filtro ciclônico	Câmara helicoidal metálica.	Remove poeira de ar, combustível e sistemas de ventilação.	2	1	540:2 2125:1	
+MEC-026	Filtro de malha	Rede metálica substituível.	Retém partículas grandes antes de bombas e refinarias.	1	2	540:1	
+MEC-027	Radiador de placas	Placas metálicas e canais internos.	Dissipa calor de motores, reatores e sistemas de suporte vital.	2	1	540:2 541:1	
+MEC-028	Dissipador aletado	Bloco de alumínio ou cobre.	Resfria eletrônica de traje, drones e sensores.	1	2	2052:1 2090:1	
+MEC-029	Trocador de calor	Dois circuitos isolados.	Transfere calor entre reator, cabine, estufa e tanque criogênico.	2	1	2099:2	
+MEC-030	Câmara de vácuo	Vaso selado com portas de serviço.	Permite testar equipamentos e curar materiais sem ar.	2	1	540:4 2093:1 2092:1	
+MEC-031	Cilindro pneumático	Pistão acionado por gás comprimido.	Move travas, braços, prensas e portas de carga.	2	1	540:2 2118:1	
+MEC-032	Atuador linear	Fuso motorizado em trilho.	Abre escotilhas, posiciona painéis solares e opera pernas de pouso.	2	1	371:1 2104:1	
+MEC-033	Servo rotativo	Motor com redutor e encoder.	Controla antenas, câmeras, braços e juntas de robôs.	22	1	371:1 2105:1 2176:1 2098:1	
+MEC-034	Braço articulado	Segmentos e juntas motorizadas.	Manipula cargas e alcança pontos inacessíveis ao personagem.	2	1	2131:2 2132:1 2052:2	
+MEC-035	Garra de carga	Mandíbulas com sensor de força.	Prende amostras, caixas e peças durante mineração ou reparo.	2	1	2130:1 2142:1	
+MEC-036	Prato giratório	Mesa rotativa com rolamento.	Posiciona componentes para solda, fabricação e análise.	2	1	2107:1 540:2	
+MEC-037	Mandril de precisão	Fixador autocentrante.	Segura peças no torno e na impressora de ligas.	2	1	2107:1 540:2	
+MEC-038	Bigorna de bancada	Bloco de liga resistente.	Permite reparar ferramentas e conformar peças em colônias simples.	1	1	540:5	
+MEC-039	Matriz de prensagem	Molde de aço tratado.	Produz placas, carcaças e pastilhas em prensa industrial.	2	1	2055:2	
+MEC-040	Bico de solda	Ponta refratária com canal de gás.	Permite soldar tubos, cabos e chapas em oficinas.	2	1	2058:1	
+MEC-041	Eletrodo de solda	Vareta de liga e fluxo.	Consumível para soldagem estrutural e reparo de emergência.	1	4	540:1 2077:1	
+MEC-042	Bobina de indução	Enrolamento de cobre refrigerado.	Aquece metais sem contato em fornos e soldadores.	22	2	541:3	
+MEC-043	Célula de carga	Sensor mecânico de deformação.	Pesa contêineres e impede braços robóticos de exceder limites.	22	1	540:1 405:1	
+MEC-044	Trava de escotilha	Conjunto de linguetas e vedação.	Mantém compartimentos pressurizados fechados sob vibração.	2	1	540:2 2078:1	
+MEC-045	Fecho rápido de traje	Engate com trava dupla.	Permite trocar mangueiras e módulos vestíveis sem desmontar o traje.	2	2	2060:1 2078:1	
+MEC-046	Conector de fluido	Engate seco com válvula automática.	Conecta tanques e máquinas sem derramar líquido.	2	2	2060:1 2118:1	
+MEC-047	Conector de energia	Plugue blindado com trava.	Liga geradores, baterias e equipamentos de campo.	2	2	541:1 2078:1 2063:1	
+MEC-048	Suporte antivibração	Borracha técnica e placa metálica.	Protege instrumentos frágeis em naves, rovers e perfuradoras.	2	2	2078:1 540:1	
+MEC-049	Kit de rolamentos	Conjunto de tamanhos padronizados.	Repara esteiras, eixos, bombas e mecanismos de portas.	2	1	2107:3	
+MEC-050	Cremalheira industrial	Barra dentada de aço usinado.	Converte rotação em deslocamento linear em elevadores, portões e guinchos.	2	1	2055:2	
+ELE-001	Microcontrolador básico	Placa montada com silício e cobre.	Controla bombas, luzes, portas e ferramentas programáveis.	22	2	319:2 541:1	
+ELE-002	Processador industrial	Chip multicamada produzido em sala limpa.	Executa lógica de máquinas, drones e sistemas de navegação.	22	1	2150:2 366:1	
+ELE-003	Processador vetorial	Chip especializado em cálculos paralelos.	Acelera mapeamento de terreno, simulação orbital e IA de fauna.	22	1	2151:2 2069:1 2156:1	
+ELE-004	Memória de estado sólido	Módulos de memória soldados.	Armazena mapas locais, configurações e registros de missão.	22	1	2150:1 319:2	
+ELE-005	Memória resistente à radiação	Célula endurecida para partículas energéticas.	Mantém dados críticos em sondas e naves fora de magnetosferas.	22	1	2153:1 2006:1	
+ELE-006	Placa de circuito simples	Fibra laminada, cobre e máscara isolante.	Base para controles de ferramentas e máquinas de nível inicial.	=366			
+ELE-007	Placa multicamada	Camadas de cobre e dielétrico.	Integra módulos compactos de nave, traje e laboratório.	22	1	366:2 2076:1	
+ELE-008	Transceptor de rádio	Circuito RF e antena curta.	Permite comunicação com sondas, bases e jogadores próximos.	22	1	366:1 362:1	
+ELE-009	Transceptor quântico experimental	Cristais calibrados e eletrônica criogênica.	Envia chaves e sincroniza relógios; não permite comunicação instantânea FTL.	25	1	2151:1 391:1 405:2	
+ELE-010	Antena direcional	Matriz de elementos condutores.	Aumenta alcance de comunicação e permite apontar para sinais fracos.	22	1	541:3 2157:1	
+ELE-011	Antena omnidirecional	Elemento de rádio de cobertura ampla.	Mantém contato local com equipe, rover e balizas.	22	1	541:2	
+ELE-012	Lidar de curto alcance	Laser pulsado e fotodiodo.	Mede cavernas, obstáculos e contornos para drones e veículos.	22	1	2150:1 390:1 372:1	scan life 40 3
+ELE-013	Lidar topográfico	Scanner laser estabilizado.	Gera mapas de elevação e identifica rotas seguras para pouso.	22	1	2161:1 2135:1	scan terrain 220 4
+ELE-014	Radar de penetração no solo	Antena de baixa frequência.	Detecta cavernas, veios e estruturas enterradas sem escavar tudo.	22	1	2159:1 2151:1	scan cavity 48 5
+ELE-015	Radar meteorológico	Antena de micro-ondas.	Prevê tempestades, descargas e janelas seguras de voo.	22	1	2159:1 2150:1	scan weather 1 4
+ELE-016	Espectrômetro portátil	Prisma, sensores e circuito de leitura.	Identifica composição de rochas e gases sem levar amostra ao laboratório.	22	1	390:1 372:1 2150:1	scan ore 40 3
+ELE-017	Espectrômetro orbital	Conjunto óptico de varredura.	Classifica minerais e gelo a partir da órbita antes de pousar.	25	1	2165:1 2152:1 390:1	scan world 1 8
+ELE-018	Analisador isotópico	Câmara de massa e detectores.	Distingue origem geológica, idade relativa e assinatura de combustível.	25	1	2165:2 2129:1	scan age 1 4
+ELE-019	Detector de radiação	Contador de partículas blindado.	Indica dose acumulada e localiza zonas que exigem blindagem.	22	1	2150:1 2006:1	carry dose=.25
+ELE-020	Dosímetro pessoal	Sensor miniaturizado preso ao traje.	Registra exposição individual e dispara alerta antes de dano grave.	22	1	2168:1 2179:1	wear mod dose=.3
+ELE-021	Magnetômetro	Sensor de campo magnético.	Mapeia anomalias, depósitos metálicos e orientação magnética local.	22	1	362:1 2150:1 1181:1	scan iron 64 3
+ELE-022	Gravímetro	Massa de referência suspensa.	Detecta variações de densidade subterrânea e grandes cavidades.	22	1	2024:1 2150:1 2113:1	scan cavity 64 4
+ELE-023	Sismógrafo	Geofone e registrador de vibração.	Localiza tremores, cavernas instáveis e atividade vulcânica.	=1174			
+ELE-024	Higrômetro atmosférico	Sensor de umidade e temperatura.	Ajusta coleta de água, filtros e previsão de neblina.	22	1	2150:1 2083:1	carry hun=.1
+ELE-025	Analisador de gases	Célula química multicanal.	Identifica oxigênio, dióxido de carbono, metano e contaminantes.	22	1	2150:1 2087:1	carry o2=.1
+ELE-026	Detector de vida microbiana	Cartucho de cultura e biossensor.	Verifica se água, solo e ar podem contaminar uma base.	22	1	2150:1 2481:1	scan life 24 2
+ELE-027	Sensor de pressão diferencial	Diafragma com leitura digital.	Localiza vazamentos e monitora escotilhas e tanques.	22	2	2113:1 2179:1	
+ELE-028	Sensor de fluxo	Rotor ou ultrassom em linha.	Mede consumo de água, combustível e oxigênio por módulo.	22	2	2179:1 2105:1	
+ELE-029	Sensor de proximidade	Emissor e receptor infravermelho.	Aciona portas, evita colisões e protege máquinas automáticas.	22	2	2150:1 134:1	
+ELE-030	Sensor de toque	Membrana resistiva.	Permite interação de ferramentas e painéis de controle.	22	4	541:1 360:1	
+ELE-031	Sensor de força	Ponte extensométrica.	Faz robôs e ferramentas limitarem força em materiais frágeis.	22	2	2113:1 541:1 360:1 2646:1	
+ELE-032	Câmera térmica	Matriz infravermelha.	Encontra vazamentos, animais ocultos e equipamentos superaquecidos.	22	1	390:1 372:1	scan heat 60 3
+ELE-033	Câmera de baixa luminosidade	Sensor amplificado.	Permite explorar cavernas e ruínas sem iluminação intensa.	22	1	390:1 2150:1	carry mine=.06,hush=.1
+ELE-034	Câmera espectral	Sensor com filtros de múltiplas bandas.	Revela minerais, pigmentos biológicos e contaminações invisíveis.	22	1	390:2 372:1	scan crystal 48 3
+ELE-035	Câmera de profundidade	Par estereoscópico e emissor estruturado.	Ajuda robôs a navegar em ruínas, cavernas e áreas submersas.	22	1	2161:1 134:1	
+ELE-036	Módulo GNSS local	Relógio e receptor de balizas.	Triangula posição na superfície quando há satélites ou torres de navegação.	22	1	2157:1 2150:1	scan home 1 1
+ELE-037	Unidade inercial	Acelerômetros e giroscópios.	Mantém orientação de nave e rover quando bússola ou GPS falham.	22	1	2187:1 2150:1	
+ELE-038	Giroscópio de precisão	Rotor de alta rotação.	Estabiliza telescópios, armas de mineração e plataformas de pouso.	22	1	2107:1 371:1 2058:1	
+ELE-039	Relógio atômico compacto	Padrão de frequência calibrado.	Sincroniza sondas distantes e melhora cálculos de navegação.	25	1	405:1 2151:1 2007:2	
+ELE-040	Conversor analógico-digital	Circuito de amostragem.	Transforma sinais de sensores em dados para computadores.	22	2	366:1 319:1	
+ELE-041	Conversor de potência	Semicondutores e indutores.	Adapta tensão entre baterias, ferramentas e equipamentos de base.	22	1	362:1 2069:1	
+ELE-042	Inversor de corrente	Ponte eletrônica de potência.	Alimenta motores AC e equipamentos industriais a partir de baterias DC.	22	1	2190:1 362:1	
+ELE-043	Relé de segurança	Chave eletromecânica monitorada.	Desliga máquinas quando há sobrecorrente, superaquecimento ou tampa aberta.	22	2	362:1 540:1 2063:1	
+ELE-044	Fusível inteligente	Condutor calibrado com telemetria.	Interrompe circuitos e registra a falha para manutenção.	22	4	541:1 134:1	
+ELE-045	Fibra de dados blindada	Fibra óptica com proteção metálica.	Conecta módulos distantes sem ruído de motores e reatores.	22	2	2095:1 540:1	
+ELE-046	Cartão de autenticação	Chip criptográfico pessoal.	Autoriza portas, máquinas e terminais de colônia.	22	2	2153:1 360:1	
+ELE-047	Chave de acesso de campo	Token resistente à água e impacto.	Desbloqueia equipamentos abandonados quando o jogador recupera credenciais.	22	1	2195:1 2075:1	
+ELE-048	Núcleo de IA embarcada	Processador, memória e sensores dedicados.	Executa rotinas de navegação, diagnóstico e manutenção em robôs e naves.	25	1	2152:1 2154:1 2153:1	
+ELE-049	Sensor de integridade de casco	Ponte de sensores piezoelétricos.	Detecta microfissuras em naves, tanques e paredes pressurizadas.	22	1	2024:1 2150:1	
+ELE-050	Módulo de criptografia	Processador seguro e memória isolada.	Protege dados de missão, chaves de comunicação e sistemas de colônia.	22	1	2151:1 2154:1	
+FER-001	Picareta de liga simples	Haste, cabeça de aço e empunhadura.	Extrai rochas comuns; tem desgaste alto em minérios duros.	=505			
+FER-002	Picareta de titânio	Cabeça de liga de titânio.	Minera metais duros com menor peso e maior velocidade.	2	1	385:3 135:2	tool pick 3 8 1100
+FER-003	Picareta de carbeto	Ponta de carbeto de tungstênio.	Rompe veios compactos e reduz perda de minério por fragmentação.	24	1	2068:3 385:1 135:2	tool pick 4 11 1900
+FER-004	Marreta geológica	Cabeça de aço-manganês.	Quebra formações frágeis em blocos grandes para coleta de amostras.	1	1	2055:3 135:2	tool pick 2 4.5 700 yc=.25
+FER-005	Broca manual	Motor compacto e haste intercambiável.	Perfura rocha em pontos estreitos sem instalar uma máquina.	2	1	371:1 2055:2 363:1	tool pick 2 6 600
+FER-006	Broca de impacto	Pistão eletromecânico e ponta reforçada.	Perfura basaltos e gelo duro; consome bateria rapidamente.	22	1	371:2 2136:1 2055:2 367:1	tool pick 3 10 1000
+FER-007	Broca térmica	Aquecedor resistivo e ponta cerâmica.	Derrete gelo e perfura camadas congeladas sem estilhaçar amostras.	22	1	373:1 2067:2 367:1	tool shovel 3 9 900 yi=.5
+FER-008	Broca diamantada	Ponta de diamante industrial.	Faz furos de sondagem profundos e coleta testemunhos cilíndricos.	24	1	2033:1 2068:2 371:1	tool pick 5 13 2600
+FER-009	Perfuratriz portátil	Base dobrável e motor de alto torque.	Abre poços de mineração temporários e coleta amostras em profundidade.	22	1	371:2 2106:1 2068:1 370:1	dev load 4|drill 24 40
+FER-010	Perfuratriz ancorada	Três pés de fixação e motor pesado.	Perfura veios grandes com estabilidade; exige preparação do terreno.	25	1	371:3 2106:2 2068:2 370:2 2111:1	dev load 9|drill 48 30
+FER-011	Laser de corte	Emissor e bateria de alta descarga.	Corta chapas, portas danificadas e rocha fina com precisão.	25	1	390:2 2151:1 367:2 2025:1	tool pick 4 14 1200
+FER-012	Cortador de plasma	Bico ionizador e cartucho de gás.	Desmonta sucata e estruturas metálicas; gera calor e ruído.	22	1	2058:1 2139:1 2146:1 367:1	tool axe 4 11 900 ym=.5
+FER-013	Serra de mineração	Disco abrasivo com proteção.	Extrai placas e cristais frágeis que uma picareta destruiria.	2	1	2068:1 371:1 2052:1	tool axe 3 8 900 yc=.3
+FER-014	Martelo pneumático	Pistão alimentado por gás comprimido.	Remove revestimentos, concreto e minério compacto em alta velocidade.	2	1	2130:2 2055:2	tool pick 3 9 850
+FER-015	Enxadão de regolito	Lâmina larga e cabo reforçado.	Move solo lunar, prepara fundações e limpa trilhas de rover.	1	1	2050:2 135:2	tool shovel 2 4.5 420
+FER-016	Pá dobrável	Lâmina articulada de aço.	Escava valas, trincheiras de cabos e entradas de abrigo.	1	1	540:2 2108:1	tool shovel 2 5 520
+FER-017	Coletor de amostras	Tubo estéril com tampa selada.	Retira solo e gelo sem contaminar a amostra científica.	20	1	134:1 2083:1	carry yb=.15
+FER-018	Pinça de cristal	Mandíbulas revestidas e mola calibrada.	Coleta cristais delicados sem quebrá-los.	1	1	540:1 2078:1	carry yc=.3
+FER-019	Seringa de extração	Corpo de aço e câmara graduada.	Retira fluido biológico, salmoura e combustível de depósitos pequenos.	20	1	134:1 540:1 2118:1	carry yb=.15,yh=.2
+FER-020	Bomba manual de salmoura	Êmbolo e filtro substituível.	Extrai água salgada de fissuras sem energia elétrica.	1	1	2078:1 2125:1 2118:1	scan pump 6 0
+FER-021	Extrator de gás portátil	Bocal, compressor e cilindro.	Coleta atmosfera para análise ou abastecimento de pequenos tanques.	2	1	2130:1 371:1 368:1	scan gas 1 6
+FER-022	Coletor de condensação	Placa fria e recipiente.	Obtém água do ar úmido ou de neblina quando o clima permite.	2	1	2052:2 134:1	scan dew 1 4
+FER-023	Machado de fibra	Lâmina de aço e cabo reforçado.	Corta madeira e biomassa fibrosa sem gastar energia.	1	1	540:3 2081:1	tool axe 2 5.2 620
+FER-024	Serra de campo	Lâmina dentada dobrável.	Desmonta árvores, placas e peças de sucata em segmentos transportáveis.	1	1	540:2 2108:1	tool axe 2 4.8 480 ym=.2
+FER-025	Tesoura botânica	Lâminas finas e estojo estéril.	Coleta sementes, folhas e amostras sem destruir a planta inteira.	1	1	540:2 2082:1	carry yb=.25
+FER-026	Foice de colheita	Lâmina curva com cabo leve.	Colhe culturas em área maior e reduz o tempo de trabalho agrícola.	1	1	540:2 135:1	carry yp=.5
+FER-027	Arpão de pesca	Haste leve, ponta farpada e linha.	Captura peixes grandes em água clara sem consumir munição industrial.	1	1	540:1 2112:1 400:2	melee 9 5.2 .9 260 push=-5
+FER-028	Rede de coleta	Malha reforçada com aro extensível.	Captura insetos e pequenos animais para pesquisa não letal.	1	1	400:5 135:1	scan net 5 0
+FER-029	Lançador de cabo	Cartucho de linha e gancho.	Cria ancoragem temporária em penhascos, cavernas e cascos.	2	1	2130:1 2112:2	scan hook 24 2
+FER-030	Gancho magnético	Ímã eletropermanente e cabo.	Prende-se a superfícies ferromagnéticas e auxilia em gravidade baixa.	22	1	362:2 2111:1	carry mag=5,fall=2
+FER-031	Pé de cabra	Barra de aço temperado.	Abre caixas, escotilhas travadas e painéis sem energia.	1	1	540:3	carry loot=.25,ym=.2
+FER-032	Chave inglesa	Mordentes ajustáveis.	Repara válvulas e tubulações de diferentes medidas.	1	1	540:2	carry wear=.1
+FER-033	Chave de torque	Mecanismo de limite de força.	Aperta conexões de traje e nave sem danificar vedações.	2	1	540:1 2060:1 2113:1	carry wear=.15
+FER-034	Chave multiferramenta	Pontas intercambiáveis.	Executa reparos simples e economiza espaço no inventário.	2	1	540:2 2060:1	carry wear=.2
+FER-035	Soldador portátil	Bateria, bico e vareta consumível.	Repara placas de casco, ferramentas e estruturas no campo.	22	1	2139:1 2140:2 363:1	use mend .8
+FER-036	Impressora de reparo	Bocal de deposição com cartucho de resina.	Reconstrói peças pequenas usando polímero e pó metálico.	22	1	360:2 371:1 2091:1	use mend 1
+FER-037	Seladora de emergência	Cartucho de espuma expansiva.	Fecha fissuras em traje, tanque e abrigo por tempo limitado.	20	2	401:1 2093:1	use guard prs 2 420|o2 15
+FER-038	Alicate de corte	Mandíbulas temperadas.	Corta cabos, malhas, fios e pequenos tubos.	1	1	540:2 2078:1	carry ym=.3
+FER-039	Alicate de crimpagem	Matriz para terminais elétricos.	Faz conexões seguras em cabos de energia e sensores.	1	1	540:2 541:1	carry wear=.08
+FER-040	Multímetro de campo	Pontas isoladas e visor.	Diagnostica circuitos, baterias, fusíveis e motores.	22	1	366:1 134:1	carry bat=.02
+FER-041	Calibrador de pressão	Manômetro com engates.	Testa cilindros e linhas de oxigênio antes da expedição.	2	1	2060:2 2176:1	carry o2=.08
+FER-042	Kit de vedação	Anéis, juntas e ferramenta de instalação.	Substitui vedações de portas, válvulas e mangueiras.	1	2	2078:1 401:1	use guard prs 2 300
+FER-043	Kit de desmontagem	Chaves, extratores e recipientes.	Recupera componentes de máquinas sem destruir peças reutilizáveis.	1	1	540:3 2103:1	carry ym=.5
+FER-044	Carrinho de minério	Estrutura, rodas e freio.	Transporta pilhas pesadas entre mina, rover e refinaria.	2	1	540:3 2107:2	ride land .0 60 .0
+FER-045	Mochila de ferramentas	Compartimentos rígidos modulares.	Aumenta espaço dedicado a ferramentas e reduz penalidade por itens soltos.	1	1	2082:3 2101:2	wear back car=10,wear=.15
+FER-046	Mochila de minério	Sacos internos e filtro de poeira.	Aumenta capacidade de minério sem misturar amostras contaminadas.	1	1	2082:3 2125:1	wear back car=22
+FER-047	Balança portátil	Célula de carga e bateria.	Pesa amostras e cargas para evitar sobrecarga de rover ou traje.	22	1	2142:1 363:1	carry car=3
+FER-048	Tripé de oficina	Três pernas ajustáveis.	Estabiliza soldador, câmera, antena ou ferramenta de perfuração.	1	1	540:3	carry mine=.06
+FER-049	Kit de ancoragem	Grampos, estacas e cabo.	Imobiliza ferramentas e pequenas estruturas em gravidade baixa ou vento forte.	1	2	540:2 2112:1	dev anchor 20
+FER-050	Peneira geológica	Malha graduada em armação dobrável.	Separa cascalho, cristais e partículas de minério durante a prospecção.	1	1	540:1 2125:1	carry yo=.2
+EXP-001	Bússola analógica	Agulha magnetizada em cápsula.	Oferece direção básica quando o campo magnético planetário é estável.	1	1	1181:1 134:1	scan north 1 0
+EXP-002	Bússola inercial	Giroscópio e bateria.	Mantém orientação em cavernas e regiões com anomalias magnéticas.	22	1	2187:1 363:1	scan home 1 1
+EXP-003	Mapa topográfico portátil	Terminal com mapas carregados.	Marca relevo, passagens, perigos e pontos de retorno visitados.	22	1	2153:1 134:1 366:1	scan terrain 120 2
+EXP-004	Cartógrafo de superfície	Scanner e antena de posicionamento.	Produz mapa local progressivo conforme o jogador percorre o terreno.	22	1	2161:1 2160:1 2153:1	scan terrain 300 4
+EXP-005	Baliza de retorno	Transmissor com bateria e identificador.	Marca um ponto recuperável no mapa e guia o jogador de volta.	22	2	2157:1 363:1	dev beacon
+EXP-006	Baliza de emergência	Transmissor de alta potência.	Envia pedido de resgate quando energia ou oxigênio caem abaixo do limite.	22	1	2157:1 2159:1 367:1	dev beacon|aura 12 hp=.1
+EXP-007	Sonda de terreno	Haste com sensores de densidade.	Avalia estabilidade do solo antes de construir ou pousar.	22	1	2180:1 540:1	scan ground 30 2
+EXP-008	Sonda de gelo	Perfuração curta e sensor térmico.	Mede espessura e pureza de depósitos congelados.	22	1	2180:1 373:1	scan ice 40 3
+EXP-009	Sonda atmosférica	Balão ou drone com sensores.	Mede composição, pressão e temperatura em diferentes altitudes.	22	1	2174:1 2173:1 2082:2	scan air 1 3
+EXP-010	Sonda meteorológica descartável	Cápsula com sensores e rádio.	Acompanha uma tempestade e retorna dados mesmo após perder contato.	=1415			
+EXP-011	Drone de reconhecimento	Quadricóptero pressurizado para ambiente local.	Explora cavernas, ruínas e vales sem expor o jogador imediatamente.	22	1	371:4 2184:1 367:1	bot scout 40 10
+EXP-012	Drone de mapeamento	Lidar, câmera e autonomia de rota.	Constrói mapas tridimensionais e marca obstáculos para rover.	22	1	371:4 2162:1 367:1	bot map 60 12
+EXP-013	Drone de amostragem	Braço leve e cápsulas estéreis.	Coleta rochas, água e biomassa a distância.	22	1	371:4 2134:1 367:1 2445:1	bot sample 60 12
+EXP-014	Drone de resgate	Guincho e sinalizador.	Entrega oxigênio, bateria ou kit médico em local perigoso.	22	1	371:4 564:2 1407:2 367:1	bot rescue 30 15
+EXP-015	Sinalizador químico	Bastão de reação controlada.	Marca trilhas e pontos de interesse sem depender de eletricidade.	1	4	2029:1 530:1 401:1	dev light|beacon
+EXP-016	Sinalizador luminoso	LED de alto brilho e bateria.	Marca entradas de cavernas e rotas noturnas com cor configurável.	22	2	2178:1 363:1	dev light|beacon
+EXP-017	Lanterna direcional	LED focalizado e refletor.	Ilumina longas distâncias com menor consumo de energia.	22	1	134:1 363:1 2052:1	carry mine=.04
+EXP-018	Lanterna difusa	Painel LED protegido.	Ilumina acampamentos e ambientes de trabalho sem sombras duras.	22	1	134:2 363:1	dev light
+EXP-019	Holofote portátil	Matriz de LEDs e tripé.	Ilumina frentes de mineração, pouso e reparos noturnos.	22	1	134:3 367:1 2052:2	dev light|aura 14 mine=.1
+EXP-020	Óculos de baixa luz	Amplificador óptico.	Melhora visibilidade noturna sem revelar calor ou radiação.	22	1	390:2 2078:1	wear head mine=.08
+EXP-021	Visor térmico	Tela acoplada à câmera infravermelha.	Mostra assinaturas térmicas de criaturas, motores e vazamentos.	22	1	2181:1 134:1	wear head sense=45
+EXP-022	Visor espectral	Filtros ópticos intercambiáveis.	Destaca minerais, rastros químicos e diferenças entre organismos.	22	1	2183:1 134:1 2026:1	wear head yo=.15
+EXP-023	Lupa geológica	Lente de ampliação e luz.	Identifica textura de minerais antes da coleta.	1	1	390:1 2060:1	carry yo=.1
+EXP-024	Microscópio de campo	Óptica compacta e lâmina selada.	Analisa microrganismos e cristais sem retornar à base.	20	1	390:2 2060:1	scan study 1 2
+EXP-025	Microscópio eletrônico portátil	Emissor de elétrons miniaturizado.	Revela microestrutura de ligas e amostras avançadas.	25	1	390:2 2151:1 362:1 2147:1	scan study 2 5
+EXP-026	Kit de datação	Reagentes e leitor isotópico.	Estima idade de rochas e artefatos, liberando informações de ruínas.	25	1	2167:1 2089:1 2648:1	scan age 1 3
+EXP-027	Gravador de campo	Microfone direcional e armazenamento.	Registra sons de fauna e fenômenos para catalogação.	22	1	2153:1 2189:1	scan study 1 1
+EXP-028	Câmera de trilha	Sensor de movimento e bateria.	Registra padrões de migração e atividade de predadores.	22	2	2182:1 2178:1 363:1	dev alarm 40
+EXP-029	Rastreador de fauna	Leitor de etiquetas e sinais biológicos.	Acompanha animais marcados sem precisar mantê-los à vista.	22	1	2160:1 2150:1	scan life 120 3
+EXP-030	Analisador de pegadas	Câmera de profundidade e base de dados.	Identifica tamanho, direção e idade aproximada de rastros.	22	1	2184:1 2153:1	scan track 90 2
+EXP-031	Coletor de pó atmosférico	Filtro substituível e bomba.	Revela partículas tóxicas e permite estudar tempestades de poeira.	2	1	2125:1 2123:1	scan air 1 2
+EXP-032	Medidor de vento	Anemômetro dobrável.	Ajuda a escolher momento de voo, salto e instalação de antenas.	1	1	540:1 541:1 400:1	scan weather 1 1
+EXP-033	Medidor de maré	Sensor de pressão e nível.	Prevê janelas seguras para mergulho e operações costeiras.	22	1	2176:1 134:1	scan tide 1 1
+EXP-034	Sonar portátil	Emissor acústico e visor.	Mapeia obstáculos submersos, cavernas e grandes animais próximos.	22	1	2024:2 2150:1 134:1	scan sonar 90 4
+EXP-035	Sonar de varredura lateral	Transdutores e rebocador.	Mapeia naufrágios e recursos no fundo oceânico.	22	1	2283:1 2024:2 2151:1	scan wreck 1 6
+EXP-036	Detector de cavidades	Radar e gravímetro integrados.	Aponta espaços ocos para decidir onde escavar.	22	1	2163:1 2171:1	scan cavity 90 6
+EXP-037	Localizador de minério	Magnetômetro e espectrômetro.	Indica direção e estimativa de teor de depósitos próximos.	=571			
+EXP-038	Localizador de água	Radar de solo e sensor dielétrico.	Distingue gelo, salmoura e umidade subterrânea.	22	1	2163:1 2173:1	scan water 60 4
+EXP-039	Localizador de ruínas	Receptor de padrões eletromagnéticos.	Rastreia emissores antigos e portas alimentadas por energia residual.	22	1	2159:1 2170:1	scan ruin 1 5
+EXP-040	Decodificador de sinal	Rádio definido por software.	Transforma transmissões desconhecidas em coordenadas, frequências e dados parciais.	22	1	2151:1 2157:1 2647:1	scan signal 1 5
+EXP-041	Leitor de inscrições	Câmera, luz rasante e IA textual.	Reconhece símbolos em ruínas e libera pistas sem entregar a solução pronta.	22	1	2183:1 2151:1	carry loot=.3
+EXP-042	Scanner de integridade	Ultrassom e termografia.	Avalia se estruturas antigas podem ser abertas sem desabamento.	22	1	2181:1 2024:1	carry loot=.2
+EXP-043	Medidor de radiação cósmica	Detector de partículas de alta energia.	Indica janelas de atividade estelar e rotas de menor exposição.	22	1	2168:1 2189:1	scan dose 1 2
+EXP-044	Astrolábio estelar	Câmera de estrelas e relógio preciso.	Permite navegação manual quando sensores principais da nave falham.	22	1	390:1 2188:1	scan home 1 0
+EXP-045	Telescópio dobrável	Óptica compacta estabilizada.	Observa satélites, tempestades e pontos de interesse antes do pouso.	2	1	390:2 2052:2	scan wonder 1 2
+EXP-046	Telescópio orbital	Módulo telescópico para nave ou estação.	Revela luas, anéis, cinturões e alvos de exploração a longa distância.	24	1	390:3 2187:1 370:1	ship l 4 eye scn=1,sig=1
+EXP-047	Calculadora de órbita	Terminal com efemérides e telemetria.	Planeja janelas de transferência e reduz combustível gasto em manobras.	22	1	2151:1 2188:1	ship s 2 nav call=.15,thr=.05
+EXP-048	Diário de expedição	Terminal resistente com sincronização.	Armazena rotas, descobertas, custos, amostras e objetivos personalizados.	22	1	2153:1 2179:1 134:1	carry xp=.2
+EXP-049	Kit de marcação cartográfica	Pinos digitais e etiquetas físicas.	Permite registrar depósitos, perigos e locais de interesse compartilháveis no multiplayer.	1	6	400:1 401:1 2622:1	dev beacon
+EXP-050	Marcador de amostras	Etiquetas resistentes com código rastreável.	Vincula cada amostra ao local, profundidade e condições de coleta.	1	8	360:1 400:1 2630:1	carry yb=.1
+TRA-001	Traje de trabalho pressurizável	Costurado com tecido técnico, juntas e vedação.	Permite atividade breve em vácuo e atmosferas incompatíveis; traje-base para módulos especializados.	21	1	2082:4 2119:1 2093:2	wear suit prs=2,cold=1,tox=1
+TRA-002	Capacete de pressão	Policarbonato balístico, aro e trava hermética.	Mantém pressão respirável e integra visor, rádio e filtro.	21	1	2077:2 2144:1 2119:1 2025:1	wear head prs=1,tox=1,o2=.15
+TRA-003	Traje lunar térmico	Tecido multicamada, aerogel e juntas flexíveis.	Reduz perda de calor e protege contra poeira abrasiva em luas sem atmosfera.	21	1	2082:3 2080:3 2117:1	wear suit cold=3,prs=2,heat=1
+TRA-004	Traje vulcânico	Cerâmica, material ablativo e refrigeração líquida.	Permite atravessar regiões quentes por tempo limitado; não substitui abrigo térmico.	21	1	2067:3 2097:2 2121:1	wear suit heat=4,tox=1,spd=-.06
+TRA-005	Traje criogênico	Isolamento multicamada e aquecedores redundantes.	Protege em luas geladas e cavernas criogênicas sem penalizar tanto a mobilidade.	21	1	2082:3 2080:4 373:1	wear suit cold=4,prs=1
+TRA-006	Traje oceânico	Neoprene técnico, juntas e circuito respiratório.	Permite mergulho prolongado; profundidade máxima depende do módulo de pressão instalado.	21	1	2078:4 2119:1 564:1	wear suit swim=.35,prs=2,o2=.3,cold=1
+TRA-007	Traje abissal	Liga de titânio, cerâmica e exoesqueleto.	Suporta grande pressão e permite recolher amostras em fossas oceânicas.	24	1	385:5 2067:2 2131:2 2119:1	wear suit prs=5,cold=2,swim=.1,o2=.3,spd=-.12
+TRA-008	Traje tóxico	Camada química selada e filtros substituíveis.	Protege contra gases corrosivos e poeiras reativas; filtros saturados deixam de funcionar.	21	1	2076:4 1403:2 2082:2	wear suit tox=4,prs=1
+TRA-009	Traje radiológico	Camadas densas e circuito de refrigeração.	Reduz dose em áreas contaminadas, com mobilidade menor e autonomia limitada.	21	1	2006:6 2082:3 2121:1	wear suit rad=4,dose=.5,spd=-.12
+TRA-010	Traje de baixa gravidade	Estrutura leve e propulsores de correção.	Melhora estabilidade em saltos e deslocamento de luas pequenas.	21	1	2082:3 2062:2 2810:1	wear suit prs=2,jmp=.35,fall=4
+TRA-011	Traje de alta gravidade	Suporte muscular e amortecimento articular.	Reduz penalidade de movimento e dano por esforço em mundos de gravidade elevada.	21	1	2082:3 2131:2 2114:2	wear suit prs=2,car=14,fall=5,sta=.2
+TRA-012	Traje de escalada	Arnês, reforços e pontos de ancoragem.	Permite escalar superfícies inclinadas com menos gasto de energia.	21	1	2082:3 2112:2 2144:1	wear suit clb=1,sta=.3,cold=1
+TRA-013	Traje de mergulho raso	Tecido impermeável e regulador simples.	Permite coleta costeira e pesca sem consumir oxigênio de cilindro grande.	21	1	2078:3 2119:1	wear suit swim=.25,o2=.2
+TRA-014	Traje de combate leve	Placas de polímero balístico e tecido flexível.	Reduz dano de projéteis leves sem impedir corrida ou escalada.	21	1	2077:2 2082:3 2075:2 2608:1	wear suit arm=.18
+TRA-015	Traje de combate pesado	Placas cerâmicas, estrutura e amortecedores.	Protege contra impactos fortes, mas reduz velocidade e aumenta consumo de energia.	21	1	2066:4 385:2 2075:3 2613:3	wear suit arm=.34,spd=-.1,fall=2
+TRA-016	Traje de exploração furtiva	Tecido fosco, isolamento térmico e abafadores.	Diminui ruído e assinatura térmica ao observar fauna ou contornar ameaças.	21	1	2082:3 2080:1 2610:3	wear suit hush=.6,cold=1
+TRA-017	Traje de biólogo	Bolsos estéreis, luvas finas e filtros biológicos.	Coleta organismos com menor risco de contaminação e desbloqueia amostragens delicadas.	21	1	2082:3 2083:2 2445:1	wear suit yb=.35,tox=2
+TRA-018	Traje de engenheiro	Bolsos modulares, reforço de ombro e luvas isoladas.	Acelera reparos, reduz consumo de materiais em manutenção simples.	21	1	2082:3 2075:2 2144:1	wear suit wear=.35,car=6
+TRA-019	Traje de minerador	Proteção de impacto, filtro de poeira e suporte lombar.	Reduz dano de desabamento leve e fadiga ao carregar minério.	21	1	2082:3 2075:2 2355:1	wear suit mine=.18,car=12,arm=.06
+TRA-020	Traje de piloto	Arnês, suporte de pressão e interface de cabine.	Melhora controle fino em pouso e tolerância a acelerações da nave.	21	1	2082:3 2119:1 366:1	wear suit prs=2,thr=.1,fall=3
+TRA-021	Jaqueta térmica	Tecido isolante e aquecedores de baixa potência.	Diminui perda de calor em ambientes frios sem exigir traje pressurizado.	1	1	2082:2 373:1	wear layer cold=1
+TRA-022	Macacão de manutenção	Tecido resistente a graxa e bolsos de ferramenta.	Reduz tempo de reparo em oficina e evita dano de roupa por químicos comuns.	1	1	2082:3	wear layer wear=.12,tox=1
+TRA-023	Roupa de colônia	Tecido leve com filtros de poeira.	Protege em ambientes internos e permite identificar função ou equipe por cor.	1	1	2082:2	wear layer hun=.05,hp=.02
+TRA-024	Roupa de campo impermeável	Membrana hidrofóbica e costuras seladas.	Permite atravessar chuva ácida fraca e vegetação molhada com proteção limitada.	1	1	2082:2 2076:1	wear layer tox=1
+TRA-025	Manto contra poeira	Camada externa descartável.	Evita que poeira fina entre em juntas e filtros durante tempestades.	1	2	2082:2	wear layer wear=.08,heat=1
+TRA-026	Avental de laboratório	Tecido antiestático e resistente a reagentes.	Reduz contaminação cruzada ao manipular amostras e reagentes.	1	1	2082:2 932:1	wear layer yb=.1,tox=1
+TRA-027	Luvas isolantes	Elastômero dielétrico em camadas.	Permitem manipular quadros elétricos e cabos energizados de baixa tensão.	1	1	2078:2 2641:1	wear hands arm=.03,wear=.05
+TRA-028	Luvas criogênicas	Isolamento e pontas aderentes.	Permitem manipular gelo industrial e recipientes frios sem lesão imediata.	1	1	2078:1 2080:1	wear hands cold=1,yi=.3
+TRA-029	Luvas de soldagem	Couro técnico e proteção térmica.	Reduzem dano por faíscas e calor durante reparo manual.	1	1	2612:2 2081:1	wear hands heat=1,wear=.08
+TRA-030	Luvas de precisão	Pontas táteis e reforço antiestático.	Melhoram coleta de peças pequenas e montagem eletrônica.	1	1	2082:1 2078:1	wear hands yc=.12,yo=.05
+TRA-031	Botas magnéticas	Solas com eletroímãs e bateria.	Permitem caminhar em cascos metálicos e estruturas orbitais.	22	1	2075:2 362:2 363:1	wear feet fall=4,mag=3
+TRA-032	Botas de gravidade	Amortecedores e micropropulsores de sola.	Reduzem saltos involuntários e melhoram pouso em baixa gravidade.	21	1	2075:2 2114:1 2810:1	wear feet fall=8,jmp=.1
+TRA-033	Botas de escalada	Sola com cravos retráteis.	Aumentam aderência em rocha, gelo e paredes de ruínas.	1	1	2075:2 540:2	wear feet clb=1,spd=.03
+TRA-034	Botas aquáticas	Sola de tração e drenagem rápida.	Melhoram natação e saída em margens escorregadias.	1	1	2078:2 400:1	wear feet swim=.15
+TRA-035	Botas de isolamento	Sola cerâmica e camada dielétrica.	Protegem contra pisos superaquecidos e circuitos expostos.	1	1	2066:1 2078:2	wear feet heat=1,fall=2
+TRA-036	Óculos balísticos	Lente laminada e armação vedada.	Protegem os olhos contra fragmentos e poeira sem ocupar o slot de capacete.	1	1	2070:1 2078:1	wear head arm=.05
+TRA-037	Máscara respiratória	Vedação facial e cartucho filtrante.	Permite respirar em poeira ou poluentes leves quando há oxigênio no ambiente.	1	1	2078:1 2355:1	wear head tox=1
+TRA-038	Máscara de solda	Visor de escurecimento automático.	Evita dano visual durante soldagem e corte de plasma.	1	1	2070:1 540:1 2082:1	wear head heat=1,wear=.05
+TRA-039	Capuz de isolamento	Camada térmica e vedação de pescoço.	Reduz perda de calor em tempestades e complementa jaquetas.	1	1	2082:1 2080:1	wear head cold=1
+TRA-040	Cinto de ferramentas	Travas e bolsos de acesso rápido.	Permite equipar duas ferramentas auxiliares sem ocupar espaços principais.	1	1	2612:2 2060:1	wear mod car=4,wear=.06
+TRA-041	Colete de carga	Armação e bolsos reforçados.	Aumenta capacidade de transporte, mas eleva ruído e peso.	1	1	2082:3 2052:1	wear back car=18,hush=-.15
+TRA-042	Armadura de exoesqueleto	Atuadores elétricos e bateria dorsal.	Aumenta força de carga e velocidade de mineração; consome energia durante uso.	24	1	2131:4 385:3 367:2	wear back car=40,mine=.25,bat=-.05
+TRA-043	Armadura de resgate	Placas leves, guincho e alça de içamento.	Permite puxar jogadores e cargas pequenas de áreas perigosas.	21	1	2077:2 2111:1 2112:1	wear back arm=.1,car=10,hp=.05
+TRA-044	Colete de flotação	Câmaras infláveis e acionador.	Evita afogamento em águas calmas e permite transportar equipamento leve.	1	1	2078:2 564:1	wear back swim=.1,o2=.1
+TRA-045	Colete de mergulho	Lastro ajustável e pontos de cilindro.	Controla flutuabilidade e estabiliza coleta subaquática.	1	1	2082:2 2006:2	wear back swim=.2
+TRA-046	Aquecedor corporal	Módulo de tecido com bateria.	Mantém temperatura em frio moderado e pode ser trocado durante a expedição.	22	1	373:1 363:1 2082:1	wear mod cold=1,bat=-.02
+TRA-047	Resfriador corporal	Tubos capilares e dissipador.	Evita superaquecimento em desertos e trajes de trabalho pesados.	22	1	2127:1 2121:1 2082:1	wear mod heat=1,bat=-.02
+TRA-048	Arnês de segurança	Cintas e travas redundantes.	Evita queda de penhascos e permite fixação a linhas de vida.	1	1	2112:2 2113:1 2098:1	wear mod fall=5
+TRA-049	Paraquedas de emergência	Dossel dobrado e acionador automático.	Reduz dano de queda em planetas com atmosfera; inútil no vácuo.	1	1	2082:4 2112:2	wear back glide=1,fall=12
+TRA-050	Módulo de selagem de traje	Anel de vedação e cartucho de reparo.	Substitui juntas danificadas e restaura parte da resistência à pressão.	1	2	2093:1 2117:1 2092:1	use guard prs 3 600
+VES-001	Tanque de oxigênio pequeno	Cilindro leve de liga e válvula.	Amplia autonomia respiratória em exploração curta; recarregável em compressor.	=1413			
+VES-002	Tanque de oxigênio médio	Cilindro de capacidade intermediária.	Equilibra duração e peso para expedições comuns.	21	1	368:2 2052:2	wear mod o2=.25
+VES-003	Tanque de oxigênio pesado	Cilindro reforçado de grande volume.	Permite mergulho e exploração longa, mas reduz velocidade e espaço de carga.	21	1	368:3 540:3	wear mod o2=.42,spd=-.05,car=-6
+VES-004	Reciclador de oxigênio	Filtro químico e cartucho regenerável.	Recupera parte do oxigênio expirado; prolonga autonomia sem criar oxigênio do nada.	21	1	2087:1 2083:1 2123:1	wear mod o2=.3,bat=-.02
+VES-005	Regulador de pressão	Válvulas e sensores no peito do traje.	Ajusta fluxo respiratório conforme altitude, pressão e esforço.	21	1	2119:2 2176:1	wear mod o2=.12,prs=1
+VES-006	Filtro de poeira fina	Membrana substituível.	Impede partículas abrasivas de danificar pulmões e ventiladores.	1	2	2083:1 2082:1	use guard tox 1 420
+VES-007	Filtro de gases ácidos	Carvão ativado tratado.	Neutraliza gases corrosivos por tempo limitado; saturação precisa ser monitorada.	=1403			
+VES-008	Filtro de esporos	Membrana biocida.	Reduz risco de infecção por esporos suspensos.	1	2	2083:1 2027:1	use guard tox 2 240|buff hp=.05 240
+VES-009	Filtro de amônia	Cartucho reativo específico.	Permite atravessar atmosferas com amônia em concentração controlada.	1	2	2083:1 2028:1	use guard tox 3 240
+VES-010	Filtro de metano	Cartucho catalítico.	Reduz exposição a misturas gasosas perigosas em minas e instalações.	1	2	2083:1 2087:1	use guard tox 3 240
+VES-011	Módulo de aquecimento de luvas	Resistências e sensor térmico.	Evita perda de destreza em frio extremo.	22	1	373:1 2082:1	wear mod cold=1,mine=.04
+VES-012	Módulo de refrigeração de traje	Bomba e radiador dorsal.	Dissipa calor corporal em atmosferas quentes ou durante mineração intensa.	22	1	2121:1 2126:1	wear mod heat=2,bat=-.03
+VES-013	Regulador de flutuabilidade	Bexiga e válvula eletrônica.	Permite ajustar profundidade de mergulho sem gastar energia nadando verticalmente.	21	1	2078:2 2120:1	wear mod swim=.15,o2=.08
+VES-014	Propulsor de mochila	Microturbinas e tanque de propelente.	Executa impulsos curtos em baixa gravidade; combustível limita uso.	22	1	2810:1 2124:1 367:1	wear mod jmp=.3,fall=4,bat=-.02
+VES-015	Mochila de manobra	Bicos direcionais e controle inercial.	Permite deslocamento preciso em vácuo junto a naves e estações.	22	1	2810:2 2186:1	wear back jmp=.5,fall=8,bat=-.03
+VES-016	Módulo de salto assistido	Atuadores nas pernas.	Aumenta alcance de salto em gravidade baixa e permite cruzar fendas.	22	1	2131:2 363:1	wear mod jmp=.3
+VES-017	Módulo de corrida	Atuadores e bateria nas pernas.	Aumenta velocidade por intervalos, com aquecimento e consumo de energia.	22	1	2131:2 367:1	wear mod spd=.16,bat=-.04
+VES-018	Módulo de escalada	Garras retráteis e motor de tração.	Permite subir superfícies marcadas como escaláveis.	22	1	2131:1 2113:2 540:1	wear mod clb=1,sta=.15
+VES-019	Módulo de natação	Micropropulsores e nadadeiras rígidas.	Aumenta velocidade subaquática e reduz gasto de fôlego.	22	1	371:2 2078:1	wear mod swim=.35
+VES-020	Módulo de visão noturna	Amplificador de luz e visor.	Melhora contraste em baixa luminosidade sem iluminar a posição do jogador.	22	1	2182:1 134:1	wear mod mine=.06,hush=.1
+VES-021	Módulo de visão térmica	Sensor infravermelho e HUD.	Destaca animais de sangue quente, motores e vazamentos térmicos.	22	1	2181:1	wear mod sense=35
+VES-022	Módulo de visão mineral	Filtro espectral acoplado ao capacete.	Realça veios próximos, mas não atravessa rocha maciça sem scanner adequado.	22	1	2183:1 390:1	wear mod yo=.12
+VES-023	Módulo de visão subaquática	Correção óptica e polarizador.	Reduz distorção e turbidez em mergulhos.	22	1	390:1 2070:1	wear mod swim=.08,yh=.3
+VES-024	Módulo de HUD cartográfico	Tela de pulso e bússola digital.	Exibe mapa, rumo, balizas e distância de retorno.	22	1	2153:1 2185:1 134:1	wear mod spd=.03,xp=.1
+VES-025	Módulo de HUD de combate	Estimador de alcance e estado de arma.	Mostra munição, recarga e alvos marcados sem automatizar mira.	22	1	2161:1 2151:1	wear mod dmg=.12
+VES-026	Módulo de HUD ambiental	Integra sensores de pressão, gás e temperatura.	Exibe riscos e autonomia restante em uma única interface.	22	1	2174:1 2176:1	wear mod o2=.06,dose=.1,tox=1
+VES-027	Comunicador de pulso	Rádio de curto alcance e microfone.	Mantém contato com equipe e robôs próximos.	22	1	2157:1 363:1	wear mod xp=.06
+VES-028	Tradutor de protocolos	Biblioteca de símbolos e padrões técnicos.	Interpreta interfaces humanas antigas e equipamentos de colônias.	22	1	2151:1 2153:1	wear mod loot=.3
+VES-029	Gravador de voz	Microfone e memória local.	Registra notas de expedição que podem ser convertidas em marcadores.	22	1	2153:1 2189:1	wear mod xp=.1
+VES-030	Terminal de pulso	Tela robusta e processador básico.	Acessa inventário técnico, mapas locais, receitas e diagnóstico de equipamento.	22	1	2151:1 134:1 363:1	wear mod xp=.08,wear=.05
+VES-031	Chave biométrica	Sensor de impressão e pulso.	Abre compartimentos pessoais e registra posse de ferramentas em multiplayer.	22	1	2199:1 2179:1	wear mod loot=.2
+VES-032	Módulo de carga inteligente	Armação motorizada dorsal.	Reduz penalidade de peso e distribui carga, consumindo bateria em movimento.	22	1	2131:2 2180:1 367:1	wear mod car=24,bat=-.03
+VES-033	Módulo de reciclagem de água	Membrana e condensador compacto.	Recupera pequena fração de água de suor e vapor dentro do traje.	20	1	2083:2 2123:1	wear mod hun=.2,o2=.05
+VES-034	Módulo de primeiros socorros	Estojo automático com dose limitada.	Aplica bandagem e analgésico básico quando há ferimento leve.	22	1	1407:2 2456:1 2150:1	wear mod hp=.12
+VES-035	Módulo de estabilização médica	Injetor e monitor de sinais vitais.	Impede piora imediata de ferimentos graves até chegar a uma estação médica.	22	1	2471:1 2466:1 2150:1	wear mod hp=.2,arm=.05
+VES-036	Módulo de aterrissagem	Amortecedores nos joelhos e botas.	Reduz dano de aterrissagem em gravidade normal e alta.	22	1	2114:2 2075:1	wear mod fall=9
+VES-037	Módulo de silêncio	Amortecedores de passos e tecido acústico.	Diminui ruído de movimento ao se aproximar de fauna sensível.	1	1	2075:2 2610:2	wear mod hush=.4
+VES-038	Módulo de camuflagem térmica	Camada de mudança de emissividade.	Reduz detecção por sensores térmicos por curta duração, gerando calor no módulo.	22	1	2609:2 2127:1 2082:1	wear mod hush=.35,heat=-1
+VES-039	Módulo de proteção elétrica	Diodos e camada isolante.	Reduz dano de arcos e descargas em instalações energizadas.	22	1	2078:2 319:2	wear mod arm=.06,tox=1
+VES-040	Módulo de proteção química	Camada sacrificial e indicador de saturação.	Absorve contato químico limitado antes de exigir troca.	20	1	2076:2 2082:1	wear mod tox=2
+VES-041	Módulo antirradiação	Camada de absorção e dosímetro.	Reduz dose em incursões curtas; não torna seguro permanecer em zona extrema.	=1404			
+VES-042	Módulo de ancoragem corporal	Cinto motorizado e cabo curto.	Prende o jogador a linhas de segurança em casco e estação.	2	1	371:1 2111:1	wear mod fall=6,clb=1
+VES-043	Módulo de recuperação de energia	Conversor de movimento.	Recupera pequena energia ao caminhar, sem substituir baterias ou geradores.	22	1	2024:2 362:1	wear mod bat=.04
+VES-044	Módulo de ferramenta magnética	Eletroímã no antebraço.	Atrai parafusos, amostras metálicas e peças pequenas próximas.	22	1	362:2 2150:1	wear mod mag=6
+VES-045	Módulo de braço auxiliar	Microatuador e suporte de ferramenta.	Segura uma lanterna ou scanner leve enquanto as mãos usam outra ferramenta.	22	1	2133:1 2180:1	wear mod mine=.1,wear=.1
+VES-046	Módulo de interface de drone	Antena e controle vestível.	Controla drones de reconhecimento sem abrir terminal de base.	22	1	2157:1 2197:1	wear mod bots=.4
+VES-047	Módulo de telemetria	Transmissor e sensores corporais.	Compartilha posição, saúde e autonomia com a equipe mediante autorização.	22	1	2157:1 2471:1	wear mod hp=.06,xp=.05
+VES-048	Módulo de resistência à pressão	Reforços articulados e compensadores.	Amplia profundidade segura do traje oceânico.	24	1	385:2 2114:2	wear mod prs=2
+VES-049	Módulo de reparo autônomo	Nanofibras e cartucho de resina.	Restaura lentamente pequenas rupturas de traje; consome material e não recupera peças quebradas.	20	1	2074:1 2091:2	wear mod prs=1,hp=.05,arm=.04
+VES-050	Módulo de conforto ergonômico	Suporte lombar e distribuição de peso.	Reduz penalidade de longas expedições e fadiga ao carregar carga.	1	1	2082:2 2075:1	wear mod car=10,hun=.1
+CON-001	Ração compacta	Farinha, proteína vegetal e gordura estabilizada.	Recupera fome moderada; leve e adequada para viagens longas.	1	2	2605:1 550:1	use food 35
+CON-002	Ração de alta energia	Proteína concentrada e carboidrato de absorção lenta.	Recupera fome e energia, mas aumenta sede.	=1410			
+CON-003	Ração de emergência	Mistura desidratada de longa validade.	Evita morrer de fome; baixa recuperação e sabor ruim.	1	3	2605:1	use food 18
+CON-004	Barra proteica	Proteína de inseto ou leguminosa.	Fornece energia rápida e reduz perda de resistência após esforço.	1	2	2606:1 550:1	use food 20|sta 40
+CON-005	Pasta nutritiva	Biomassa tratada e sais minerais.	Refeição de baixo custo para colônias e missões de mineração.	1	2	2601:1 2640:1 2616:1	use food 28
+CON-006	Sopa de raízes	Raízes comestíveis e água tratada.	Recupera fome e hidratação em clima frio.	1	1	2605:1 563:1	use food 40|buff cold=1 180
+CON-007	Ensopado de fungos	Cogumelos comestíveis e caldo.	Refeição de base subterrânea; exige identificação correta dos fungos.	1	1	551:2 563:1	use food 42|hp 8
+CON-008	Carne desidratada	Carne curada e seca.	Fonte leve de proteína para expedições sem refrigeração.	1	2	557:2 2028:1	use food 45
+CON-009	Peixe defumado	Peixe tratado e fumaça controlada.	Alimento durável obtido pela pesca; reduz desperdício de captura.	1	2	974:2 530:1	use food 42
+CON-010	Peixe enlatado	Peixe cozido, óleo e recipiente selado.	Ração estável para naves e estações sem cozinha.	20	2	974:2 540:1 2645:1	use food 55
+CON-011	Fruta preservada	Fruta desidratada ou em calda.	Fornece vitaminas e reduz risco de deficiência nutricional.	1	2	550:2 2028:1	use food 22|buff hp=.05 120
+CON-012	Gel nutritivo	Carboidratos, eletrólitos e vitaminas.	Recupera energia durante atividades intensas sem interromper movimento.	20	2	931:1 563:1 2028:1	use food 15|sta 60|buff sta=.3 120
+CON-013	Biscoito de algas	Alga seca, farinha e sal.	Alimento barato para planetas oceânicos e estações costeiras.	1	3	2628:1 2028:1 2605:1	use food 30
+CON-014	Pão de colônia	Farinha de cultura local e fermento.	Refeição comum; usa produção agrícola da base.	1	2	2605:2 563:1	use food 45
+CON-015	Queijo cultivado	Leite ou proteína fermentada.	Alimento rico em gordura, produzido em colônias com cadeia biológica.	20	2	556:3 2028:1	use food 50
+CON-016	Iogurte probiótico	Cultura microbiana e substrato lácteo.	Ajuda a recuperar microbiota após antibióticos e refeições de emergência.	20	2	556:1 2627:1	use food 20|hp 12|clean
+CON-017	Chá estimulante	Folhas secas e água.	Reduz sonolência por curto período; uso excessivo prejudica descanso.	1	2	400:2 563:1	use buff spd=.06,sta=.2 180
+CON-018	Café sintético	Cafeína produzida em biorreator.	Aumenta alerta temporariamente, seguido de queda de energia.	20	2	2605:1 563:1	use rush 90 40
+CON-019	Bebida eletrolítica	Água tratada, sais e açúcar.	Recupera hidratação após calor e esforço físico.	=1409			
+CON-020	Água potável	Gelo derretido, filtrado e esterilizado.	Mantém hidratação; item essencial em qualquer expedição.	=563			
+CON-021	Água mineralizada	Água com sais balanceados.	Repõe eletrólitos em climas extremos e mergulhos prolongados.	20	2	563:1 317:1	use sta 50|buff heat=1,sta=.2 180
+CON-022	Água reciclada	Condensado purificado de circuito fechado.	Sustenta naves e bases; qualidade depende da manutenção dos filtros.	20	2	563:1 2083:1	use sta 30|food 3
+CON-023	Oxigênio comprimido	Gás coletado e purificado.	Recarrega tanques e sistemas de emergência.	=564			
+CON-024	Cartucho de absorção de CO2	Composto químico absorvente.	Reativa purificadores de cabine e máscaras de emergência.	20	2	2089:1 530:1	use o2 45
+CON-025	Cartucho de aquecimento químico	Reagentes encapsulados.	Aquece comida e água sem fogo ou eletricidade.	1	2	317:1 530:1	use guard cold 1 240|food 4
+CON-026	Cartucho de resfriamento	Sal de mudança de fase.	Resfria amostras, bebidas e medicamentos em campo.	=1402			
+CON-027	Pílula de eletrólitos	Sais comprimidos.	Corrige desidratação leve quando água disponível é pouca.	20	4	2028:1 323:1	use sta 45
+CON-028	Pasta de higiene	Sabão biodegradável e abrasivo suave.	Limpa mãos e ferramentas, reduzindo contaminação de amostras.	20	2	932:1 316:1	use clean|buff yb=.2 240
+CON-029	Toalha absorvente	Microfibra de secagem rápida.	Remove água e reduz perda térmica após sair de ambiente submerso.	1	2	2082:1	use guard cold 1 90|sta 10
+CON-030	Filtro portátil de água	Membrana e carvão ativado.	Transforma água bruta em água filtrada, mas exige esterilização em seguida.	20	2	2083:1 530:1	use buff hun=.5 300
+CON-031	Tablete esterilizante	Composto purificador dosado.	Neutraliza microrganismos em água coletada em campo.	20	4	322:1	use clean|hp 4
+CON-032	Pasta de reparo de equipamento	Resina, fibras e catalisador.	Conserta provisoriamente mangueiras, lonas e carcaças não pressurizadas.	=1414			
+CON-033	Fita vedante	Fita polimérica expansiva.	Estanca pequenos vazamentos de água e ar até reparo definitivo.	=1400			
+CON-034	Bateria descartável	Célula primária selada.	Fornece energia imediata a lanterna, rádio e detector durante expedições.	=1411			
+CON-035	Bateria recarregável portátil	Células de íons e circuito de proteção.	Recarrega ferramentas e módulos vestíveis em campo.	=1412			
+CON-036	Sinalizador de fumaça	Composto pirotécnico controlado.	Marca posição e direção em tempestades ou resgates.	1	2	2031:1 530:1 400:1	throw 0 28 6 blind=6,mark=1
+CON-037	Sinalizador de luz	LED e capacitor descartável.	Emite pulso visível para reencontro de equipe.	1	2	134:1 363:1 2088:1	throw 0 30 4 mark=1
+CON-038	Bastão térmico	Reação química exotérmica.	Aquece abrigo pequeno ou corpo ferido em emergência.	=1401			
+CON-039	Cobertor térmico	Filme refletivo multicamada.	Reduz perda de calor durante descanso ou resgate.	1	1	2080:1 2052:1	use guard cold 2 420
+CON-040	Barraca de emergência	Tecido selado e hastes dobráveis.	Cria abrigo temporário contra vento, chuva e poeira.	1	1	2082:4 2112:1	dev aura 5 cold=2,heat=1,tox=1,hp=.1
+CON-041	Filtro de ar de reserva	Cartucho selado.	Substitui filtro saturado em abrigo, rover ou módulo habitável.	20	2	2083:1 530:1	use guard tox 2 420|o2 10
+CON-042	Kit de fogo químico	Acendedor e combustível sólido.	Permite cozinhar em locais sem energia, respeitando risco de atmosfera inflamável.	1	2	530:1 401:1 2029:1	use guard cold 2 150|food 6
+CON-043	Isqueiro de arco	Bateria e eletrodos.	Acende fogareiro e sinalizadores sem chama aberta.	22	1	2190:1 363:1	carry cold=1
+CON-044	Fogareiro portátil	Queimador catalítico e cartucho.	Cozinha alimentos e ferve água durante expedições.	2	1	541:2 2087:1	dev aura 5 cold=1,hun=.3
+CON-045	Recipiente térmico	Vaso de parede dupla.	Mantém água e comida em temperatura adequada durante longas caminhadas.	1	1	540:1 2080:1	carry hun=.12
+CON-046	Estojo de amostras estéril	Tubos e lacres individuais.	Transporta material científico sem misturar amostras.	20	2	134:2 2093:1	carry yb=.12
+CON-047	Saco de descarte biológico	Polímero de contenção.	Armazena resíduos contaminados para descarte na base.	20	3	2075:1	use clean
+CON-048	Kit de limpeza de filtro	Escova, solvente seguro e soprador.	Recupera filtros laváveis e reduz custo de manutenção.	1	2	400:1 2089:1	use mend .2|buff tox=1 180
+CON-049	Marcador químico de trilha	Pigmento biodegradável encapsulado.	Marca rotas em cavernas e florestas sem depender de balizas eletrônicas.	1	6	2621:1 401:1 2630:1	dev light|beacon
+CON-050	Ração para fauna doméstica	Proteína, fibras e minerais balanceados para espécie catalogada.	Mantém animais de trabalho e montarias saudáveis; dieta errada reduz rendimento.	1	3	2601:1 557:1 324:1	use feed
+MED-001	Bandagem simples	Tecido estéril e adesivo.	Interrompe sangramento leve e reduz perda de saúde ao longo do tempo.	=1407			
+MED-002	Bandagem hemostática	Fibras com agente coagulante.	Estanca sangramento moderado mais rápido que bandagem comum.	1	2	2082:1 2607:1	use hp 28
+MED-003	Curativo selante	Filme flexível e cola médica.	Fecha cortes em ambientes úmidos e reduz risco de infecção.	20	2	2640:1 2083:1	use hp 24|clean
+MED-004	Kit de sutura	Agulha, fio e pinça estéreis.	Trata ferimentos profundos em estação médica ou com habilidade médica.	20	1	540:1 2082:1 2458:1	use hp 45
+MED-005	Tala dobrável	Hastes leves e cintas.	Imobiliza fratura e reduz penalidade de movimento.	1	1	2052:1 2082:1	use buff spd=.08,fall=4 240|hp 6
+MED-006	Gesso polimérico	Resina de cura rápida.	Mantém osso imobilizado até tratamento adequado.	20	1	2091:1 2082:1	use buff hp=.12,fall=3 300
+MED-007	Analgésico básico	Comprimido de dose controlada.	Reduz penalidade de dor por tempo limitado, sem curar a lesão.	20	3	563:1 321:1	use buff sta=.3,arm=.06 180
+MED-008	Anti-inflamatório	Composto farmacêutico.	Reduz inchaço e recupera mobilidade gradualmente.	20	2	2456:1 401:1	use buff hp=.15 180
+MED-009	Antisséptico	Solução desinfetante.	Limpa feridas e evita infecção ao aplicar curativo.	20	3	2644:1 563:1	use clean|hp 6
+MED-010	Antibiótico de amplo espectro	Fármaco sintetizado em laboratório.	Trata infecções bacterianas identificadas; uso indiscriminado causa efeitos negativos.	20	2	2623:1 563:1 321:1	use clean|buff hp=.2 180|sta -20
+MED-011	Antiviral	Composto específico de cultura.	Combate viroses catalogadas após diagnóstico.	20	2	2631:1 563:1 321:1	use clean|buff hp=.15 240
+MED-012	Antifúngico	Fármaco de laboratório.	Trata infecções por fungos e esporos em organismos compatíveis.	20	2	2624:1 321:1 2657:1	use clean|guard tox 2 300
+MED-013	Antitoxina	Soro produzido contra toxina conhecida.	Neutraliza venenos identificados; não funciona contra toxinas desconhecidas.	20	2	2619:1 563:1	use clean|guard tox 3 240
+MED-014	Quelante de metais	Molécula farmacológica ligante.	Reduz absorção de certos metais tóxicos após exposição.	20	2	324:1 320:1 563:1	use clean|dose 60
+MED-015	Dose antirradiacão	Fármaco protetor de uso controlado.	Reduz efeitos biológicos de exposição recente; não substitui blindagem.	=1406			
+MED-016	Soro de reidratação	Água estéril, sais e glicose.	Trata desidratação e restaura equilíbrio eletrolítico.	20	2	563:1 2028:1 931:1	use sta 80|food 8
+MED-017	Injetor de emergência	Caneta autoinjetora de dose única.	Aplica estabilizador em aliado incapacitado sem abrir menu médico.	20	1	2457:1 1408:1	use hp 55|sta 40
+MED-018	Estimulante de emergência	Composto de ação rápida.	Permite levantar após exaustão, mas causa queda posterior de energia.	=1408			
+MED-019	Sedativo	Fármaco de efeito temporário.	Contém animal agressivo em captura científica e auxilia procedimentos médicos.	20	3	2619:1 563:1	throw 0 20 2 sleep=40
+MED-020	Anestésico local	Gel ou injetável de curta duração.	Permite procedimentos médicos e extração de projéteis sem interrupção por dor.	20	2	2619:1 2456:1	use buff arm=.12 120
+MED-021	Kit cirúrgico portátil	Instrumentos esterilizados e campo dobrável.	Executa procedimentos complexos em enfermaria móvel, não no inventário comum.	20	1	2453:2 2064:1 2458:2 2037:1	use hp 90|clean
+MED-022	Monitor cardíaco	Sensor de pulso e eletrodos.	Detecta estado crítico e permite diagnóstico em resgate.	22	1	2179:1 2150:1	carry hp=.05
+MED-023	Scanner clínico	Imagem térmica, ultrassom e biossensores.	Identifica fraturas, hemorragias e contaminações para escolher tratamento.	22	1	2181:1 2150:1 2024:1	carry hp=.1
+MED-024	Câmara de recuperação	Leito, monitor e controle ambiental.	Acelera recuperação de ferimentos quando há energia, água e suprimentos.	25	1	2471:1 2472:1 370:1 367:1 2122:1	dev load 3|aura 5 hp=2.5
+MED-025	Regenerador de tecido	Bioprinter e matriz celular.	Produz enxertos para feridas graves usando biomaterial compatível.	25	1	2639:1 2482:1 2151:1	dev load 4|aura 4 hp=3.5
+MED-026	Bioimpressora de pele	Cartucho celular e gel de suporte.	Fabrica enxertos para queimaduras e danos por abrasão.	25	1	2481:2 2482:1 371:1	dev load 3|make 2481:1,2482:1>2452:4 40
+MED-027	Banco de sangue sintético	Plasma e células artificiais.	Abastece enfermarias sem depender de doadores vivos.	20	2	2618:2 563:1	dev load 1|make 2618:1,563:1>2477:2 60
+MED-028	Bolsa de plasma	Fluido estéril compatível.	Estabiliza perda de volume sanguíneo em tratamento médico.	20	2	563:1 2618:1 2616:1	use hp 50
+MED-029	Kit de descontaminação	Banho químico, escova e filtro.	Remove poeira tóxica e esporos antes de entrar na base.	20	1	2458:1 2083:1 563:1	use clean|dose 40|hp 4
+MED-030	Ducha de descontaminação	Módulo de água e coleta de resíduos.	Limpa trajes e jogadores após exposição biológica ou química.	2	1	2123:1 2052:2 2083:1	dev aura 4 dose=.5,clean=1
+MED-031	Cápsula de quarentena	Câmara selada com monitoramento.	Isola organismos e jogadores com contaminação suspeita.	22	1	2070:3 2083:2 370:1	dev load 2|aura 4 tox=3,hp=.4
+MED-032	Cartucho de cultura celular	Células armazenadas em meio nutritivo.	Alimenta bioimpressoras e pesquisa de tecidos.	20	2	2640:1 563:1	
+MED-033	Matriz de crescimento	Suporte poroso estéril.	Permite cultivar tecido e raízes para biotecnologia.	20	2	2640:1 2083:1	
+MED-034	Enzima industrial	Proteína produzida em biorreator.	Acelera decomposição de biomassa, tratamento de resíduos e síntese de compostos.	20	3	2637:1 2624:1	
+MED-035	Soro de adaptação térmica	Fármaco experimental.	Reduz temporariamente penalidade por frio ou calor moderado, com efeitos colaterais.	=1405			
+MED-036	Probiótico de expedição	Cultura microbiana encapsulada.	Recupera microbiota após dieta de emergência ou antibióticos.	20	2	2627:1 556:1	use clean|buff hun=.2 300
+MED-037	Vacina de esporos	Antígeno preparado de espécie catalogada.	Protege contra uma família específica de esporos; exige pesquisa prévia.	20	1	2624:1 2483:1	use guard tox 3 600
+MED-038	Vacina de toxina	Toxina inativada e adjuvante.	Reduz efeitos de veneno de fauna conhecida.	20	1	2619:1 2483:1	use guard tox 2 600|buff arm=.06 600
+MED-039	Antídoto de veneno	Soro a partir de amostra identificada.	Neutraliza veneno de espécie catalogada; exige coleta segura para desbloquear receita.	20	2	2619:1 2617:1 2638:1	use clean|hp 30
+MED-040	Detector de contaminação	Tiras reativas e leitor óptico.	Testa água, comida e superfícies antes de consumo ou retorno à base.	22	1	2174:1 2082:1	carry tox=1
+MED-041	Cartucho de diagnóstico	Reagentes descartáveis.	Executa teste rápido de sangue, água ou amostras biológicas.	20	3	134:1 2089:1	scan study 1 0
+MED-042	Cápsula de criopreservação	Recipiente selado e refrigerador.	Preserva células, sementes e pequenos organismos durante transporte interestelar.	22	1	2080:1 405:1 368:1	carry yb=.15,ys=.2
+MED-043	Banco genético	Armazenamento criogênico de amostras.	Guarda sequências e culturas catalogadas para reprodução e pesquisa.	25	1	2491:3 2153:1 370:1	dev load 2|aura 20 yb=.2
+MED-044	Kit de clonagem vegetal	Gel, nutrientes e cartuchos de tecido.	Replica plantas já catalogadas para cultivo em colônias.	20	1	2482:1 2678:1	use give 700:2
+MED-045	Kit de recuperação de fauna	Sedativo, maca e marcador.	Resgata animais feridos e registra tratamento no catálogo ecológico.	1	1	2468:1 2082:2	use feed
+MED-046	Maca dobrável	Estrutura leve e cintas.	Transporta jogador ou animal incapacitado sem arrastá-lo pelo terreno.	1	1	2052:2 2082:2	carry car=6
+MED-047	Desfibrilador portátil	Capacitor, eletrodos e diagnóstico.	Reanima aliado em estado crítico quando usado dentro da janela de resgate.	22	1	2190:2 367:1	use hp 60|sta 60
+MED-048	Inalador broncodilatador	Aerossol de dose medida.	Trata dificuldade respiratória por irritantes leves após sair da área contaminada.	20	2	563:1 317:1	use o2 20|sta 30
+MED-049	Filtro de hemodiálise	Membrana médica e cartucho.	Remove contaminantes do sangue em enfermaria avançada.	20	2	2083:2 2087:1 2122:1	use dose 220|clean
+MED-050	Kit de prótese modular	Peças impressas e atuadores.	Substitui membro severamente danificado por prótese funcional após tratamento.	22	1	2064:2 371:2 2615:1	wear mod mine=.12,arm=.05,car=6
+ARM-001	Faca de sobrevivência	Lâmina de aço e cabo isolante.	Serve para defesa curta, corte de cordas e processamento de caça.	1	1	540:2 400:1 2037:1	melee 7 3.2 .45 420
+ARM-002	Facão de campo	Lâmina longa reforçada.	Corta vegetação densa e funciona como arma de alcance curto.	1	1	540:3 135:1	melee 9 3.8 .6 460
+ARM-003	Lança modular	Haste e ponta intercambiável.	Mantém predadores à distância e permite usar pontas tranquilizantes ou de coleta.	2	1	540:2 385:1 135:2	melee 12 5 .75 700 push=5
+ARM-004	Arco composto	Lâminas flexíveis e corda técnica.	Arma silenciosa para caça; aceita flechas de sinalização e sedativas.	2	1	388:2 2614:1	gun 14 40 .9 0 ammo=2103:1,hush=1
+ARM-005	Besta compacta	Arco mecânico com trilho.	Dispara virotes com maior precisão, porém recarga mais lenta.	2	1	540:3 2614:1 2113:1	gun 22 48 1.7 0 ammo=2103:1,hush=1
+ARM-006	Pistola cinética	Câmara e mecanismo semiautomático.	Arma de defesa inicial; utiliza munição recuperável em oficinas.	22	1	540:4 2113:2 2060:1	gun 9 45 .3 0 ammo=2100:1
+ARM-007	Revólver de campo	Tambor mecânico e cano robusto.	Funciona com manutenção simples e é confiável em ambientes poeirentos.	2	1	540:5 2113:1	gun 15 40 .7 0 ammo=2100:1
+ARM-008	Rifle de ferrolho	Ação manual e cano de precisão.	Dispara a longa distância e economiza munição em caça ou defesa.	22	1	2055:4 2113:1 390:1	gun 30 110 1.5 0 ammo=2100:1
+ARM-009	Carabina automática	Mecanismo compacto de disparo contínuo.	Adequada para ameaças rápidas em espaços abertos, com alto consumo de munição.	22	1	2055:4 2113:3 385:1	gun 7 55 .12 0 ammo=2100:1
+ARM-010	Rifle de precisão	Cano longo e mira estabilizada.	Permite neutralizar ameaças distantes ou sensores de ruínas sem aproximação.	25	1	385:4 390:2 2187:1	gun 55 180 2.2 0 ammo=2100:2
+ARM-011	Escopeta de pressão	Câmara de ar comprimido e cartuchos.	Empurra criaturas sem necessariamente matá-las; útil para afastar fauna territorial.	2	1	2130:1 540:3	gun 3 14 .9 0 ammo=2102:2,push=14,area=3
+ARM-012	Lançador de dardos	Mecanismo pneumático de baixa letalidade.	Aplica sedativos, rastreadores e marcadores em animais.	2	1	2130:1 540:2 2060:1	gun 1 35 1 0 ammo=2468:1,sleep=40
+ARM-013	Pistola de choque	Capacitor e eletrodos.	Atordoa inimigos próximos e desativa robôs com blindagem elétrica fraca.	22	1	2190:1 362:2	gun 4 8 .8 2 stun=2.5,mach=2
+ARM-014	Bastão elétrico	Haste isolada e gerador de pulso.	Arma não letal para contenção em bases e captura de fauna.	22	1	362:2 2078:1 363:1	melee 5 3.4 .8 420 stun=2
+ARM-015	Lança-chamas industrial	Tanque, bomba e bico protegido.	Remove vegetação agressiva e ameaça curta; perigoso perto de gases inflamáveis.	2	1	2121:1 540:3 368:1	gun 6 9 .14 .0 ammo=2645:1,area=2
+ARM-016	Projetor criogênico	Tanque de fluido frio e bico.	Reduz velocidade de criaturas e pode congelar água superficial.	2	1	2121:1 368:2 405:1	gun 5 12 .25 0 ammo=405:1,stun=1,freeze=1
+ARM-017	Arma de pulso eletromagnético	Capacitor e bobina direcional.	Desativa drones e máquinas por alguns segundos; ineficaz contra organismos.	25	1	362:3 2772:1 2190:1	gun 1 30 1.4 5 stun=5,mach=12
+ARM-018	Disruptor sônico	Transdutor de alta potência.	Afugenta fauna sensível e interrompe criaturas que dependem de ecolocalização.	22	1	2024:2 2190:1	gun 1 24 1.2 4 flee=12,area=8
+ARM-019	Pistola de plasma	Câmara de ionização e bateria.	Dispara projéteis energéticos de curto alcance, exigindo resfriamento entre tiros.	25	1	375:1 2190:1 2067:1	gun 26 32 .7 3
+ARM-020	Rifle de plasma	Emissor e capacitores maiores.	Arma energética de médio alcance com alto consumo elétrico.	25	1	375:2 2772:1 2067:2	gun 42 70 .85 5
+ARM-021	Lançador de projéteis magnéticos	Trilho condutor e capacitor.	Acelera projéteis metálicos sem cartucho químico; aquece trilho em uso contínuo.	25	1	362:4 2772:1 385:2	gun 60 130 1.8 7 ammo=2104:1
+ARM-022	Arco de bobinas	Duas bobinas e núcleo metálico.	Dispara dardos acelerados e pode lançar cabos de ancoragem.	22	1	362:2 2094:1	gun 18 60 .8 2 ammo=2103:1
+ARM-023	Canhão de mineração	Emissor térmico focado.	Abre passagem em rocha e pode ser usado contra estruturas, mas consome muita energia.	25	1	390:2 2773:1 370:1	gun 80 20 2.4 12
+ARM-024	Lança-rede	Cartucho de malha e gás.	Imobiliza criaturas médias para captura, sem causar dano letal imediato.	2	1	2130:1 2112:1	gun 0 22 1.6 0 ammo=2112:1,hold=8
+ARM-025	Lançador de espuma	Tanque de polímero expansivo.	Contém criaturas pequenas, sela portas ou cria barreiras temporárias.	2	1	2130:1 368:1 401:2	gun 0 16 1.2 0 ammo=2091:1,hold=5,area=3
+ARM-026	Granada de luz	Capacitor e emissor de clarão.	Desorienta alvos sensíveis à luz e facilita fuga de cavernas.	1	2	2088:2 134:1	throw 0 24 7 blind=7
+ARM-027	Granada de fumaça	Cartucho de partículas inertes.	Bloqueia linha de visão para retirada ou resgate.	1	2	530:1 2028:1 2622:1	throw 0 24 8 blind=10
+ARM-028	Granada de pulso	Capacitor descartável e antena.	Interrompe eletrônica próxima e abre janela para invadir sistemas automatizados.	22	2	2772:1 362:1	throw 2 24 8 stun=7,mach=15
+ARM-029	Granada de distração sonora	Emissor temporizado.	Atrai fauna curiosa para outro ponto e facilita observação ou evasão.	1	2	541:1 363:1	throw 0 30 10 lure=12
+ARM-030	Mina de pressão	Placa sensível e carga controlada.	Protege perímetros contra criaturas grandes; pode ferir aliados se mal posicionada.	20	2	540:2 2031:2 530:1	dev trap 45 3 1 30
+ARM-031	Mina de pulso	Sensor de proximidade e capacitor.	Desativa drones e robôs que cruzam uma área marcada.	22	2	2178:1 2772:1	dev trap 1 5 8 20 mach
+ARM-032	Torreta cinética	Base giratória e arma automática.	Defende uma base contra alvos hostis usando munição física.	22	1	2505:1 371:2 2178:1 370:1	dev load 2|turret 9 28 .5 ammo=2100:1
+ARM-033	Torreta de dardos	Reservatório de sedativos e sensor.	Afugenta ou imobiliza fauna sem destruir o ecossistema.	22	1	2511:1 371:2 2178:1 370:1	dev load 2|turret 1 26 2 sleep
+ARM-034	Torreta de pulso	Emissor elétrico e capacitor.	Defende instalações contra máquinas e intrusos com armadura eletrônica.	25	1	2516:1 371:2 2178:1 370:1	dev load 4|turret 6 24 1.2 stun
+ARM-035	Lança-granadas de espuma	Câmara pressurizada e cartuchos.	Cria cobertura e bloqueia corredores sem explosivos letais.	2	1	2130:1 2091:2	throw 0 30 4 hold=8
+ARM-036	Lançador de arpões	Cabo reforçado e guincho.	Prende criaturas grandes ou ancora em superfícies submersas.	2	1	2111:1 2130:1 540:2	gun 16 30 1.4 0 ammo=2103:1,push=-10
+ARM-037	Arma de corte vibratório	Lâmina com atuador de alta frequência.	Corta carapaças e portas leves; consome bateria e exige manutenção.	22	1	385:2 371:1 367:1	melee 19 3.4 .5 1600
+ARM-038	Martelo de impacto	Cabeça de liga e atuador.	Quebra escudos, portas danificadas e armaduras pesadas a curta distância.	22	1	2055:3 2131:1 367:1	melee 26 3.4 1.1 1500 push=12,mach=1.6
+ARM-039	Escudo-bastão	Placa dobrável e empunhadura.	Defende frontalmente enquanto permite empurrar ameaças.	2	1	2077:1 2052:1 135:1	melee 6 3.4 .6 900 push=9,guard=1
+ARM-040	Lâmina térmica	Borda aquecida e célula de energia.	Corta cordas, gelo e materiais orgânicos resistentes; exige tempo de aquecimento.	22	1	373:1 385:2 367:1	melee 16 3.4 .5 1200 burn=1
+ARM-041	Lâmina de vibração	Emissor oscilatório e liga dura.	Corta materiais fibrosos e serve como arma corpo a corpo avançada.	22	1	2058:2 371:1 367:1	melee 22 3.6 .5 2000
+ARM-042	Pistola de sinalização	Câmara de cartucho luminoso.	Marca posição, chama atenção e fornece luz de emergência.	2	1	540:2 2113:1	gun 0 60 1 0 ammo=2264:1,mark=1
+ARM-043	Lançador de cabo de contenção	Disparo de âncora e linha travante.	Prende alvos pequenos ou cria travessias rápidas.	2	1	2130:1 2111:1	gun 2 24 1.3 0 ammo=2112:1,hold=10
+ARM-044	Rifle tranquilizante	Sistema de pressão e dardos dosados.	Permite capturar animais para catalogação sem abatê-los.	22	1	385:2 390:1 2130:1	gun 2 90 1.6 0 ammo=2468:1,sleep=60
+ARM-045	Lança-sinalizador	Haste e cartucho luminoso.	Dispara luz em vales, cavernas e mares para marcar direções.	2	1	2052:1 2130:1	gun 0 80 1.2 0 ammo=2265:1,mark=1
+ARM-046	Canhão de espuma térmica	Espuma isolante e bico pressurizado.	Cria barreira temporária contra calor, fogo e avanço de fauna.	22	1	2130:1 2079:2 368:1	gun 0 14 1.2 0 ammo=2079:1,hold=6,area=4
+ARM-047	Lançador de iscas	Cartucho biodegradável e temporizador.	Atrai espécies específicas para armadilhas de observação ou zonas de contenção.	2	1	2130:1 400:2	gun 0 40 1.2 0 ammo=2635:1,lure=20
+ARM-048	Pistola de reparo defensivo	Impressora de polímero e ponteira robusta.	Repara torretas e barreiras durante combate, mas não causa dano.	22	1	2235:1 540:1	carry wear=.2,arm=.03
+ARM-049	Emissor de barreira portátil	Gerador de campo e bateria.	Projeta cobertura breve para cruzar áreas expostas; sobreaquece após uso.	25	1	2190:2 362:2 367:1	use buff arm=.5 20|bat -12
+ARM-050	Lançador de rede subaquática	Bobina resistente à água e malha.	Contém animais aquáticos médios sem exigir munição convencional.	22	1	2130:1 362:1 2112:2	gun 1 30 1.4 0 ammo=2112:1,hold=12,sea=1
+DEF-001	Escudo balístico dobrável	Placas compostas e dobradiças.	Cria cobertura móvel contra projéteis e pode ser carregado por um jogador.	2	1	2077:2 2052:1	melee 4 3 .7 1100 guard=1
+DEF-002	Escudo energético pessoal	Emissor de campo e bateria.	Absorve parte do dano frontal até descarregar; não protege de todos os ângulos.	22	1	2190:1 362:2 367:1	wear mod arm=.2,bat=-.05
+DEF-003	Escudo de torre	Painel metálico e gerador estacionário.	Protege uma posição fixa e permite disparar por aberturas controladas.	22	1	540:6 362:2	dev load 3|aura 5 arm=.35
+DEF-004	Barreira de contenção	Módulos de campo interligados.	Cria perímetro temporário para proteger fauna, acampamentos ou objetivos.	22	1	2190:2 362:4	dev load 5|repel 18
+DEF-005	Parede retrátil	Painéis articulados e atuadores.	Ergue cobertura de emergência em corredores e áreas expostas.	2	1	540:3 2131:1	dev wall 6
+DEF-006	Porta blindada	Placas de aço e travas múltiplas.	Atrasa invasões e resiste a impacto até que energia ou ferramentas sejam usadas.	2	1	2065:3 2143:1	dev wall 9
+DEF-007	Porta hermética reforçada	Aro, vedação e travas motorizadas.	Mantém pressão e impede entrada de água, poeira ou criaturas.	2	1	540:3 2093:1 2143:1	dev wall 7|aura 4 tox=2,prs=2
+DEF-008	Janela blindada	Vidro laminado multicamada.	Permite observar ameaças sem abrir a proteção da base.	2	1	2070:2 2077:1	dev wall 6
+DEF-009	Rede de perímetro	Malha metálica e sensores.	Detecta movimento e atrasa criaturas pequenas ao redor da instalação.	2	2	540:2 2125:2	dev alarm 16|trap 2 2 1 4
+DEF-010	Cerca eletrificada	Fios isolados e controlador.	Afasta animais e intrusos; desliga automaticamente em chuva condutiva intensa.	22	2	541:3 540:1 2192:1	dev load 1|trap 8 2.5 2 1
+DEF-011	Cerca de contenção biológica	Painéis e filtro de passagem.	Evita fuga de organismos capturados sem causar ferimentos.	2	2	540:2 2125:1	dev repel 6
+DEF-012	Armadilha de queda	Tampa camuflada e sensor de peso.	Retém criaturas terrestres em poços; exige terreno e manutenção adequados.	1	1	135:3 2113:1	dev trap 10 2 10 30
+DEF-013	Armadilha de laço	Cabo, mola e gatilho.	Captura animais de médio porte sem matá-los quando dimensionada corretamente.	1	1	2111:1 2113:1	dev trap 2 2.5 12 25
+DEF-014	Armadilha de gaiola	Estrutura dobrável e isca.	Prende fauna pequena para observação e transporte.	1	1	540:3 557:1	dev catch 3
+DEF-015	Armadilha de isca remota	Recipiente temporizado e atrativo.	Desvia predadores de uma rota ou concentra fauna para estudo.	1	1	135:1 557:1 2113:1	dev lure 20
+DEF-016	Armadilha de rede aérea	Malha e disparador por sensor.	Imobiliza criaturas que saltam ou voam em corredor estreito.	2	1	2112:2 2178:1	dev trap 1 5 12 25
+DEF-017	Armadilha de pulso magnético	Bobina e sensor de metal.	Derruba drones e pequenos robôs ao cruzarem o perímetro.	22	1	362:2 2178:1	dev trap 4 4 8 15 mach
+DEF-018	Armadilha de fumaça fria	Cartucho e dispersor.	Oculta retirada e marca a área sem fogo aberto.	20	1	2031:1 405:1 540:1	dev repel 9
+DEF-019	Armadilha de espuma	Bico automático e polímero.	Fecha passagem por curto período e segura criatura sem explosão.	20	1	2091:2 2130:1	dev trap 1 3 10 20
+DEF-020	Sensor de perímetro	Radar de curto alcance.	Alerta quando criaturas, veículos ou jogadores entram em área protegida.	22	1	2178:2 2150:1	dev alarm 60
+DEF-021	Sensor de vibração	Geofone fixado no solo.	Detecta aproximação de animais grandes por passos e deslocamento subterrâneo.	22	1	2024:1 2150:1	dev alarm 90
+DEF-022	Holofote automático	LED, sensor e suporte giratório.	Ilumina invasões e reduz aproximação de fauna fotossensível.	22	1	134:2 2178:1 2132:1	dev load 1|light|repel 10
+DEF-023	Sirene de alerta	Alto-falante e controlador.	Dispersa certos animais e avisa a equipe sobre intrusão.	22	1	2150:1 362:1	dev alarm 30|repel 12
+DEF-024	Emissor ultrassônico	Transdutor direcional.	Repelente temporário para espécies sensíveis, com eficiência variável por espécie.	22	1	2024:2 2150:1	dev load 1|repel 22
+DEF-025	Emissor de feromônio falso	Cartucho químico e ventilador.	Afasta ou atrai grupos de insetos conforme a química catalogada.	20	1	2636:1 371:1	dev repel 28
+DEF-026	Canhão de água	Bomba e bocal de pressão.	Empurra criaturas pequenas, apaga fogo e limpa corredores.	2	1	2121:1 540:3	dev load 2|turret 1 14 .6 push
+DEF-027	Canhão de espuma isolante	Tanque de espuma e bocal.	Cria barreira contra fogo, vazamento e avanço de criaturas.	2	1	2121:1 2091:2 540:2	dev load 2|turret 1 12 2 stun
+DEF-028	Boya de alerta oceânico	Flutuador, sonar e rádio.	Marca região de risco submerso e compartilha sinais de grandes animais.	22	1	2024:1 2157:1 2078:2	dev alarm 120|beacon
+DEF-029	Rede oceânica de contenção	Malha reforçada e boias.	Delimita zona de trabalho e protege equipamento submerso.	2	2	2112:4 2078:1	dev repel 14
+DEF-030	Portão de comporta	Duas portas intertravadas.	Evita inundação de base subaquática ao permitir passagem por etapas.	2	1	540:4 2093:2 2131:2	dev wall 8|aura 5 o2=.6
+DEF-031	Válvula de inundação controlada	Válvula motorizada e sensores.	Permite inundar câmaras técnicas para equalizar pressão ou resfriar sistemas.	22	1	2120:2 2176:1	dev aura 6 prs=2
+DEF-032	Dreno de emergência	Bomba e tubulação de grande diâmetro.	Remove água de compartimentos inundados antes que eletrônica seja perdida.	2	1	2121:2 540:2	dev load 2|aura 8 o2=.4,prs=1
+DEF-033	Supressor de incêndio	Agente extintor e sensor térmico.	Apaga fogo automaticamente em módulos fechados.	20	1	2423:1 2178:1 540:1	dev aura 7 heat=2
+DEF-034	Supressor de explosão	Painel sacrificial e sensor de pressão.	Reduz dano em salas de combustível e depósitos de reagentes.	2	1	2079:2 2065:1	dev aura 5 arm=.25
+DEF-035	Blindagem radiológica modular	Placas densas e suportes.	Protege salas específicas sem exigir revestir toda a base.	2	1	2006:4 540:1	dev wall 8|aura 5 rad=3,dose=.6
+DEF-036	Blindagem térmica	Painéis cerâmicos e aerogel.	Reduz dano por calor em paredes voltadas para lava e motores.	2	1	2067:2 2080:1	dev wall 7|aura 5 heat=3
+DEF-037	Barreira contra poeira	Cortina pressurizada e filtros.	Evita entrada de partículas em oficinas e estufas.	2	1	2082:3 2124:1	dev load 1|aura 6 tox=1,wear=.2
+DEF-038	Câmara de descontaminação	Duas portas, chuveiro e filtro.	Impede que contaminantes passem do exterior para a área habitável.	22	1	2479:1 2143:2	dev load 2|aura 4 dose=.7,clean=1,tox=2
+DEF-039	Trava magnética de emergência	Eletroímã e bateria reserva.	Mantém portas fechadas durante tempestades e falhas elétricas.	22	1	362:2 363:1	dev aura 4 arm=.15
+DEF-040	Sistema de alívio de pressão	Válvula e tubulação externa.	Evita ruptura de módulos pressurizados e direciona vazamentos para longe da equipe.	2	1	2119:1 2118:2	dev aura 8 prs=2
+DEF-041	Módulo de evacuação	Cápsula selada com assentos.	Retira equipe de base danificada quando há rota de lançamento segura.	22	1	370:2 2091:2 564:2	use home
+DEF-042	Cápsula de fuga individual	Casco compacto e paraquedas.	Oferece escape em emergência atmosférica; precisa de inspeção e propelente.	24	1	370:1 2097:2 2348:1	use home
+DEF-043	Drone sentinela	Plataforma aérea com sensores.	Patrulha perímetro e marca ameaças sem disparar automaticamente.	22	1	371:4 2182:1 367:1	bot guard 180 15
+DEF-044	Robô sentinela terrestre	Rover pequeno com câmera e sirene.	Investiga ruídos e mantém vigilância em corredores e minas.	22	1	371:3 2182:1 2197:1	dev load 1|alarm 50|turret 4 16 1
+DEF-045	Manta de ocultação	Tecido refletivo e grampos.	Oculta veículos e cargas da visão de fauna sem torná-los invisíveis a sensores.	1	1	2609:2 2082:2	dev repel 8
+DEF-046	Bóia de resgate	Flutuador automático e cabo.	Mantém jogador à tona e facilita resgate em água profunda.	1	1	2078:2 2112:1	carry swim=.1,o2=.05
+DEF-047	Cinto de segurança de estação	Trilho e cabo retrátil.	Impede que tripulantes flutuem para longe em gravidade zero.	2	1	2111:1 2143:1	carry fall=3
+DEF-048	Refletor de detritos	Painel de absorção e sensor.	Protege equipamentos delicados de pequenos fragmentos em órbita baixa.	22	1	388:2 2178:1	ship l 3 hull arm=.3
+DEF-049	Módulo de contenção de fauna	Gaiola pressurizada e sensores.	Mantém criatura capturada para pesquisa e transporte sem fuga.	25	1	370:2 2070:2 2178:1	dev load 2|catch 6
+DEF-050	Módulo de alarme de contenção	Controlador, sensores e sirene.	Aciona portas, sirenes e luzes ao detectar fuga de animal ou queda de pressão.	22	1	2151:1 2178:2	dev load 1|alarm 80
+BIO-001	Fibra vegetal resistente	Extraída de plantas fibrosas maduras.	Tecido para cordas, lonas, filtros e reforço de compósitos.	=400			
+BIO-002	Celulose de crescimento rápido	Processada de biomassa vegetal.	Produz papel técnico, embalagens e placas biodegradáveis.	1	2	400:3	
+BIO-003	Resina vegetal	Coletada de árvores e plantas produtoras.	Adesivo inicial, verniz e matéria-prima para selantes simples.	=401			
+BIO-004	Seiva condutora	Extraída de flora com sais metálicos.	Gera gel condutor para sensores biológicos e circuitos flexíveis.	raw tree 24			
+BIO-005	Óleo de semente	Prensado de sementes oleaginosas.	Combustível de baixa tecnologia, lubrificante e ingrediente de alimentos.	raw flower 9			
+BIO-006	Amido de tubérculo	Extraído de raízes cultivadas.	Produz alimento, bioplástico e cola de colônia.	raw tuber 7			
+BIO-007	Quitina de inseto	Recuperada de exoesqueletos descartados.	Placas leves, ferramentas primitivas e reforço de polímero.	raw insect 1			
+BIO-008	Quitosana purificada	Processada a partir de quitina.	Filtro de água, curativo e floculante para tratamento de resíduos.	20	2	2606:2 316:1	
+BIO-009	Carapaça mineralizada	Coletada de crustáceos e fauna endurecida.	Armadura leve e peças de proteção para ferramentas.	raw shell 1			
+BIO-010	Escama refletiva	Obtida por muda de peixe ou réptil.	Pigmento térmico, revestimento de sensores e camuflagem visual.	raw fish 2			
+BIO-011	Pena isolante	Coletada de mudas e ninhos abandonados.	Enchimento de roupas térmicas e amortecimento acústico.	raw bird 1			
+BIO-012	Lã de fauna	Tosquiada de espécie domesticável.	Produz tecido térmico, cobertores e isolamento de abrigo.	=933			
+BIO-013	Couro flexível	Tratado de pele obtida de caça ou carcaça.	Mochilas, luvas, cintos e bainhas de ferramenta.	raw mammal 1			
+BIO-014	Couro blindado	Curtido de pele espessa de espécie catalogada.	Placas flexíveis e reforço de traje contra abrasão.	raw reptile 2			
+BIO-015	Tendão elástico	Separado de carcaça de fauna.	Cordas, arcos e mecanismos de retorno simples.	raw mammal 2			
+BIO-016	Osso denso	Coletado de carcaça e depósitos fósseis.	Ferramentas primitivas, cabos e componentes de prótese experimental.	raw beast 2			
+BIO-017	Medula nutritiva	Processada de osso de fauna.	Ingrediente para ração concentrada e caldo medicinal.	1	2	2615:1 563:1	
+BIO-018	Sangue hemocianina	Amostra de espécie com pigmento de cobre.	Reagente de pesquisa para sensores de oxigenação e bioquímica.	raw insect 3			
+BIO-019	Hemoglobina sintética	Produzida a partir de cultura celular.	Componente de bolsas de sangue artificial e meios de cultura.	20	2	2617:1 541:1 563:1	
+BIO-020	Veneno bruto	Extraído de glândula de espécie perigosa.	Matéria-prima para antídoto, sedativo e munição de efeito; exige contenção.	raw reptile 3			
+BIO-021	Muco adesivo	Coletado de organismo gelatinoso.	Produz adesivo úmido e revestimento de ferramentas submersas.	raw worm 1			
+BIO-022	Gel bioluminescente	Extraído de organismo luminoso.	Luminária de baixa energia, marcador de trilha e reagente de biossensor.	raw glow 3			
+BIO-023	Pigmento fotossensível	Extraído de membranas biológicas.	Produz tintas que mudam sob luz UV para revelar inscrições.	raw flower 14			
+BIO-024	Esporo comestível	Coletado de fungo catalogado.	Alimento e ingrediente de fermentação após teste de toxinas.	raw fungus 3			
+BIO-025	Esporo industrial	Cultivado em biorreator isolado.	Fonte de enzimas, polímeros e decomposição de resíduos.	20	2	2623:1 2601:1	
+BIO-026	Micélio estrutural	Cultivado em moldes com nutrientes.	Cria painéis leves, tijolos biodegradáveis e isolamento acústico.	20	2	2601:2 2623:1	
+BIO-027	Colônia bacteriana fixadora	Isolada de solo fértil.	Converte nitrogênio em forma utilizável para fertilizar plantações.	raw soil 60			
+BIO-028	Colônia bacteriana digestora	Cultivada em reator fechado.	Decompõe resíduos orgânicos e produz biogás.	raw soil 72			
+BIO-029	Alga rica em óleo	Cultivada em tanques iluminados.	Matéria-prima de biocombustível, alimento e polímero.	raw weed 4			
+BIO-030	Alga filtradora	Cultivada em módulos aquáticos.	Remove nutrientes e metais da água de cultivo.	raw weed 5			
+BIO-031	Alga luminescente	Cultivada em água controlada.	Fornece iluminação biológica para tanques e trilhas submersas.	raw weed 7			
+BIO-032	Plâncton concentrado	Filtrado de águas ricas em nutrientes.	Alimenta aquicultura e serve como amostra de cadeia alimentar.	raw weed 6			
+BIO-033	Ovo de fauna	Coletado em ninho após identificação.	Permite estudo do ciclo reprodutivo e criação controlada; não é recurso infinito.	=569			
+BIO-034	Casca de ovo mineral	Obtida após eclosão ou coleta autorizada.	Fonte de carbonato para fertilizante e cerâmica biológica.	raw bird 2			
+BIO-035	Ninho abandonado	Recuperado em habitat sem ocupantes.	Fornece fibras, ovos não viáveis e dados de comportamento.	raw tree 42			
+BIO-036	Feromônio de trilha	Sintetizado a partir de amostra de espécie.	Atrai indivíduos para rotas de observação e armadilhas específicas.	20	2	2634:1 931:1	
+BIO-037	Feromônio repelente	Sintetizado a partir de sinal de alarme.	Afasta uma espécie catalogada de plantações e acampamentos.	20	2	2634:1 2029:1	
+BIO-038	Bile enzimática	Extraída de fauna apropriada.	Reagente para digestão industrial e processamento de alimentos.	raw beast 3			
+BIO-039	Glândula de veneno vazia	Recuperada de carcaça sem toxina ativa.	Componente de seringa, dosador e equipamento de pesquisa.	raw reptile 4			
+BIO-040	Cartilagem regenerativa	Obtida de organismo com alta regeneração.	Cultivo de biomaterial para próteses e reparo de juntas.	raw reptile 5			
+BIO-041	Colágeno biológico	Extraído de tecidos e purificado.	Curativos, bioplásticos e matrizes de crescimento.	20	2	2615:1 563:1	
+BIO-042	Queratina	Coletada de penas, escamas ou pelos.	Produz fibras resistentes e revestimentos de ferramentas.	raw bird 3			
+BIO-043	Cera biológica	Extraída de insetos ou plantas.	Veda recipientes, protege couro e fabrica velas técnicas.	=932			
+BIO-044	Mel de fauna	Coletado de colmeias após manejo.	Alimento energético e substrato de fermentação.	=931			
+BIO-045	Própolis	Coletada de colônias de insetos.	Antisséptico bruto e selante biológico após purificação.	raw insect 4			
+BIO-046	Óleo de peixe	Extraído de espécies aquáticas.	Combustível artesanal, lubrificante e suplemento alimentar.	raw fish 2			
+BIO-047	Escama piezoelétrica	Coletada de espécie com estrutura mineralizada.	Sensor biológico de pressão e componente de sonar experimental.	raw fish 4			
+BIO-048	Cristal biogênico	Formado por organismos mineralizadores.	Material para sensores, lentes e pesquisa de biomineralização.	raw shell 2			
+BIO-049	Fóssil orgânico	Escavado em camadas sedimentares.	Libera sequências genéticas, datação e receitas de bioengenharia.	raw fossil 30			
+BIO-050	Amostra de microbioma do solo	Coletada em bioma específico.	Desbloqueia inoculantes para agricultura e restauração ecológica.	raw soil 48			
+AGR-001	Semente de tubérculo	Coletada em plantas selvagens com raiz comestível.	Cultivada para produzir amido e alimento em solos simples.	raw grass 24			use give 705:3
+AGR-002	Semente de cereal	Encontrada em pradarias e armazenada em banco genético.	Produz farinha para pão, ração e pasta nutritiva.	raw grass 20			use give 580:3
+AGR-003	Semente de leguminosa	Coletada em bioma temperado.	Gera proteína vegetal e melhora nitrogênio do solo com bactéria simbiótica.	raw grass 26			use give 707:3
+AGR-004	Semente de fruta	Coletada de plantas frutíferas maduras.	Planta pomares para alimento, vitaminas e comércio.	raw grass 28			use give 584:3
+AGR-005	Semente oleaginosa	Coletada de plantas de clima seco.	Produz óleo, biocombustível e lubrificante.	raw grass 30			use give 709:3
+AGR-006	Semente de alga	Propágulo de cultura aquática.	Inicia tanques de alga para alimento, óleo e tratamento de água.	raw weed 9			
+AGR-007	Esporo de cogumelo comestível	Obtido de fungo catalogado.	Cultiva cogumelos em cavernas úmidas e converte resíduos em comida.	raw fungus 8			
+AGR-008	Esporo de cogumelo medicinal	Isolado em laboratório.	Cultiva biomassa para compostos farmacêuticos e curativos.	raw fungus 14			
+AGR-009	Muda de árvore fibrosa	Propagada por clonagem vegetal.	Fornece madeira técnica e fibra para estruturas.	raw tree 66			use give 586:2
+AGR-010	Muda de árvore resinosa	Propagada de espécime catalogado.	Produz resina renovável para adesivos e selantes.	raw tree 78			use give 1200:2
+AGR-011	Muda de árvore frutífera	Obtida em viveiro.	Estabelece fonte de alimento duradoura na colônia.	raw tree 90			use give 1201:2
+AGR-012	Bandeja de germinação	Plástico reciclado e substrato.	Inicia sementes em ambiente controlado, reduzindo perda por clima.	1	1	360:1 2082:1	dev farm 6 .25
+AGR-013	Vaso hidropônico	Recipiente com canal de nutrientes.	Cultiva plantas sem solo em naves e estações.	=1135			
+AGR-014	Canaleta hidropônica	Tubo, bomba e suporte.	Produz alimento verticalmente com pouca área de piso.	2	1	2121:1 360:2	dev load 1|farm 8 .5
+AGR-015	Torre aeropônica	Bicos nebulizadores e estrutura vertical.	Cultiva raízes suspensas e economiza água em colônias.	2	1	2121:1 360:2 2052:1	dev load 2|make 563:1,2089:1>590:4 60
+AGR-016	Bomba de irrigação	Motor, rotor e mangueira.	Distribui água em lavouras e mantém estufas em operação.	2	1	371:1 2121:1	dev load 1|farm 14 .4
+AGR-017	Gotejador calibrado	Válvula de fluxo reduzido.	Entrega água por planta e diminui consumo em desertos.	1	2	2119:1 2078:1 2177:1	dev farm 6 .3
+AGR-018	Sensor de umidade do solo	Sonda capacitiva.	Automatiza irrigação e evita encharcamento das raízes.	22	1	2179:1 541:1	dev farm 8 .2
+AGR-019	Sensor de nutrientes	Eletrodos químicos.	Indica quando fertilizante ou correção de pH é necessário.	22	1	2189:1 541:1	dev farm 8 .2
+AGR-020	Lâmpada de cultivo	LED de espectro regulável.	Permite cultivar sem luz solar, com custo energético mensurável.	22	1	134:1 541:2	dev load 1|light|farm 8 .5
+AGR-021	Painel refletor de estufa	Superfície refletiva ajustável.	Distribui luz solar em culturas internas e reduz áreas sombreadas.	1	1	2052:1 134:1	dev farm 7 .2
+AGR-022	Estufa pressurizada	Armação, vidro e controle ambiental.	Cultiva espécies terrestres em planetas sem atmosfera respirável.	2	1	2070:3 540:3 2143:1	dev load 2|farm 12 .6|aura 6 o2=.5,prs=1
+AGR-023	Estufa térmica	Painéis isolantes e aquecimento.	Mantém produção em luas frias e estações com pouca insolação.	2	1	2070:3 2080:2 373:1	dev load 2|farm 12 .6|aura 6 cold=2
+AGR-024	Estufa de alta umidade	Nebulizadores e filtros.	Cultiva fungos, musgos e plantas tropicais em ambientes secos.	2	1	2070:3 2123:1 2656:2 2684:1	dev load 1|make 563:1,2601:2>551:4 50
+AGR-025	Estufa de baixa gravidade	Ancoragem de raízes e irrigação capilar.	Evita que água e substrato flutuem em habitats orbitais.	2	1	2070:3 2121:1 2112:1	dev load 2|farm 10 .7
+AGR-026	Composteira	Câmara ventilada e misturador.	Converte restos orgânicos em composto e reduz resíduos da base.	=1161			
+AGR-027	Vermicomposteira	Caixa ventilada com fauna decompositora.	Produz húmus e biomassa para alimentação de animais.	1	1	135:4 2649:1	dev make 2601:2>976:3 70
+AGR-028	Biorreator de fertilizante	Tanque com bactérias fixadoras.	Converte resíduos e gases em nutrientes agrícolas.	20	1	2626:2 540:4	dev load 2|make 2601:2,2626:1>2678:6 60
+AGR-029	Fertilizante nitrogenado	Síntese de nitratos e amônia tratada.	Acelera crescimento foliar, mas exige dosagem para não degradar o solo.	20	3	2031:1 2048:1	use fert 3
+AGR-030	Fertilizante fosfatado	Fosfato mineral e matéria orgânica.	Estimula raízes, flores e produção de sementes.	20	3	2030:1 2601:1	use fert 3
+AGR-031	Fertilizante potássico	Sais minerais purificados.	Melhora resistência a seca e equilíbrio hídrico das plantas.	20	3	323:2 2028:1	use fert 3
+AGR-032	Corretor de pH	Calcário moído ou composto alcalino.	Ajusta solo ácido para culturas específicas.	1	3	2035:1 2633:1	use fert 2
+AGR-033	Biochar	Biomassa carbonizada sem oxigênio.	Melhora retenção de água e armazena carbono no solo.	1	3	2601:1 530:1	use fert 2
+AGR-034	Substrato estéril	Fibra, perlita e minerais tratados.	Permite cultivo sem levar solo contaminado para a estufa.	1	2	2082:1 2035:1	
+AGR-035	Substrato fúngico	Biomassa e celulose preparada.	Alimenta micélio e produção de cogumelos em cavernas.	1	2	2601:2 2623:1	
+AGR-036	Polinizador de estufa	Robô leve ou colônia de insetos manejada.	Aumenta frutificação em ambientes fechados.	1	1	400:2 931:1	dev farm 12 .35
+AGR-037	Drone polinizador	Microdrone com pincel de pólen.	Substitui polinizadores naturais em estufas isoladas.	22	1	371:2 2178:1 2610:1	bot farm 120 8
+AGR-038	Espantalho sensorial	Painel móvel e emissor visual.	Afasta fauna que consome plantações sem usar armas.	1	1	135:2 2082:1	dev repel 12|farm 5 .1
+AGR-039	Rede anti-insetos	Malha fina e armação.	Protege culturas de pragas sem bloquear ventilação.	1	1	2125:1 400:3	dev farm 8 .15
+AGR-040	Armadilha de pragas	Placa adesiva e atrativo específico.	Monitora e reduz insetos prejudiciais à lavoura.	1	2	2620:1 135:1	dev farm 8 .15|make 563:1>2606:1 180
+AGR-041	Sistema de poda	Braço mecânico e lâmina protegida.	Remove folhas doentes e mantém produtividade de pomares.	2	1	2133:1 540:1	dev load 1|farm 10 .3
+AGR-042	Colheitadeira compacta	Cortador, esteira e coletor.	Acelera colheita de culturas em campos pequenos.	2	1	371:2 540:4 2109:1	dev load 3|make 2601:1,2683:1>590:5 45
+AGR-043	Triturador de biomassa	Lâminas e motor.	Converte talos em ração, composto e matéria-prima de biogás.	2	1	371:1 540:3 2105:2	dev load 2|make 400:3>2601:4 30
+AGR-044	Prensa de óleo	Rosca e filtros.	Extrai óleo de sementes para alimento, combustível e química.	2	1	540:3 2104:1 2125:1	dev load 1|make 2654:1>2604:3 30|make 2628:2>2604:2 30
+AGR-045	Moinho de grãos	Mós e motor de baixa rotação.	Transforma cereais em farinha para cozinha industrial.	2	1	2104:1 371:1 540:2	dev load 1|make 590:2>2605:3 25
+AGR-046	Fermentador alimentar	Tanque esterilizado e controle térmico.	Produz pão, queijo, bebidas e conservas com cultura selecionada.	20	1	540:3 373:1 2083:1	dev load 1|make 2605:2,563:1>596:3 40|make 556:3>2414:2 60
+AGR-047	Secador solar	Bandejas, cobertura e ventilação.	Preserva frutas, fungos e carne sem consumir eletricidade.	1	1	135:3 134:1	dev make 550:2>2410:2 60|make 557:2>2407:2 80
+AGR-048	Defumador	Câmara, duto e controle de fumaça.	Conserva peixe e carne e desbloqueia receitas duráveis.	1	1	135:3 540:1 530:1	dev make 974:2,530:1>2408:3 40|make 557:2,530:1>2407:3 50
+AGR-049	Banco de sementes	Câmara seca e refrigerada.	Preserva diversidade agrícola e permite recuperar culturas perdidas.	22	1	2491:1 2150:1	dev load 1|aura 16 ys=.5
+AGR-050	Módulo de aquaponia	Tanque de peixes e leitos vegetais.	Une criação de peixes e cultivo, reciclando nutrientes e água.	20	1	2070:2 2121:1 2083:1 2629:1	dev load 2|farm 9 .4|make 563:1,2631:1>974:2 90
+MAC-001	Forno de fundição simples	Tijolos refratários e queimador.	Funde minérios comuns em barras; exige combustível e controle de temperatura.	=13			
+MAC-002	Forno elétrico	Resistências cerâmicas e controlador.	Funde ligas com menos combustível sólido e maior precisão térmica.	22	1	2066:3 373:2 366:1	dev load 4|make 534:2>2050:3 16|make 531:2>541:3 16|make 532:2>542:3 14|make 533:2>543:3 16
+MAC-003	Forno de indução	Bobina e fonte de alta potência.	Produz ligas uniformes e processa metais de alta temperatura.	25	1	2141:3 2066:2 2190:2	dev load 7|make 2050:2,530:1>540:3 14|make 2012:1,540:2>2055:3 16
+MAC-004	Forno de vácuo	Câmara selada e aquecimento resistivo.	Evita oxidação em superligas, cristais e componentes delicados.	25	1	2129:1 373:2 2067:2	dev load 6|make 2003:2,2011:1>387:1 40|make 2010:2,322:1>385:2 30
+MAC-005	Compressor industrial	Pistão, motor e câmara.	Compacta pós, regolito e metais em placas ou blocos densos.	2	1	2130:2 371:1 540:4	dev load 3|make 2041:3>2052:2 24|make 2050:2>2065:1 30
+MAC-006	Prensa hidráulica	Cilindro e matriz.	Estampa chapas, carcaças, placas de blindagem e ferramentas.	2	1	2130:2 2138:1 540:4	dev load 3|make 540:2>2100:20 20|make 2052:2>365:2 20
+MAC-007	Torno mecânico	Eixo, mandril e ferramenta de corte.	Usina eixos, buchas, parafusos e peças cilíndricas.	2	1	371:2 2136:1 540:4	dev load 3|make 540:2>2104:3 20|make 540:1>2101:12 15
+MAC-008	Fresadora CNC	Eixos motorizados e controlador.	Produz engrenagens, suportes e peças de encaixe preciso.	22	1	371:3 2136:1 2151:1 540:4 2147:1	dev load 4|make 540:2>2105:5 20|make 2055:2>2149:2 24
+MAC-009	Impressora 3D polimérica	Extrusor e bobina de filamento.	Fabrica carcaças, conectores, suportes e peças de reposição.	22	1	371:3 373:1 360:3	dev load 2|make 401:2>360:3 18
+MAC-010	Impressora 3D metálica	Câmara inerte e pó metálico.	Imprime componentes complexos com ligas, consumindo energia e gás.	25	1	390:2 2151:1 371:3	dev load 7|make 385:2,2094:1>370:1 40
+MAC-011	Impressora cerâmica	Extrusor de pasta mineral e forno.	Produz isoladores, bocais, filtros e peças refratárias.	22	1	371:2 2066:2	dev load 4|make 2046:2>2066:3 24|make 2019:2>2067:3 26
+MAC-012	Mesa de montagem	Superfície modular com braços de fixação.	Monta ferramentas, motores e conjuntos de nave com peças avulsas.	=139			
+MAC-013	Bancada eletrônica	Tapete antiestático e microscópio.	Monta placas, solda chips e repara sensores.	=811			
+MAC-014	Bancada de traje	Suporte corporal e calibrador.	Fabrica, ajusta e repara roupas pressurizadas e módulos vestíveis.	=810			
+MAC-015	Bancada de armas	Morsa, medidor de pressão e alinhador.	Fabrica armas, munições e acessórios com calibração.	22	1	2137:1 2142:1 540:3	dev bench 22
+MAC-016	Bancada de ferramentas	Morsa e conjunto de gabaritos.	Monta picaretas, brocas, chaves e equipamentos de campo.	2	1	2137:1 540:3	dev bench 2
+MAC-017	Bancada de motores	Suporte de eixo e dinamômetro.	Testa e monta motores de rover, bombas e pequenos propulsores.	22	1	2135:1 371:1 540:3	dev bench 3
+MAC-018	Estação de química	Capela, reatores e filtros.	Sintetiza catalisadores, polímeros, fertilizantes e reagentes controlados.	=809			
+MAC-019	Destilador	Coluna fracionada e condensador.	Separa água, solventes e combustíveis por ponto de ebulição.	20	1	2128:1 540:3 134:2	dev load 2|make 405:2>563:3 20|make 2049:2>2604:2 30
+MAC-020	Refinaria de combustível	Tanques, catalisadores e colunas.	Converte hidrocarbonetos brutos em combustível de nave e reagentes.	=812			
+MAC-021	Separador centrífugo	Rotor de alta rotação e câmaras.	Separa minerais por densidade e purifica salmouras.	22	1	371:2 2107:2 540:3	dev load 4|make 2020:2>350:1 40|make 2017:2>312:3 24|make 2042:2>311:2 40
+MAC-022	Separador magnético	Ímãs e esteira vibratória.	Recupera metais ferrosos de regolito e sucata.	22	1	362:3 2109:1 540:2	dev load 2|make 2039:2>534:3 16|make 1181:2>2094:3 16|make 2040:2>534:3 16
+MAC-023	Lavadora de minério	Tanque, peneira e bomba.	Remove sedimentos e concentra minério sem gasto de energia térmica.	2	1	2121:1 2125:2 540:3	dev load 1|make 2045:2>2023:2 20|make 2043:1>2003:2 26
+MAC-024	Triturador de rocha	Mandíbulas e motor.	Reduz blocos em cascalho para peneiramento e processamento.	2	1	371:2 2055:3	dev load 3|make 1:4>2035:2 20|make 278:4>2023:2 20
+MAC-025	Moinho de bolas	Tambor e esferas cerâmicas.	Pulveriza minério para extração química e impressão de pós.	2	1	371:1 2104:1 2066:3	dev load 3|make 2044:1>2005:3 24|make 2040:2>2010:3 24
+MAC-026	Peneira vibratória	Malhas e motor oscilante.	Classifica partículas por tamanho antes de fundição ou lavagem.	2	1	371:1 2125:3 540:2	dev load 2|make 26:6>2045:2 24|make 26:6>2028:1 30
+MAC-027	Extrator eletrolítico	Célula, eletrodos e fonte.	Recupera alumínio, cobre e gases a partir de soluções purificadas.	22	1	541:4 2082:1 2190:1	dev load 6|make 2002:2>2052:3 24|make 2041:2>2052:2 24
+MAC-028	Célula de eletrólise de água	Membranas e eletrodos.	Separa água em hidrogênio e oxigênio para combustível e suporte vital.	22	1	2083:2 541:2 368:1	dev load 3|make 563:1>564:2 30
+MAC-029	Reator de síntese de polímeros	Vaso pressurizado e catalisador.	Produz resinas, borrachas e filamentos a partir de matéria-prima química.	20	1	2129:1 2086:1 368:2	dev load 4|make 2049:1,401:1>2076:3 30|make 401:2,2029:1>2078:3 26
+MAC-030	Cortadora a laser	Laser industrial e mesa móvel.	Corta chapas com precisão para estruturas, ferramentas e carcaças.	25	1	390:2 371:2 2151:1	dev load 5|make 2050:2>365:3 22|make 2065:1>2143:2 24
+MAC-031	Soldadora automatizada	Braço, câmera e fonte de solda.	Une módulos repetitivos e reduz tempo de fabricação de estruturas grandes.	22	1	2133:2 2139:1 2151:1	dev load 4|make 540:3,2140:1>370:1 40
+MAC-032	Estação de impressão de placas	Máscara, banho químico e forno.	Fabrica circuitos de cobre para eletrônica local.	22	1	541:4 2071:1 366:1	dev load 2|make 541:1,360:1>366:2 24
+MAC-033	Microscópio de análise	Óptica e câmera de alta resolução.	Libera identificação de materiais, falhas e estruturas biológicas.	20	1	390:3 2182:1	dev aura 8 xp=.3|term study
+MAC-034	Analisador de ligas	Espectrômetro de bancada.	Revela composição de sucata e desbloqueia receitas de reciclagem.	22	1	372:2 2151:1	dev load 1|aura 10 ym=.5,wear=.1
+MAC-035	Laboratório biológico	Incubadoras, filtros e capela.	Analisa fauna, cultiva microrganismos e prepara vacinas específicas.	25	1	2071:3 2083:2 2490:1	dev load 2|aura 10 yb=.3|make 2619:1,563:1>2486:1 90
+MAC-036	Laboratório geológico	Lupa, forno de amostra e espectrômetro.	Identifica minério e determina processos de refino adequados.	22	1	2165:1 373:1 540:2	dev load 2|aura 40 yo=.25
+MAC-037	Laboratório atmosférico	Câmara de gás e sensores.	Analisa ar local e formula filtros para ambientes hostis.	22	1	2174:2 2071:2	dev load 2|aura 20 tox=1|make 530:2,400:2>1403:2 50
+MAC-038	Laboratório de materiais	Prensa, forno e microscópio.	Testa ligas e polímeros e libera materiais de maior nível.	25	1	2137:1 373:1 2151:1	dev bench 24
+MAC-039	Câmara de esterilização	Calor, UV e vapor controlado.	Descontamina ferramentas, amostras e instrumentos médicos.	20	1	2071:2 373:1 134:1	dev load 1|make 563:1,2082:1>1407:4 24|aura 5 clean=1
+MAC-040	Câmara de criogenia	Refrigerador e controle de atmosfera.	Armazena células, reagentes e componentes que degradam em calor.	25	1	405:2 2080:3 370:1	dev load 3|make 405:2>405:1 50
+MAC-041	Câmara de cultivo	Luz, nutrientes e controle ambiental.	Produz biomassa, sementes e reagentes orgânicos em ambiente fechado.	20	1	2070:2 134:2 2121:1	dev load 2|make 563:1,976:1>2601:5 40|make 2655:1,563:1>2628:4 60
+MAC-042	Biorreator	Tanque de cultura e sensores.	Produz enzimas, biomassa, combustível biológico e compostos farmacêuticos.	20	1	540:4 2121:1 2071:2	dev load 2|make 2601:3>2645:2 40|make 2624:1,2601:1>2483:3 50
+MAC-043	Reciclador de sucata	Triturador, separador e forno.	Converte itens quebrados em frações reaproveitáveis, com perda parcial de material.	2	1	371:2 2055:2 540:2	dev load 3|make 404:2>2050:2 18
+MAC-044	Desmontadora automatizada	Braço e leitor de componentes.	Recupera peças de máquinas antigas sem destruir componentes reutilizáveis.	22	1	2133:1 2151:1 2242:1	dev load 3|aura 10 ym=.8
+MAC-045	Estação de reparo de nave	Pórtico, solda e diagnóstico.	Conserta casco, motores e sistemas de uma nave atracada.	25	1	2133:2 370:2 2197:1	dev load 4|aura 12 wear=.5,thr=.0
+MAC-046	Impressora de módulos	Câmara grande e braços de montagem.	Fabrica módulos de estação e compartimentos de nave por projeto desbloqueado.	25	1	2133:2 370:2 371:3	dev bench 25
+MAC-047	Refinador de água	Filtros, UV e membranas.	Transforma água bruta em água potável ou industrial.	20	1	2083:2 134:1 540:2	dev load 1|make 10:2>563:2 20|make 563:1,317:1>2420:2 24
+MAC-048	Dessalinizador	Membrana e evaporador.	Produz água doce em planetas oceânicos e bases costeiras.	20	1	2083:3 540:3 2121:1	dev load 2|sea 563:2 24
+MAC-049	Gerador de oxigênio vegetal	Câmara de cultivo e coletor de gás.	Produz oxigênio em ritmo lento usando biomassa e luz.	20	1	2070:2 2628:2	dev load 1|make 563:1>564:1 50|aura 6 o2=.5
+MAC-050	Compilador de blueprint	Terminal e leitor de dados.	Converte projetos encontrados em ruínas em receitas fabricáveis.	22	1	2151:1 2153:2 134:1	dev term study|aura 8 xp=.5
+ENE-001	Gerador a carvão	Câmara de combustão e alternador.	Fornece energia inicial para oficina e bombas; gera calor e poluentes.	2	1	540:5 362:2 2104:1	dev fuel 6 530:40
+ENE-002	Gerador a biogás	Motor e tanque de fermentação.	Converte resíduos orgânicos em eletricidade para colônias sustentáveis.	2	1	540:4 362:2 2627:1	dev fuel 5 2601:30
+ENE-003	Gerador a óleo	Motor térmico e alternador.	Entrega potência constante quando há combustível refinado disponível.	2	1	540:5 362:3 2104:1	dev fuel 9 2604:45
+ENE-004	Gerador solar básico	Painéis fotovoltaicos e controlador.	Produz energia diurna para sensores, iluminação e baterias.	22	1	319:4 134:2 541:1	dev pow 4 sun
+ENE-005	Painel solar de alta eficiência	Células multicamada e rastreador.	Gera mais energia por área em órbitas e desertos ensolarados.	22	1	319:6 390:1 2132:1	dev pow 9 sun
+ENE-006	Painel solar orbital	Matriz dobrável e articulações.	Alimenta estações sem atmosfera, com produção reduzida durante eclipses.	25	1	319:8 388:2	ship l 4 sun een=.25
+ENE-007	Turbina eólica	Pás, eixo e alternador.	Gera energia em regiões com vento constante; precisa ser recolhida em tempestades extremas.	2	1	2052:3 362:2 2104:1	dev pow 5 wind
+ENE-008	Turbina de maré	Rotor submerso e gerador.	Produz energia em correntes oceânicas e canais de maré.	2	1	384:3 362:2 2107:1	dev pow 7 sea
+ENE-009	Gerador geotérmico	Trocador de calor e turbina.	Converte calor subterrâneo em energia estável perto de vulcões e falhas.	22	1	2128:1 362:3 384:2	dev pow 10 hot
+ENE-010	Gerador hidroelétrico	Turbina e canal de água.	Usa rios e quedas d'água para geração contínua em planetas adequados.	2	1	540:3 362:3 2107:1	dev pow 7 river
+ENE-011	Célula de combustível	Membrana, catalisador e tanque.	Converte hidrogênio e oxigênio em eletricidade e água.	25	1	2086:1 2083:2 368:1	dev fuel 9 310:60
+ENE-012	Célula de combustível de metano	Catalisador e câmara de reação.	Gera energia a partir de metano refinado em colônias remotas.	25	1	2087:2 368:2	dev fuel 8 2049:50
+ENE-013	Reator de fissão compacto	Núcleo, barras de controle e blindagem.	Fornece potência alta e constante; exige combustível nuclear e manutenção.	25	1	375:1 2006:6 2192:1 349:2	dev fuel 30 2021:600
+ENE-014	Reator de tório	Ciclo de sal fundido e contenção.	Gera energia de longo prazo com tecnologia avançada e protocolos de segurança.	25	1	375:1 2067:4 2192:1	dev fuel 26 2022:700
+ENE-015	Reator de fusão experimental	Ímãs supercondutores e câmara.	Entrega potência elevada para naves e cidades; demanda hélio-3 e manutenção rara.	25	1	391:4 375:2 376:1	dev fuel 60 2042:900
+ENE-016	Reator de fusão estabilizado	Câmara de plasma e controle redundante.	Alimenta megaprojetos sem combustão, mas exige peças de alto nível.	27	1	2764:1 391:4 2197:1	dev pow 60 any
+ENE-017	Gerador de radioisótopos	Fonte isotópica e conversor térmico.	Mantém sondas e balizas funcionando por longos períodos com baixa potência.	25	1	568:1 2067:1 2799:1	dev pow 3 any
+ENE-018	Bateria de chumbo-carbono	Placas e eletrólito.	Armazenamento barato para base inicial, pesado e com vida útil limitada.	2	1	2006:4 530:2 563:1	dev bank 300
+ENE-019	Bateria de lítio	Células e controlador.	Fonte recarregável para ferramentas, veículos e equipamentos.	22	1	367:3 366:1	dev bank 600
+ENE-020	Bateria de estado sólido	Eletrólito sólido e células.	Armazena energia com alta densidade e menor risco de vazamento.	25	1	2084:3 2067:1 367:1	dev bank 1100
+ENE-021	Bateria de sódio	Células de sódio e eletrólito.	Armazenamento econômico para grandes bases, com maior volume.	22	1	2028:4 2089:2 540:2	dev bank 900
+ENE-022	Bateria criogênica	Célula e isolamento térmico.	Opera em luas frias e aceita recarga em baixas temperaturas.	22	1	2085:2 367:1 2080:1	dev bank 700
+ENE-023	Supercapacitor	Eletrodos porosos e eletrólito.	Entrega picos de potência para motores, armas e ferramentas de impacto.	22	1	2074:1 2084:1	use bat 35
+ENE-024	Banco de supercapacitores	Módulos paralelos e sistema de balanceamento.	Alimenta lançamentos, perfuratrizes e escudos com pulsos intensos.	25	1	2772:4 2190:1	dev bank 500|boost .2
+ENE-025	Banco de baterias modular	Rack, células e controlador.	Permite ampliar armazenamento de base sem trocar o gerador.	22	1	2768:2 540:3	dev bank 1500
+ENE-026	Bateria de traje	Célula compacta e encaixe selado.	Alimenta módulos vestíveis, visor e propulsor de mochila.	22	1	2084:2 2144:1	use bat 60
+ENE-027	Bateria de emergência	Célula primária de longa duração.	Ativa rádio, baliza e luz em queda total de energia.	1	1	333:1 530:1 541:1	use bat 20
+ENE-028	Carregador de campo	Conversor e painel dobrável.	Recarrega baterias pequenas longe da base, lentamente.	22	1	319:2 2190:1	carry bat=.05
+ENE-029	Carregador indutivo	Bobina e base de contato.	Recarrega ferramentas compatíveis sem conectores expostos.	22	1	362:3 2190:1	dev load 2|aura 5 bat=1.2
+ENE-030	Carregador de rover	Estação de alta corrente.	Recupera energia de veículo usando a rede da colônia.	22	1	2190:2 2146:2	dev load 2|aura 8 bat=.9
+ENE-031	Carregador de nave	Braço de conexão e conversor.	Transfere energia de estação para nave atracada.	25	1	2190:3 2133:1	ship l 3 chg sbat=1.5
+ENE-032	Controlador de microrede	Computador de distribuição.	Prioriza oxigênio, enfermaria e reatores durante escassez.	22	1	2151:1 2192:2	dev boost .25
+ENE-033	Disjuntor inteligente	Chave de alta corrente e sensores.	Desliga ramais sobrecarregados e identifica falhas no mapa elétrico.	22	1	2192:1 2193:1	dev boost .1
+ENE-034	Transformador	Bobinas e núcleo magnético.	Adapta tensão entre geradores e máquinas de diferentes classes.	2	1	362:4 540:2	dev boost .15
+ENE-035	Regulador de tensão	Circuito estabilizador.	Protege eletrônica sensível contra picos e quedas de energia.	22	1	2190:1 2193:1	dev boost .1
+ENE-036	Inversor de estação	Conversor DC-AC de alta potência.	Permite operar motores e ferramentas industriais na rede de baterias.	22	1	2191:2 362:2	dev boost .15
+ENE-037	Cabo de baixa tensão	Condutor isolado.	Conecta sensores, luzes e pequenas máquinas com risco reduzido.	1	4	541:1 360:1	
+ENE-038	Cabo de alta tensão	Condutor blindado e isoladores.	Alimenta reatores e grandes máquinas; exige instalação protegida.	2	3	541:3 2081:1	
+ENE-039	Cabo supercondutor	Fita supercondutora refrigerada.	Transmite alta corrente com baixa perda entre reator e propulsor.	25	2	391:1 541:2 2145:1	
+ENE-040	Torre de distribuição	Barras, isoladores e disjuntores.	Distribui energia por setores e facilita diagnóstico de falhas.	2	1	540:4 2787:2 2192:1	dev boost .2
+ENE-041	Dissipador de descarga	Resistores e bobina de fuga.	Absorve excesso de energia de relâmpagos e picos de geração.	22	1	362:2 2066:1	dev aura 20 arm=.08|boost .05
+ENE-042	Banco de carga	Resistências e ventilação.	Testa geradores aplicando consumo controlado sem conectar máquinas reais.	2	1	373:2 540:2	dev term power
+ENE-043	Medidor de consumo	Sensor de corrente e tela.	Mostra gasto por máquina e ajuda a planejar expansão da base.	22	1	2189:1 134:1	dev term power
+ENE-044	Medidor de geração	Sensor de saída e registrador.	Compara produção real com capacidade nominal do gerador.	22	1	2189:1 2153:1	dev term power
+ENE-045	Acumulador térmico	Massa cerâmica e isolamento.	Armazena calor de reator ou sol para estufas e processos térmicos.	2	1	2067:3 2080:1	dev bank 350|aura 6 cold=1
+ENE-046	Acumulador de hidrogênio	Tanque de liga e válvulas.	Armazena gás para células de combustível e propulsão química.	2	1	368:2 540:3	dev bank 450
+ENE-047	Volante de inércia	Rotor de alta densidade e vácuo.	Armazena energia cinética para estabilizar microredes e picos curtos.	25	1	2058:3 2107:2 2129:1	dev bank 500|boost .1
+ENE-048	Célula de fluxo redox	Tanques de eletrólito e membrana.	Armazena energia em escala de colônia, permitindo trocar o eletrólito.	25	1	2016:4 2083:2	dev bank 2200
+ENE-049	Módulo de energia de fusão portátil	Microcâmara e cartucho de combustível.	Fornece energia de alta densidade a máquinas avançadas por tempo limitado.	27	1	375:1 391:2 311:2	use bat 100|buff bat=.3 300
+ENE-050	Conversor termoelétrico	Pastilhas semicondutoras.	Gera energia a partir da diferença de temperatura em motores e zonas vulcânicas.	22	1	2069:2 541:2	wear mod bat=.05
+PRO-001	Motor químico de baixa pressão	Câmara de combustão e bocal simples.	Propulsiona módulos de teste e sondas; eficiente apenas em manobras curtas.	2	1	540:4 2822:1	ship s 3 eng thr=.08
+PRO-002	Motor químico de alto empuxo	Câmara reforçada, turbobombas e bocal.	Permite lançamento orbital e decolagem do SSTO com carga moderada.	25	1	387:3 2821:1 2823:1	ship s 7 eng thr=.35
+PRO-003	Motor de metano-oxigênio	Injetores criogênicos e turbobomba.	Usa metano e oxigênio líquidos; pode ser abastecido com recursos de mundos gelados.	25	1	387:3 2821:1 2822:2	ship s 6 eng thr=.3,beam=.1
+PRO-004	Motor de hidrogênio-oxigênio	Câmara criogênica e injetores.	Entrega alto desempenho em lançamento e transferência, mas exige isolamento de tanques.	25	1	387:4 2821:1 2823:1 405:2	ship s 7 eng thr=.42
+PRO-005	Motor de querosene refinado	Câmara e sistema de alimentação robusto.	Propulsão inicial de manutenção simples, com maior resíduo e menor eficiência.	2	1	540:5 2822:1 2121:1	ship s 4 eng thr=.15
+PRO-006	Motor híbrido	Combustível sólido e oxidante líquido.	Alternativa confiável para foguetes de carga e motores de escape.	25	1	2830:1 2822:1	ship s 4 eng thr=.2
+PRO-007	Motor de foguete de carga	Turbobombas e estrutura reforçada.	Transporta módulos pesados e contêineres para órbita.	25	1	387:4 2821:2 2823:1	ship s 9 eng thr=.3,beam=.3
+PRO-008	Motor de pouso vetorial	Câmara compacta e bocal móvel.	Controla descida vertical do SSTO e evita aterrissagem brusca.	25	1	387:2 2820:1 2822:1	ship s 4 man thr=.05,land=1
+PRO-009	Motor de manobra orbital	Propulsor químico pequeno.	Executa correções de órbita, alinhamento e acoplamento.	22	1	2809:1 2822:1	ship s 2 man call=.15
+PRO-010	Propulsor monopropelente	Catalisador e tanque pressurizado.	Fornece pequenas correções sem sistema de ignição complexo.	20	1	2086:1 368:1 540:1	ship s 2 man call=.1
+PRO-011	Propulsor de gás frio	Tanque e bicos de precisão.	Controla atitude de sondas e veículos sem contaminar instrumentos.	2	1	368:1 540:1 2060:1	
+PRO-012	Propulsor Hall	Canal de descarga, ímã e fonte elétrica.	Acelera íons para viagens longas de baixo empuxo; requer energia e xenônio.	25	1	362:3 338:1 2066:1	ship l 4 ion call=.1,jump=.1
+PRO-013	Propulsor iônico	Grade eletrostática e câmara de íons.	Move sondas e naves leves com alta eficiência ao longo de muito tempo.	25	1	362:3 2067:1 2190:1	ship l 5 ion jump=.15
+PRO-014	Propulsor magnetoplasmadinâmico	Eletrodos e campo magnético.	Oferece empuxo maior em nave avançada, consumindo muita energia.	25	1	2058:2 362:4 376:1	ship l 7 ion jump=.25
+PRO-015	Motor nuclear térmico	Reator e bocal de expansão.	Aquece propelente sem combustão química para transferências interplanetárias eficientes.	25	1	375:2 387:3 2819:1	ship l 8 ion jump=.3
+PRO-016	Motor nuclear elétrico	Reator, conversores e propulsor elétrico.	Alimenta propulsores de baixo empuxo em viagens de longa duração.	25	1	2814:1 2812:1	ship l 9 ion jump=.35,een=.1
+PRO-017	Motor de fusão	Câmara magnética e injetor de combustível.	Propulsão avançada de alto desempenho, limitada por combustível raro e manutenção.	27	1	375:3 391:4 2819:1 2788:1	ship l 12 ion jump=.5,een=.2
+PRO-018	Motor de aerospike	Bocal de compensação de altitude.	Mantém eficiência em diferentes altitudes e beneficia o SSTO.	25	1	387:4 2819:2	ship s 6 eng thr=.38
+PRO-019	Motor de ciclo combinado	Entrada de ar, compressor e foguete integrado.	Usa atmosfera em parte da subida e troca para foguete no vácuo.	27	1	2801:1 371:3 387:2	ship s 9 eng thr=.55,call=.1
+PRO-020	Bocal de expansão	Liga refratária e atuador.	Ajusta expansão dos gases conforme altitude para melhorar eficiência.	24	1	387:2 2131:1	
+PRO-021	Gimbal de motor	Suporte articulado e servo de alta força.	Direciona empuxo e corrige atitude durante lançamento e pouso.	22	1	2132:2 385:2	
+PRO-022	Turbobomba criogênica	Rotor e eixo em material de baixa temperatura.	Alimenta motores de hidrogênio e oxigênio em alta vazão.	24	1	2085:1 2121:1 387:1	
+PRO-023	Injetor de combustível	Placa perfurada e válvulas.	Controla mistura e atomização dentro da câmara de combustão.	22	1	387:1 2120:1	
+PRO-024	Câmara de combustão reforçada	Liga térmica e canais de refrigeração.	Resiste à pressão e calor de motores de alto empuxo.	24	1	387:2 2128:1	
+PRO-025	Tanque de querosene	Liga leve e revestimento interno.	Armazena combustível líquido para motores químicos convencionais.	2	1	2052:3 2145:1	ship s 3 tank beam=.1
+PRO-026	Tanque criogênico de hidrogênio	Parede dupla e isolamento a vácuo.	Armazena hidrogênio líquido com baixa perda por evaporação.	24	1	2052:3 2080:2	ship s 4 tank beam=.15,thr=.03
+PRO-027	Tanque criogênico de oxigênio	Liga compatível e válvulas limpas.	Armazena oxidante para motores e células de combustível.	24	1	2052:3 2080:1 2118:1	ship s 3 tank so2=1.2
+PRO-028	Tanque de metano	Vaso criogênico pressurizado.	Armazena metano líquido para motores e processamento químico.	24	1	2052:3 2080:1 2119:1	ship s 3 tank beam=.12
+PRO-029	Tanque de xenônio	Cilindro de alta pressão.	Alimenta propulsores Hall e iônicos.	2	1	2065:2 2119:1	ship l 3 tank jump=.1
+PRO-030	Tanque de argônio	Cilindro pressurizado.	Alternativa mais barata ao xenônio para certos propulsores elétricos.	2	1	540:3 2119:1	ship l 2 tank jump=.05
+PRO-031	Tanque de propelente sólido	Invólucro e grão moldado.	Alimenta motores de emergência e foguetes de estágio simples.	20	1	2031:3 2091:1 540:2	ship s 2 tank thr=.06
+PRO-032	Regulador de propelente	Válvula e sensores de pressão.	Mantém alimentação estável e evita cavitação em motores.	22	1	2119:1 2176:1	ship s 1 sys thr=.04
+PRO-033	Linha criogênica	Tubo isolado e engate seco.	Transporta fluidos frios entre tanque, abastecedor e motor.	2	2	384:2 2080:1	
+PRO-034	Válvula pirotécnica	Carga de corte controlada.	Separa estágios e libera conexões durante sequência de lançamento.	22	1	2031:1 2103:1	ship s 1 sep thr=.05
+PRO-035	Mecanismo de separação de estágio	Grampos e parafusos de ruptura.	Descarta tanque vazio para reduzir massa durante a subida.	2	1	2103:2 2833:1	ship s 2 sep thr=.08
+PRO-036	Adaptador interstage	Anel estrutural e travas.	Une estágios e transmite carga até o momento da separação.	2	1	540:3 2143:1	ship s 1 sep beam=.08
+PRO-037	Aleta de estabilização	Painel leve e reforço.	Estabiliza foguete em atmosfera e pode ser substituída por controle vetorial.	2	1	2052:3	ship s 1 aero thr=.05
+PRO-038	Cone frontal	Carenagem aerodinâmica.	Reduz arrasto e protege instrumentos durante subida atmosférica.	2	1	388:2	ship s 2 aero thr=.08
+PRO-039	Proteção térmica de motor	Escudo cerâmico e manta isolante.	Evita que calor do motor danifique tanques e estrutura adjacente.	2	1	2067:2 2080:1	ship s 2 heat sarm=1
+PRO-040	Ignitor redundante	Dois canais de ignição.	Aumenta confiabilidade de partida e permite diagnóstico de falha.	22	1	2192:1 2150:1	ship s 1 sys call=.1
+PRO-041	Controlador de sequência de voo	Computador endurecido e sensores.	Executa estágios, separações, ignição e abortagem conforme telemetria.	22	1	2154:1 2151:1	ship s 2 fly call=.2
+PRO-042	Unidade de navegação de foguete	IMU e computador de orientação.	Mantém trajetória planejada durante lançamento e inserção orbital.	22	1	2186:1 2151:1	ship s 2 fly call=.25
+PRO-043	Computador de pouso	Radar altímetro e controle vetorial.	Ajusta velocidade vertical e posição durante pouso automático.	22	1	2162:1 2151:1	ship s 3 fly scn=1,call=.1
+PRO-044	Paraquedas de cápsula	Dossel e linhas resistentes.	Recupera cargas e tripulantes em retorno atmosférico.	2	1	2082:4 2112:2	ship s 1 land land=1
+PRO-045	Escudo de reentrada	Material ablativo e estrutura.	Protege cápsula e nave de calor durante reentrada.	24	1	2097:3 540:2	ship s 3 heat sarm=1,land=1
+PRO-046	Pé de pouso reforçado	Perna articulada e amortecedor.	Distribui carga e mantém nave estável em terreno irregular.	2	1	2055:3 2114:2	ship s 2 land land=1,thr=-.02
+PRO-047	Trava de trem de pouso	Pino mecânico e sensor.	Evita recolhimento involuntário das pernas durante aterrissagem.	2	1	2103:1 2178:1	ship s 1 land call=.05
+PRO-048	Sistema de abastecimento rápido	Mangueira criogênica e bomba.	Reduz tempo de abastecimento e perdas por evaporação em plataforma.	2	1	2832:1 2121:1	ship s 2 tank call=.15
+PRO-049	Conversor de propelente local	Separador e tanque criogênico.	Produz metano ou oxigênio a partir de recursos locais para reduzir dependência da Terra.	25	1	2087:1 2128:1 2832:1	dev load 4|make 2049:2>393:1 60|make 563:2>564:3 40
+PRO-050	Kit de reforma de motor	Vedações, injetores e ferramentas.	Restaura desempenho após ciclos de lançamento e evita falha catastrófica.	2	1	2093:2 2822:1 2148:1	use shipfix
+NAV-001	Cabine pressurizada	Estrutura cilíndrica com vedação e suportes.	Abriga piloto e tripulação; define capacidade, volume e autonomia habitável.	2	1	370:2 2070:2 2093:1	ship s 3 cab so2=1,sbat=.5
+NAV-002	Compartimento de carga	Estrutura modular com trilhos.	Transporta minério, módulos e veículos sem misturar amostras delicadas.	2	1	370:2 2149:1	ship l 4 hold cap=12000
+NAV-003	Baia de carga externa	Berço estrutural e travas.	Transporta contêineres volumosos fora do casco pressurizado.	2	1	370:1 2143:2	ship s 3 hold beam=.3
+NAV-004	Tanque de água de bordo	Vaso com bomba e sensor.	Armazena água para tripulação, laboratório e produção de oxigênio.	2	1	540:3 2121:1	ship l 2 wat wat=.02
+NAV-005	Tanque de combustível principal	Vaso estrutural e medidores.	Armazena combustível do motor principal; volume altera massa e alcance.	24	1	2052:4 2145:1	ship l 4 fuel jump=.15
+NAV-006	Tanque auxiliar destacável	Reservatório com conexão rápida.	Amplia alcance de viagem e pode ser descartado após consumo.	2	1	2052:2 2833:1	ship l 2 fuel jump=.08
+NAV-007	Módulo de oxigênio	Gerador, filtro e regulador.	Sustenta tripulação em voos longos usando água ou insumo transportado.	22	1	2124:1 2083:2 368:2	ship s 3 air so2=2
+NAV-008	Módulo de remoção de CO2	Leito químico e regenerador.	Mantém atmosfera respirável e exige substituição de cartuchos.	20	1	2423:2 2124:1	ship l 2 air hpa=.1,wat=.005
+NAV-009	Módulo de recuperação hídrica de bordo	Filtros e destilador compacto.	Recupera água de condensado e resíduos para aumentar autonomia.	20	1	2083:2 2121:1 2128:1 2629:1	ship l 3 wat wat=.03
+NAV-010	Módulo de gravidade artificial	Anel rotativo ou sistema experimental.	Reduz penalidades de longas viagens em nave grande; ocupa energia e espaço.	25	1	371:4 385:4	ship l 7 grav hpa=.4,hun=.3
+NAV-011	Módulo de dormir criogênico	Cápsulas e controle térmico.	Permite transportar tripulantes em viagens de longa duração com menos consumo.	25	1	405:2 2070:1 370:1	ship l 5 bed jump=.1,hun=.3
+NAV-012	Módulo médico de bordo	Leito, scanner e armário clínico.	Trata ferimentos e doenças sem depender de base planetária.	25	1	2473:1 2472:1	ship l 4 med hpa=1.5
+NAV-013	Módulo de laboratório	Bancadas e compartimentos isolados.	Analisa amostras durante voo e libera pesquisa entre destinos.	22	1	2071:3 2165:1	ship l 4 lab xp=.25
+NAV-014	Módulo de fabricação	Impressora e mesa de montagem compactas.	Produz peças de reparo usando estoque de materiais da nave.	22	1	371:3 2111:1 2151:1	ship l 4 fab arms=1
+NAV-015	Módulo de mineração orbital	Braço, broca e coletor.	Extrai recursos de asteroides sem pouso planetário.	25	1	2133:1 2209:1 370:1	ship l 7 mine ore=1
+NAV-016	Módulo de armazenamento refrigerado	Câmara térmica e racks.	Preserva alimentos, células, medicamentos e amostras sensíveis.	22	1	2080:2 405:1	ship l 3 cold food=.5
+NAV-017	Módulo de observação	Janelas reforçadas e telescópios.	Permite observação científica e identificação visual de alvos próximos.	2	1	2070:3 390:2	ship l 3 eye scn=1,sig=1
+NAV-018	Módulo de navegação	Computador, cartas e sensores.	Calcula trajetórias e exibe rotas, janelas e riscos de viagem.	22	1	2151:2 2188:1	ship l 3 nav call=.1,sig=1
+NAV-019	Módulo de comunicação de longo alcance	Antena direcional e amplificador.	Envia relatórios e recebe sinais de sistemas conhecidos.	22	1	2159:2 2190:1 2158:1	ship l 3 com sig=1,beam=.1
+NAV-020	Módulo de comunicação local	Antena omnidirecional.	Conecta nave a sondas, bases, rovers e tripulação em operações próximas.	22	1	2160:1 2157:1	ship s 1 com call=.1,beam=.05
+NAV-021	Módulo de radar	Emissor e antena de varredura.	Detecta detritos, naves e corpos próximos para evitar colisões.	22	1	2159:1 2152:1	ship l 3 eye scn=1
+NAV-022	Módulo lidar de aproximação	Laser de medição e câmera.	Mapeia estação e superfície de pouso durante aproximação final.	22	1	2161:1 2182:1	ship s 2 eye scn=1,land=1
+NAV-023	Módulo de sensor planetário	Espectrômetro e radar de órbita.	Classifica recursos e perigos antes de escolher local de descida.	25	1	2166:1 2163:1	ship l 4 eye scn=1,ore=.3
+NAV-024	Módulo de reboque	Guincho e ponto de ancoragem.	Recolhe satélites, contêineres e naves avariadas.	2	1	2111:2 371:2	ship l 3 arm beam=.2
+NAV-025	Módulo de docagem	Anel de acoplamento e travas.	Permite conectar estação, cargueiro ou nave de resgate.	2	1	370:1 2143:2 2107:1	ship l 3 dock call=.2
+NAV-026	Módulo de airlock	Câmara dupla e portas intertravadas.	Permite saída ao espaço sem despressurizar toda a cabine.	2	1	2143:2 2121:1	ship s 2 door so2=.8
+NAV-027	Módulo de escotilha de superfície	Porta de acesso com escada retrátil.	Facilita desembarque em planetas e luas sem plataforma preparada.	2	1	540:3 2131:1	ship s 1 door land=1
+NAV-028	Módulo de blindagem de radiação	Tanque de água e placas densas.	Cria área protegida para tripulação durante tempestades de partículas.	2	1	2006:6 563:2	ship s 4 hull srad=2
+NAV-029	Módulo de proteção contra micrometeoritos	Painéis espaçados e sensores.	Reduz dano por impactos pequenos e alerta para reparo.	2	1	2065:2 388:1 2198:1	ship l 3 hull arm=.3
+NAV-030	Módulo de refrigeração	Radiadores e bombas de fluido.	Dissipa calor de reator, eletrônica e cabine.	22	1	2126:2 2121:1	ship l 3 cool een=.1,fast=.1
+NAV-031	Módulo de radiadores retráteis	Painéis térmicos articulados.	Amplia dissipação em viagem e recolhe superfície durante manobras ou detritos.	22	1	2126:2 2131:2	ship l 4 cool een=.2,fast=.1
+NAV-032	Módulo de controle de atitude	Volantes de reação e propulsores.	Orienta a nave sem gastar motor principal em correções pequenas.	22	1	2187:2 2810:1	ship s 3 man thr=.08,call=.1
+NAV-033	Módulo de energia auxiliar	Bateria e conversor.	Mantém funções essenciais durante pane do reator.	22	1	2768:1 2190:1	ship l 4 pow een=.2
+NAV-034	Módulo de reator	Câmara de geração e blindagem.	Fornece energia de bordo para propulsão, suporte vital e fabricação.	25	1	375:1 2006:4 2192:1 2788:1	ship l 8 pow een=.5
+NAV-035	Módulo de armazenamento de dados	Racks endurecidos e memória.	Guarda mapas, registros científicos, blueprints e telemetria de viagem.	22	1	2154:3 2194:1	ship l 2 data xp=.15
+NAV-036	Módulo de recuperação de emergência	Cápsulas de sobrevivência e suprimentos.	Permite abandonar nave avariada e sobreviver até resgate.	22	1	370:1 564:3 1407:3	ship l 4 safe save=1
+NAV-037	Módulo de combate remoto	Ponto de montagem e controle de torre.	Permite instalar defesa automática sem tripulante operando arma diretamente.	25	1	2531:1 2157:1	ship s 4 gun sgun=1
+NAV-038	Módulo de alojamento	Beliches, armários e sistema de descanso.	Aumenta tripulação e reduz penalidade de jornadas longas.	2	1	135:4 2082:4	ship l 4 bed hpa=.3,hun=.2
+NAV-039	Módulo de cozinha	Fogão, purificador e estoque.	Converte ingredientes em refeições e melhora recuperação da tripulação.	2	1	540:3 373:1 2121:1	ship l 3 cook food=.8
+NAV-040	Módulo de estufa	Bandejas, luz e tanque hidropônico.	Produz alimento e oxigênio suplementar durante viagens longas.	2	1	2669:1 2663:1 2070:1	ship l 5 farm food=1.2,hpa=.1
+NAV-041	Módulo de manutenção	Ferramentas presas e bancada.	Reduz custo e tempo de reparo de sistemas internos.	2	1	2137:1 2233:1 2198:1	ship l 3 fix algn=1
+NAV-042	Módulo de controle de carga	Leitor de massa e guinchos.	Distribui carga, reduz desequilíbrio e evita limites de centro de massa.	22	1	2142:2 2134:1	ship l 3 arm beam=.25
+NAV-043	Módulo de armazenamento de amostras	Armários selados e rastreamento.	Evita contaminação e permite transportar materiais científicos valiosos.	20	1	2445:3 540:2	ship l 2 data cap=3000
+NAV-044	Módulo de hangar de drone	Berços, carregadores e portas.	Armazena e lança drones de reconhecimento ou reparo.	22	1	370:1 2143:1 2157:1	ship s 3 bay bots=.5
+NAV-045	Módulo de hangar de rover	Rampa e travas de veículo.	Transporta rover e facilita seu lançamento em órbita baixa.	2	1	370:2 2131:2	ship s 5 bay rides=1
+NAV-046	Módulo de navegação estelar	Telescópio e computador de efemérides.	Permite estimar posição por estrelas se beacons e mapas estiverem indisponíveis.	25	1	390:2 2188:1	ship l 3 nav sig=1,jump=.1
+NAV-047	Módulo de gravador de rota	Registrador de telemetria.	Salva trajetórias para repetir viagens e compartilhar rotas entre jogadores.	22	1	2153:2	ship s 1 data call=.15
+NAV-048	Módulo de sinalização de resgate	Transmissor e refletor de radar.	Facilita encontrar nave avariada e pode ser usado por equipes de salvamento.	22	1	2159:1 134:1	ship s 1 com call=.1
+NAV-049	Módulo de acoplamento de carga	Travas padronizadas e conectores.	Permite trocar contêineres e módulos entre nave, estação e cargueiro.	2	1	2143:2 2146:2	ship l 2 dock cap=4000,beam=.05
+NAV-050	Módulo de comando	Painel, assento e controle redundante.	Habilita pilotagem, gerenciamento de tripulação e diagnóstico integrado.	25	1	2197:1 2179:2 370:1	ship l 5 cmd fast=.25,call=.1
+VEI-001	Rover utilitário	Chassi de seis rodas, bateria e cabine aberta.	Transporta jogador e carga leve por terreno rochoso; aceita módulos de armazenamento.	22	1	370:1 371:4 2107:4 367:1 2116:1	ride land 1.0 40 .12
+VEI-002	Rover pressurizado	Cabine selada, suporte vital e rodas reforçadas.	Permite explorar sem traje completo e serve como abrigo móvel.	25	1	370:2 371:4 2070:2 2900:1	ride land .9 30 .16 o2=.9,cold=3,heat=3,tox=3,prs=3
+VEI-003	Rover de mineração	Chassi pesado, perfuratriz frontal e coletor.	Extrai minério em volume e transporta carga diretamente para contêiner.	25	1	2900:1 2208:1 2134:1	ride land .6 70 .2 mine=.5,yo=.4
+VEI-004	Rover de reconhecimento	Chassi leve e sensores de longo alcance.	Mapeia terreno e marca depósitos sem expor veículo caro.	22	1	370:1 371:4 2162:1	ride land 1.3 12 .1 sense=80
+VEI-005	Rover de carga	Plataforma longa e módulos de contêiner.	Transporta recursos entre mina, base e ponto de pouso.	22	1	2900:1 370:1 2114:1	ride land .7 120 .18
+VEI-006	Rover anfíbio	Rodas vedadas e propulsores aquáticos.	Cruza costas, rios e águas rasas sem troca de veículo.	22	1	2900:1 2810:1 2078:4	ride both .9 40 .18
+VEI-007	Rover polar	Esteiras largas, isolamento e aquecedor.	Mantém tração em neve, gelo e regolito muito frio.	22	1	2900:1 2080:3 373:1 2110:2	ride land .9 40 .18 cold=4
+VEI-008	Rover cavernícola	Perfil baixo, iluminação e rodas articuladas.	Atravessa túneis baixos e carrega sensores para mapeamento subterrâneo.	22	1	2903:1 134:3 2115:1	ride land .9 20 .12 mine=.2
+VEI-009	Buggy leve	Chassi aberto e suspensão simples.	Veículo barato para deslocamento rápido em planícies e desertos.	2	1	540:6 371:2 2078:4	ride land 1.1 10 .08
+VEI-010	Buggy de dois lugares	Dois assentos e compartimento pequeno.	Permite expedições cooperativas e reduz custo de veículo por jogador.	2	1	2908:1 540:3	ride land 1.05 22 .1
+VEI-011	Caminhão de carga	Chassi longo, motor e caçamba modular.	Move grandes quantidades de minério em rotas preparadas.	22	1	370:2 371:6 2078:6	ride land .6 180 .22
+VEI-012	Trator de colônia	Motor de baixa velocidade e engates.	Puxa implementos agrícolas e reboques de materiais.	2	1	540:6 371:3 2110:1	ride land .4 60 .1 yp=1
+VEI-013	Escavadeira compacta	Braço, esteira e lâmina frontal.	Remove terra, abre valas e prepara fundações para habitats.	22	1	370:1 371:3 2133:1	ride land .4 40 .2 mine=.9
+VEI-014	Perfura-solo autopropelido	Esteira e broca de grande diâmetro.	Abre poços de mineração e coleta testemunhos em profundidade.	25	1	2912:1 2209:1	ride land .35 50 .26 mine=1.6,yo=.3
+VEI-015	Veículo de esteira	Duas esteiras e suspensão reforçada.	Transita por lama, neve e terrenos com baixa aderência.	22	1	370:1 371:3 2110:3	ride land .8 60 .16 cold=1,fall=3
+VEI-016	Moto elétrica	Duas rodas e motor no cubo.	Transporte individual de curto alcance com manutenção simples.	2	1	540:3 371:2 2078:2	ride land 1.5 4 .07
+VEI-017	Hoverbike	Propulsores de sustentação e bateria.	Cruza terrenos acidentados sem contato constante com o solo; sofre com vento forte.	25	1	2810:4 367:2 388:3	ride land 1.9 6 .24 jmp=.6,fall=10
+VEI-018	Planador atmosférico	Asas dobráveis e estrutura leve.	Desce de altitudes elevadas sem combustível, exigindo atmosfera e planejamento.	2	1	388:3 2082:3	ride air 0 0 0 glide=1,fall=14
+VEI-019	Skimmer de superfície	Casco hidrodinâmico e ventiladores.	Move-se rápido sobre água calma e planícies lisas.	25	1	388:3 371:3 2810:1	ride both 1.3 14 .18
+VEI-020	Barco de exploração	Casco modular e motor elétrico.	Transporta equipe e amostras por rios e mares.	2	1	135:6 371:2 540:2	ride sea 1.6 50 .08
+VEI-021	Bote inflável	Tecido reforçado e motor removível.	Serve como transporte emergencial em águas rasas.	1	1	2078:4 2082:2	ride sea .9 15 .02
+VEI-022	Submersível de um tripulante	Casco de pressão e hélices.	Explora profundidade média e coleta amostras sem expor o jogador.	25	1	385:4 2070:2 371:2 564:1	ride deep 1.0 20 .14 prs=3,o2=.9
+VEI-023	Submarino de pesquisa	Casco reforçado, sonar e braço coletor.	Mapeia fundo oceânico e estuda fauna de grande porte.	25	1	2921:1 2151:1 2133:1 2283:1	ride deep 1.1 30 .18 prs=5,o2=.95,yh=.6,sense=90
+VEI-024	Submarino de carga	Compartimento pressurizado e guincho.	Transporta recursos entre bases costeiras e instalações submersas.	25	1	2921:1 370:2 2121:2	ride deep .7 140 .2 prs=4,o2=.9
+VEI-025	Mergulhador mecânico	Exoesqueleto aquático e propulsores.	Permite trabalho manual em profundidade com maior força e estabilidade.	25	1	385:3 371:3 2131:2	ride deep .6 30 .14 prs=4,o2=.6,mine=.5
+VEI-026	Drone aéreo compacto	Quadricóptero e câmera.	Reconhece área próxima, marca inimigos e encontra entradas de cavernas.	22	1	371:4 2182:1 367:1	bot scout 50 8
+VEI-027	Drone de carga	Rotor maior e gancho.	Entrega pequenas cargas em locais inacessíveis por rover.	22	1	371:6 2134:1 367:2	bot haul 45 14
+VEI-028	Drone de reparo	Braço, soldador e bateria.	Conserta painéis, antenas e robôs sem intervenção direta do jogador.	22	1	371:4 2139:1 367:1	bot fix 60 10
+VEI-029	Drone de mineração	Broca, coletor e navegação local.	Extrai pequenas quantidades em área perigosa com comando remoto.	22	1	371:4 2068:1 367:1 2134:1	bot mine 90 14
+VEI-030	Drone aquático	Propulsores selados e sonar.	Explora água turva e retorna dados de profundidade.	22	1	371:3 2024:2 2078:2	bot sea 60 10
+VEI-031	Drone submersível de cabo	Alimentação por cabo e câmera.	Permite pesquisa prolongada sem depender de bateria embarcada.	22	1	371:3 2145:1 2786:2 2182:1	bot sea 120 4
+VEI-032	Sonda atmosférica recuperável	Balão, cápsula e paraquedas.	Sobe por camadas atmosféricas, coleta dados e retorna para recuperação.	22	1	2082:3 2174:1 2157:1	scan air 1 4
+VEI-033	Sonda orbital	Painéis solares, antena e sensores.	Mapeia planeta e identifica local de pouso ou depósitos antes da chegada.	25	1	2166:1 319:4 2157:1	scan world 1 10
+VEI-034	Sonda de impacto	Cápsula protegida e sensores descartáveis.	Mede composição e resistência de superfície em regiões inacessíveis.	22	2	2097:1 2180:1 2157:1	scan ground 200 4
+VEI-035	Robô de escavação	Esteiras pequenas e braço de escavação.	Remove camadas superficiais e segue veios marcados pelo scanner.	22	1	371:3 2110:1 2133:1	bot mine 120 12
+VEI-036	Robô de transporte	Plataforma autônoma e sensores de rota.	Move contêineres entre máquinas sem o jogador carregar tudo.	22	1	371:3 2110:1 2178:1	dev load 1|haul 14
+VEI-037	Robô de manutenção	Braços, ferramentas e diagnóstico.	Inspeciona tubulações e repara falhas simples em base e nave.	22	1	371:3 2133:2 2197:1	dev load 1|aura 12 wear=.4,clean=1
+VEI-038	Robô agrícola	Braço de plantio e sensor de solo.	Planta, irriga e colhe culturas em lotes configurados.	22	1	371:3 2133:1 2179:1	dev load 1|farm 16 .5|pick 16
+VEI-039	Robô de coleta biológica	Pinças estéreis e câmara.	Recolhe amostras sem ferir organismos pequenos.	22	1	371:3 2134:1 2445:1	bot sample 90 10
+VEI-040	Robô de resgate	Esteiras, maca e guincho.	Busca jogadores caídos em cavernas, água e áreas com baixa visibilidade.	22	1	371:3 2110:1 2111:1 2495:1	bot rescue 40 12
+VEI-041	Exotraje de carga	Armação motorizada e bateria.	Permite levantar peças pesadas e transportar módulos de construção.	25	1	2341:1 370:1 371:2	ride land .2 90 .12 arm=.1
+VEI-042	Exotraje de mineração	Braços reforçados e broca integrada.	Acelera mineração manual e reduz consumo de energia por bloco duro.	25	1	2341:1 2205:1 2068:1	ride land .1 40 .2 mine=1.2,arm=.15,wear=.3
+VEI-043	Exotraje de manutenção orbital	Propulsores, cabo e ferramentas.	Permite reparar nave e estação durante atividade extraveicular.	25	1	2341:1 2810:3 2234:1	ride land .2 30 .14 prs=3,rad=2,wear=.5,jmp=.4
+VEI-044	Guindaste móvel	Chassi, lança e contrapeso.	Move motores, tanques e módulos sem construir guindaste fixo.	22	1	370:2 371:3 2111:2	dev load 2|haul 24
+VEI-045	Empilhadeira elétrica	Garfo hidráulico e bateria.	Organiza contêineres e aumenta velocidade de logística de base.	22	1	540:4 371:2 2130:1	dev load 1|haul 10
+VEI-046	Reboque modular	Eixo, engate e plataforma.	Amplia capacidade de rover e permite transportar maquinário.	2	1	540:4 2107:2 2078:2	carry rcar=60
+VEI-047	Carreta de minério	Caçamba reforçada e rodas largas.	Recebe carga de perfuratriz e descarrega em refinaria.	2	1	540:6 2107:2 2055:2	carry rcar=100
+VEI-048	Plataforma de pouso móvel	Estrutura nivelável e travas.	Cria ponto temporário para nave e permite reabastecimento em campo.	2	1	370:2 2114:4	dev beacon|aura 14 bat=.6,o2=.5
+VEI-049	Lançador de sonda	Trilho e sistema de ejeção.	Coloca sondas em rota sem gastar a nave principal em reconhecimento.	22	1	2130:2 370:1 2151:1	ship l 3 bay sig=1,scn=1
+VEI-050	Cápsula de descida não tripulada	Escudo térmico, paraquedas e carga.	Entrega máquinas ou suprimentos em planetas antes de a equipe pousar.	22	1	2097:2 2082:3 370:1	use drop
+BAS-001	Fundação modular	Blocos de aço e ancoragens.	Cria base nivelada e impede deslocamento em terreno instável.	2	4	540:3 2100:2	dev wall 6|anchor 10
+BAS-002	Piso industrial	Placas antiderrapantes e reforço.	Suporta máquinas pesadas e reduz risco de escorregamento em oficinas.	2	4	540:2	dev wall 5
+BAS-003	Piso condutor	Placas com trilhas elétricas isoladas.	Distribui energia entre máquinas compatíveis sem cabos expostos.	22	4	540:2 541:2	dev wall 5|boost .01
+BAS-004	Piso aquecido	Resistências e sensores.	Mantém área habitável em mundos frios e evita congelamento de tubulações.	22	4	540:2 373:1	dev load .2|aura 4 cold=2
+BAS-005	Parede estrutural	Vigas e painéis de liga.	Sustenta módulos pressurizados e suporta expansão da colônia.	2	4	540:2 2052:1	dev wall 6
+BAS-006	Parede pressurizada	Painel sanduíche e vedação.	Mantém atmosfera em habitats e reduz perda de oxigênio.	2	4	2052:2 2093:1	dev wall 6|aura 4 o2=.35,prs=1
+BAS-007	Parede térmica	Painéis isolantes multicamada.	Reduz troca de calor em desertos, polos e câmaras técnicas.	2	4	2080:1 2079:1 2625:1	dev wall 4|aura 4 cold=1,heat=1
+BAS-008	Parede radiológica	Placas densas e encaixes.	Protege salas médicas, reatores e áreas de descanso.	2	4	2006:3 540:1	dev wall 7|aura 4 rad=2
+BAS-009	Parede transparente reforçada	Vidro laminado e moldura.	Permite observar o exterior mantendo pressão interna.	2	4	2070:2	dev wall 5|aura 3 prs=1
+BAS-010	Telhado pressurizado	Painéis curvos e juntas.	Fecha habitats sem pontos de vazamento em junções.	2	4	2052:2 2093:1	dev wall 5|aura 4 o2=.35,prs=1
+BAS-011	Cúpula de observação	Arcos estruturais e vidro óptico.	Cria ponto de observação e abriga telescópios sem despressurizar a base.	2	1	2070:3 390:1 540:1	dev wall 5|aura 8 xp=.1
+BAS-012	Porta de pressão	Aro, vedação e controle.	Separa compartimentos e reduz perda de atmosfera ao entrar e sair.	2	1	540:3 2093:1 2143:1	dev wall 6|aura 4 o2=.3
+BAS-013	Airlock de duas câmaras	Duas portas intertravadas e bombas.	Permite entrada e saída em habitats, estações e bases submersas.	2	1	2961:2 2121:1	dev load 1|aura 6 o2=1,prs=2,tox=2
+BAS-014	Escada modular	Perfis metálicos e fixadores.	Conecta plataformas e níveis de mineração.	2	3	540:2	dev lift 8
+BAS-015	Elevador de carga	Cabine, cabo e motor.	Transporta jogador e recursos entre andares sem escavação em rampa.	22	1	371:2 2111:1 540:4	dev load 1|lift 60
+BAS-016	Rampa de rover	Placas reforçadas e travas.	Permite entrada de veículos em hangares e plataformas.	2	2	540:3	dev aura 8 spd=.15
+BAS-017	Plataforma de ancoragem	Placa, parafusos e pontos de fixação.	Prende máquinas em terreno fraco e reduz vibração.	2	2	540:3 2100:2	dev anchor 16
+BAS-018	Abrigo inflável	Membrana pressurizável e compressor.	Cria abrigo temporário de expedição com poucos materiais.	2	1	2082:4 2130:1	dev aura 6 o2=.8,cold=2,heat=2,tox=2,hp=.1
+BAS-019	Habitat modular pequeno	Painéis, airlock e suporte vital.	Oferece ponto seguro para dormir, guardar itens e recarregar trajes.	2	1	2955:2 2962:1 540:2	dev load 2|aura 9 o2=1,cold=3,heat=3,tox=3,prs=3,hp=.3,bat=.3
+BAS-020	Habitat modular grande	Módulos conectáveis e reator local.	Acomoda equipe, oficina e armazenamento em colônias permanentes.	25	1	2968:2 370:2	dev load 4|aura 18 o2=1,cold=4,heat=4,tox=4,prs=4,rad=2,hp=.5,bat=.5
+BAS-021	Tenda de mineração	Lona técnica e estrutura dobrável.	Protege ferramentas e trabalhadores de poeira e chuva durante operação.	1	1	2082:4 540:1	dev aura 8 mine=.15,wear=.15
+BAS-022	Contêiner de armazenamento	Caixa metálica e trava.	Guarda recursos e pode ser transportado por rover ou nave.	2	1	540:4	dev box
+BAS-023	Contêiner pressurizado	Vaso modular com vedação.	Armazena amostras, gases e materiais sensíveis em condições controladas.	2	1	540:4 2093:1	dev box
+BAS-024	Rack de ferramentas	Suporte de parede e travas.	Organiza ferramentas e permite retirar equipamento rapidamente.	1	1	540:2 135:1	dev aura 6 wear=.1
+BAS-025	Armário de trajes	Cabides pressurizados e carregadores.	Armazena trajes montados e reabastece módulos vestíveis.	22	1	540:3 2144:1 2190:1	dev load 1|aura 4 bat=1,o2=.5,prs=1
+BAS-026	Baú de componentes	Divisórias e etiquetas.	Separa peças por classe e reduz tempo de fabricação em oficinas.	1	1	135:4 2143:1	dev box
+BAS-027	Esteira transportadora	Correia, roletes e motor.	Move minério e itens entre máquinas sem transporte manual.	2	2	2078:2 371:1 540:1	dev load .3|haul 8
+BAS-028	Esteira vertical	Correia com caçambas.	Eleva minério entre níveis de mina e superfície.	2	2	2078:2 371:1 2110:1	dev load .3|haul 12
+BAS-029	Duto de itens	Tubo e seletor de rota.	Transfere materiais entre máquinas e depósitos automaticamente.	2	4	540:1 360:1	dev haul 5
+BAS-030	Duto de fluidos	Tubulação e engates.	Conecta refinarias, bombas, tanques e máquinas que consomem líquidos.	2	4	384:1 2145:1 2177:1	dev boost .02
+BAS-031	Duto de gases	Tubo selado e válvulas.	Transporta oxigênio, hidrogênio e outros gases sem vazamento.	2	4	384:1 2118:1	dev aura 5 o2=.2
+BAS-032	Classificador de itens	Leitor e desviadores mecânicos.	Separa produtos por categoria e envia cada um à linha correta.	22	1	2178:1 2131:1	dev load .5|haul 12
+BAS-033	Distribuidor de carga	Braço e múltiplas saídas.	Divide lotes entre fornos, prensas e depósitos conforme prioridade.	22	1	2133:1 2150:1	dev load .5|haul 16
+BAS-034	Coletor automático	Funil e sensor de presença.	Recolhe produtos de máquinas e evita itens perdidos no chão.	22	1	2178:1 540:1	dev load .5|collect 12
+BAS-035	Armazém automatizado	Estantes, elevadores e leitor.	Centraliza estoque e fornece materiais às bancadas por pedido.	25	1	2133:2 2151:1 540:6	dev load 2|box|haul 30|depot 40
+BAS-036	Terminal de estoque	Tela conectada ao armazém.	Mostra quantidade, localização e uso previsto dos recursos disponíveis.	22	1	2153:1 134:1	dev term stock
+BAS-037	Terminal de fabricação	Interface de receitas e fila.	Permite enfileirar projetos e reservar materiais sem abrir cada máquina.	22	1	2151:1 134:1	dev term fab
+BAS-038	Terminal de energia	Painel de microrede.	Configura prioridade de circuitos, desligamento e consumo por setor.	22	1	2151:1 2192:1	dev term power
+BAS-039	Terminal de colônia	Painel de habitantes e serviços.	Acompanha população, moradia, empregos, necessidades e alertas de infraestrutura.	22	1	2151:1 2153:1	dev term colony
+BAS-040	Terminal de missão	Quadro digital e rádio.	Registra objetivos, contratos, recompensas e estado de expedições.	22	1	2157:1 134:1	dev term mission
+BAS-041	Terminal de pesquisa	Banco de dados e leitor de amostras.	Organiza descobertas e converte dados em novos projetos e receitas.	22	1	2151:1 2189:1 134:1	dev term study|aura 8 xp=.3
+BAS-042	Terminal de comércio	Inventário, rádio e precificação.	Permite vender excedentes, comprar insumos e acompanhar demanda de colônias.	22	1	2157:1 2199:1	dev term trade
+BAS-043	Baliza de comunicação	Antena e bateria de longa duração.	Estende rede local para vales, cavernas e bases isoladas.	22	1	2160:1 367:1 2158:1	dev beacon|aura 40 bots=.3
+BAS-044	Repetidor de sinal	Antena direcional e amplificador.	Conecta áreas sem linha de visada e amplia alcance de drones.	22	1	2159:1 2190:1	dev beacon|aura 60 bots=.4
+BAS-045	Torre de navegação	Baliza, luz e transmissor.	Marca ponto de pouso, rota segura e referência cartográfica para naves.	22	1	2159:1 134:2 540:3	dev light|beacon|aura 20 call=.2
+BAS-046	Cabo de ancoragem de carga	Linha reforçada e guincho.	Move contêineres entre superfície, doca e cargueiro.	2	2	2111:1 371:1	dev depot 30
+BAS-047	Guincho de teto	Trilho, motor e garra.	Transporta componentes pesados dentro de oficina e hangar.	22	1	371:2 2134:1 540:2	dev load 1|aura 10 car=30
+BAS-048	Sistema de descarte de resíduos	Triturador, filtro e reservatório.	Separa lixo, água recuperável e matéria orgânica para reciclagem.	2	1	371:1 2124:1 540:3	dev load 1|make 550:2>2601:2 30|aura 8 clean=1
+BAS-049	Unidade de tratamento de esgoto	Biorreator, filtro e UV.	Trata águas cinzas e negras e recupera água industrial.	20	1	2627:1 2083:2 540:3	dev load 2|make 556:1>563:1 40|make 2627:1>563:3 60
+BAS-050	Painel de controle de portas	Controlador e leitores de acesso.	Define permissões de tripulação, visitantes e áreas restritas.	22	1	2199:1 2196:1	dev alarm 12|aura 5 arm=.1

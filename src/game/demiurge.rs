@@ -14,6 +14,8 @@ pub struct Demiurge {
     pub open: bool,
     /// Land as soon as the journey ends.
     pub land: bool,
+    /// And leave the ship as soon as it stands on the ground.
+    pub walk: bool,
 }
 
 impl Game {
@@ -92,6 +94,36 @@ impl Game {
         self.navigation.set_works(works);
         self.renew_fauna(slot);
         Ok(())
+    }
+
+    /// A group of a made species, born ahead of the player.
+    pub fn spawn_beast(&mut self, slot: u8, herd: u32) -> String {
+        use crate::simulation::biosphere::{Animal, Motion, Spawn};
+        let Some(beast) = self.navigation.works().beasts.iter().find(|b| b.slot == slot).cloned() else { return "Essa espécie não existe mais.".into() };
+        if self.mode != Mode::Foot {
+            return format!("{} já vive neste planeta. Desça a pé para encontrá-la.", beast.name);
+        }
+        if beast.body() == crate::universe::species::BodyPlan::Swimmer {
+            return self.visit_beast(&beast.name);
+        }
+        let Some(species) = beast.species(self.generator.biome_at(to_core(self.astronaut))) else { return "Esse corpo não existe mais.".into() };
+        let (up, look) = (self.astronaut.normalize(), self.forward_direction());
+        let ahead = (look - up * look.dot(up)).try_normalize().unwrap_or_else(|| up.any_orthonormal_vector());
+        let (east, north) = surface_axes(up);
+        let middle = self.astronaut + ahead * (6.0 + 3.0 * beast.size_m);
+        let now = self.environment.time_s.to_bits();
+        for k in 0..herd {
+            let (far, turn) = (f64::from(k).sqrt() * (1.0 + beast.size_m), f64::from(k) * 2.4);
+            let d = (middle + (east * turn.cos() + north * turn.sin()) * far).normalize();
+            let home = d * self.generator.exterior_radius(to_core(d), self.planet.radius_m);
+            // The top bits mark calves.
+            let id = crate::core::seed::mix64(beast.id ^ now ^ u64::from(k)) >> 3;
+            let spawn = Spawn { id, home, species: species.clone(), phase: turn, water: None }.dressed();
+            self.biosphere.animals.push(Animal { position: home, heading: turn, active: false, motion: Motion::default(), spawn });
+        }
+        self.look_toward(middle);
+        self.demiurge.open = false;
+        format!("{herd} de {} nasceram à sua frente.", beast.name)
     }
 
     /// Beside the nearest wild one of a made species, up to 2.4 km away.
@@ -239,8 +271,13 @@ mod tests {
         g.leap(g.navigation.sector(), index).unwrap();
         let find = |g: &Game| {
             let mut met = Vec::new();
-            for k in 0..40 {
-                let d = (DVec3::X + DVec3::new(0.0, f64::from(k) * 0.02, 0.01)).normalize();
+            // Forty places on dry land, wherever this world has it.
+            let ways = (0..4000).map(|k| DVec3::new((f64::from(k) * 0.02).cos(), (f64::from(k) * 0.02).sin(), 0.01 + f64::from(k) * 1e-4).normalize());
+            let dry = |d: &DVec3| {
+                let c = g.generator.column(to_core(*d), g.planet.radius_m);
+                c.liquid().is_none_or(|(_, level)| level <= c.ground())
+            };
+            for d in ways.filter(dry).take(40) {
                 let p = d * g.generator.surface_radius(to_core(d), g.planet.radius_m);
                 let site = (p / 48.0).floor();
                 met.extend(crate::simulation::biosphere::discover(&g.planet, (site.x as i64, site.y as i64, site.z as i64), Default::default(), &Default::default(), &[], &[]));
@@ -251,6 +288,11 @@ mod tests {
         let slot = g.create_beast(beast("Alces"), None).unwrap();
         g.release(slot, g.planet.seed, true).unwrap();
         let after = find(&g);
+        g.mode = Mode::Foot;
+        g.astronaut = DVec3::X * (g.generator.surface_radius(to_core(DVec3::X), g.planet.radius_m) + 1.0);
+        assert!(g.spawn_beast(slot, 5).starts_with("5 de Lume") && !g.demiurge.open);
+        let born = g.biosphere.animals.iter().filter(|a| a.spawn.species.name == "Lume" && a.position.distance(g.astronaut) < 60.0 && !a.spawn.is_juvenile());
+        assert_eq!(born.count(), 5);
         let mine = after.iter().filter(|s| s.species.name == "Lume").count();
         assert!(mine > 5, "{mine} of {}", after.len());
         // Whatever still fits under the limit stands where it stood.

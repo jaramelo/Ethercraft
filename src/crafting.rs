@@ -34,6 +34,10 @@ impl Family {
 }
 
 pub fn family_of(id: u16) -> Option<Family> {
+    // Their recipes name them one by one.
+    if crate::compendium::in_range(id) {
+        return None;
+    }
     if crate::rendering::building_blocks::in_range(id) {
         return crate::rendering::building_blocks::family(id);
     }
@@ -253,6 +257,9 @@ pub fn all_recipes() -> impl Iterator<Item = &'static Recipe> {
         .chain(crate::archaeology::recipes())
         .chain(crate::comfort::recipes())
         .chain(crate::orchard::recipes())
+        .chain(crate::expedition_kit::recipes())
+        .chain(crate::compendium::recipes())
+        .chain(crate::arsenal::recipes())
 }
 
 /// Recipe-book focus: `uses` lists recipes that take `id`, otherwise those that make it.
@@ -279,6 +286,18 @@ pub fn tier_name(tier: u8) -> &'static str {
 }
 
 pub fn category(id: u16) -> u8 {
+    use crate::compendium::{get, Dose, Effect};
+    if let Some(item) = get(id) {
+        if item.effects.iter().any(|e| matches!(e, Effect::Wear(..))) {
+            return 3;
+        }
+        if item.effects.iter().any(|e| matches!(e, Effect::Use(Dose::Food(_)))) {
+            return 4;
+        }
+        if item.effects.iter().any(|e| matches!(e, Effect::Throw { .. })) {
+            return 2;
+        }
+    }
     if let Some(tool) = crate::tools::tool(id) {
         return if matches!(
             tool.kind,
@@ -691,7 +710,7 @@ pub static RECIPES: &[Recipe] = &[
 
 /// Slot withdrawals, or `None` when the backpack lacks something. Scarcest
 /// ingredient first, so a broad request cannot eat what a narrow one needs.
-fn plan(slots: &[Stack], recipe: &Recipe) -> Option<Vec<(usize, u16)>> {
+pub(crate) fn plan(slots: &[Stack], recipe: &Recipe) -> Option<Vec<(usize, u16)>> {
     let mut order: Vec<&Ingredient> = recipe.ingredients.iter().collect();
     let supply = |ingredient: &Ingredient| -> u32 {
         slots

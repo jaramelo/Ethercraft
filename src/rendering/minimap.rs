@@ -10,7 +10,7 @@ use std::sync::mpsc;
 
 const PIXELS: usize = 72;
 const METERS_PER_PIXEL: f64 = 6.0;
-const PANEL: f32 = 156.0;
+const PANEL: f32 = 148.0;
 
 pub(crate) fn local_axes(up: DVec3) -> (DVec3, DVec3) {
     let pole = if up.y.abs() > 0.98 {
@@ -186,14 +186,18 @@ impl Minimap {
         // Never sample terrain here: the altitude comes from the worker.
         let position = game.position();
         let altitude = self.ground.map_or(0.0, |g| position.length() - g);
-        if !matches!(game.mode, Mode::Foot) && altitude > 180.0 && self.requested.is_some() {
+        let high = !matches!(game.mode, Mode::Foot) && altitude > 180.0 && self.requested.is_some();
+        if high {
             if self
                 .requested
                 .is_some_and(|(_, at)| at.distance(position) > 400.0)
             {
                 self.requested = None;
             }
-            return;
+            // In flight the dish stays, without the land it cannot see.
+            if game.mode != Mode::Ship {
+                return;
+            }
         }
         let seed = game.planet.seed;
         // Another planet's picture (and ground height) says nothing here.
@@ -205,6 +209,7 @@ impl Minimap {
             .requested
             .map_or(true, |(s, at)| s != seed || at.distance(position) > 24.0);
         if stale
+            && !high
             && self.surveyor.ask(seed, game.planet.radius_m, position, PIXELS as f64 * METERS_PER_PIXEL)
         {
             self.requested = Some((seed, position));
@@ -215,46 +220,45 @@ impl Minimap {
             self.texture = Some(ctx.load_texture("minimap", image, egui::TextureOptions::NEAREST));
         }
         let up = position.normalize();
+        // The world is drawn mirrored, so the dish is too: east on the left,
+        // or a turn to the right would show as one to the left.
         let (east, north) = local_axes(up);
+        let east = -east;
         let forward = game.forward_direction();
         let heading = forward.dot(east).atan2(forward.dot(north));
         let mark = game.landing_site.map(DVec3::from_array);
+        let flying = game.mode == Mode::Ship;
+        let (align, edge) = if flying { (egui::Align2::CENTER_BOTTOM, super::gameplay_hud::GREEN) } else { (egui::Align2::RIGHT_BOTTOM, super::gameplay_hud::CYAN) };
         egui::Area::new(egui::Id::new("sensor_map"))
-            .anchor(egui::Align2::RIGHT_TOP, [-12.0, 12.0])
+            .anchor(align, [if flying { 0.0 } else { -16.0 }, -18.0])
             .interactable(false)
             .show(ctx, |ui| {
-                egui::Frame::none()
-                    .fill(egui::Color32::from_black_alpha(185))
-                    .inner_margin(6.0)
-                    .show(ui, |ui| {
-                        ui.set_width(PANEL);
-                        compass(ui, heading - game.compass_error());
                         let (rect, _) =
                             ui.allocate_exact_size(egui::vec2(PANEL, PANEL), egui::Sense::hover());
-                        let painter = ui.painter_at(rect);
-                        if let Some(texture) = &self.texture {
+                        let painter = ui.painter_at(rect.expand(10.0));
+                        let (c, r) = (rect.center(), PANEL * 0.5);
+                        super::gameplay_hud::round_back(&painter, c, r);
+                        if let Some(texture) = self.texture.as_ref().filter(|_| !high && (!flying || game.altitude() < 600.0)) {
                             let span = (PIXELS as f64 * METERS_PER_PIXEL) as f32;
                             let offset = position - self.center;
                             let shift =
-                                egui::vec2(offset.dot(east) as f32, -offset.dot(north) as f32)
+                                egui::vec2(-offset.dot(east) as f32, -offset.dot(north) as f32)
                                     / span;
-                            painter.image(
-                                texture.id(),
-                                rect,
-                                egui::Rect::from_min_size(
-                                    egui::pos2(shift.x, shift.y),
-                                    egui::Vec2::splat(1.0),
-                                ),
-                                egui::Color32::WHITE,
+                            super::gameplay_hud::round_image(&painter, c, r, texture.id(), shift);
+                        }
+                        super::gameplay_hud::dish(&painter, c, r, edge);
+                        let lost = -game.compass_error() as f32;
+                        for (k, letter) in ["N", "O", "S", "L"].into_iter().enumerate() {
+                            let (sin, cos) = (k as f32 * std::f32::consts::FRAC_PI_2 + lost).sin_cos();
+                            painter.text(
+                                c + egui::vec2(sin, -cos) * (r - 13.0),
+                                egui::Align2::CENTER_CENTER,
+                                letter,
+                                egui::FontId::proportional(if k == 0 { 13.0 } else { 10.5 }),
+                                if k == 0 { egui::Color32::from_rgb(255, 120, 100) } else { egui::Color32::from_gray(215) },
                             );
                         }
-                        arrow(
-                            &painter,
-                            rect.center(),
-                            heading as f32,
-                            9.0,
-                            egui::Color32::YELLOW,
-                        );
+                        arrow(&painter, c, heading as f32, if flying { 14.0 } else { 9.0 }, if flying { egui::Color32::WHITE } else { egui::Color32::YELLOW });
                         // Giants and the footsteps of their migration route.
                         let scale = PANEL as f64 / (PIXELS as f64 * METERS_PER_PIXEL);
                         let violet = egui::Color32::from_rgb(196, 150, 235);
@@ -262,18 +266,28 @@ impl Minimap {
                             let d = p.normalize() * position.length() - position;
                             egui::vec2((d.dot(east) * scale) as f32, (-d.dot(north) * scale) as f32)
                         };
+                        // Hostiles in reach, as the motion detector hears them.
+                        for e in game.enemies.items.iter().filter(|e| e.health > 0.0) {
+                            let v = spot(e.position);
+                            if v.length() < r - 4.0 && !high {
+                                painter.circle_filled(c + v, 3.0, super::bad());
+                            }
+                        }
+                        // The dish is round: what falls outside it goes far
+                        // away, and marks that follow the edge still can.
+                        let round = |p: DVec3| { let v = spot(p); if v.length() > r - 3.0 { v.normalized() * 1.0e5 } else { v } };
                         super::reserve_ui::marks(&painter, rect, game, scale as f32, spot);
                         super::restoration_ui::marks(&painter, rect, game, scale as f32, spot);
                         super::plague_ui::marks(&painter, rect, game, scale as f32, spot);
                         super::feral_ui::marks(&painter, rect, game, scale as f32, spot);
-                        super::fieldwork_ui::marks(&painter, rect, game, spot);
-                        super::fieldlab_ui::marks(&painter, rect, game, spot);
-                        super::strata_ui::marks(&painter, rect, game, spot);
-                        super::atlas_ui::marks(&painter, rect, game, spot);
-                        super::sensors_ui::marks(&painter, rect, game, spot);
+                        super::fieldwork_ui::marks(&painter, rect, game, round);
+                        super::fieldlab_ui::marks(&painter, rect, game, round);
+                        super::strata_ui::marks(&painter, rect, game, round);
+                        super::atlas_ui::marks(&painter, rect, game, round);
+                        super::sensors_ui::marks(&painter, rect, game, round);
                         for t in &game.exo.titans {
                             for p in t.trail(game.planet.radius_m) {
-                                painter.circle_filled(rect.center() + spot(p), 1.5, violet.gamma_multiply(0.7));
+                                painter.circle_filled(rect.center() + round(p), 1.5, violet.gamma_multiply(0.7));
                             }
                             let v = spot(t.pose.base);
                             let v = if v.length() > PANEL * 0.46 { v.normalized() * PANEL * 0.46 } else { v };
@@ -296,7 +310,6 @@ impl Minimap {
                                 5.0,
                                 egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(255, 90, 70)),
                             );
-                            ui.small(format!("Marcação: {:.0} m", delta.length()));
                         }
                         if game.debug_overlay { ui.small(format!(
                             "Lat {:.2}° · Lon {:.2}° · Alt {:.0} m",
@@ -304,7 +317,6 @@ impl Minimap {
                             up.z.atan2(up.x).to_degrees(),
                             altitude
                         )); }
-                    });
             });
     }
 }
@@ -317,40 +329,4 @@ pub(super) fn arrow(painter: &egui::Painter, at: egui::Pos2, heading: f32, size:
         color,
         egui::Stroke::new(1.0_f32, egui::Color32::BLACK),
     ));
-}
-
-/// Fita de bússola: a direção para a qual se olha fica no centro.
-fn compass(ui: &mut egui::Ui, heading: f64) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(PANEL, 20.0), egui::Sense::hover());
-    let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 2.0, egui::Color32::from_black_alpha(120));
-    for (degrees, name) in [
-        (0.0, "N"),
-        (45.0, "NE"),
-        (90.0, "L"),
-        (135.0, "SE"),
-        (180.0, "S"),
-        (225.0, "SO"),
-        (270.0, "O"),
-        (315.0, "NO"),
-    ] {
-        let relative = (f64::to_radians(degrees) - heading + std::f64::consts::PI)
-            .rem_euclid(std::f64::consts::TAU)
-            - std::f64::consts::PI;
-        if relative.abs() < 1.2 {
-            let x = rect.center().x + (relative / 1.2) as f32 * PANEL * 0.5;
-            painter.text(
-                egui::pos2(x, rect.center().y),
-                egui::Align2::CENTER_CENTER,
-                name,
-                egui::FontId::monospace(13.0),
-                egui::Color32::from_rgb(235, 225, 170),
-            );
-        }
-    }
-    painter.vline(
-        rect.center().x,
-        rect.y_range(),
-        egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(255, 90, 70)),
-    );
 }

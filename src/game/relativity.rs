@@ -100,6 +100,11 @@ impl Game {
         aboard
     }
 
+    /// Ship energy of a round trip, drive parts counted.
+    fn loop_energy(&self) -> f64 {
+        (LOOP_ENERGY + self.progress.memory.time.cruise().energy) * (1.0 - self.kit.ship.get(crate::compendium::K::Jump2)).clamp(0.3, 1.0)
+    }
+
     /// Why the ship can't leave and come back now.
     pub fn may_loop(&self) -> Result<(), &'static str> {
         if self.mode != Mode::Mothership || self.transfer.is_some() {
@@ -108,7 +113,7 @@ impl Game {
         if !self.party.peers.is_empty() {
             return Err("Com amigos no mundo o calendário não pula.");
         }
-        if self.ship_systems.energy < LOOP_ENERGY + self.progress.memory.time.cruise().energy {
+        if self.ship_systems.energy < self.loop_energy() {
             return Err("Energia da nave insuficiente para acelerar, dar meia-volta e frear.");
         }
         Ok(())
@@ -119,7 +124,7 @@ impl Game {
         self.may_loop()?;
         self.leave_planet();
         let cruise = self.progress.memory.time.cruise();
-        self.ship_systems.energy -= LOOP_ENERGY + cruise.energy;
+        self.ship_systems.energy -= self.loop_energy();
         let here = self.sector();
         let aboard = self.cross_time(cruise, here, here, years);
         // Those who were around then are long gone.

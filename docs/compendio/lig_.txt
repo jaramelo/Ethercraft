@@ -1,0 +1,50 @@
+f2 MIN40*2 coal
+=541
+r2 MIN3*2 eAl*2
+=540
+=384
+f2 fe*2 MIN13
+=387
+=385
+u2 MIN15*2 eNi fe
+=544
+f2 cu*2 MIN6
+u1 eNi*2 MIN11*2
+f2 eMg*3 eAl MIN6
+i1 cu*3 MIN19
+u1 MIN14*2 MIN12 MIN16
+f2 LIG6*2 eCr
+f2 LIG3 MIN47*2
+f2 MIN20*2 MIN47
+u2 MIN15*2 coal*2
+u2 MIN24*2 coal*2
+a2 glass*2 fil
+f2 MIN46*2 MIN35
+=390
+=388
+u1 LIG24 MIN33*3
+c2 res*2 fib*2
+c2 res*2 MIN28
+c1 LIG27 glass*2
+c2 res*2 MIN30
+f2 MIN47*2 coal
+c2 MIN46*2 wat MIN36
+f3 MIN37*2
+b3 fib*4
+c2 LIG27 BIO2*2
+c2 MIN18*2 res BIO4
+c2 MIN18 MIN49*2
+i1 MIN10 LIG17
+r2 eNi*2 LIG17
+c3 MIN31*2 eS
+c3 MIN18 MIN29*2
+c2 MIN6 res
+c2 res*2 MIN36
+c2 res MIN35
+c2 LIG29 res
+b3 1181*2
+u3 MIN46*2 glass
+=391
+u2 LIG24 LIG31
+u1 LIG12 cu
+f2 cu*2 eNi

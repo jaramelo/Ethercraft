@@ -1216,8 +1216,11 @@ fn pose(game: &Game) -> Pose {
             | mark(game.swimming, flag::SWIMMING)
             | mark(game.sprint_blend > 0.5, flag::SPRINTING)
             | mark(game.mode != Mode::Foot || game.inventory.creative && !game.creative_mobs, flag::PEACEFUL)
-            | mark(game.mode != Mode::Mothership && !game.ssto_orbiting, flag::SHIP_OUT),
-        arm: (game.arm_active * (game.arm_phase * std::f64::consts::TAU).sin()) as f32,
+            | mark(game.mode != Mode::Mothership && !game.ssto_orbiting, flag::SHIP_OUT)
+            | mark(game.hands.aim > 0.5, flag::AIMING)
+            | mark(game.hands.reload > 0.0, flag::RELOADING)
+            | mark(game.guard_timer > 0.0, flag::GUARDING),
+        arm: game.arm_sway(),
         held: if held.count > 0 { held.id } else { 0 },
         suit: game.inventory.suit,
         health: game.health as f32,

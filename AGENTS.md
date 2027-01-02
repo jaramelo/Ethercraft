@@ -7,3 +7,31 @@
 - `src/rendering/nav_map.rs` — Desenha mapas do painel NAV.
 - `src/game/bot.rs` — Liga e desliga o bot.
 - `src/universe/decor.rs` — Cataloga decorações florais e geológicas.
+- `src/rendering/gameplay_hud.rs` — Desenha a HUD: cartões, vitais, mira, voo.
+- `src/game/field_senses.rs` — Profundidade, detector de movimento e aviso de tempestade.
+- `src/game/workshop.rs` — Liga projeto, produção, módulos e kit ao jogo.
+- `src/recipe_chain.rs` — Monta a cadeia de receitas até a matéria-prima.
+- `src/production.rs` — Linha de produção da nave e reciclagem.
+- `src/ship_modules.rs` — Cataloga módulos da Lázaro-09 e da SSTO.
+- `src/expedition_kit.rs` — Cataloga os itens de expedição.
+- `src/compendium.rs` — Lê os 1000 itens e seus efeitos.
+- `src/game/gear.rs` — Aplica roupas, armas, consumíveis, robôs e veículos.
+- `src/game/base.rs` — Simula bases: energia, máquinas, estoque, pedidos.
+- `src/rendering/base_ui.rs` — Desenha aba Base, peças vestidas e peças de nave.
+- `src/rendering/compendium_art.rs` — Desenha aparelhos e ícones do Compêndio.
+- `tools/compendium.py` — Confere os dados e gera `assets/compendium.tsv`.
+- `src/game/collapse.rs` — Derruba construções que perderam o apoio.
+- `src/simulation/leviathan.rs` — Luta dos grandes caçadores do mar.
+- `src/universe/wfc.rs` — Encaixa módulos por colapso de função de onda.
+- `src/universe/warren.rs` — Gera as cidades enterradas do terreno v22.
+- `src/universe/metropolis.rs` — Gera as metrópoles em ruínas do terreno v23 (ruas, torres, skyline).
+- `src/universe/vents.rs` — Gera os campos de fontes hidrotermais do fundo do mar (v23).
+- `src/arsenal.rs` — Tabelas das 10 cargas e dos 118 gases, com ids 3000–3218.
+- `src/game/blast.rs` — Explosões, escombros, radiação e a fila de partículas e luzes (`Wild`).
+- `src/game/fire.rs` — Fogo que se espalha.
+- `src/game/gas.rs` — Gases por célula: difusão, empuxo, queima e efeitos no corpo.
+- `src/simulation/colossus.rs` — Corpo móvel de blocos reais: os 4 colossos e o leviatã.
+- `src/game/colossi.rs` — Encontro, mineração e queda dos colossos.
+- `src/game/water_fx.rs` — Respingos, bolhas, farol do submarino e fontes submarinas.
+- `src/rendering/colossus_art.rs` — Malha dos colossos por distância.
+- `src/game/warren.rs` — Aviso, guarda e teleporte das cidades enterradas.

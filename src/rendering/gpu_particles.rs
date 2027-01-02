@@ -17,7 +17,7 @@ pub struct GpuParticles {
     /// Scene brightness applied to block fragments.
     pub light: f32,
 }
-const COUNT: u32 = 4096;
+const COUNT: u32 = 16_384;
 const STRIDE: u64 = 48;
 impl GpuParticles {
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
@@ -547,6 +547,11 @@ impl GpuParticles {
                 1.0, 0.45 + u(8) * 0.25, 0.10, 1.0,
             ]);
         }
+    }
+
+    /// What `game::blast` and its neighbours ask for (kinds 13 to 17).
+    pub fn emit_spark(&mut self, queue: &wgpu::Queue, at: [f32; 3], vel: [f32; 3], life: f32, kind: f32, color: [f32; 3], size: f32) {
+        self.push(queue, [at[0], at[1], at[2], life, vel[0], vel[1], vel[2], kind, color[0], color[1], color[2], size]);
     }
 
     /// Kind 12: burning air behind a falling stone, metres wide and self-lit,

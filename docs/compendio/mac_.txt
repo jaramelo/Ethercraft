@@ -1,0 +1,50 @@
+=13
+e1 LIG17*3 thf*2 pcb > dev load 4|make #534:2>LIG1:3 16|make #531:2>#541:3 16|make #532:2>#542:3 14|make #533:2>#543:3 16
+i1 MEC42*3 LIG17*2 ELE41*2 > dev load 7|make LIG1:2,#530:1>#540:3 14|make MIN13:1,#540:2>LIG6:3 16
+i1 MEC30 thf*2 LIG18*2 > dev load 6|make MIN4:2,MIN12:1>#387:1 40|make MIN11:2,#322:1>#385:2 30
+a1 MEC31*2 mot fe*4 > dev load 3|make MIN42:3>LIG3:2 24|make LIG1:2>LIG16:1 30
+a1 MEC31*2 MEC39 fe*4 > dev load 3|make #540:2>MEC1:20 20|make LIG3:2>#365:2 20
+a1 mot*2 MEC37 fe*4 > dev load 3|make #540:2>MEC5:3 20|make #540:1>MEC2:12 15
+e1 mot*3 MEC37 ELE2 fe*4 MEC48 > dev load 4|make #540:2>MEC6:5 20|make LIG6:2>MEC50:2 24
+e1 mot*3 thf fil*3 > dev load 2|make #401:2>#360:3 18
+i1 LIG23*2 ELE2 mot*3 > dev load 7|make LIG8:2,LIG45:1>#370:1 40
+e1 mot*2 LIG17*2 > dev load 4|make MIN47:2>LIG17:3 24|make MIN20:2>LIG18:3 26
+=139
+=811
+=810
+e1 MEC38 MEC43 fe*3 > dev bench 22
+a1 MEC38 fe*3 > dev bench 2
+e1 MEC36 mot fe*3 > dev bench 3
+=809
+c1 MEC29 fe*3 glass*2 > dev load 2|make #405:2>#563:3 20|make MIN50:2>BIO5:2 30
+=812
+e1 mot*2 MEC8*2 fe*3 > dev load 4|make MIN21:2>#350:1 40|make MIN18:2>#312:3 24|make MIN43:2>#311:2 40
+e1 coil*3 MEC10 fe*2 > dev load 2|make MIN40:2>#534:3 16|make #1181:2>LIG45:3 16|make MIN41:2>#534:3 16
+a1 MEC22 MEC26*2 fe*3 > dev load 1|make MIN46:2>MIN24:2 20|make MIN44:1>MIN4:2 26
+a1 mot*2 LIG6*3 > dev load 3|make #1:4>MIN36:2 20|make #278:4>MIN24:2 20
+a1 mot MEC5 LIG17*3 > dev load 3|make MIN45:1>MIN6:3 24|make MIN41:2>MIN11:3 24
+a1 mot MEC26*3 fe*2 > dev load 2|make #26:6>MIN46:2 24|make #26:6>MIN29:1 30
+e1 cu*4 LIG33 ELE41 > dev load 6|make MIN3:2>LIG3:3 24|make MIN42:2>LIG3:2 24
+e1 LIG34*2 cu*2 valv > dev load 3|make #563:1>#564:2 30
+c1 MEC30 LIG37 valv*2 > dev load 4|make MIN50:1,#401:1>LIG27:3 30|make #401:2,MIN30:1>LIG29:3 26
+i1 LIG23*2 mot*2 ELE2 > dev load 5|make LIG1:2>#365:3 22|make LIG16:1>MEC44:2 24
+e1 MEC34*2 MEC40 ELE2 > dev load 4|make #540:3,MEC41:1>#370:1 40
+e1 cu*4 LIG22 pcb > dev load 2|make #541:1,#360:1>#366:2 24
+c1 LIG23*3 ELE33 > dev aura 8 xp=.3|term study
+e1 spec*2 ELE2 > dev load 1|aura 10 ym=.5,wear=.1
+i1 LIG22*3 LIG34*2 MED41 > dev load 2|aura 10 yb=.3|make BIO20:1,#563:1>MED37:1 90
+e1 ELE16 thf fe*2 > dev load 2|aura 40 yo=.25
+e1 ELE25*2 LIG22*2 > dev load 2|aura 20 tox=1|make #530:2,#400:2>#1403:2 50
+i1 MEC38 thf ELE2 > dev bench 24
+c1 LIG22*2 thf glass > dev load 1|make #563:1,LIG33:1>MED1:4 24|aura 5 clean=1
+i1 cryf*2 LIG31*3 chas > dev load 3|make #405:2>cryf:1 50
+c1 LIG21*2 glass*2 MEC22 > dev load 2|make #563:1,#976:1>BIO2:5 40|make AGR6:1,#563:1>BIO29:4 60
+c1 fe*4 MEC22 LIG22*2 > dev load 2|make BIO2:3>BIO46:2 40|make BIO25:1,BIO2:1>MED34:3 50
+a1 mot*2 LIG6*2 fe*2 > dev load 3|make #404:2>LIG1:2 18
+e1 MEC34 ELE2 FER43 > dev load 3|aura 10 ym=.8
+i1 MEC34*2 chas*2 ELE48 > dev load 4|aura 12 wear=.5,thr=.0
+i1 MEC34*2 chas*2 mot*3 > dev bench 25
+c1 LIG34*2 glass fe*2 > dev load 1|make #10:2>#563:2 20|make #563:1,eMg:1>CON21:2 24
+c1 LIG34*3 fe*3 MEC22 > dev load 2|sea #563:2 24
+c1 LIG21*2 BIO29*2 > dev load 1|make #563:1>#564:1 50|aura 6 o2=.5
+e1 ELE2 ELE4*2 glass > dev term study|aura 8 xp=.5

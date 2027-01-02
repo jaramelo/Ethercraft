@@ -1,4 +1,5 @@
 Créditos · Jaramelocraft Beta 0.01
+Criação: Jaramelo, Jay, Alisu
 Agradecimentos especiais: sua mãe
 Ícone do executável: imagem fornecida pelo autor do projeto.
 O executável contém software de código aberto. Veja licenses/ e os arquivos

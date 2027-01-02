@@ -17,6 +17,8 @@ impl Game {
         if std::env::var_os("AETHER_VISUAL_CLEAR").is_some() {
             return;
         }
+        self.meet_town();
+        self.meet_metropolis();
         // Égide automatons are machines, not wildlife: ambient hostiles are
         // gated by a living biosphere, but ruin garrisons stay on every world.
         // Ancient Temples to Baal-Hadad also house active Égide repeater guardians!
@@ -105,21 +107,25 @@ impl Game {
                 EnemyKind::Marksman,
                 EnemyKind::Ram,
                 EnemyKind::EnforcerMech,
+                EnemyKind::SpiderCannon,
             ],
             Kind::Bunker => &[
                 EnemyKind::BastionTurret,
                 EnemyKind::EnforcerMech,
                 EnemyKind::Ram,
                 EnemyKind::ScoutDrone,
+                EnemyKind::SpiderFlame,
             ],
             Kind::Laboratory => &[
                 EnemyKind::Harpy,
                 EnemyKind::EnforcerMech,
                 EnemyKind::BastionTurret,
+                EnemyKind::SpiderCryo,
             ],
             Kind::CommandVault => &[
                 EnemyKind::BastionTurret,
                 EnemyKind::Marksman,
+                EnemyKind::SpiderMissile,
                 EnemyKind::Guardian,
             ],
             Kind::RelayTower => &[EnemyKind::Harpy, EnemyKind::Marksman, EnemyKind::BastionTurret],
@@ -217,6 +223,8 @@ impl Game {
                 wear: 0,
             };
         }
+        // Every ruin chest holds one brain for the ship's modules.
+        station.slots[6] = crate::inventory::Stack { id: crate::expedition_kit::CONTROLLER, count: 1, wear: 0 };
         self.find_map(hash >> 23);
         if self.progress.trials.is_empty() {
             self.vesper.announce("trial_hint", crate::vesper::Mood::Info, "Agachado, clique no baú para uma provação: 6 inimigos e mais prêmio. Com um cristal na mão ela é mais dura.");

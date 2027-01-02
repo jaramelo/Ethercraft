@@ -640,7 +640,7 @@ pub fn run(
                     pad.frame(dt, &mut keys, &mut game, &mut chunks, &mut viewport, &mut app_state, &mut cursor_grabbed, &window, save_dir.as_deref());
                 }
                 if probe.walking() && std::env::var_os("AETHER_WORLDGEN_SCENE").is_none() { game.input.forward = true; game.first_person = true; }
-                // Diagnostic: AETHER_SHIP_SHOT=bridge|cryo|out frames the mothership.
+                // Diagnostic: AETHER_SHIP_SHOT=bridge|cryo|refit|out frames the mothership.
                 if let (Ok(shot), Some(grid), true) = (std::env::var("AETHER_SHIP_SHOT"), game.mothership.as_ref(), diag.smoke_start.elapsed().as_secs_f64() > 4.0) {
                     let deck = (-grid.half_sizes[1] + 1) as f64 + crate::core::player::PLAYER_TORSO_HEIGHT_M;
                     game.input.forward = false;
@@ -666,6 +666,12 @@ pub fn run(
                             game.first_person = true;
                             game.yaw = std::f64::consts::FRAC_PI_2;
                             game.pitch = -0.35;
+                        }
+                        "refit" => {
+                            game.astronaut = grid.to_world(DVec3::new(-4.0, deck, -13.5));
+                            game.first_person = true;
+                            game.yaw = -std::f64::consts::FRAC_PI_2;
+                            game.pitch = 0.15;
                         }
                         "cryo" => {
                             game.astronaut = grid.to_world(DVec3::new(-10.0, deck, 2.0));
@@ -929,7 +935,7 @@ pub fn run(
                 if let Some(session) = online.session.as_mut() {
                     session.send(&mut game, &mut chunks, dt);
                 }
-                let want_grab = window_focused && !viewport.ui.scanner_open() && probe.seconds.is_none() && app_state == AppState::Playing && matches!(game.mode,Mode::Foot | Mode::Mothership)
+                let want_grab = window_focused && !viewport.ui.scanner_open() && probe.seconds.is_none() && app_state == AppState::Playing && (game.mode != Mode::Ship || game.transfer.is_none() && !game.ssto_orbiting)
                     && !game.paused_by_panel() && !game.controls_open;
                 if want_grab != cursor_grabbed {
                     cursor_grabbed = want_grab;
@@ -1273,7 +1279,7 @@ pub fn run(
                                     game.chat.print("Você já está neste planeta.");
                                 }
                             } else {
-                                game.demiurge.land = trip.land;
+                                (game.demiurge.land, game.demiurge.walk) = (trip.land, trip.land);
                                 let label = game.navigation.systems_around(trip.sector, 0).first().map(|s| crate::navigation::body_label(&s.1.planets, trip.planet)).unwrap_or_default();
                                 journey = Some(super::journey::Journey::new(super::journey::Destination::Leap(trip.sector, trip.planet)).labelled(label));
                                 app_state = AppState::Loading;
@@ -1328,6 +1334,10 @@ pub fn run(
                         eprintln!("[VIAGEM] Bot pediu órbita do planeta {label} (índice {planet}).");
                     }
                 }
+                if let Some(sector) = game.space.pending_leap.take() {
+                    journey = Some(super::journey::Journey::new(super::journey::Destination::System(sector)));
+                    app_state = AppState::Loading;
+                }
                 for command in viewport.ui.drain_commands() {
                     match command {
                         UiCommand::Loop(years) => {
@@ -1351,8 +1361,12 @@ pub fn run(
         Event::DeviceEvent { event: DeviceEvent::MouseMotion { delta }, .. }
             if cursor_grabbed && app_state == AppState::Playing => {
             // Mirrored render frame: mouse right must lower the yaw.
-            game.yaw -= delta.0 * 0.003 * game.look_sensitivity;
-            game.pitch = (game.pitch - delta.1 * 0.003 * game.look_sensitivity).clamp(-1.55, 1.55);
+            let turn = 0.003 * game.look_sensitivity / game.hands.zoom();
+            // A rolled ship turns the way the screen shows.
+            let (sin, cos) = if game.piloting() { game.cabin.roll.sin_cos() } else { (0.0, 1.0) };
+            let (dx, dy) = (delta.0 * cos + delta.1 * sin, delta.1 * cos - delta.0 * sin);
+            game.yaw -= dx * turn;
+            game.pitch = (game.pitch - dy * turn).clamp(-1.55, 1.55);
         }
         Event::AboutToWait => {
             // Frame pacing: sleep until the next frame is due instead of

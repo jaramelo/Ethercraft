@@ -115,7 +115,7 @@ impl Game {
             let f = self.forward_direction();
             (f - up * f.dot(up)).normalize_or_zero()
         };
-        let right = forward.cross(up);
+        let right = up.cross(forward); // of the screen: the world is drawn mirrored
         let angle = flat.dot(right).atan2(flat.dot(forward));
         const ARROWS: [&str; 8] = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"];
         let sector = ((angle / std::f64::consts::FRAC_PI_4).round() as i32).rem_euclid(8) as usize;

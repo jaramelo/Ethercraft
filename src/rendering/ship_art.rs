@@ -285,6 +285,52 @@ fn interior(art: &mut Art, floor: f32) {
     }
 }
 
+/// The machines one uses up close (`game::cabin::MACHINES`).
+fn machines(art: &mut Art, floor: f32) {
+    // Reactor at the end of the corridor.
+    for (y, wide) in [(0.3_f32, 3.0_f32), (3.6, 3.0), (1.0, 2.2), (2.9, 2.2)] {
+        art.boxy([0.0, floor + y, -28.6], [wide, 0.5, wide * 0.7], STEEL);
+    }
+    art.boxy([0.0, floor + 1.95, -28.6], [1.1, 1.6, 1.1], SCREEN);
+    for x in [-1.25_f32, 1.25] {
+        art.boxy([x, floor + 1.95, -28.6], [0.25, 3.0, 0.5], AMBER);
+    }
+    // Water gauge on the life-support cabinet, and the bench of the workshop.
+    art.boxy([14.3, floor + 1.1, 11.0], [0.5, 1.1, 1.0], STEEL);
+    art.boxy([14.04, floor + 1.35, 11.0], [0.04, 0.4, 0.7], [0.25, 0.55, 1.0]);
+    art.boxy([14.9, floor + 1.15, -16.0], [0.6, 0.45, 0.9], GRAPHITE);
+    art.boxy([14.58, floor + 1.25, -16.0], [0.04, 0.24, 0.6], AMBER);
+    // Sensor table by the bridge.
+    art.boxy([5.8, floor + 0.5, 19.6], [1.6, 1.0, 0.7], GRAPHITE);
+    art.boxy([5.8, floor + 1.03, 19.6], [1.4, 0.05, 0.55], [0.30, 0.95, 0.55]);
+    // Hatch of the bay in the starboard wall.
+    art.boxy([17.7, floor + 1.5, 3.0], [0.5, 3.0, 2.6], STEEL);
+    art.boxy([17.42, floor + 1.4, 3.0], [0.10, 2.6, 2.0], GRAPHITE);
+    art.boxy([17.35, floor + 2.9, 3.0], [0.10, 0.16, 2.0], AMBER);
+}
+
+/// The open bay that holds the SSTO outside the hatch.
+fn hangar(art: &mut Art, hull_x: f32) {
+    let (near, far) = (hull_x + 1.0, hull_x + 12.5);
+    let middle = (near + far) * 0.5;
+    for y in [-3.6_f32, 6.4] {
+        art.boxy([middle, y, 3.0], [far - near, 0.5, 19.0], GRAPHITE);
+    }
+    art.boxy([far, 1.4, 3.0], [0.5, 10.4, 0.8], STEEL);
+    for z in [-6.2_f32, 12.2] {
+        for x in [near + 0.4, far] {
+            art.boxy([x, 1.4, z], [0.7, 10.4, 0.7], STEEL);
+        }
+        art.boxy([middle, 6.0, z], [far - near, 0.3, 0.3], AMBER);
+    }
+    for i in 0..7 {
+        for x in [near + 1.2, far - 1.2] {
+            art.boxy([x, -3.3, -5.0 + i as f32 * 2.6], [0.35, 0.10, 0.9], SCREEN);
+        }
+    }
+    art.boxy([near + 1.4, 0.6, 3.0], [2.8, 2.2, 2.4], STEEL);
+}
+
 fn exterior(art: &mut Art, hull_z: f32) {
     let front = hull_z + 1.0;
     // Tanques esféricos em duas fileiras, à frente do casco.
@@ -473,6 +519,7 @@ fn hard_scifi_detail(art: &mut Art, front: f32, truss: f32, rear: f32) {
 pub struct Trophies {
     pub worlds: Vec<u64>,
     pub archives: usize,
+    pub refit: u32,
     pub greenhouse: bool,
     pub infirmary: bool,
     /// Climates behind the glass, and whether the lamps are lit.
@@ -511,6 +558,7 @@ impl Trophies {
         Self {
             worlds: game.explored_worlds(),
             archives: game.progress.archives.len(),
+            refit: game.ship_systems.refit,
             greenhouse: game.ship_systems.greenhouse,
             infirmary: game.ship_systems.infirmary,
             dome: {
@@ -550,6 +598,23 @@ fn trophies(art: &mut Art, floor: f32, t: &Trophies) {
     for i in 0..15 {
         let color = if i < t.archives { AMBER } else { GRAPHITE };
         art.boxy([-3.9 + i as f32 * 0.56, floor + 2.36, 26.6], [0.34, 0.16, 0.10], color);
+    }
+    // One bay per ship module above the cargo racks: empty frames show what
+    // is still dead, so the repair can be read from the corridor.
+    for i in 0..crate::ship_modules::SSTO_FIRST {
+        let (z, y) = (-24.0 + f32::from(i) * 3.0, floor + 5.0);
+        let on = t.refit & (1 << i) != 0;
+        for dz in [-1.15, 1.15] {
+            art.boxy([-16.6, y, z + dz], [0.9, 1.5, 0.10], GRAPHITE);
+        }
+        art.boxy([-16.6, y - 0.72, z], [0.9, 0.08, 2.4], GRAPHITE);
+        if on {
+            art.boxy([-16.75, y, z], [0.6, 1.1, 2.0], if i % 2 == 0 { STEEL } else { WHITE });
+            art.boxy([-16.42, y + 0.15, z - 0.35], [0.05, 0.5, 0.9], if t.lit { SCREEN } else { GRAPHITE });
+            for k in 0..=i % 4 {
+                art.boxy([-16.42, y + 0.32 - f32::from(k) * 0.2, z + 0.55], [0.05, 0.1, 0.3], if t.lit { AMBER } else { GRAPHITE });
+            }
+        }
     }
     if t.greenhouse {
         art.boxy([15.4, floor + 0.4, 5.6], [2.2, 0.8, 3.4], STEEL);
@@ -768,6 +833,8 @@ pub fn build(mesh: &mut Mesh, grid: &ShipGrid, t: &Trophies, place: &dyn Fn(Vec3
     let hull_z = grid.half_sizes[2] as f32;
     let mut art = Art { mesh, place };
     interior(&mut art, floor);
+    machines(&mut art, floor);
+    hangar(&mut art, grid.half_sizes[0] as f32);
     trophies(&mut art, floor, t);
     exterior(&mut art, hull_z);
 }

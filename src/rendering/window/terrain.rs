@@ -155,13 +155,14 @@ impl Viewport {
         // In the mothership the camera is 250 km above the streamed ground.
         // Anchoring f32 render space there made every hull vertex jitter by
         // centimetres (the "flickering" blocks); anchor at the ship instead.
-        let anchor = if game.mode == Mode::Mothership {
+        let aloft = game.mode == Mode::Ship && game.altitude() > 3_000.0;
+        let anchor = if game.mode == Mode::Mothership || aloft {
             game.position()
         } else {
             game.stream_position()
         };
         let rebase =
-            self.origin.distance(anchor) > 512.0 || self.terrain_planet_seed != game.planet.seed;
+            self.origin.distance(anchor) > if aloft { 4096.0 } else { 512.0 } || self.terrain_planet_seed != game.planet.seed;
         if rebase {
             self.hot_springs.clear();
             self.ground_cover = TerrainGpuMesh::empty();
@@ -291,7 +292,7 @@ impl Viewport {
     fn service_horizon(&mut self, chunks: &mut ChunkStreamer, game: &Game) {
         let (planet, radius, eye) = (game.planet.seed, game.planet.radius_m, game.position());
         self.horizon.touch(chunks.edited.drain());
-        if game.mode == Mode::Mothership || game.orbit_view || matches!(game.planet.class().id, 41 | 42) {
+        if game.mode == Mode::Mothership || game.orbit_view || game.mode == Mode::Ship && game.altitude() > viewport_frame::SPACE_VIEW_M || matches!(game.planet.class().id, 41 | 42) {
             return;
         }
         self.horizon.service(&self.queue, planet, radius, eye, chunks.store.as_ref(), !self.mesh_pending.is_empty());
@@ -422,9 +423,13 @@ impl Viewport {
             delta.dot(n) as f32,
         );
         let direction = Vec3::new(game.yaw.sin() as f32, 0.0, game.yaw.cos() as f32);
-        let length = if game.mode == Mode::Ship { 11.0 } else { 7.0 };
-        let target = to_world(actor + Vec3::Y);
-        let wanted = to_world(actor - direction * length + Vec3::new(0.0, 3.5, 0.0));
+        if game.mode == Mode::Ship && game.altitude() > 300.0 {
+            self.camera_clearance = 1.0;
+            return;
+        }
+        let length = if game.mode == Mode::Ship { 19.0 } else { 7.0 };
+        let target = to_world(actor + Vec3::Y * if game.mode == Mode::Ship { 2.0 } else { 1.0 });
+        let wanted = to_world(actor - direction * length + Vec3::new(0.0, if game.mode == Mode::Ship { 6.0 } else { 3.5 }, 0.0));
         let span = wanted - target;
         let distance = span.length();
         let mut fraction = 1.0_f64;

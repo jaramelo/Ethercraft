@@ -233,3 +233,59 @@ fn v21_arks_keep_their_voxels() {
     println!("ARK {h:#x}");
     assert_eq!(h, 0x5fed22ee953beed);
 }
+
+/// Dead metropolises are what v23 added, one wooded and one bare among them.
+#[test]
+fn v23_cities_keep_their_voxels() {
+    use super::metropolis;
+    let mut h = 0x7E45_u64;
+    let mut seen = 0;
+    for world in metropolis::tests::worlds() {
+        let generator = PlanetGenerator::new(world.seed);
+        let grid = Grid::new(world.radius_m);
+        let Some(m) = metropolis::closest(&generator, world.radius_m, glam::DVec3::X, Some(seen == 0)) else { continue };
+        for (x, y) in [(20, 20), (60, 20), (20, 70), (-40, -40)] {
+            let p = m.position(grid, x, y, world.radius_m as i64).normalize();
+            let land = generator.surface_radius(crate::core::math::Vec3d::new(p.x, p.y, p.z), world.radius_m);
+            for z in [-6.0, 26.0] {
+                for v in ChunkData::generate(grid.chunk(p * (land + z)), &generator, world.radius_m).voxels() {
+                    h = mix64(h ^ (u64::from(v.id) << 16) ^ (u64::from(v.orientation) << 8) ^ u64::from(v.state_data));
+                }
+            }
+        }
+        seen += 1;
+        if seen == 2 {
+            break;
+        }
+    }
+    println!("METROPOLIS {h:#x}");
+    assert_eq!((seen, h), (2, 0x94ab_f145_9e77_6e11));
+}
+
+/// Buried towns are what v22 added.
+#[test]
+fn v22_towns_keep_their_voxels() {
+    use super::warren;
+    let mut h = 0x7E45_u64;
+    let mut seen = 0;
+    for world in warren::tests::worlds() {
+        let generator = PlanetGenerator::new(world.seed);
+        let grid = Grid::new(world.radius_m);
+        let Some(t) = warren::closest(&generator, world.radius_m, glam::DVec3::X) else { continue };
+        for x in [-30, 0, 30] {
+            for y in [-30, 0, 30] {
+                for z in [2, 24] {
+                    for v in ChunkData::generate(grid.chunk(t.position(grid, (x, y, z))), &generator, world.radius_m).voxels() {
+                        h = mix64(h ^ (u64::from(v.id) << 16) ^ (u64::from(v.orientation) << 8) ^ u64::from(v.state_data));
+                    }
+                }
+            }
+        }
+        seen += 1;
+        if seen == 3 {
+            break;
+        }
+    }
+    println!("TOWN {h:#x}");
+    assert_eq!((seen, h), (3, 0x58dc87fa1f20dd46));
+}

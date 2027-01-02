@@ -17,6 +17,9 @@ pub struct Depot {
     /// Item id → units stored. Worn tools are not accepted (they keep their
     /// wear only as a stack in a slot).
     pub items: BTreeMap<u16, u32>,
+    /// Room added by the ship parts fitted now.
+    #[serde(skip)]
+    pub extra: u32,
 }
 
 impl Depot {
@@ -24,8 +27,12 @@ impl Depot {
         self.items.values().sum()
     }
 
+    pub fn capacity(&self) -> u32 {
+        CAPACITY + self.extra
+    }
+
     pub fn free(&self) -> u32 {
-        CAPACITY.saturating_sub(self.total())
+        self.capacity().saturating_sub(self.total())
     }
 
     /// Can this stack be stored? Empty slots and worn tools cannot.

@@ -164,6 +164,11 @@ pub struct Motion {
     pub wounds: f64,
     /// Food left on this body; a carcass lies there while it lasts.
     pub meat: f64,
+    /// Something stands between it and the player, and the time to the next look.
+    pub blind: bool,
+    pub look: f64,
+    /// The fight of a great hunter of the sea.
+    pub duel: super::leviathan::Duel,
     /// Run by another player's machine.
     pub remote: Option<crate::net::track::Track>,
 }
@@ -325,6 +330,10 @@ pub struct Biosphere {
     pub tremor: bool,
     /// A blow heard once, and how far it scares.
     pub bang: Option<(DVec3, f64)>,
+    /// The player cannot be hunted now.
+    pub safe: bool,
+    /// Calls of great hunters about to strike.
+    pub roars: Vec<DVec3>,
 }
 /// What the site finder is asked for: where, when, and the state of the land.
 type Request = (Site, When, Arc<Thinned>, Arc<[Care]>, Arc<[succession::Scar]>);
@@ -377,6 +386,8 @@ impl Biosphere {
             studied: Vec::new(),
             tremor: false,
             bang: None,
+            safe: false,
+            roars: Vec::new(),
         }
     }
     #[allow(clippy::too_many_arguments)]
@@ -587,7 +598,15 @@ impl Biosphere {
             let known = if self.studied.contains(&species.id) { crate::game::fieldlab::KNOWN_EASE } else { 1.0 };
             // Downwind of the player the smell arrives first; in water it does not.
             let smell = if animal.spawn.water.is_some() { 1.0 } else { airtide::scent(self.wind, animal.position - player) };
-            let felt = distance * self.ease * trust * known / smell;
+            animal.motion.look -= step;
+            if animal.motion.look <= 0.0 && distance < 60.0 {
+                animal.motion.look = 0.4;
+                animal.motion.blind = hidden(chunks, generator, radius, animal.position + up * species.size_m * 0.6, player);
+            }
+            // Behind rock, or behind its back, only the smell tells.
+            let facing = east * animal.heading.sin() + north * animal.heading.cos();
+            let sight = if smell > 1.0 { 1.0 } else if animal.motion.blind { 2.0 } else if (player - animal.position).normalize_or_zero().dot(facing) < -0.5 { 1.25 } else { 1.0 };
+            let felt = distance * self.ease * trust * known * sight / smell;
             if felt < 14.0 {
                 self.winded |= felt * smell > 16.0;
                 animal.motion.alert = (animal.motion.alert - step).max(4.0);
@@ -654,6 +673,7 @@ impl Biosphere {
                     let reach = (species.size_m * 0.6 + 1.35).min(2.5);
                     if (player.distance(animal.spawn.home) < 6.5 || animal.motion.alert > 4.2)
                         && distance < 14.0
+                        && !animal.motion.blind
                     {
                         if distance <= reach
                             && animal.motion.strike <= 0.0
@@ -729,6 +749,25 @@ impl Biosphere {
                 }
                 _ => wander,
             };
+            let mut depth = None;
+            if super::leviathan::fights(species) && animal.spawn.water.is_some() {
+                let wet = other.is_some() || !self.safe;
+                let prey = Some(player).filter(|p| wet && distance < super::leviathan::NOTICE_M * 2.0 && chunks.voxel_at(*p, generator, radius).is_liquid());
+                if let Some(o) = animal.motion.duel.step(step, animal.position, species.size_m, prey, !animal.motion.blind) {
+                    (target, pace, depth) = (o.target, o.pace, Some(o.depth));
+                    animal.motion.alert = animal.motion.alert.max(1.0);
+                    // A rush costs no breath until it is over.
+                    animal.motion.effort = 0.0;
+                    if o.bite {
+                        bite(&mut bites, bite_damage(species) * 2.0);
+                        animal.motion.strike = 1.4;
+                    }
+                    if o.roar {
+                        self.roars.push(animal.position);
+                        self.bang = Some((animal.position, super::leviathan::ROAR_M));
+                    }
+                }
+            }
             // Individual rest/feeding intervals, with a longer sleep window
             // outside the lineage's preferred daylight cycle. Threats always
             // override rest; curious/territorial responses remain available.
@@ -868,10 +907,11 @@ impl Biosphere {
                 let half = species.size_m * 0.5;
                 let low = bed + 0.4 + half;
                 let high = (top - 0.4 - half).max(low);
-                let cruise = low + (high - low) * (0.5 + 0.35 * (phase * 1.7).sin());
+                let cruise = depth.unwrap_or(low + (high - low) * (0.5 + 0.35 * (phase * 1.7).sin()));
+                let rise = if depth.is_some() { 4.0 } else { 0.4 } * step;
                 let mut next = animal.position + direction * species.speed_m_s * step * pace;
                 let r = next.length();
-                let r = (r + (cruise - r).clamp(-0.4 * step, 0.4 * step)).clamp(low, high);
+                let r = (r + (cruise - r).clamp(-rise, rise)).clamp(low, high);
                 next = next.normalize() * r;
                 // Reject dry shore cells as well as solids: a fish must not
                 // swim into air simply because its old home column was wet.
@@ -973,6 +1013,15 @@ impl Biosphere {
         self.animals.retain(|a| !gone.contains(&a.spawn.id));
     }
 }
+/// Something solid stands between an eye and the player.
+fn hidden(chunks: &ChunkStreamer, generator: &PlanetGenerator, radius: f64, from: DVec3, to: DVec3) -> bool {
+    let n = (from.distance(to) / 0.5) as u32;
+    (1..n).map(|i| from.lerp(to, f64::from(i) / f64::from(n))).any(|p| {
+        let v = chunks.voxel_at(p, generator, radius);
+        v.is_solid() && !v.is_see_through()
+    })
+}
+
 /// Ground velocity from heading and speed.
 fn course(a: &Animal) -> DVec3 {
     let up = a.position.normalize();

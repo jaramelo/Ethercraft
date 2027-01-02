@@ -2,20 +2,20 @@
 //! flowers (see `universe::heavens`).
 use super::*;
 use crate::{
-    audio::mix::Clip,
+    arsenal,
     universe::{atlas::{self, SkyEvent}, climate_v10, heavens::{self, Fall, BURN_S}, minerals, space_v10},
     vesper::Mood,
     voxel::block::Voxel,
 };
 
-const THUNDER: &[Clip] = &[Clip::File("ambience/thunder.ogg")];
 /// Stones farther than this are only a light in the sky.
 const SEEN_M: f64 = 900.0;
 /// Craters are dug this close, where the land is loaded.
 const DIG_M: f64 = 220.0;
 /// Animals this close run from a blow.
 const FRIGHT_M: f64 = 160.0;
-const HURT_M: f64 = 9.0;
+/// From this size on a stone is the piece of a comet.
+const COMET_SIZE: f64 = 3.2;
 /// Puffs of fire drawn per frame.
 const MAX_FIRE: usize = 40;
 const WITNESS_XP: u32 = 25;
@@ -28,6 +28,8 @@ pub struct Heavens {
     last: Option<(u64, f64)>,
     /// Stones in the air.
     burning: Vec<Fall>,
+    /// The stones themselves: place and size.
+    pub rocks: Vec<(DVec3, f64)>,
     /// Puffs of fire for this frame: place and seconds they last.
     pub fire: Vec<(DVec3, f32)>,
     /// Share of the land in flower here, looked up now and then.
@@ -89,6 +91,7 @@ impl Game {
     pub(super) fn tick_heavens(&mut self, dt: f64, chunks: &mut ChunkStreamer) -> usize {
         let (seed, day) = (self.planet.seed, self.local_day());
         let near = self.position();
+        self.heavens.rocks.clear();
         self.heavens.round -= dt;
         if self.heavens.round <= 0.0 {
             self.heavens.round = 2.0;
@@ -109,6 +112,15 @@ impl Game {
         let radius = self.planet.radius_m;
         let fresh = heavens::falls(seed, radius, near, was + ahead, day + ahead);
         self.heavens.burning.extend(fresh.into_iter().filter(|f| (f.to * near.length()).distance(near) < SEEN_M));
+        if self.war.comets > 0.0 {
+            self.war.comets -= dt;
+            if self.wild.roll() < dt * 0.8 {
+                let (east, north) = crate::universe::v10::frame(near.normalize());
+                let (turn, away) = (self.wild.roll() * std::f64::consts::TAU, 22.0 + 150.0 * self.wild.roll());
+                let to = (near + (east * turn.cos() + north * turn.sin()) * away).normalize();
+                self.heavens.burning.push(Fall { hash: self.wild.roll().to_bits(), to, day: day + ahead, size: 4.5 });
+            }
+        }
         let mut changed = 0;
         for f in std::mem::take(&mut self.heavens.burning) {
             let left = (f.day - day) * period;
@@ -131,6 +143,16 @@ impl Game {
 
     fn burn(&mut self, f: &Fall, left: f64, dt: f64) {
         let ground = self.generator.surface_radius(to_core(f.to), self.planet.radius_m);
+        let at = self.path(f, left, ground);
+        self.heavens.rocks.push((at, f.size));
+        if f.size >= COMET_SIZE {
+            self.wild.lights.push((at, [0.8, 0.85, 1.0], 60.0));
+            for _ in 0..2 {
+                let v = self.wild.ball() * 3.0;
+                self.wild.spark(at + v, v, 2.6, super::blast::SMOKE, 2.6, [0.62, 0.68, 0.78]);
+                self.wild.spark(at, v, 0.9, super::blast::FLAME, 2.4, [1.0, 0.62, 0.26]);
+            }
+        }
         // One puff every few metres, however long the frame was.
         let puffs = (dt / 0.03).ceil().clamp(1.0, 8.0);
         for k in 0..puffs as u32 {
@@ -145,10 +167,6 @@ impl Game {
         let floor = chunks.ground_below(f.to, self.position().length() + 60.0, &self.generator, self.planet.radius_m);
         let at = f.to * floor;
         let far = at.distance(self.astronaut);
-        if let Some(sound) = self.sound_at(THUNDER, 1.0, at, SEEN_M) {
-            self.sounds.push(sound);
-        }
-        self.camera_kick = self.camera_kick.max((0.8 - far / 250.0).max(0.0));
         let (east, north) = crate::universe::v10::frame(f.to);
         for k in 0..8_u32 {
             let (s, c) = (f64::from(k) * std::f64::consts::FRAC_PI_4).sin_cos();
@@ -159,22 +177,16 @@ impl Game {
                 self.feedback_bursts.push((at + f.to * 0.8, [0.5, 0.42, 0.35]));
             }
         }
-        self.biosphere.bang = Some((at, FRIGHT_M));
-        let loaded = chunks.chunks.contains_key(&chunks.grid.chunk(at - f.to * 0.5));
-        if !loaded || far > DIG_M {
-            return 0;
-        }
+        let loaded = far < DIG_M && chunks.chunks.contains_key(&chunks.grid.chunk(at - f.to * 0.5));
         let ore = minerals::fallen_ore(self.planet.seed, f.hash);
         // Nothing is dug where somebody built, nor in water.
-        let mut cells = self.dent(chunks, at, f.size, f.size * 0.45, None, [ore; 3]);
-        if cells.is_empty() {
-            return 0;
-        }
-        if far < HURT_M && self.mode == Mode::Foot && !self.inventory.creative {
-            self.suffer(45.0 * (1.0 - far / HURT_M), None);
-        }
+        let mut cells = if loaded { self.dent(chunks, at, f.size, f.size * 0.45, None, [ore; 3]) } else { Vec::new() };
         // Only who leads this place writes; the others receive it.
-        if !self.party.leads() {
+        let free = !cells.is_empty() && self.party.leads();
+        let comet = f.size >= COMET_SIZE;
+        self.explode(if comet { arsenal::COMET } else { arsenal::STONE }, at, chunks, free && comet, free);
+        self.biosphere.bang = Some((at, FRIGHT_M));
+        if !free {
             return 0;
         }
         // Measured as `dent` does it: the floor may be the top of a thin slab.

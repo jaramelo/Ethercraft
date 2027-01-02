@@ -55,7 +55,7 @@ fn voxel_wall_stops_walking_and_creative_flight_but_not_the_spectator() {
     assert!(game.astronaut.z > 8.0);
     assert_eq!(game.health, 100.0);
 }
-fn game() -> Game {
+pub(super) fn game() -> Game {
     Game::new(Planet::generate(72, 0), 17)
 }
 

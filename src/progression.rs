@@ -160,6 +160,15 @@ pub struct Progress {
     /// Hunted regions, felled trees and the chronicle (see `ecomemory`).
     #[serde(default)]
     pub memory: crate::ecomemory::Memory,
+    /// Field gear in use: extra protection per hazard and seconds left.
+    #[serde(default)]
+    pub guards: [(u8, f64); 5],
+    /// Compendium gear, robots, ship parts and bases (see `game::gear`).
+    #[serde(default)]
+    pub gear: crate::game::gear::Gear,
+    /// What the player is building (see `game::workshop`).
+    #[serde(default)]
+    pub project: Option<crate::game::workshop::Project>,
     /// Set by `tick` the moment a crash begins (for Vesper).
     #[serde(skip)]
     pub crash_started: bool,

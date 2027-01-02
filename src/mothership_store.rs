@@ -326,6 +326,7 @@ pub fn apply_carried(game: &mut Game, save: &MothershipSave) {
         })
         .collect();
     game.progress = save.progress.clone();
+    game.progress.gear = std::mem::take(&mut game.progress.gear).sanitized();
     game.progress.memory.scenes.retain(crate::scouting::Scene::valid);
     game.progress.memory.cores.retain(crate::strata::Core::valid);
     game.progress.memory.cores.truncate(crate::strata::MAX_CORES);
@@ -360,6 +361,19 @@ pub fn apply_carried(game: &mut Game, save: &MothershipSave) {
     game.depot = save.depot.clone();
     game.ship_systems = save.ship_systems.clone();
     game.ship_systems.garden.sanitize();
+    game.ship_systems.line.sanitize();
+    game.ship_systems.craft.sanitize();
+    game.ship_systems.refit &= crate::ship_modules::ALL;
+    for guard in &mut game.progress.guards {
+        if !guard.1.is_finite() {
+            *guard = (0, 0.0);
+        }
+    }
+    if let Some(crate::game::workshop::Project::Module(m)) = game.progress.project {
+        if usize::from(m) >= crate::ship_modules::MODULES.len() {
+            game.progress.project = None;
+        }
+    }
     game.drone = save.drone.clone().sanitized();
     game.crops = save
         .crops
@@ -491,7 +505,7 @@ pub fn apply_location(game: &mut Game, save: &MothershipSave) {
     game.yaw = p.yaw;
     game.pitch = p.pitch;
     game.transfer = p.transfer.clone();
-    game.orbit_view = game.mode == crate::game::Mode::Ship && game.altitude() > 120.0;
+    game.orbit_view = false;
     game.ensure_mothership_orbit();
 }
 

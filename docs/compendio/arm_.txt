@@ -1,0 +1,50 @@
+b1 fe*2 fib MIN38 > melee 7 3.2 .45 420
+b1 fe*3 plank > melee 9 3.8 .6 460
+a1 fe*2 LIG8 plank*2 > melee 12 5 .75 700 push=5
+a1 LIG24*2 BIO15 > gun 14 40 .9 0 ammo=MEC4,hush=1
+a1 fe*3 BIO15 MEC14 > gun 22 48 1.7 0 ammo=MEC4,hush=1
+e1 fe*4 MEC14*2 LIG11 > gun 9 45 .3 0 ammo=MEC1
+a1 fe*5 MEC14 > gun 15 40 .7 0 ammo=MEC1
+e1 LIG6*4 MEC14 LIG23 > gun 30 110 1.5 0 ammo=MEC1
+e1 LIG6*4 MEC14*3 LIG8 > gun 7 55 .12 0 ammo=MEC1
+i1 LIG8*4 LIG23*2 ELE38 > gun 55 180 2.2 0 ammo=MEC1:2
+a1 MEC31 fe*3 > gun 3 14 .9 0 ammo=MEC3:2,push=14,area=3
+a1 MEC31 fe*2 LIG11 > gun 1 35 1 0 ammo=MED19,sleep=40
+e1 ELE41 coil*2 > gun 4 8 .8 2 stun=2.5,mach=2
+e1 coil*2 LIG29 bat1 > melee 5 3.4 .8 420 stun=2
+a1 MEC22 fe*3 valv > gun 6 9 .14 .0 ammo=BIO46,area=2
+a1 MEC22 valv*2 cryf > gun 5 12 .25 0 ammo=#405,stun=1,freeze=1
+i1 coil*3 ENE23 ELE41 > gun 1 30 1.4 5 stun=5,mach=12
+e1 MIN25*2 ELE41 > gun 1 24 1.2 4 flee=12,area=8
+i1 rxn ELE41 LIG18 > gun 26 32 .7 3
+i1 rxn*2 ENE23 LIG18*2 > gun 42 70 .85 5
+i1 coil*4 ENE23 LIG8*2 > gun 60 130 1.8 7 ammo=MEC5
+e1 coil*2 LIG45 > gun 18 60 .8 2 ammo=MEC4
+i1 LIG23*2 ENE24 chas > gun 80 20 2.4 12
+a1 MEC31 MEC13 > gun 0 22 1.6 0 ammo=MEC13,hold=8
+a1 MEC31 valv res*2 > gun 0 16 1.2 0 ammo=LIG42,hold=5,area=3
+b2 LIG39*2 glass > throw 0 24 7 blind=7
+b2 coal MIN29 BIO23 > throw 0 24 8 blind=10
+e2 ENE23 coil > throw 2 24 8 stun=7,mach=15
+b2 cu bat1 > throw 0 30 10 lure=12
+c2 fe*2 MIN32*2 coal > dev trap 45 3 1 30
+e2 ELE29 ENE23 > dev trap 1 5 8 20 mach
+e1 ARM6 mot*2 ELE29 chas > dev load 2|turret 9 28 .5 ammo=MEC1
+e1 ARM12 mot*2 ELE29 chas > dev load 2|turret 1 26 2 sleep
+i1 ARM17 mot*2 ELE29 chas > dev load 4|turret 6 24 1.2 stun
+a1 MEC31 LIG42*2 > throw 0 30 4 hold=8
+a1 MEC12 MEC31 fe*2 > gun 16 30 1.4 0 ammo=MEC4,push=-10
+e1 LIG8*2 mot libat > melee 19 3.4 .5 1600
+e1 LIG6*3 MEC32 libat > melee 26 3.4 1.1 1500 push=12,mach=1.6
+a1 LIG28 LIG3 plank > melee 6 3.4 .6 900 push=9,guard=1
+e1 thf LIG8*2 libat > melee 16 3.4 .5 1200 burn=1
+e1 LIG9*2 mot libat > melee 22 3.6 .5 2000
+a1 fe*2 MEC14 > gun 0 60 1 0 ammo=EXP15,mark=1
+a1 MEC31 MEC12 > gun 2 24 1.3 0 ammo=MEC13,hold=10
+e1 LIG8*2 LIG23 MEC31 > gun 2 90 1.6 0 ammo=MED19,sleep=60
+a1 LIG3 MEC31 > gun 0 80 1.2 0 ammo=EXP16,mark=1
+e1 MEC31 LIG30*2 valv > gun 0 14 1.2 0 ammo=LIG30,hold=6,area=4
+a1 MEC31 fib*2 > gun 0 40 1.2 0 ammo=BIO36,lure=20
+e1 FER36 fe > carry wear=.2,arm=.03
+i1 ELE41*2 coil*2 libat > use buff arm=.5 20|bat -12
+e1 MEC31 coil MEC13*2 > gun 1 30 1.4 0 ammo=MEC13,hold=12,sea=1

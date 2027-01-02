@@ -257,6 +257,10 @@ pub fn build_layers(registry: &DynamicBlockRegistry) -> Vec<Vec<u8>> {
             layers.push(pixels);
             continue;
         }
+        if let Some(pixels) = super::compendium_art::art(index) {
+            layers.push(pixels);
+            continue;
+        }
         if let Some(pixels) = super::building_blocks::art(index) {
             layers.push(pixels);
             continue;

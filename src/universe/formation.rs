@@ -53,9 +53,15 @@ pub const V20: u8 = 20;
 /// Worldgen v21 (marker A385): the land of v20 plus the fallen arks of `hulk`.
 /// v20 is frozen from here on.
 pub const V21: u8 = 21;
+/// Worldgen v22 (marker A386): the land of v21 plus the buried towns of
+/// `warren`. v21 is frozen from here on.
+pub const V22: u8 = 22;
+/// Worldgen v23 (marker A387): the land of v22 plus `metropolis` and `vents`.
+/// v22 is frozen from here on.
+pub const V23: u8 = 23;
 
 /// Version given to a brand-new universe (saves keep their own). New
-/// universes are v21; `AETHER_WORLDGEN=8`..`20` creates an older one.
+/// universes are v23; `AETHER_WORLDGEN=8`..`22` creates an older one.
 pub fn new_universe_version() -> u8 {
     match std::env::var("AETHER_WORLDGEN").ok().as_deref() {
         Some("8") => VERSION,
@@ -71,91 +77,101 @@ pub fn new_universe_version() -> u8 {
         Some("18") => V18,
         Some("19") => V19,
         Some("20") => V20,
-        _ => V21,
+        Some("21") => V21,
+        Some("22") => V22,
+        _ => V23,
     }
 }
 const MARKER: u64 = 0xA376_0000_0000_0000;
 pub const AU: f64 = 149_597_870_700.0;
 
 pub fn modern(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA372..=0xA385)
+    matches!(seed >> 48, 0xA372..=0xA387)
 }
 pub fn hydrology(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA373..=0xA385)
+    matches!(seed >> 48, 0xA373..=0xA387)
 }
 pub fn subbiomes(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA374..=0xA385)
+    matches!(seed >> 48, 0xA374..=0xA387)
 }
 pub fn geology(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA375..=0xA385)
+    matches!(seed >> 48, 0xA375..=0xA387)
 }
 /// V6 worlds draw their archetype from every thermodynamically compatible
 /// class and carry a curated palette of 40 macro-biomes instead of 4.
 pub fn curated(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA376..=0xA385)
+    matches!(seed >> 48, 0xA376..=0xA387)
 }
 /// Composed groves, branching canopies and ecological ground dressing.
 /// v8 and v9 worlds inherit every v7 scenic feature.
 pub fn scenic(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA377..=0xA385)
+    matches!(seed >> 48, 0xA377..=0xA387)
 }
 /// Worldgen v8 features: weighted regime formation, biosphere levels,
 /// mineral ecology. True for v8 **and later** (v9 inherits all of it).
 pub fn v8(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA378..=0xA385)
+    matches!(seed >> 48, 0xA378..=0xA387)
 }
 /// Worldgen v9 features, true for v9 **and later** (v10 inherits them),
 /// so v8 universes keep generating exactly the same worlds.
 pub fn v9(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA379..=0xA385)
+    matches!(seed >> 48, 0xA379..=0xA387)
 }
 /// Worldgen v10 **and later**: the single gate for every v10 feature.
 /// See docs/WORLDGEN_V10.md.
 pub fn v10(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA37A..=0xA385)
+    matches!(seed >> 48, 0xA37A..=0xA387)
 }
 pub fn v11(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA37B..=0xA385)
+    matches!(seed >> 48, 0xA37B..=0xA387)
 }
 /// Worldgen v12 **and later**: land shaped for the giants (see `megaslots`).
 pub fn v12(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA37C..=0xA385)
+    matches!(seed >> 48, 0xA37C..=0xA387)
 }
 /// Worldgen v14 **and later**.
 pub fn v14(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA37E..=0xA385)
+    matches!(seed >> 48, 0xA37E..=0xA387)
 }
 /// Worldgen v15 **and later**: colonies that build (see `builders`).
 pub fn v15(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA37F..=0xA385)
+    matches!(seed >> 48, 0xA37F..=0xA387)
 }
 /// Worldgen v16 **and later**: continents of basalt that sing (see `resonance`).
 pub fn v16(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA380..=0xA385)
+    matches!(seed >> 48, 0xA380..=0xA387)
 }
 /// Worldgen v17 **and later**: worlds of endless twilight (see `twilight`).
 pub fn v17(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA381..=0xA385)
+    matches!(seed >> 48, 0xA381..=0xA387)
 }
 /// Worldgen v18 **and later**: abandoned gardens (see `terragarden`).
 pub fn v18(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA382..=0xA385)
+    matches!(seed >> 48, 0xA382..=0xA387)
 }
 /// Worldgen v19 **and later**: hills made of cities (see `tell`).
 pub fn v19(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA383..=0xA385)
+    matches!(seed >> 48, 0xA383..=0xA387)
 }
 /// Worldgen v20 **and later**: magnetic mountains (see `lodestone`).
 pub fn v20(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA384 | 0xA385)
+    matches!(seed >> 48, 0xA384..=0xA387)
 }
-/// Worldgen v21: fallen arks (see `hulk`).
+/// Worldgen v21 **and later**: fallen arks (see `hulk`).
 pub fn v21(seed: u64) -> bool {
-    seed >> 48 == 0xA385
+    matches!(seed >> 48, 0xA385..=0xA387)
+}
+/// Worldgen v22: buried towns (see `warren`).
+pub fn v22(seed: u64) -> bool {
+    matches!(seed >> 48, 0xA386 | 0xA387)
+}
+/// Dead metropolises, vents of the deep and wild giants.
+pub fn v23(seed: u64) -> bool {
+    seed >> 48 == 0xA387
 }
 /// Worldgen v13 **and later**.
 pub fn v13(seed: u64) -> bool {
-    matches!(seed >> 48, 0xA37D..=0xA385)
+    matches!(seed >> 48, 0xA37D..=0xA387)
 }
 /// v10: share of a planet's structure sites that are built, drawn once per
 /// planet. About one world in six has none; most are sparse; a few are dense.
@@ -430,6 +446,16 @@ mod tests {
             assert!(gate(arks));
         }
         assert!(v21(arks) && !v21(lodes));
+        let towns = 0xA386_0000_0000_0001;
+        for gate in [modern, hydrology, subbiomes, geology, curated, scenic, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19, v20, v21] {
+            assert!(gate(towns));
+        }
+        assert!(v22(towns) && !v22(arks));
+        let ruins = 0xA387_0000_0000_0001;
+        for gate in [modern, hydrology, subbiomes, geology, curated, scenic, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19, v20, v21, v22] {
+            assert!(gate(ruins));
+        }
+        assert!(v23(ruins) && !v23(towns));
     }
 
     #[test]

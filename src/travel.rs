@@ -186,7 +186,9 @@ impl Game {
         fresh.radio = std::mem::take(&mut self.radio);
         fresh.bot = self.bot.take();
         fresh.mothership = self.mothership.take();
+        fresh.space.helm = self.space.helm;
         fresh.park_in_orbit();
+        fresh.finish_arrival(self.space.by_ssto);
         *self = fresh;
         Ok(())
     }
@@ -286,9 +288,7 @@ impl Game {
         let from = if landing {
             if self.mode == Mode::Mothership {
                 // SSTO leaves from the hangar side of the hull, not its deck.
-                self.mothership.as_ref().map_or(self.position(), |g| {
-                    g.hull_center() + downrange(radial) * 30.0
-                })
+                self.bay().unwrap_or(self.position())
             } else {
                 self.ship
             }
@@ -359,10 +359,18 @@ impl Game {
         } else if let Some(grid) = &self.mothership {
             // Rendezvous beside the existing hull. Never move the mothership
             // to the SSTO and never board automatically on arrival.
-            grid.to_world(DVec3::new(grid.half_sizes[0] as f64 + 12.0, 0.5, 0.5))
+            grid.to_world(DVec3::new(grid.half_sizes[0] as f64 + 12.0, 0.5, 3.0))
         } else {
             track * (self.planet.radius_m + ORBIT_ALTITUDE_M)
         };
+        // An empty tank climbs on the cable of the mothership.
+        let aloft = self.altitude() > crate::game::space::GUN_FLOOR_M;
+        let cost = if landing { crate::craft::DESCENT } else if aloft { 0.0 } else { crate::craft::CLIMB };
+        if !landing && !self.inventory.creative && self.ship_systems.craft.fuel < cost {
+            self.ship_systems.energy = (self.ship_systems.energy - 15.0).max(0.0);
+            self.chat.print("Tanque vazio: a Lázaro-09 puxou a SSTO com 15% da energia dela.");
+        }
+        self.spend_fuel(cost);
         self.ship = from;
         self.mode = Mode::Ship;
         self.ship_velocity = DVec3::ZERO;
@@ -427,7 +435,6 @@ impl Game {
         let t = transfer.progress();
         self.ship = transfer.position_at(t);
         self.astronaut = self.ship;
-        self.orbit_view = self.altitude() > 120.0;
         if t < 1.0 {
             self.transfer = Some(transfer);
         } else if transfer.landing {
@@ -442,7 +449,6 @@ impl Game {
             self.mode = Mode::Ship;
             self.flight_phase = FlightPhase::Vacuum;
             self.ship_velocity = DVec3::ZERO;
-            self.orbit_view = true;
             if transfer.free_orbit {
                 self.ship_velocity = downrange(self.ship.normalize())
                     * (self.planet.surface_gravity_m_s2 * self.planet.radius_m.powi(2)

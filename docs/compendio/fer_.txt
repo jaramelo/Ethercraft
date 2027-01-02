@@ -1,0 +1,50 @@
+=505
+a1 LIG8*3 plank*2 > tool pick 3 8 1100
+u1 LIG19*3 LIG8 plank*2 > tool pick 4 11 1900
+b1 LIG6*3 plank*2 > tool pick 2 4.5 700 yc=.25
+a1 mot LIG6*2 bat1 > tool pick 2 6 600
+e1 mot*2 MEC37 LIG6*2 libat > tool pick 3 10 1000
+e1 thf LIG18*2 libat > tool shovel 3 9 900 yi=.5
+u1 MIN34 LIG19*2 mot > tool pick 5 13 2600
+e1 mot*2 MEC7 LIG19 chas > dev load 4|drill 24 40
+i1 mot*3 MEC7*2 LIG19*2 chas*2 MEC12 > dev load 9|drill 48 30
+i1 LIG23*2 ELE2 libat*2 MIN26 > tool pick 4 14 1200
+e1 LIG9 MEC40 MEC47 libat > tool axe 4 11 900 ym=.5
+a1 LIG19 mot LIG3 > tool axe 3 8 900 yc=.3
+a1 MEC31*2 LIG6*2 > tool pick 3 9 850
+b1 LIG1*2 plank*2 > tool shovel 2 4.5 420
+b1 fe*2 MEC9 > tool shovel 2 5 520
+c1 glass LIG34 > carry yb=.15
+b1 fe LIG29 > carry yc=.3
+c1 glass fe MEC19 > carry yb=.15,yh=.2
+b1 LIG29 MEC26 MEC19 > scan pump 6 0
+a1 MEC31 mot valv > scan gas 1 6
+a1 LIG3*2 glass > scan dew 1 4
+b1 fe*3 LIG32 > tool axe 2 5.2 620
+b1 fe*2 MEC9 > tool axe 2 4.8 480 ym=.2
+b1 fe*2 LIG33 > carry yb=.25
+b1 fe*2 plank > carry yp=.5
+b1 fe MEC13 fib*2 > melee 9 5.2 .9 260 push=-5
+b1 fib*5 plank > scan net 5 0
+a1 MEC31 MEC13*2 > scan hook 24 2
+e1 coil*2 MEC12 > carry mag=5,fall=2
+b1 fe*3 > carry loot=.25,ym=.2
+b1 fe*2 > carry wear=.1
+a1 fe LIG11 MEC14 > carry wear=.15
+a1 fe*2 LIG11 > carry wear=.2
+e1 MEC40 MEC41*2 bat1 > use mend .8
+e1 fil*2 mot LIG42 > use mend 1
+c2 res LIG44 > use guard prs 2 420|o2 15
+b1 fe*2 LIG29 > carry ym=.3
+b1 fe*2 cu > carry wear=.08
+e1 pcb glass > carry bat=.02
+a1 LIG11*2 ELE27 > carry o2=.08
+b2 LIG29 res > use guard prs 2 300
+b1 fe*3 MEC4 > carry ym=.5
+a1 fe*3 MEC8*2 > ride land .0 60 .0
+b1 LIG33*3 MEC2*2 > wear back car=10,wear=.15
+b1 LIG33*3 MEC26 > wear back car=22
+e1 MEC43 bat1 > carry car=3
+b1 fe*3 > carry mine=.06
+b2 fe*2 MEC13 > dev anchor 20
+b1 fe MEC26 > carry yo=.2

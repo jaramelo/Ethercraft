@@ -1,0 +1,50 @@
+b1 1181 glass > scan north 1 0
+e1 ELE38 bat1 > scan home 1 1
+e1 ELE4 glass pcb > scan terrain 120 2
+e1 ELE12 ELE11 ELE4 > scan terrain 300 4
+e2 ELE8 bat1 > dev beacon
+e1 ELE8 ELE10 libat > dev beacon|aura 12 hp=.1
+e1 ELE31 fe > scan ground 30 2
+e1 ELE31 thf > scan ice 40 3
+e1 ELE25 ELE24 LIG33*2 > scan air 1 3
+=1415
+e1 mot*4 ELE35 libat > bot scout 40 10
+e1 mot*4 ELE13 libat > bot map 60 12
+e1 mot*4 MEC35 libat CON46 > bot sample 60 12
+e1 mot*4 CON23*2 MED1*2 libat > bot rescue 30 15
+b4 MIN30 coal res > dev light|beacon
+e2 ELE29 bat1 > dev light|beacon
+e1 glass bat1 LIG3 > carry mine=.04
+e1 glass*2 bat1 > dev light
+e1 glass*3 libat LIG3*2 > dev light|aura 14 mine=.1
+e1 LIG23*2 LIG29 > wear head mine=.08
+e1 ELE32 glass > wear head sense=45
+e1 ELE34 glass MIN27 > wear head yo=.15
+b1 LIG23 LIG11 > carry yo=.1
+c1 LIG23*2 LIG11 > scan study 1 2
+i1 LIG23*2 ELE2 coil MEC48 > scan study 2 5
+i1 ELE18 LIG40 BIO49 > scan age 1 3
+e1 ELE4 ELE40 > scan study 1 1
+e2 ELE33 ELE29 bat1 > dev alarm 40
+e1 ELE11 ELE1 > scan life 120 3
+e1 ELE35 ELE4 > scan track 90 2
+a1 MEC26 MEC24 > scan air 1 2
+b1 fe cu fib > scan weather 1 1
+e1 ELE27 glass > scan tide 1 1
+e1 MIN25*2 ELE1 glass > scan sonar 90 4
+e1 EXP34 MIN25*2 ELE2 > scan wreck 1 6
+e1 ELE14 ELE22 > scan cavity 90 6
+=571
+e1 ELE14 ELE24 > scan water 60 4
+e1 ELE10 ELE21 > scan ruin 1 5
+e1 ELE2 ELE8 BIO48 > scan signal 1 5
+e1 ELE34 ELE2 > carry loot=.3
+e1 ELE32 MIN25 > carry loot=.2
+e1 ELE19 ELE40 > scan dose 1 2
+e1 LIG23 ELE39 > scan home 1 0
+a1 LIG23*2 LIG3*2 > scan wonder 1 2
+u1 LIG23*3 ELE38 chas > ship l 4 eye scn=1,sig=1
+e1 ELE2 ELE39 > ship s 2 nav call=.15,thr=.05
+e1 ELE4 ELE30 glass > carry xp=.2
+b6 fib res BIO23 > dev beacon
+b8 fil fib BIO31 > carry yb=.1

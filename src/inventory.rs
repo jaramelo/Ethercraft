@@ -514,6 +514,8 @@ impl Inventory {
 pub fn block_weight(id: u16) -> f64 {
     use crate::fabrication::{COMPONENT_FIRST, COMPONENT_LAST, ELEMENT_BASE, ELEMENT_LAST};
     match id {
+        _ if crate::compendium::in_range(id) => crate::compendium::weight(id),
+        _ if crate::arsenal::in_range(id) => 1.0,
         // Samples are small: an element vial, a printed part, an alloy bar.
         // Element vials live in their own case, limited by count (256 per
         // stack), so they do not fill the backpack's weight budget.

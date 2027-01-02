@@ -2,7 +2,8 @@
 //! fell branches or whole trees, and picks that point at nearby veins.
 use super::Game;
 use crate::{
-    tools::{best_tool_for, is_station, mark, ToolKind},
+    handling::Bite,
+    tools::{best_tool_for, is_station, mark, Tool, ToolKind},
     universe::vegetation::{BARK, FOLIAGE},
     voxel::{block::Voxel, interaction::Cell, streamer::ChunkStreamer},
 };
@@ -87,47 +88,76 @@ impl Game {
     pub(super) fn mark_targets(&self, chunks: &ChunkStreamer, cell: Cell, block: Voxel) -> Vec<(Cell, Voxel)> {
         let held = self.inventory.slots[self.inventory.selected].id;
         let mark = mark(held);
+        if let Some(bite) = crate::handling::bite(held).filter(|_| !self.crouched) {
+            let Some(tool) = self.digging_tool() else { return Vec::new() };
+            let (kind, hard) = (best_tool_for(block.id), crate::voxel::interaction::hardness_seconds(block.id));
+            // It goes on through what is no harder than where it began.
+            let like = |v: &Voxel| {
+                let loose = crate::tools::required_level(v.id) <= tool.level && crate::voxel::interaction::hardness_seconds(v.id) <= hard * 1.6;
+                best_tool_for(v.id) == tool.kind && loose
+            };
+            return match bite {
+                Bite::Tree if block.id == BARK => tree(chunks, cell, TREE_CELLS),
+                Bite::Hole(deep) if kind == tool.kind => self.slab(chunks, cell, deep, 0, like),
+                Bite::Face if kind == tool.kind => self.slab(chunks, cell, 1, 1, like),
+                Bite::Breach => self.slab(chunks, cell, 2, 1, |v| !super::blast::blast_proof(v.id)),
+                _ => Vec::new(),
+            };
+        }
         let Some(tool) = self.inventory.selected_tool().filter(|_| mark >= 3 && !self.crouched) else {
             return Vec::new();
         };
         match tool.kind {
             ToolKind::Shovel if best_tool_for(block.id) == ToolKind::Shovel => {
-                let forward = self.forward_direction();
-                let center = cell.center(chunks.grid);
-                let along = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
-                    .map(|d| (step(chunks, cell, d).center(chunks.grid) - center).normalize().dot(forward));
-                let axis = (0..3).max_by(|a, b| along[*a].abs().total_cmp(&along[*b].abs())).unwrap_or(2);
-                let mut out = Vec::new();
-                for depth in 0..if mark == 6 { 2 } else { 1 } {
-                    for u in -1..=1 {
-                        for v in -1..=1 {
-                            let mut d = [0; 3];
-                            d[axis] = depth * along[axis].signum() as i32;
-                            d[(axis + 1) % 3] = u;
-                            d[(axis + 2) % 3] = v;
-                            let near = step(chunks, cell, d);
-                            if d == [0; 3] {
-                                continue;
-                            }
-                            if let Some(voxel) = voxel_at(chunks, near).filter(|v| {
-                                v.is_solid()
-                                    && v.id != crate::voxel::block::CROP
-                                    && !is_station(v.id)
-                                    && best_tool_for(v.id) == ToolKind::Shovel
-                            }) {
-                                out.push((near, voxel));
-                            }
-                        }
-                    }
-                }
-                out
+                self.slab(chunks, cell, if mark == 6 { 2 } else { 1 }, 1, |v| best_tool_for(v.id) == ToolKind::Shovel)
             }
             ToolKind::Axe if block.id == BARK => tree(chunks, cell, if mark == 6 { TREE_CELLS } else { BRANCH_CELLS }),
             _ => Vec::new(),
         }
     }
 
-    /// Mark VI axes: the felled blocks tip over, away from the astronaut.
+    /// `deep` layers along the view, `wide` blocks to each side of `cell`.
+    fn slab(&self, chunks: &ChunkStreamer, cell: Cell, deep: i32, wide: i32, takes: impl Fn(&Voxel) -> bool) -> Vec<(Cell, Voxel)> {
+        let forward = self.forward_direction();
+        let center = cell.center(chunks.grid);
+        let along = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+            .map(|d| (step(chunks, cell, d).center(chunks.grid) - center).normalize().dot(forward));
+        let axis = (0..3).max_by(|a, b| along[*a].abs().total_cmp(&along[*b].abs())).unwrap_or(2);
+        let mut out = Vec::new();
+        for depth in 0..deep {
+            for u in -wide..=wide {
+                for v in -wide..=wide {
+                    let mut d = [0; 3];
+                    d[axis] = depth * along[axis].signum() as i32;
+                    d[(axis + 1) % 3] = u;
+                    d[(axis + 2) % 3] = v;
+                    let near = step(chunks, cell, d);
+                    if d == [0; 3] {
+                        continue;
+                    }
+                    if let Some(voxel) = voxel_at(chunks, near).filter(|v| v.is_solid() && v.id != crate::voxel::block::CROP && !is_station(v.id) && takes(v)) {
+                        out.push((near, voxel));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// What the held thing digs with: the mining cannon is as good as a pick.
+    pub(super) fn digging_tool(&self) -> Option<Tool> {
+        let tool = self.inventory.selected_tool()?;
+        let breach = crate::handling::bite(self.held_id()) == Some(Bite::Breach);
+        Some(if breach { Tool { kind: ToolKind::Pick, level: 4, ..tool } } else { tool })
+    }
+
+    /// Takes whole trees: Mark VI axes and the saws.
+    pub(super) fn fells_trees(&self) -> bool {
+        let held = self.held_id();
+        mark(held) == 6 || crate::handling::bite(held) == Some(Bite::Tree)
+    }
+
+    /// Mark VI axes and saws: the felled blocks tip over, away from the astronaut.
     pub(super) fn start_falling(&mut self, base: DVec3, blocks: Vec<(DVec3, u16)>) {
         let up = base.normalize();
         let away = base - self.astronaut;

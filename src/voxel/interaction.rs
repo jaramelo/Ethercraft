@@ -120,6 +120,7 @@ pub fn hull_raycast(
 
 pub fn hardness_seconds(id: u16) -> f64 {
     match id {
+        _ if crate::compendium::in_range(id) => crate::compendium::hardness(id),
         2 | 3 => 2.5,
         1 | 20 => 1.5,
         15 => 0.2,

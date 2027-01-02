@@ -65,7 +65,8 @@ pub fn spatialize(base: f32, distance: f64, bearing: f64, range: f64) -> Option<
     let volume = base * (1.0 - t as f32).powi(2);
     // Pan follows the lateral component; close sounds stay nearly centred.
     let spread = (distance / 4.0).clamp(0.0, 1.0);
-    let pan = (bearing.sin() * spread) as f32 * 0.85;
+    // The world is drawn mirrored: a positive bearing shows on the left.
+    let pan = -(bearing.sin() * spread) as f32 * 0.85;
     let behind = bearing.cos() < -0.2;
     (volume > 0.005).then_some((volume, pan, behind))
 }
@@ -531,8 +532,8 @@ mod tests {
         let (mid, ..) = spatialize(1.0, 15.0, 0.0, 30.0).unwrap();
         assert!(near > mid && mid > 0.0);
         assert!(spatialize(1.0, 30.0, 0.0, 30.0).is_none(), "out of earshot");
-        let (_, right, _) = spatialize(1.0, 10.0, std::f64::consts::FRAC_PI_2, 30.0).unwrap();
-        let (_, left, _) = spatialize(1.0, 10.0, -std::f64::consts::FRAC_PI_2, 30.0).unwrap();
+        let (_, right, _) = spatialize(1.0, 10.0, -std::f64::consts::FRAC_PI_2, 30.0).unwrap();
+        let (_, left, _) = spatialize(1.0, 10.0, std::f64::consts::FRAC_PI_2, 30.0).unwrap();
         assert!(right > 0.5 && left < -0.5);
         let (.., behind) = spatialize(1.0, 10.0, std::f64::consts::PI, 30.0).unwrap();
         assert!(behind);

@@ -1,0 +1,50 @@
+e1 chas mot*4 MEC8*4 libat MEC17 > ride land 1.0 40 .12
+i1 chas*2 mot*4 LIG21*2 VEI1 > ride land .9 30 .16 o2=.9,cold=3,heat=3,tox=3,prs=3
+i1 VEI1 FER9 MEC35 > ride land .6 70 .2 mine=.5,yo=.4
+e1 chas mot*4 ELE13 > ride land 1.3 12 .1 sense=80
+e1 VEI1 chas MEC15 > ride land .7 120 .18
+e1 VEI1 PRO11 LIG29*4 > ride both .9 40 .18
+e1 VEI1 LIG31*3 thf MEC11*2 > ride land .9 40 .18 cold=4
+e1 VEI4 glass*3 MEC16 > ride land .9 20 .12 mine=.2
+a1 fe*6 mot*2 LIG29*4 > ride land 1.1 10 .08
+a1 VEI9 fe*3 > ride land 1.05 22 .1
+e1 chas*2 mot*6 LIG29*6 > ride land .6 180 .22
+a1 fe*6 mot*3 MEC11 > ride land .4 60 .1 yp=1
+e1 chas mot*3 MEC34 > ride land .4 40 .2 mine=.9
+i1 VEI13 FER10 > ride land .35 50 .26 mine=1.6,yo=.3
+e1 chas mot*3 MEC11*3 > ride land .8 60 .16 cold=1,fall=3
+a1 fe*3 mot*2 LIG29*2 > ride land 1.5 4 .07
+i1 PRO11*4 libat*2 LIG24*3 > ride land 1.9 6 .24 jmp=.6,fall=10
+a1 LIG24*3 LIG33*3 > ride air 0 0 0 glide=1,fall=14
+i1 LIG24*3 mot*3 PRO11 > ride both 1.3 14 .18
+a1 plank*6 mot*2 fe*2 > ride sea 1.6 50 .08
+b1 LIG29*4 LIG33*2 > ride sea .9 15 .02
+i1 LIG8*4 LIG21*2 mot*2 CON23 > ride deep 1.0 20 .14 prs=3,o2=.9
+i1 VEI22 ELE2 MEC34 EXP34 > ride deep 1.1 30 .18 prs=5,o2=.95,yh=.6,sense=90
+i1 VEI22 chas*2 MEC22*2 > ride deep .7 140 .2 prs=4,o2=.9
+i1 LIG8*3 mot*3 MEC32*2 > ride deep .6 30 .14 prs=4,o2=.6,mine=.5
+e1 mot*4 ELE33 libat > bot scout 50 8
+e1 mot*6 MEC35 libat*2 > bot haul 45 14
+e1 mot*4 MEC40 libat > bot fix 60 10
+e1 mot*4 LIG19 libat MEC35 > bot mine 90 14
+e1 mot*3 MIN25*2 LIG29*2 > bot sea 60 10
+e1 mot*3 MEC46 ENE37*2 ELE33 > bot sea 120 4
+e1 LIG33*3 ELE25 ELE8 > scan air 1 4
+i1 ELE17 eSi*4 ELE8 > scan world 1 10
+e2 LIG48 ELE31 ELE8 > scan ground 200 4
+e1 mot*3 MEC11 MEC34 > bot mine 120 12
+e1 mot*3 MEC11 ELE29 > dev load 1|haul 14
+e1 mot*3 MEC34*2 ELE48 > dev load 1|aura 12 wear=.4,clean=1
+e1 mot*3 MEC34 ELE30 > dev load 1|farm 16 .5|pick 16
+e1 mot*3 MEC35 CON46 > bot sample 90 10
+e1 mot*3 MEC11 MEC12 MED46 > bot rescue 40 12
+i1 TRA42 chas mot*2 > ride land .2 90 .12 arm=.1
+i1 TRA42 FER6 LIG19 > ride land .1 40 .2 mine=1.2,arm=.15,wear=.3
+i1 TRA42 PRO11*3 FER35 > ride land .2 30 .14 prs=3,rad=2,wear=.5,jmp=.4
+e1 chas*2 mot*3 MEC12*2 > dev load 2|haul 24
+e1 fe*4 mot*2 MEC31 > dev load 1|haul 10
+a1 fe*4 MEC8*2 LIG29*2 > carry rcar=60
+a1 fe*6 MEC8*2 LIG6*2 > carry rcar=100
+a1 chas*2 MEC15*4 > dev beacon|aura 14 bat=.6,o2=.5
+e1 MEC31*2 chas ELE2 > ship l 3 bay sig=1,scn=1
+e1 LIG48*2 LIG33*3 chas > use drop

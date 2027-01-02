@@ -1,0 +1,50 @@
+# Guerra, vulcões e Demiurgo novo (02/01/2027)
+- Cometas explodem ao cair; os grandes abrem cratera com minério.
+- Vulcões ativos: fumaça, cinzas, tremor e bombas de lava.
+- Colossos sangram. O sangue cura, irradia, pega fogo e vira item.
+- Quatro aranhas de guerra: canhão, mísseis, lança-chamas e criogênica.
+- Lança-mísseis com seis tipos de míssil.
+- Demiurgo: gere um mundo e desça nele; crie uma espécie e veja-a nascer à sua frente.
+- Criativo: a aba Explosivos e colossos ganhou categorias.
+- Comandos: /robo 1 a 4, /cometas, /vulcao, /vulcao aqui.
+
+# Naves (02/01/2027)
+- SSTO com interior, avarias, conserto e voo com pulso.
+- Nave-mãe com leme e propelente.
+- Piratas, naves à deriva, estação e resgate no espaço.
+
+# Armas, ferramentas e animações (02/01/2027)
+- Cada família de arma e ferramenta tem modelo próprio na mão.
+- Esquerdo atira, direito mira, R recarrega. O arco puxa e solta.
+- Brocas furam fundo, martelos abrem 3 por 3, serras derrubam a árvore.
+
+# Física e colossos (02/01/2027)
+- Dez explosões, fogo que se espalha e 118 gases.
+- Quatro colossos, de 60 a 10.000 blocos, e um leviatã de 1.000.
+- Metrópoles em ruínas e fontes hidrotermais, só em universos novos.
+
+# Biosfera e cidades enterradas (02/01/2027)
+- Inimigos não enxergam através de paredes; eles ouvem e procuram.
+- Leviatãs caçadores cercam, avisam, investem e cansam.
+- Cidades enterradas de dois andares, só em universos novos.
+
+# Compêndio de 1000 itens (02/01/2027)
+- Mil itens com origem e uso: roupas, módulos, robôs, veículos e aparelhos.
+- Bases com energia, máquinas, estoque e defesas.
+
+# Tela de jogo e ciclo de expedição (01/01/2027)
+- Tela de jogo refeita: cartões, vitais, mira e voo.
+- Oficina, produção na nave, rotas e projetos de melhoria.
+
+# Modo Demiurgo e rede local (29/12/2026)
+- Viagem livre pelas estrelas e criação de planetas e espécies.
+- Jogo com amigos pela rede de casa ou pelo Radmin VPN.
+
+# Mundo vivo (28/12/2026)
+- Arcas caídas, montanhas magnéticas, colinas de ruínas e jardins abandonados.
+- Líquidos exóticos, marés do ar, chuva de pedra e tempestades vivas.
+- Atlas vivo, laboratório portátil, reservas naturais e jardim memorial.
+
+# Beta 0.02.3 (19/12/2026)
+- Animais, inimigos e moradores com andar refeito.
+- Pesca, composteira, provações e 216 filos de criaturas.

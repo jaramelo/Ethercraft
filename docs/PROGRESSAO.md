@@ -18,8 +18,8 @@ impressora 3D da nave (estilo Starbound + hard sci-fi)".
 | P2 | Impressora 3D Fab-Core Mk I a IV | **Feita** |
 | P3 | Bancadas por tier, substituição das receitas e migração de saves | **Feita** |
 | P4 | Trajes Mark 0 a V e perigo ambiental por planeta | **Feita** |
-| P5 | Ferramentas Mark I a VI e drone auxiliar | Pendente |
-| P6 | A nave cresce (módulos visíveis) e ligação com a campanha | Pendente |
+| P5 | Ferramentas Mark I a VI e drone auxiliar | **Feita** (`game/marks.rs`) |
+| P6 | A nave cresce (módulos visíveis) e ligação com a campanha | Módulos **feitos** (`docs/CICLO_DE_EXPEDICAO.md`); ligação com a campanha pendente |
 
 ## P1 — Economia de elementos (`src/fabrication.rs`)
 - **41 elementos como itens**, ids 310–350: H, He, Li, B, C, F, Na, Mg, Al,

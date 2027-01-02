@@ -29,7 +29,9 @@ const FARM: usize = 9;
 const MATERIALS: usize = 10;
 const EXPLORE: usize = 11;
 
-const TABS: [Tab; 12] = [
+const WILD: usize = 12;
+
+const TABS: [Tab; 14] = [
     tab("Construção", 1001, &["Pedra", "Madeira", "Metal", "Vidro"]),
     tab("Blocos coloridos", 1048, &["Concreto", "Cerâmica", "Tecido", "Vidro colorido"]),
     tab("Decoração e luz", 802, &["Luzes", "Móveis", "Quadros", "Estandartes"]),
@@ -57,6 +59,33 @@ const TABS: [Tab; 12] = [
     tab("Cultivo", 580, &["Mudas e canteiros", "Trigo", "Sorgo", "Amora", "Mirtilo", "Maçã", "Ameixa"]),
     tab("Materiais", 540, &["Coleta de campo", "Recursos brutos", "Lingotes", "Biomateriais", "Ligas e compostos", "Componentes impressos", "Elementos químicos"]),
     tab("Exploração", 900, &["Livros", "Relíquias", "Achados", "Artefatos dos povos", "Instrumentos", "Brinquedos", "Objetivo"]),
+    tab("Explosivos e colossos", 3000, &["Explosivos", "Mísseis", "Robôs de guerra", "Colossos", "Sangue de colosso", "Céu e vulcões", "Fogo", "Gases"]),
+    tab(
+        "Compêndio",
+        2701,
+        &[
+            "Minerais",
+            "Ligas e materiais",
+            "Peças mecânicas",
+            "Eletrônica",
+            "Ferramentas de campo",
+            "Exploração",
+            "Roupas e trajes",
+            "Módulos de traje",
+            "Consumíveis",
+            "Medicina",
+            "Armas de campo",
+            "Defesa da base",
+            "Biologia",
+            "Cultivo",
+            "Máquinas",
+            "Energia",
+            "Propulsão",
+            "Peças de nave",
+            "Veículos e robôs",
+            "Colônia",
+        ],
+    ),
 ];
 /// Views after the item tabs.
 const BACKPACK: usize = TABS.len();
@@ -67,6 +96,12 @@ fn place(item: &ItemDef) -> (usize, &'static str) {
     use crate::tools::ToolKind as K;
     let (id, name) = (item.id, item.name.as_str());
     let starts = |words: &[&str]| words.iter().any(|w| name.starts_with(w));
+    if crate::arsenal::in_range(id) {
+        return (WILD, item.category);
+    }
+    if crate::compendium::in_range(id) {
+        return (TABS.len() - 1, item.category);
+    }
     match item.category {
         "Construção · Pedra" => (BUILD, "Pedra"),
         "Construção · Madeira" => (BUILD, "Madeira"),

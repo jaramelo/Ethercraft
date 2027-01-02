@@ -17,7 +17,7 @@ pub const HOST: PlayerId = 0;
 /// Everybody but the sender.
 pub const ALL: PlayerId = 255;
 /// Players of different builds would decode each other's messages wrongly.
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/21");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/24");
 pub const MAX_PLAYERS: usize = 16;
 /// A profile carries a whole hull; nothing else comes close.
 pub const MAX_MESSAGE: usize = 16 << 20;
@@ -139,6 +139,10 @@ pub mod flag {
     pub const SPRINTING: u8 = 4;
     pub const PEACEFUL: u8 = 8;
     pub const SHIP_OUT: u8 = 16;
+    /// Only for drawing: a gun at the eye, its reload, a raised guard.
+    pub const AIMING: u8 = 32;
+    pub const RELOADING: u8 = 64;
+    pub const GUARDING: u8 = 128;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

@@ -101,7 +101,6 @@ impl Game {
         self.ship = rotation * self.ship;
         self.ship_velocity = rotation * self.ship_velocity;
         self.astronaut = self.ship;
-        self.orbit_view = true;
         self.flight_phase = FlightPhase::Vacuum;
         self.environment.time_s += dt * (warp - 1.0);
         true
@@ -152,8 +151,8 @@ impl Game {
             let center = d * ground;
             // Check resident collision cells, including edits and trees, over
             // the landing footprint. Missing data is never treated as air.
-            let safe = [-3.0, 0.0, 3.0].iter().all(|a| {
-                [-3.0, 0.0, 3.0].iter().all(|b| {
+            let safe = [-4.5, 0.0, 4.5].iter().all(|a| {
+                [-4.5, 0.0, 4.5].iter().all(|b| {
                     let at = center + east * *a + north * *b;
                     let solid = |height: f64| {
                         let (p, xyz) = chunks.grid.cell(at + d * height);
@@ -180,7 +179,8 @@ impl Game {
             to: to.to_array(),
             elapsed: 0.0,
             // 120x the orbital speed: an antipodal call stays under 30 s.
-            duration: 12.0 + (distance / speed / 120.0).min(18.0),
+            duration: (12.0 + (distance / speed / 120.0).min(18.0))
+                * if self.ship_module(crate::ship_modules::THRUST) { 0.6 } else { 1.0 },
             top: (self.planet.radius_m + crate::travel::ORBIT_ALTITUDE_M)
                 .max(self.ship.length())
                 .max(to.length())
@@ -199,7 +199,7 @@ impl Game {
             return;
         };
         if !recall.hold || recall.progress() < 0.9 {
-            recall.elapsed += dt;
+            recall.elapsed += dt * (1.0 + self.kit.ship.get(crate::compendium::K::Call));
         }
         let old = self.ship;
         self.ship = recall.position();

@@ -258,7 +258,7 @@ pub fn station_code(block: u16) -> u8 {
         crate::voxel::block::WORKBENCH => station::ASSEMBLER,
         crate::voxel::block::FORGE => station::ALLOY_FORGE,
         crate::rendering::building_blocks::ARTISAN_BENCH => station::ARTISAN,
-        _ => bench(block).map_or(0, |b| b.1),
+        _ => bench(block).map_or_else(|| crate::compendium::bench(block), |b| b.1),
     }
 }
 
@@ -483,11 +483,8 @@ fn ore_bonus(block: u16) -> &'static [(u8, f64)] {
     }
 }
 
-/// Element items released by mining `block` at `p` (planet-local metres,
-/// `depth_m` below the surface). Deterministic in `roll`. Two to three units
-/// are drawn from the assay, weighted by `fraction^0.55` so trace elements
-/// (lithium in granite, platinoids in chondrite) turn up now and then.
-pub fn extract(block: u16, depth_m: f64, planet_seed: u64, p: Vec3d, roll: u64) -> Vec<u16> {
+/// Chance of each element item when `block` is mined, before the draw.
+fn weights(block: u16, depth_m: f64, planet_seed: u64, p: Vec3d) -> Vec<(u16, f64)> {
     let Some(host) = host_of(block) else {
         return Vec::new();
     };
@@ -506,6 +503,36 @@ pub fn extract(block: u16, depth_m: f64, planet_seed: u64, p: Vec3d, roll: u64) 
             }
         }
     }
+    weights
+}
+
+/// Share of each element item in what `block` gives on a planet, near the
+/// surface: what the route and the planetary sensor tell the player.
+pub fn shares(block: u16, planet_seed: u64) -> Vec<(u16, f64)> {
+    let weights = weights(block, 8.0, planet_seed, Vec3d::new(4.0e6, 0.0, 0.0));
+    let total: f64 = weights.iter().map(|w| w.1).sum();
+    weights.into_iter().filter(|_| total > 0.0).map(|(id, w)| (id, w / total)).collect()
+}
+
+/// The most common useful elements of a planet, over its natural rocks.
+pub fn common_elements(planet_seed: u64) -> Vec<(u16, f64)> {
+    let mut sum: Vec<(u16, f64)> = Vec::new();
+    for (id, share) in (278..=293).flat_map(|rock| shares(rock, planet_seed)) {
+        match sum.iter_mut().find(|(i, _)| *i == id) {
+            Some(entry) => entry.1 += share / 16.0,
+            None => sum.push((id, share / 16.0)),
+        }
+    }
+    sum.sort_by(|a, b| b.1.total_cmp(&a.1));
+    sum
+}
+
+/// Element items released by mining `block` at `p` (planet-local metres,
+/// `depth_m` below the surface). Deterministic in `roll`. Two to three units
+/// are drawn from the assay, weighted by `fraction^0.55` so trace elements
+/// (lithium in granite, platinoids in chondrite) turn up now and then.
+pub fn extract(block: u16, depth_m: f64, planet_seed: u64, p: Vec3d, roll: u64) -> Vec<u16> {
+    let weights = weights(block, depth_m, planet_seed, p);
     let total: f64 = weights.iter().map(|(_, w)| w).sum();
     if total <= 0.0 {
         return Vec::new();

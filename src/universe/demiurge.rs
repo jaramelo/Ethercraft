@@ -116,7 +116,7 @@ impl World {
     pub fn valid(&self) -> bool {
         let version = (self.seed >> 48).wrapping_sub(0xA370);
         let class = ((self.seed >> 40) & 255) as u8;
-        (u64::from(LEAST_VERSION)..=u64::from(formation::V21)).contains(&version)
+        (u64::from(LEAST_VERSION)..=u64::from(formation::V23)).contains(&version)
             && (1..=CLASSES.len() as u8).contains(&class)
             && super::formation_v8::landable(class)
             && within(self.radius_m, RADIUS_M)

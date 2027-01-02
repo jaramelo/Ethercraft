@@ -267,7 +267,14 @@ pub fn suffer(game: &mut Game, by: PlayerId, deed: Deed) {
         }
         Deed::Gone(id) => match id {
             MobId::Villager(_) => {}
-            MobId::Enemy(uid) => game.enemies.items.retain(|e| e.uid != uid),
+            MobId::Enemy(uid) => {
+                // Just struck: it died rather than walked away.
+                let dead = game.enemies.items.iter().find(|e| e.uid == uid && e.flash > 0.0).cloned();
+                if let Some(e) = dead {
+                    game.hands.fell(e, game.astronaut);
+                }
+                game.enemies.items.retain(|e| e.uid != uid);
+            }
             MobId::Animal(id) => game.biosphere.animals.retain(|a| a.spawn.id != id),
             MobId::Creature(key) => {
                 game.exo.dead.insert(key);
