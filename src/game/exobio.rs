@@ -820,7 +820,7 @@ impl Game {
         // among the changes that somebody made.
         if v.id == crate::simulation::block_ticks::MOSS {
             let index = crate::voxel::chunk::ChunkData::index(x.into(), y.into(), z.into()) as u16;
-            let wild = chunks.store.as_ref().is_some_and(|store| store.load(self.planet.seed, pos).is_ok_and(|edits| !edits.contains_key(&index)));
+            let wild = chunks.store.as_ref().is_some_and(|store| store.known(self.planet.seed, pos).is_ok_and(|edits| !edits.contains_key(&index)));
             return (chunks.store.is_none() || wild).then_some(v);
         }
         let mid = chunks.grid.chunk_point(pos, f64::from(x) + 0.5, f64::from(y) + 0.5, f64::from(z) + 0.5);

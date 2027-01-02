@@ -324,6 +324,7 @@ pub fn run(
     crate::core::threads::never_look_hung();
     let opening = Instant::now();
     let library_root = save_dir.clone();
+    let _claim = library_root.as_deref().map(crate::universe_library::claim).transpose()?;
     let mut save_dir = save_dir.as_deref().map(crate::universe_library::active);
     let event_loop = EventLoop::new()?;
     let mut preferences = crate::preferences::Preferences::load();

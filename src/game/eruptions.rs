@@ -51,6 +51,9 @@ impl Game {
             return 0;
         }
         self.eruption_clock = 0.0;
+        if !self.party.leads() {
+            return 0;
+        }
         // The lava of a grown one stays in its mouth.
         let Some((e, false)) = self.erupting() else { return 0 };
         let (radius, player) = (self.planet.radius_m, self.position());
@@ -61,8 +64,14 @@ impl Game {
             .filter(|(p, _)| p.distance(player) < REACH_M)
             .map(|(p, id)| {
                 let (pos, xyz) = grid.cell(p);
-                (pos, xyz, Voxel { id, orientation: 0, state_data: 0 })
+                (p, pos, xyz, Voxel { id, orientation: 0, state_data: 0 })
             })
+            // It runs in the open, over nothing and over itself: never through a wall or under a roof.
+            .filter(|(p, pos, xyz, new)| {
+                let Some(now) = chunks.chunks.get(pos).map(|c| c.get(xyz[0].into(), xyz[1].into(), xyz[2].into())) else { return false };
+                now != *new && (now == Voxel::AIR || now.id == LAVA) && (1..6).all(|k| !self.solid_at(chunks, *p + p.normalize() * f64::from(k)))
+            })
+            .map(|(_, pos, xyz, new)| (pos, xyz, new))
             .collect();
         chunks.edit_many(&edits).unwrap_or(0)
     }
@@ -226,6 +235,28 @@ mod tests {
         g.war.eruption.now.as_mut().unwrap().2 = 0.01;
         g.tick_volcano(0.1);
         assert!(g.war.eruption.now.is_none() && !g.environment.ash);
+    }
+
+    #[test]
+    fn lava_goes_round_what_was_built_and_is_written_once() {
+        let mut g = Game::new(Planet::generate(72, 0), 17);
+        g.mode = Mode::Foot;
+        let radius = g.planet.radius_m;
+        let d = g.astronaut.normalize();
+        g.astronaut = d * (g.generator.surface_radius(to_core(d), radius) + 1.0);
+        let v = Volcano { center: d * radius, radius: 100.0, height: 30.0, kind: Kind::Cone, active: true, hash: 7 };
+        g.war.eruption.now = Some((g.planet.seed, v, 0.0, false));
+        let grid = Grid::new(radius);
+        let cells: Vec<_> = tectonics::flow_cells(&v, 1.0, |d| g.generator.surface_radius(to_core(d), radius)).into_iter().map(|(p, _)| grid.cell(p)).collect();
+        let mut s = ChunkStreamer::with_store(g.planet.seed, radius, Some(std::sync::Arc::new(crate::voxel::storage::DeltaStore::in_memory())));
+        s.seed(cells.iter().map(|c| (c.0, crate::voxel::chunk::ChunkData::empty())).collect::<std::collections::HashMap<_, _>>());
+        let (wall, free) = (cells[0], *cells.iter().find(|c| **c != cells[0]).unwrap());
+        s.edit(wall.0, wall.1, Voxel::TITANIUM_PLATE).unwrap();
+        assert!(g.tick_eruption(2.0, &mut s) > 0);
+        let at = |s: &ChunkStreamer, c: (crate::voxel::chunk::ChunkPos, [u8; 3])| s.chunks[&c.0].get(c.1[0].into(), c.1[1].into(), c.1[2].into());
+        assert_eq!(at(&s, wall), Voxel::TITANIUM_PLATE);
+        assert_ne!(at(&s, free), Voxel::AIR);
+        assert_eq!(g.tick_eruption(2.0, &mut s), 0, "nothing new, nothing written");
     }
 
     #[test]

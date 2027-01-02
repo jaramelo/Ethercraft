@@ -182,7 +182,8 @@ impl Game {
             }
             for d in SIDES {
                 let n = grid.offset(k.0, k.1, d);
-                self.ignite(chunks, n, [1.0, 0.55, 0.16]);
+                // shortcut: sulfur counts as of a volcano, mark each cloud if canisters of it should burn houses.
+                self.set_alight(chunks, n, [1.0, 0.55, 0.16], false, c.0 == 16);
             }
             if at.distance(self.astronaut) < 1.6 {
                 self.suffer(8.0 * e, Some(0));

@@ -105,7 +105,7 @@ Fora do criativo, cargas e ferramentas têm receita; cilindros, só para os 41 e
 - Meteoritos dos dias de chuva agora explodem e acendem fogo. Os grandes abrem cratera de 9 m com minério.
 - Erupção natural ou chamada: fumaça, tremor, chuva de cinzas e bombas de lava que explodem.
 - As bombas soltam gás de enxofre, que queima, e às vezes enxofre para fazer TNT.
-- Cometas, bombas e aranhas ferem colossos, robôs e animais. Não cavam nem queimam onde alguém construiu.
+- Cometas, bombas e aranhas ferem colossos, robôs e animais. Não cavam nem queimam o que alguém construiu; a lava também desvia.
 
 ## Terreno v23
 

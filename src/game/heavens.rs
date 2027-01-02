@@ -182,9 +182,12 @@ impl Game {
         // Nothing is dug where somebody built, nor in water.
         let mut cells = if loaded { self.dent(chunks, at, f.size, f.size * 0.45, None, [ore; 3]) } else { Vec::new() };
         // Only who leads this place writes; the others receive it.
-        let free = !cells.is_empty() && self.party.leads();
+        let leads = self.party.leads();
+        let free = !cells.is_empty() && leads;
         let comet = f.size >= COMET_SIZE;
-        self.explode(if comet { arsenal::COMET } else { arsenal::STONE }, at, chunks, free && comet, free);
+        let kind = if comet { arsenal::COMET } else { arsenal::STONE };
+        let digs = free && comet && self.is_wild(chunks, at, arsenal::CHARGES[kind].hole + 2.0);
+        self.explode(kind, at, chunks, digs, leads, true);
         self.biosphere.bang = Some((at, FRIGHT_M));
         if !free {
             return 0;

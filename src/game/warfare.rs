@@ -69,7 +69,7 @@ impl Game {
 
     /// Left click with the launcher.
     pub(super) fn fire_missile(&mut self) -> bool {
-        if self.mode != Mode::Foot || self.attack_cooldown > 0.0 {
+        if self.mode != Mode::Foot || self.attack_cooldown > 0.0 || self.war.rockets.len() >= MAX_ROCKETS {
             return true;
         }
         let mut k = self.war.loaded;
@@ -312,8 +312,8 @@ impl Game {
             }
             Load::Fire => {
                 self.wild.gases.spark_at(at, 1.5);
-                if self.party.leads() && self.is_wild(chunks, at, 2.0) {
-                    self.wild.fires.rain(at, 1.5, 2, false);
+                if self.party.leads() {
+                    self.wild.fires.rain(at, 1.5, 2, false, true);
                 }
                 if near < 1.8 {
                     self.suffer(3.0, Some(0));
@@ -405,7 +405,7 @@ impl Game {
     /// A pool goes up in flames: it burns on any ground.
     fn burn_blood(&mut self, at: DVec3, radius: f64) {
         let up = at.normalize();
-        self.wild.fires.rain(at + up, radius, (radius * radius * 2.0) as u32 + 4, true);
+        self.wild.fires.rain(at + up, radius, (radius * radius * 2.0) as u32 + 4, true, true);
         for _ in 0..20 {
             let b = self.wild.ball();
             self.wild.spark(at + b * radius, up * 5.0 + b, 1.1, CLOUD, 0.8, [1.0, 0.25, 0.10]);
@@ -451,6 +451,11 @@ mod tests {
         let to = (g.enemies.items[0].position + up * 1.2 - g.eye_position()).normalize();
         (g.yaw, g.pitch) = (to.dot(e).atan2(to.dot(n)), to.dot(u).asin());
         assert!(g.try_fire(200.0) && g.war.rockets.len() == 1 && g.inventory.slots[pack].count == 1);
+        let flying = g.war.rockets[0];
+        g.war.rockets.resize(MAX_ROCKETS, flying);
+        g.attack_cooldown = 0.0;
+        assert!(g.try_fire(200.0) && g.inventory.slots[pack].count == 1, "a full sky spends nothing");
+        g.war.rockets.truncate(1);
         let health = g.enemies.items[0].health;
         run(&mut g, &mut s, 90);
         assert!(g.war.rockets.is_empty());

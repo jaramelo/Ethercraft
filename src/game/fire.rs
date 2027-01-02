@@ -19,6 +19,8 @@ struct Flame {
     color: [f32; 3],
     /// Burns on top of the block and leaves it as it was.
     gel: bool,
+    /// Lit by nature: it spares what somebody built.
+    wild: bool,
 }
 
 #[derive(Default)]
@@ -29,13 +31,13 @@ pub struct Fires {
     pub asked: Vec<(DVec3, DVec3)>,
     /// Places put out: middle and radius.
     pub doused: Vec<(DVec3, f64)>,
-    /// Burning drops still to fall: middle, radius, how many.
-    rains: Vec<(DVec3, f64, u32, bool)>,
+    /// Burning drops still to fall: middle, radius, how many, gel, wild.
+    rains: Vec<(DVec3, f64, u32, bool, bool)>,
 }
 
 impl Fires {
-    pub fn rain(&mut self, at: DVec3, radius: f64, drops: u32, gel: bool) {
-        self.rains.push((at, radius, drops, gel));
+    pub fn rain(&mut self, at: DVec3, radius: f64, drops: u32, gel: bool, wild: bool) {
+        self.rains.push((at, radius, drops, gel, wild));
     }
 
     #[cfg(test)]
@@ -80,10 +82,10 @@ fn block(chunks: &ChunkStreamer, k: &Key) -> Option<Voxel> {
 impl Game {
     /// Sets one block on fire, if it can burn here.
     pub fn ignite(&mut self, chunks: &ChunkStreamer, k: Key, color: [f32; 3]) -> bool {
-        self.set_alight(chunks, k, color, false)
+        self.set_alight(chunks, k, color, false, false)
     }
 
-    fn set_alight(&mut self, chunks: &ChunkStreamer, k: Key, color: [f32; 3], gel: bool) -> bool {
+    pub(super) fn set_alight(&mut self, chunks: &ChunkStreamer, k: Key, color: [f32; 3], gel: bool, wild: bool) -> bool {
         if self.wild.fires.burning.len() >= MAX_FLAMES || self.wild.fires.contains(&k) || self.wild.pending.get(&k.0).is_some_and(|p| p.iter().any(|c| c.0 == k.1)) {
             return false;
         }
@@ -96,10 +98,10 @@ impl Game {
         // Something open beside it, for the air to come in.
         let open = [[0, 0, 1], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, -1]].iter().any(|d| block(chunks, &chunks.grid.offset(k.0, k.1, *d)).is_some_and(|v| !v.is_solid() && !v.is_liquid() || v.is_see_through()));
         let breathes = !self.environment.airless || self.wild.gases.feeds(&k);
-        if !open || !breathes {
+        if !open || !breathes || wild && self.touched(chunks, &k) {
             return false;
         }
-        self.wild.fires.burning.insert(k, Flame { left: seconds * (0.7 + 0.6 * self.wild.roll()), color, gel });
+        self.wild.fires.burning.insert(k, Flame { left: seconds * (0.7 + 0.6 * self.wild.roll()), color, gel, wild });
         true
     }
 
@@ -121,14 +123,14 @@ impl Game {
             self.wild.fires.burning.retain(|k, _| Cell { chunk: k.0, xyz: k.1 }.center(grid).distance(at) > r);
         }
         let mut rains = std::mem::take(&mut self.wild.fires.rains);
-        for (at, r, left, gel) in &mut rains {
+        for (at, r, left, gel, wild) in &mut rains {
             for _ in 0..(*left).min(40) {
                 *left -= 1;
                 let d = *at + self.wild.ball() * *r;
                 // Down to what lies under it.
                 let up = d.normalize();
                 if let Some(h) = crate::voxel::interaction::raycast(d + up * *r * 0.5, -up, chunks, *r * 1.5 + 4.0) {
-                    self.set_alight(chunks, (h.cell.chunk, h.cell.xyz), [1.0, 0.5, 0.14], *gel);
+                    self.set_alight(chunks, (h.cell.chunk, h.cell.xyz), [1.0, 0.5, 0.14], *gel, *wild);
                 }
             }
         }
@@ -167,7 +169,7 @@ impl Game {
                 if let Some((_, ease)) = block(chunks, &n).and_then(|v| fuel(v.id)) {
                     let k = ease * if d[2] > 0 { 0.5 } else { 0.28 } * if wet { 0.35 } else { 1.0 };
                     if self.wild.roll() < k {
-                        catch.push((n, f.color));
+                        catch.push((n, f.color, f.wild));
                     }
                 }
             }
@@ -186,8 +188,8 @@ impl Game {
             false
         });
         self.wild.fires.burning.extend(burning);
-        for (k, color) in catch {
-            self.ignite(chunks, k, color);
+        for (k, color, wild) in catch {
+            self.set_alight(chunks, k, color, false, wild);
         }
     }
 

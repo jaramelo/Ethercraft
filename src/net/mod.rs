@@ -866,6 +866,8 @@ impl Session {
         };
         let Some((conn, key)) = h.guests.iter().find(|g| g.1.id == id).map(|g| (*g.0, g.1.key)) else { return "Já saiu.".into() };
         h.room.banned.push(key);
+        // A new key costs them nothing; the old invite must not open the door.
+        h.room.token = link::new_token();
         let saved = h.room.save(&h.dir);
         if let Ok(mut access) = self.link.access.lock() {
             *access = h.room.access();
@@ -873,7 +875,8 @@ impl Session {
         self.link.close(conn, "O anfitrião removeu você deste mundo.");
         self.goodbye(game, conn);
         match saved {
-            Ok(()) => format!("{name} foi removido e não entra mais neste mundo."),
+            Ok(()) if self.beacon.is_some() => format!("{name} foi removido e o convite mudou. Mas o mundo está aberto na rede local: dali ainda dá para entrar."),
+            Ok(()) => format!("{name} foi removido. O convite mudou: mande o novo aos amigos."),
             Err(e) => format!("{name} foi removido, mas a lista não foi salva: {e}"),
         }
     }

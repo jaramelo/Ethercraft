@@ -7,6 +7,9 @@
 - Demiurgo: gere um mundo e desça nele; crie uma espécie e veja-a nascer à sua frente.
 - Criativo: a aba Explosivos e colossos ganhou categorias.
 - Comandos: /robo 1 a 4, /cometas, /vulcao, /vulcao aqui.
+- Lava, cometas e o fogo da natureza poupam o que você construiu.
+- O jogo avisa se já está aberto com a mesma pasta de mundos.
+- Remover um jogador troca o convite do mundo.
 
 # Naves (02/01/2027)
 - SSTO com interior, avarias, conserto e voo com pulso.

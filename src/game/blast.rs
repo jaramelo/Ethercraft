@@ -115,6 +115,20 @@ impl Wild {
     }
 }
 
+/// The loaded chunks that a ball reaches.
+fn chunks_within(chunks: &ChunkStreamer, at: DVec3, reach: f64) -> Vec<ChunkPos> {
+    let mut all = Vec::new();
+    let n = (reach / 14.0).ceil() as i32;
+    let step = reach / f64::from(n);
+    for (x, y, z) in (-n..=n).flat_map(|x| (-n..=n).flat_map(move |y| (-n..=n).map(move |z| (x, y, z)))) {
+        let pos = chunks.grid.chunk(at + DVec3::new(f64::from(x), f64::from(y), f64::from(z)) * step);
+        if !all.contains(&pos) && chunks.chunks.contains_key(&pos) {
+            all.push(pos);
+        }
+    }
+    all
+}
+
 /// Holds something, or is known by its place: no blast takes it.
 pub fn blast_proof(id: u16) -> bool {
     use crate::voxel::block::CHEST;
@@ -283,23 +297,40 @@ impl Game {
         n
     }
 
-    /// Nobody built here, and there is ground to open.
+    /// Somebody changed this block. Yes when the file does not open.
+    pub(super) fn touched(&self, chunks: &ChunkStreamer, k: &Key) -> bool {
+        let index = crate::voxel::chunk::ChunkData::index(k.1[0].into(), k.1[1].into(), k.1[2].into()) as u16;
+        chunks.store.as_ref().is_some_and(|s| !s.known(self.planet.seed, k.0).is_ok_and(|e| !e.contains_key(&index)))
+    }
+
+    /// Nobody left a block here.
     pub(super) fn is_wild(&self, chunks: &ChunkStreamer, at: DVec3, radius: f64) -> bool {
-        !self.dent(chunks, at, radius, 1.0, None, [0; 3]).is_empty()
+        let Some(store) = &chunks.store else { return true };
+        let side = CHUNK_SIZE as u16;
+        chunks_within(chunks, at, radius).into_iter().all(|chunk| {
+            store.known(self.planet.seed, chunk).is_ok_and(|edits| {
+                edits.iter().all(|(i, v)| {
+                    let xyz = [i % side, i / side % side, i / side / side].map(|a| a as u8);
+                    *v == Voxel::AIR || v.is_liquid() || Cell { chunk, xyz }.center(chunks.grid).distance(at) > radius
+                })
+            })
+        })
     }
 
     /// An explosion that no player asked for: what was built stays whole, and
     /// only who leads this place writes its hole.
     pub(super) fn wild_blast(&mut self, kind: usize, at: DVec3, chunks: &ChunkStreamer) {
-        let free = self.party.leads() && self.is_wild(chunks, at, CHARGES[kind].hole.min(6.0) + 1.0);
-        self.explode(kind, at, chunks, free, free);
+        let leads = self.party.leads();
+        // The rim is broken too.
+        let digs = leads && self.is_wild(chunks, at, CHARGES[kind].hole + 2.0);
+        self.explode(kind, at, chunks, digs, leads, true);
     }
 
     pub fn detonate(&mut self, kind: usize, at: DVec3, chunks: &ChunkStreamer) {
-        self.explode(kind, at, chunks, true, true);
+        self.explode(kind, at, chunks, true, true, false);
     }
 
-    pub(super) fn explode(&mut self, kind: usize, at: DVec3, chunks: &ChunkStreamer, digs: bool, burns: bool) {
+    pub(super) fn explode(&mut self, kind: usize, at: DVec3, chunks: &ChunkStreamer, digs: bool, burns: bool, wild: bool) {
         let c = &CHARGES[kind];
         let up = at.normalize();
         let far = at.distance(self.astronaut);
@@ -337,7 +368,7 @@ impl Game {
             }
         }
         if burns && c.sparks > 0 && !self.environment.airless {
-            self.wild.fires.rain(at, c.hole * 1.3 + f64::from(c.sparks).sqrt() * if kind == arsenal::INCENDIARY { 0.5 } else { 1.6 }, c.sparks, kind == arsenal::INCENDIARY);
+            self.wild.fires.rain(at, c.hole * 1.3 + f64::from(c.sparks).sqrt() * if kind == arsenal::INCENDIARY { 0.5 } else { 1.6 }, c.sparks, kind == arsenal::INCENDIARY, wild);
         }
         self.wild.gases.spark_at(at, c.hole + 3.0);
         if burns {
@@ -375,14 +406,7 @@ impl Game {
         let reach = if kind == arsenal::PIERCER { 32.0 } else { c.hole * 1.25 + 1.0 };
         let mut dig: Vec<ChunkPos> = Vec::new();
         if digs && c.hole > 0.0 {
-            let n = (reach / 14.0).ceil() as i32;
-            let step = reach / f64::from(n);
-            for (x, y, z) in (-n..=n).flat_map(|x| (-n..=n).flat_map(move |y| (-n..=n).map(move |z| (x, y, z)))) {
-                let pos = chunks.grid.chunk(at + DVec3::new(f64::from(x), f64::from(y), f64::from(z)) * step);
-                if !dig.contains(&pos) && chunks.chunks.contains_key(&pos) {
-                    dig.push(pos);
-                }
-            }
+            dig = chunks_within(chunks, at, reach);
             // The last one is taken first: the middle opens before the rim.
             dig.sort_by(|a, b| chunks.grid.chunk_center(*b).distance(at).total_cmp(&chunks.grid.chunk_center(*a).distance(at)));
         }
@@ -692,6 +716,31 @@ pub(super) mod tests {
         assert!(dug[arsenal::TNT] > 100 && dug[arsenal::BUNDLE] > 2 * dug[arsenal::TNT]);
         assert!(dug[arsenal::CLUSTER] > dug[arsenal::INCENDIARY] && dug[arsenal::PULSE] == 0 && dug[arsenal::CRYO] == 0);
         assert!(dug[arsenal::NUCLEAR] > 8 * dug[arsenal::METEOR] && dug[arsenal::METEOR] > 3 * dug[arsenal::THERMOBARIC]);
+    }
+
+    #[test]
+    fn a_comet_opens_wild_ground_and_spares_a_wooden_house() {
+        for (far, opens) in [(8.0, false), (30.0, true)] {
+            let (mut g, mut s, top) = slab(Voxel::BASALT);
+            g.environment.airless = false;
+            g.inventory.creative = true;
+            let up = top.normalize();
+            let side = up.any_orthonormal_vector();
+            let planks = Voxel { id: crate::voxel::block::PLANKS, orientation: 0, state_data: 0 };
+            let house: Vec<_> = (0..5).map(|k| s.grid.cell(top + up * (0.5 + f64::from(k)))).collect();
+            for (pos, xyz) in &house {
+                s.edit(*pos, *xyz, planks).unwrap();
+            }
+            let at = top + side * far;
+            g.wild_blast(arsenal::COMET, at, &s);
+            for _ in 0..600 {
+                g.tick_wild(1.0 / 60.0, &mut s);
+                g.wild.sparks.clear();
+                g.sounds.clear();
+            }
+            assert!(house.iter().all(|(pos, x)| s.chunks[pos].get(x[0].into(), x[1].into(), x[2].into()) == planks), "{far}");
+            assert_eq!(!g.solid_at(&s, at - up * 4.0), opens, "{far}");
+        }
     }
 
     #[test]

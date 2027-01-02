@@ -297,6 +297,11 @@ fn two_players_share_one_saved_world() {
     assert_eq!(guest.game.stations.map[&chest].slots[0].count, 2, "the world is the host's");
     drop(guest);
 
+    // Sent away: neither the key nor the old invite opens the door again.
+    let (old, gone) = (host.net.view(&host.game).code, host.game.party.peers[0].name.clone());
+    assert!(host.net.kick(&mut host.game, &gone).contains("convite mudou"));
+    assert_ne!(host.net.view(&host.game).code, old);
+
     // Leaving orbit and entering the same one again is an arrival too: the
     // items on the ground, read back from the save, are still the same ones.
     let bait = DVec3::Y * (planet.radius_m + 900.0);

@@ -1,5 +1,6 @@
 # STATUS (23/12/2026)
-- **Mecânicas ligadas entre si (02/01/2027; 1060 testes passaram em `--release`, 37 ignorados; terreno e saves iguais; protocolo de rede `/24`):**
+- **Mecânicas ligadas entre si (02/01/2027; 1063 testes passaram em `--release`, 37 ignorados; terreno e saves iguais; protocolo de rede `/24`):**
+  - auditoria: lava, cometas e fogo natural poupam construções; uma janela por pasta de mundos; expulsar troca o convite; `DeltaStore::known` evita reler o disco;
   - cometas que explodem, vulcões ativos, sangue de colosso, 4 aranhas de guerra, lança-mísseis com 6 mísseis; ver `docs/FISICA_E_COLOSSOS.md`;
   - `game/warfare.rs` (projéteis, sangue, aranhas), `game/eruptions.rs`, `rendering/spider_art.rs`; explosões da natureza passam por `wild_blast`, que poupa construções;
   - Demiurgo: gerar mundo leva e deixa a pé nele; criar espécie a faz nascer à frente; ícones; ver `docs/DEMIURGO.md`;
