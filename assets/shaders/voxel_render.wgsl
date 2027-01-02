@@ -11,6 +11,8 @@ struct Camera {
     sun_tint: vec4<f32>,
     exo_lamp: vec4<f32>,
     exo_tint: vec4<f32>,
+    // Fires, blasts and lamps: place and strength, then colour, eight times.
+    lights: array<vec4<f32>, 16>,
 };
 @group(0) @binding(0) var<uniform> camera: Camera;
 
@@ -143,6 +145,13 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let ambient = max(cabin, 0.06 + camera.eye_day.w * 0.94);
     let to_lamp = camera.exo_lamp.xyz - input.world_pos;
     let lamp = camera.exo_tint.rgb * camera.exo_lamp.w / (1.0 + dot(to_lamp, to_lamp) * 0.12) * (1.0 - camera.eye_day.w * 0.7);
+    var fires = vec3<f32>(0.0);
+    for (var i = 0; i < 16; i += 2) {
+        if camera.lights[i].w <= 0.0 { break; }
+        let to = camera.lights[i].xyz - input.world_pos;
+        fires += camera.lights[i + 1].rgb * camera.lights[i].w / (1.0 + dot(to, to) * 0.12);
+    }
+    fires *= 1.0 - camera.eye_day.w * 0.55;
     // Outdoors the sun gives them a warm and a cool side, like the ground.
     var day = vec3<f32>(ambient);
     if cabin == 0.0 {
@@ -151,7 +160,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
         day = ambient * (vec3<f32>(0.78) + camera.sun_tint.rgb * camera.sun_dir.w * max(dot(facing, camera.sun_dir.xyz), 0.0) * 0.42);
     }
     // Living light and plasma go past white, for the halo to catch.
-    let lit = albedo * (max(day, vec3<f32>(emissive * (1.0 + smoothstep(0.7, 1.2, emissive) * 0.9))) + lamp);
+    let lit = albedo * (max(day, vec3<f32>(emissive * (1.0 + smoothstep(0.7, 1.2, emissive) * 0.9))) + lamp + fires);
     if giant {
         // Scale fog: distance washes a giant out but keeps its outline. Its
         // feet sink in the same mist as the ground they stand on.

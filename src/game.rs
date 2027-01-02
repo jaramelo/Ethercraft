@@ -19,6 +19,16 @@ pub mod angling;
 pub mod trials;
 mod away;
 mod combat;
+pub mod blast;
+pub mod warfare;
+pub mod collapse;
+mod colossi;
+mod fire;
+pub mod hands;
+mod gas;
+mod metropolis;
+mod water_fx;
+mod warren;
 mod digging;
 pub mod demiurge;
 mod deep;
@@ -63,7 +73,6 @@ mod life;
 mod movement;
 pub use movement::SKY_M;
 pub mod flight;
-pub mod hull;
 mod muffle;
 mod currents;
 mod regrowth;
@@ -82,9 +91,16 @@ pub mod brine;
 mod builders;
 pub mod drone;
 pub mod marks;
+pub mod cabin;
+pub mod space;
 pub mod space_harvest;
 pub mod ore_detector;
 pub mod ship;
+pub mod workshop;
+pub mod gear;
+pub mod base;
+pub mod field_senses;
+use gear::Wound;
 pub use waypoints::MAX_WAYPOINTS;
 mod world_events;
 mod world_tick;
@@ -169,6 +185,9 @@ fn ray_hit(eye: DVec3, forward: DVec3, center: DVec3, radius: f64, reach: f64) -
 
 #[derive(Default, Clone, Copy)]
 pub struct Input {
+    /// With a gun in the hand: shoot, and look down its sights.
+    pub trigger: bool,
+    pub aim: bool,
     pub forward: bool,
     pub backward: bool,
     pub left: bool,
@@ -182,6 +201,9 @@ pub struct Input {
     pub sprint: bool,
     pub crouch: bool,
     pub mine: bool,
+    /// Q and E in the seat of the SSTO.
+    pub slide_left: bool,
+    pub slide_right: bool,
 }
 
 pub struct Game {
@@ -193,6 +215,8 @@ pub struct Game {
     pub ship_velocity: DVec3,
     pub mode: Mode,
     pub input: Input,
+    pub cabin: cabin::Cabin,
+    pub space: space::Space,
     pub yaw: f64,
     pub pitch: f64,
     pub orbit_view: bool,
@@ -226,6 +250,12 @@ pub struct Game {
     /// Quarters of a block already paid for or mined, per item id, so
     /// placing and breaking slabs neither creates nor loses material.
     pub quarter_bank: std::collections::HashMap<u16, u8>,
+    /// Compendium gear at work (see `game::gear`); the saved part is in `progress`.
+    pub kit: gear::Kit,
+    /// The window should open on the Base page.
+    pub open_base: bool,
+    /// Metres to the first block along the view, from the last shot.
+    pub wall_ahead: f64,
     pub active_planet: usize,
     pub transfer: Option<crate::travel::Transfer>,
     /// Planet index the bot asked to travel to; the window turns it into a
@@ -269,6 +299,7 @@ pub struct Game {
     pub ore_detector: ore_detector::OreDetector,
     pub drone: drone::Drone,
     pub falling_trees: Vec<marks::FallingTree>,
+    pub hands: hands::Hands,
     vein_timer: f64,
     pub difficulty: crate::preferences::Difficulty,
     pub keymap: crate::rendering::keymap::KeyMap,
@@ -277,6 +308,8 @@ pub struct Game {
     /// In-game QA bot (`/bot on`). Runtime only; never saved.
     pub bot: Option<bot::Bot>,
     pub swimming: bool,
+    /// Metres of sea over the astronaut.
+    pub depth_m: f64,
     /// The giants of the sea around the player.
     pub deep: deep::Deep,
     /// What the torso is in.
@@ -398,6 +431,13 @@ pub struct Game {
     pub digs: tell::Digs,
     pub magnetism: lodestone::Magnetism,
     pub arks: hulk::Arks,
+    /// Charges, fire and gas at work.
+    pub wild: blast::Wild,
+    pub war: warfare::War,
+    pub colossi: Vec<crate::simulation::colossus::Colossus>,
+    /// Giants and vents already told about.
+    heard_colossi: std::collections::HashSet<u64>,
+    colossus_clock: f64,
     pub strangling: strangler::Strangling,
     pub petrifying: petrify::Petrifying,
     pub lab: fieldlab::Lab,
@@ -428,6 +468,7 @@ pub struct Game {
     pub aboard_station: Option<u8>,
     /// Zero-point core, coolant and alignment of the mothership.
     pub ship_systems: ship::ShipSystems,
+    pub project_path: workshop::Route,
     pub hunger: f64,
     pub block_ticks: crate::simulation::block_ticks::BlockTicks,
     pub water: crate::simulation::water::Water,
@@ -556,9 +597,14 @@ impl Game {
             slab_quarters: 4,
             build_shape: 0,
             quarter_bank: Default::default(),
+            kit: Default::default(),
+            open_base: false,
+            wall_ahead: f64::MAX,
             active_planet: 0,
             transfer: None,
             pending_travel: None,
+            cabin: Default::default(),
+            space: Default::default(),
             ssto_recall: None,
             ssto_orbiting: false,
             ssto_timewarp: 1.0,
@@ -583,6 +629,7 @@ impl Game {
             ore_detector: Default::default(),
             drone: Default::default(),
             falling_trees: Vec::new(),
+            hands: Default::default(),
             vein_timer: 0.0,
             difficulty: Default::default(),
             keymap: Default::default(),
@@ -590,6 +637,7 @@ impl Game {
             bot: None,
             geoscan_timer: 0.0,
             swimming: false,
+            depth_m: 0.0,
             deep: Default::default(),
             torso_liquid: None,
             brine: Default::default(),
@@ -641,6 +689,7 @@ impl Game {
             goal_clock: (0.0, 0),
             mobs_before: Vec::new(),
             depot: Default::default(),
+            project_path: Default::default(),
             hud_hidden: false,
             debug_overlay: false,
             advanced_tooltips: false,
@@ -678,6 +727,11 @@ impl Game {
             digs: Default::default(),
             magnetism: Default::default(),
             arks: Default::default(),
+            wild: Default::default(),
+            war: Default::default(),
+            colossi: Vec::new(),
+            heard_colossi: Default::default(),
+            colossus_clock: 0.0,
             strangling: Default::default(),
             petrifying: Default::default(),
             lab: Default::default(),
@@ -809,12 +863,20 @@ impl Game {
     /// everything.
     pub fn respawn(&mut self) {
         let cause = self.death_cause();
+        self.write_report(cause);
         if !self.inventory.creative {
-            if self.inventory.slots.iter().any(|s| s.count > 0) {
+            let lost = if self.kit.ship.get(crate::compendium::K::Save) > 0.0 {
+                self.inventory.slots.len()
+            } else if self.ship_module(crate::ship_modules::RESCUE) {
+                9
+            } else {
+                0
+            };
+            if self.inventory.slots[lost..].iter().any(|s| s.count > 0) {
                 self.death_site = Some((self.planet.seed, self.astronaut, self.environment.time_s));
             }
             let up = self.astronaut.normalize_or_zero();
-            for slot in &mut self.inventory.slots {
+            for slot in &mut self.inventory.slots[lost..] {
                 if slot.count > 0 {
                     self.drops.spawn_worn(
                         slot.id,
@@ -843,9 +905,13 @@ impl Game {
                         .flatten()
                 })
                 .unwrap_or(DVec3::X);
+            // On the water, not on its bed, when the ship came down at sea.
+            let column = self.generator.column(to_core(dir), self.planet.radius_m);
+            let top = column.liquid().map_or(f64::MIN, |(_, level)| level);
             dir * (self
                 .generator
                 .surface_radius(to_core(dir), self.planet.radius_m)
+                .max(top)
                 + crate::core::player::PLAYER_TORSO_HEIGHT_M)
         };
         self.mode = Mode::Foot;
@@ -896,8 +962,8 @@ impl Game {
         if kg <= 0.0 {
             return Err("Nada para enviar.".into());
         }
-        let cost = if aboard { 0.0 } else { crate::depot::send_cost(kg) };
-        if self.environment.battery - cost < crate::depot::BATTERY_RESERVE {
+        let cost = self.beam_cost(kg);
+        if cost > 0.0 && self.environment.battery - cost < crate::depot::BATTERY_RESERVE {
             return Err(format!(
                 "Bateria insuficiente: enviar {kg:.1} kg custa {cost:.0}% e o traje mantém {:.0}% de reserva.",
                 crate::depot::BATTERY_RESERVE
@@ -910,9 +976,7 @@ impl Game {
         }
         // Charge only for what actually went up.
         let sent_kg = before - self.inventory.weight_kg();
-        if !aboard {
-            self.environment.battery -= crate::depot::send_cost(sent_kg);
-        }
+        self.environment.battery -= self.beam_cost(sent_kg);
         Ok(stored)
     }
 
@@ -963,7 +1027,8 @@ impl Game {
     }
 
     /// Distance (m) and bearing (radians, 0 = straight ahead, positive to the
-    /// right) from the astronaut to a planet-space point, on the local horizon.
+    /// right of the screen) from the player to a planet-space point, on the
+    /// local horizon.
     pub fn bearing_to(&self, point: DVec3) -> (f64, f64) {
         let (forward, right, up) = self.directions();
         let delta = point - self.body();
@@ -1240,6 +1305,9 @@ impl Game {
         if let Some((_, _, text)) = self.lesson() {
             return text;
         }
+        if let Some(name) = self.project_name().filter(|_| !self.project_path.step.is_empty()) {
+            return format!("{name}: {}", self.project_path.step);
+        }
         match self.mode {
             Mode::Mothership => "Abra o mapa (M), escolha um destino e desça com F".into(),
             Mode::Ship => "Pouse e saia com F; para voltar, use a navegação".into(),
@@ -1257,6 +1325,10 @@ impl Game {
     }
 
     pub fn directions(&self) -> (DVec3, DVec3, DVec3) {
+        if self.mode == Mode::Ship && self.cabin.standing {
+            let (_, (side, _, ahead)) = self.cabin_view();
+            return (ahead, side, self.ship.normalize_or(DVec3::Y));
+        }
         let (east, up, north) = self.basis();
         let horizontal = east * self.yaw.sin() + north * self.yaw.cos();
         let forward = horizontal * self.pitch.cos() + up * self.pitch.sin();
@@ -1487,6 +1559,10 @@ impl Game {
         self.foot_velocity = DVec3::ZERO;
         self.orbit_view = false;
         self.first_person = true;
+        if let Some(bay) = self.bay() {
+            self.ship = bay;
+            self.ship_velocity = DVec3::ZERO;
+        }
         self.leave_planet();
         self.show_new_globes();
         true
@@ -1503,8 +1579,11 @@ impl Game {
     }
 
     pub fn interact_on(&mut self, chunks: Option<&ChunkStreamer>) -> bool {
-        if self.tend_deck() {
+        if self.tend_deck() || self.use_machine() || self.use_spot() || self.board() {
             return true;
+        }
+        if self.mode == Mode::Ship && self.cabin.standing {
+            return false;
         }
         match self.mode {
             Mode::Mothership if self.altitude() > 120.0 => self.begin_transfer(true),
@@ -1557,11 +1636,12 @@ impl Game {
             // Board the ship, unless a collectable object is closer than it:
             // a stone beside the landing pad must be pickable with F.
             Mode::Foot
-                if self.astronaut.distance(self.ship) < 6.0
+                if self.astronaut.distance(self.ship) < 9.0
                     && self
                         .nearest_prop()
                         .is_none_or(|p| p.position.distance(self.astronaut) > self.astronaut.distance(self.ship)) =>
             {
+                self.first_person = true;
                 self.mode = Mode::Ship;
                 true
             }
@@ -1579,6 +1659,10 @@ impl Game {
 
     pub fn step_grounded(&mut self, dt: f64, chunks: Option<&ChunkStreamer>) {
         self.tick_dome(dt);
+        self.tick_workshop(dt);
+        self.tick_gear(dt, chunks);
+        self.tick_cabin(dt.clamp(0.0, 0.05));
+        self.tick_space(dt.clamp(0.0, 0.05));
         if self.mode != Mode::Mothership {
             self.aboard_station = None;
         } else {
@@ -1716,6 +1800,8 @@ impl Game {
         }
         self.environment.suit = self.inventory.suit_stats();
         self.environment.suit.oxygen_use *= self.lab_air();
+        self.environment.suit.protection = self.field_protection(self.environment.suit.protection);
+        self.dress();
         self.environment.radiation_msv_s = if self.mode == Mode::Foot
             && self.generator.biome_at(to_core(self.astronaut)).class()
                 == crate::universe::biome::BiomeClass::RadiationWorld
@@ -1772,6 +1858,7 @@ impl Game {
                 crate::universe::liquid::get(voxel.id).map_or(0.0, |l| l.dps)
             }
         });
+        self.tick_depth();
         let bat_before = self.environment.battery;
         self.environment.refuge_k = self.nest_air();
         (self.environment.moon, self.environment.giant) = (self.has_moon(), self.is_moon());
@@ -1791,7 +1878,7 @@ impl Game {
         // v10 extreme weather pushes an exposed astronaut.
         if let Some(event) = self.environment.extreme {
             let push = event.wind_push();
-            if self.mode == Mode::Foot && push > 0.0 {
+            if self.mode == Mode::Foot && push > 0.0 && !self.kit.base.anchored {
                 let dir = self.astronaut.normalize_or_zero();
                 let day = self.environment.time_s / self.environment.day_period_s().max(1.0);
                 let wind = crate::universe::climate_v10::wind(self.planet.seed, dir, day);
@@ -1852,6 +1939,8 @@ impl Game {
         } else {
             (self.health - (damage + bites) * self.progress.damage_factor()).max(0.0)
         };
+        self.note_wound(Wound::Bite, bites);
+        self.note_wound(Wound::Air, damage);
         if std::env::var_os("AETHER_QA_DAMAGE").is_some() && self.health < health_before {
             eprintln!(
                 "[QA-DMG] health {:.1}->{:.1} env={:.3}/s bites={:.1} oxy={:.1} bat={:.1} temp={:.1}K dose={:.1} liquid={:.1} weather={:?} pos={:?}",
@@ -2012,7 +2101,6 @@ impl Game {
             }
             Mode::Mothership => {
                 self.step_mothership(dt, controls);
-                self.tick_workshop();
             }
         }
     }
@@ -2028,6 +2116,17 @@ mod tests;
 mod playground;
 #[cfg(test)]
 mod expedition_run;
+
+/// A game in the seat of the SSTO, in orbit.
+#[cfg(test)]
+pub fn tests_ship() -> Game {
+    let mut g = tests::game();
+    crate::rendering::window::dock_mothership(&mut g);
+    g.ensure_mothership_orbit();
+    g.park_in_orbit();
+    assert!(g.undock());
+    g
+}
 
 #[cfg(test)]
 mod aim_tests {

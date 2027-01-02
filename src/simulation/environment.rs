@@ -156,6 +156,8 @@ pub struct Environment {
     pub time_frozen: bool,
     /// Creative rule: weather pinned by `/clima`.
     pub weather_lock: Option<Weather>,
+    /// A volcano at work covers this place.
+    pub ash: bool,
     /// v10 extreme event over this region today (`None` elsewhere).
     pub extreme: Option<crate::universe::climate_v10::Extreme>,
     seed: u64,
@@ -305,6 +307,7 @@ impl Environment {
             liquid_dps: 0.0,
             time_frozen: false,
             weather_lock: None,
+            ash: false,
             extreme: None,
             seed,
         }
@@ -445,6 +448,8 @@ impl Environment {
         (self.weather, self.extreme) = self.sky(self.time_s, position, base_temperature);
         if let Some(locked) = self.weather_lock {
             self.weather = locked;
+        } else if self.ash && !self.airless {
+            self.weather = Weather::AshFall;
         }
         let locked = twilight::locked(self.seed);
         if locked {

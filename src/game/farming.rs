@@ -38,6 +38,9 @@ impl Game {
         self.drop_block(produce, at);
         self.drop_block(produce, at);
         self.drop_block(species.seed_id(), at);
+        if planet_rules::chance(self.environment.time_s.to_bits(), self.kit.stats.get(crate::compendium::K::YieldPlant)) {
+            self.drop_block(produce, at);
+        }
         self.crops.insert(
             self.station_key(cell),
             species.stage_seconds * f64::from(reset),

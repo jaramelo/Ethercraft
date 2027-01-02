@@ -27,6 +27,15 @@ impl Game {
         if stack.count > 0 && matches!(stack.id, crate::comfort::FLASK | crate::comfort::FLASK_NITROGEN) {
             return self.use_flask();
         }
+        if let Some(done) = self.use_arsenal() {
+            return done;
+        }
+        if let Some(done) = self.use_compendium() {
+            return done;
+        }
+        if let Some(done) = self.use_gear() {
+            return done;
+        }
         if let Some(done) = self.use_biofungicide() {
             return done;
         }
@@ -271,6 +280,7 @@ impl Game {
         if self.inventory.creative {
             return;
         }
+        let appetite = self.progress.hunger_factor() * self.difficulty.factor() * self.gear_cut(crate::compendium::K::Hunger);
         crate::simulation::nutrition::tick(
             &mut self.hunger,
             &mut self.health,
@@ -278,7 +288,7 @@ impl Game {
             self.foot_velocity.length_squared() > 0.25,
             self.input.sprint,
             self.mode == Mode::Mothership,
-            self.progress.hunger_factor() * self.difficulty.factor(),
+            appetite,
             self.hurt_flash > 0.0,
         );
     }

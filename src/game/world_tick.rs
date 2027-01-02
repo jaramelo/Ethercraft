@@ -5,7 +5,7 @@ use super::*;
 impl Game {
     /// A panel is open: the single-player world waits.
     pub fn paused_by_panel(&self) -> bool {
-        self.inventory_open || self.journal_open || self.open_book.is_some() || self.core_open || self.demiurge.open || self.navigation.panel_open()
+        self.inventory_open || self.journal_open || self.open_book.is_some() || self.core_open || self.demiurge.open || self.space.shop || self.navigation.panel_open()
     }
 
     /// Runs `steps` fixed steps. Returns the astronaut and ship before the
@@ -58,8 +58,12 @@ impl Game {
 
     /// Crops, machines, falling blocks and villages. True when blocks changed.
     pub fn tick_world(&mut self, dt: f64, chunks: &mut ChunkStreamer) -> bool {
+        if self.demiurge.walk && self.mode == Mode::Ship && self.transfer.is_none() && self.altitude() < 5.0 && self.ship_velocity.length() < 3.0 {
+            self.demiurge.walk = !self.step_out(Some(chunks));
+        }
         let mut changed = self.tick_crops(dt, chunks);
         changed += self.tick_producers(dt, chunks);
+        changed += self.tick_bases(dt, chunks);
         changed += self.tick_ecology(dt, chunks);
         changed += self.tick_rebuilding(dt, chunks);
         changed += self.tick_nest(dt, chunks);
@@ -84,7 +88,10 @@ impl Game {
         self.tick_atlas(dt);
         self.tick_compass(dt);
         self.tick_airtide(dt);
+        changed += self.tick_wild(dt, chunks);
+        self.tick_colossi(dt, chunks);
         changed += self.tick_heavens(dt, chunks);
+        self.tick_volcano(dt);
         self.tick_reserves(dt, chunks);
         changed += self.tick_restoration(dt, chunks);
         if self.party.leads() {

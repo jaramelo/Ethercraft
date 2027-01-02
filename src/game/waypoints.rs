@@ -154,6 +154,24 @@ impl Game {
 
     /// Drops what no longer has a place and what cannot be true (used on load).
     pub(crate) fn tidy_marks(&mut self) {
+        // Saves of the expedition branch kept names and kinds in two lists.
+        let gear = &mut self.progress.gear;
+        let (names, kinds) = (std::mem::take(&mut gear.marks), std::mem::take(&mut gear.mark_kinds));
+        for (planet, at) in names.iter().map(|m| (m.0, m.1)).chain(kinds.iter().map(|m| (m.0, m.1))) {
+            if self.mark_notes.iter().any(|n| (n.planet, n.at) == (planet, at)) {
+                continue;
+            }
+            let name = names.iter().find(|m| (m.0, m.1) == (planet, at)).map_or(String::new(), |m| m.2.clone());
+            let kind = match kinds.iter().find(|m| (m.0, m.1) == (planet, at)).map_or(0, |m| m.2) {
+                1 => MarkKind::Resource,
+                2 => MarkKind::Danger,
+                3 => MarkKind::Base,
+                4 => MarkKind::Entrance,
+                5 => MarkKind::Study,
+                _ => MarkKind::Place,
+            };
+            self.mark_notes.push(MarkNote { planet, at, name, kind, from: String::new() });
+        }
         let mut count = std::collections::HashMap::new();
         self.waypoints.retain(|(s, p)| {
             let n = count.entry(*s).or_insert(0);
@@ -225,6 +243,19 @@ mod tests {
         let mut g = Game::new(crate::universe::planet::Planet::generate(72, 0), 17);
         g.mode = Mode::Foot;
         g
+    }
+
+    #[test]
+    fn names_from_the_expedition_branch_are_kept() {
+        let mut g = game();
+        let (planet, at) = (g.planet.seed, g.astronaut);
+        g.mark_waypoint(at);
+        g.progress.gear.marks.push((planet, at.to_array(), "mina de ferro".into()));
+        g.progress.gear.mark_kinds.push((planet, at.to_array(), 1));
+        g.tidy_marks();
+        g.tidy_marks();
+        assert_eq!((g.mark_notes.len(), g.marks()[0].name.as_str(), g.marks()[0].kind), (1, "mina de ferro", MarkKind::Resource));
+        assert!(g.progress.gear.marks.is_empty() && g.progress.gear.mark_kinds.is_empty());
     }
 
     #[test]

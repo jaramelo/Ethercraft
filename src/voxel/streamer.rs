@@ -532,7 +532,8 @@ impl SurfaceShell {
                 || crate::universe::resonance::chunk_has_rock(&self.generator, self.radius_m, chunk)
                 || crate::universe::terragarden::chunk_has_tower(&self.generator, self.radius_m, chunk)
                 || crate::universe::tell::chunk_has_hill(&self.generator, self.radius_m, chunk)
-                || crate::universe::hulk::chunk_has_hull(&self.generator, self.radius_m, chunk))
+                || crate::universe::hulk::chunk_has_hull(&self.generator, self.radius_m, chunk)
+                || crate::universe::metropolis::chunk_has_tower(&self.generator, self.radius_m, chunk))
         {
             return true;
         }
@@ -818,6 +819,15 @@ impl ChunkStreamer {
     /// Cells in chunks that are not loaded are skipped; returns how many
     /// cells were written.
     pub fn edit_many(&mut self, edits: &[(ChunkPos, [u8; 3], Voxel)]) -> std::io::Result<usize> {
+        self.write_many(edits, true)
+    }
+
+    /// Changes what is seen and touched, not what is saved.
+    pub fn show_many(&mut self, edits: &[(ChunkPos, [u8; 3], Voxel)]) {
+        self.write_many(edits, false).expect("nothing is written to disk");
+    }
+
+    fn write_many(&mut self, edits: &[(ChunkPos, [u8; 3], Voxel)], save: bool) -> std::io::Result<usize> {
         let mut by_chunk: HashMap<ChunkPos, Vec<([u8; 3], Voxel)>> = HashMap::new();
         for (pos, xyz, voxel) in edits {
             if self.chunks.contains_key(pos) {
@@ -826,7 +836,7 @@ impl ChunkStreamer {
         }
         let mut written = 0;
         for (pos, cells) in by_chunk {
-            if let Some(store) = &self.store {
+            if let Some(store) = self.store.as_ref().filter(|_| save) {
                 store.edit_many(self.planet_seed, pos, &cells)?;
             }
             self.edited.insert(pos);

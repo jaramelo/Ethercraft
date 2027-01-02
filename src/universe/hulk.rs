@@ -524,7 +524,7 @@ fn resolve(generator: &PlanetGenerator, radius: f64, grid: Grid, face: usize, (s
 }
 
 /// Something else already stands here.
-fn taken(generator: &PlanetGenerator, radius: f64, base: DVec3) -> bool {
+pub(super) fn taken(generator: &PlanetGenerator, radius: f64, base: DVec3) -> bool {
     let q = base.normalize() * radius;
     megaslots::slot_at(generator, radius, q).is_some_and(|s| matches!(s.kind, megaslots::Use::Tree | megaslots::Use::Nest) && s.center.distance(q) < 560.0)
         || !structures_v10::nearby(generator, radius, base, 180.0).is_empty()

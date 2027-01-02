@@ -260,7 +260,7 @@ pub fn station_code(block: u16) -> u8 {
         crate::voxel::block::WORKBENCH => station::ASSEMBLER,
         crate::voxel::block::FORGE => station::ALLOY_FORGE,
         crate::rendering::building_blocks::ARTISAN_BENCH => station::ARTISAN,
-        _ => bench(block).map_or(0, |b| b.1),
+        _ => bench(block).map_or_else(|| crate::compendium::bench(block), |b| b.1),
     }
 }
 
@@ -490,10 +490,55 @@ fn ore_bonus(block: u16) -> &'static [(u8, f64)] {
         294 | 295 => &[(14, 2.5)],
         296 => &[(9, 1.5), (20, 1.0)],
         297 => &[(83, 2.0)],
-        298 => &[(92, 0.8), (90, 0.8), (14, 1.0)],
+        // Helium is what decaying uranium leaves, and the crystal keeps it.
+        298 => &[(92, 0.8), (90, 0.8), (14, 1.0), (2, 0.3)],
         299 => &[(25, 2.0), (28, 0.5), (27, 0.4), (29, 0.3)],
         _ => &[],
     }
+}
+
+/// Chance of each element item when `block` is mined, before the draw.
+fn weights(block: u16, depth_m: f64, planet_seed: u64, p: Vec3d) -> Vec<(u16, f64)> {
+    let Some(host) = host_of(block) else {
+        return Vec::new();
+    };
+    let geo = Geophysics::of_planet(planet_seed);
+    let mut weights: Vec<(u16, f64)> = geochemistry::assay_host(host, depth_m.max(0.0), &geo, planet_seed, p)
+        .map(|a| a.yields)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(z, f)| Some((element_item(z)?, f.powf(0.55))))
+        .collect();
+    for &(z, w) in ore_bonus(block) {
+        if let Some(id) = element_item(z) {
+            match weights.iter_mut().find(|(i, _)| *i == id) {
+                Some(entry) => entry.1 += w,
+                None => weights.push((id, w)),
+            }
+        }
+    }
+    weights
+}
+
+/// Share of each element item in what `block` gives on a planet, near the
+/// surface: what the route and the planetary sensor tell the player.
+pub fn shares(block: u16, planet_seed: u64) -> Vec<(u16, f64)> {
+    let weights = weights(block, 8.0, planet_seed, Vec3d::new(4.0e6, 0.0, 0.0));
+    let total: f64 = weights.iter().map(|w| w.1).sum();
+    weights.into_iter().filter(|_| total > 0.0).map(|(id, w)| (id, w / total)).collect()
+}
+
+/// The most common useful elements of a planet, over its natural rocks.
+pub fn common_elements(planet_seed: u64) -> Vec<(u16, f64)> {
+    let mut sum: Vec<(u16, f64)> = Vec::new();
+    for (id, share) in (278..=293).flat_map(|rock| shares(rock, planet_seed)) {
+        match sum.iter_mut().find(|(i, _)| *i == id) {
+            Some(entry) => entry.1 += share / 16.0,
+            None => sum.push((id, share / 16.0)),
+        }
+    }
+    sum.sort_by(|a, b| b.1.total_cmp(&a.1));
+    sum
 }
 
 /// Element items released by mining `block` at `p` (planet-local metres,
@@ -532,30 +577,7 @@ pub fn share(block: u16, item: u16, planet_seed: u64) -> Option<f64> {
     let weights = weights(block, 10.0, planet_seed, Vec3d::new(0.0, 0.0, 0.0));
     let total: f64 = weights.iter().map(|(_, w)| w).sum();
     Some(weights.iter().find(|w| w.0 == item)?.1 / total)
-}
-
-/// What the units of `extract` are drawn from.
-fn weights(block: u16, depth_m: f64, planet_seed: u64, p: Vec3d) -> Vec<(u16, f64)> {
-    let Some(host) = host_of(block) else {
-        return Vec::new();
-    };
-    let geo = Geophysics::of_planet(planet_seed);
-    let mut weights: Vec<(u16, f64)> = geochemistry::assay_host(host, depth_m.max(0.0), &geo, planet_seed, p)
-        .map(|a| a.yields)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|(z, f)| Some((element_item(z)?, f.powf(0.55))))
-        .collect();
-    for &(z, w) in ore_bonus(block) {
-        if let Some(id) = element_item(z) {
-            match weights.iter_mut().find(|(i, _)| *i == id) {
-                Some(entry) => entry.1 += w,
-                None => weights.push((id, w)),
-            }
-        }
-    }
-    weights
-}
+}
 
 /// "Ferro (Fe)"-style label for an element item.
 pub fn element_name(item: u16) -> Option<String> {

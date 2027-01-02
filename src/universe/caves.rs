@@ -7,7 +7,7 @@
 //! chunk workers remain 100% deterministic and order-independent.
 use super::{
     biome::Biome,
-    geology::{Province, BLUESCHIST, GRANITE, LIMESTONE, MARBLE},
+    geology::{GRANITE, LIMESTONE, MARBLE},
     planet::{value_noise, Planet, PlanetGenerator},
     ruins::{LOOT_CHEST, RELIC_CHEST},
     species,
@@ -188,57 +188,6 @@ pub fn void_voxel(
         }
     }
     Some(0)
-}
-
-/// Biome-specific wall/lining rock right around cave voids (`1..2 m` skin).
-#[allow(dead_code)] // kept for a future wall-lining QoL pass.
-pub fn wall_lining(
-    seed: u64,
-    p: Vec3d,
-    depth: f64,
-    province: Province,
-    surface_biome: Biome,
-) -> Option<u16> {
-    if depth < 8.0 {
-        return None;
-    }
-    let cbiome = biome_at(seed, p, depth, surface_biome);
-    let n = value_noise(seed, 0x4357_414c, p, 1.0 / 9.0);
-    match cbiome {
-        CaveBiome::CrystalGeode => {
-            if n > 0.62 {
-                Some(CRYSTAL_ORE)
-            } else if n > 0.18 {
-                Some(12)
-            } else {
-                Some(BLUESCHIST)
-            }
-        }
-        CaveBiome::MagmaChamber => {
-            if n > 0.68 {
-                Some(GOLD_ORE)
-            } else if n > 0.0 {
-                Some(24) // VOLCANIC_ROCK
-            } else {
-                Some(25) // SCORCHED_BASALT
-            }
-        }
-        CaveBiome::BiolumGrotto => {
-            if n > 0.35 {
-                Some(28) // MYCELIAL_TURF
-            } else {
-                None
-            }
-        }
-        CaveBiome::CryoCavern => Some(if n > 0.25 { 10 } else { 23 }),
-        CaveBiome::KarstDripstone => {
-            if n > 0.10 {
-                Some(LIMESTONE)
-            } else {
-                Some(province.rock(depth))
-            }
-        }
-    }
 }
 
 /// Chunk-local pass that grows stalactites, stalagmites, giant crystal spires,

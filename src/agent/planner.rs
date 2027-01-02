@@ -74,8 +74,12 @@ impl Stock {
         self.0.iter().filter(|(id, _)| want.accepts(**id)).map(|(_, n)| *n).sum()
     }
 
+    pub fn add(&mut self, id: u16, n: u32) {
+        *self.0.entry(id).or_insert(0) += n;
+    }
+
     /// Spends up to `n` accepted items; returns how many were taken.
-    fn take(&mut self, want: &Want, n: u32) -> u32 {
+    pub fn take(&mut self, want: &Want, n: u32) -> u32 {
         let mut ids: Vec<u16> = self.0.keys().copied().filter(|id| want.accepts(*id)).collect();
         ids.sort_unstable();
         let mut left = n;
@@ -97,7 +101,7 @@ fn printer(tier: u8) -> bool {
 }
 
 /// Items the furnace turns into `target`, lumps first.
-fn smelt_inputs(target: u16) -> Vec<u16> {
+pub(crate) fn smelt_inputs(target: u16) -> Vec<u16> {
     let mut ids: Vec<u16> = (1..1200u16)
         .filter(|id| crate::stations::smelt(*id) == Some(target) && crate::crafting::family_of(*id) != Some(crate::crafting::Family::Ice))
         .collect();

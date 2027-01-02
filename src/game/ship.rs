@@ -19,6 +19,12 @@ pub struct ShipSystems {
     pub dome: crate::vivarium::Dome,
     /// Plants of many worlds, each under its plate.
     pub garden: crate::memorial::Garden,
+    /// Modules of both ships, one bit each (see `ship_modules`).
+    pub refit: u32,
+    /// Orders worked while the astronaut is anywhere.
+    pub line: crate::shipyard::Line,
+    /// Propellant, hull and engines of the SSTO.
+    pub craft: crate::craft::Craft,
     /// Seconds towards the next ration (runtime only).
     #[serde(skip)]
     pub grow_s: f64,
@@ -34,6 +40,9 @@ impl Default for ShipSystems {
             infirmary: false,
             dome: Default::default(),
             garden: Default::default(),
+            refit: 0,
+            line: Default::default(),
+            craft: Default::default(),
             grow_s: 0.0,
         }
     }

@@ -42,8 +42,9 @@ pub fn fold(text: &str) -> String {
 }
 
 /// Only world blocks can be placed; suit parts and harvested goods cannot.
-pub const fn is_placeable(id: u16) -> bool {
-    (id != 0 && id < crate::universe::liquid::LIQUID_BASE)
+pub fn is_placeable(id: u16) -> bool {
+    crate::compendium::is_device(id)
+        || (id != 0 && id < crate::universe::liquid::LIQUID_BASE)
         // Natural rocks sit right after the liquids.
         || (id >= crate::universe::geology::GRANITE && id < 300)
         || (id >= 580 && id <= crate::tools::SAPLING)
@@ -56,8 +57,9 @@ pub const fn is_placeable(id: u16) -> bool {
         || (id >= crate::fabrication::BENCH_FIRST && id <= crate::fabrication::BENCH_LAST)
 }
 
-pub const fn max_stack(id: u16) -> u16 {
+pub fn max_stack(id: u16) -> u16 {
     if crate::tools::tool(id).is_some()
+        || crate::compendium::is_single(id)
         || matches!(
             id,
             crate::codices::RELIC_GOPHER_TABLET | crate::codices::RELIC_ENOCH_ASTROLABE | crate::tools::ORE_DETECTOR | crate::comfort::ROD | crate::comfort::FORK..=crate::comfort::MODULE_SOCIAL | crate::comfort::CORE_DRILL | crate::comfort::BIO_COMPASS | crate::comfort::CUTTING_CASE | crate::comfort::PORTABLE_LAB
@@ -73,6 +75,12 @@ pub const fn max_stack(id: u16) -> u16 {
 }
 
 pub fn definition(id: u16) -> Option<ItemDef> {
+    if let Some((name, category)) = crate::arsenal::definition(id) {
+        return Some(ItemDef { id, name, category });
+    }
+    if let Some(item) = crate::compendium::get(id) {
+        return Some(ItemDef { id, name: item.name.into(), category: item.category() });
+    }
     if let Some(slot) = crate::universe::food_plants::seed_slot(id) {
         let s = crate::universe::food_plants::species(0, slot);
         return Some(ItemDef {
@@ -91,6 +99,9 @@ pub fn definition(id: u16) -> Option<ItemDef> {
             name: c.title.into(),
             category: "Livros",
         });
+    }
+    if let Some(gear) = crate::expedition_kit::get(id) {
+        return Some(ItemDef { id, name: gear.name.into(), category: gear.category });
     }
     if let Some((name, category)) = crate::orchard::definition(id) {
         return Some(ItemDef { id, name, category });
@@ -297,6 +308,7 @@ pub fn catalog() -> Vec<ItemDef> {
     ids.extend(crate::biomatter::GOODS.iter().map(|g| g.0));
     ids.extend(crate::archaeology::GOODS.iter().map(|g| g.0));
     ids.extend(crate::comfort::GOODS.iter().map(|g| g.0));
+    ids.extend(crate::expedition_kit::ids());
     ids.extend(580..=crate::tools::SAPLING);
     ids.extend(crate::orchard::all_ids());
     ids.extend(700..736);
@@ -315,6 +327,8 @@ pub fn catalog() -> Vec<ItemDef> {
     ids.extend(crate::fabrication::COMPONENTS.iter().map(|c| c.0));
     ids.extend(crate::fabrication::MATERIALS.iter().map(|m| m.0));
     ids.extend(crate::fabrication::BENCH_FIRST..=crate::fabrication::BENCH_LAST);
+    ids.extend(crate::compendium::ids());
+    ids.extend(crate::arsenal::ids());
     ids.extend(crate::equipment::MARK_BASE..=crate::equipment::MARK_LAST);
     ids.sort_unstable();
     ids.dedup();
@@ -343,6 +357,8 @@ pub fn tooltip(stack: crate::inventory::Stack) -> String {
     if let Some(tool) = crate::tools::tool(stack.id) {
         if tool.kind == crate::tools::ToolKind::Shield {
             text.push_str("\nDefesa ativa (botão direito): -75% dano · aparar perfeito em 0,35 s\nCom movimento lateral/recuo: executa esquiva curta.");
+        } else if stack.id == crate::tools::BLASTER {
+            text.push_str("\nBotão esquerdo atira, direito mira, R recarrega.");
         } else {
             text.push_str(&format!("\nNível {} · mineração adequada ×{:.1}\nDano corpo a corpo: {:.0} · alcance {:.1} m · intervalo {:.2} s",
                 tool.level, tool.speed, crate::tools::melee_damage(stack.id),
@@ -408,6 +424,18 @@ Não muda o ponto de retorno; não funciona com criaturas hostis por perto."),
         crate::voxel::block::BOOKSHELF => text.push_str("\nEstante de arquivo: clique direito para recuperar ou ler códices da diáspora."),
         crate::voxel::block::HEARTWOOD_AMBER => text.push_str("\nSeiva cristalizada luminosa (nível 13) colhida em Árvores Colossais."),
         _ => {}
+    }
+    if let Some(note) = crate::arsenal::note(stack.id) {
+        text.push('\n');
+        text.push_str(&note);
+    }
+    if let Some(use_of) = crate::compendium::describe(stack.id) {
+        text.push('\n');
+        text.push_str(&use_of);
+    }
+    if let Some(gear) = crate::expedition_kit::describe(stack.id) {
+        text.push('\n');
+        text.push_str(&gear);
     }
     if let Some(mark) = crate::equipment::suit_mark(stack.id) {
         text.push_str(&format!(

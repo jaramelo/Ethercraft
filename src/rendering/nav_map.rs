@@ -12,7 +12,7 @@ use crate::{
     universe::{galaxy::GalaxyCell, planet::Planet, star_system::{StarKind, StarSystem}},
 };
 
-const BG: Color32 = Color32::from_rgb(8, 12, 20);
+const BG: Color32 = Color32::from_rgb(5, 10, 19);
 const STAR: Color32 = Color32::from_rgb(255, 214, 120);
 const FAINT: Color32 = Color32::from_rgb(70, 90, 120);
 
@@ -96,17 +96,11 @@ pub fn class_color(class_id: u8) -> Color32 {
 
 fn backdrop(painter: &Painter, rect: egui::Rect) {
     painter.rect_filled(rect, egui::Rounding::same(4.0), BG);
-    let grid = Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(60, 80, 110, 26));
-    let step = 24.0;
-    let mut x = rect.left() + step;
-    while x < rect.right() {
-        painter.line_segment([Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())], grid);
-        x += step;
-    }
-    let mut y = rect.top() + step;
-    while y < rect.bottom() {
-        painter.line_segment([Pos2::new(rect.left(), y), Pos2::new(rect.right(), y)], grid);
-        y += step;
+    // A fixed field of faint stars behind everything.
+    for i in 0..150_u64 {
+        let h = crate::core::seed::mix64(i);
+        let at = rect.min + Vec2::new((h & 0xffff) as f32 / 65_535.0 * rect.width(), (h >> 16 & 0xffff) as f32 / 65_535.0 * rect.height());
+        painter.circle_filled(at, if h >> 40 & 7 == 0 { 1.1 } else { 0.6 }, Color32::from_white_alpha(40 + (h >> 32 & 0x5f) as u8));
     }
     painter.rect_stroke(
         rect,
@@ -170,6 +164,8 @@ pub fn system_map(
     backdrop(&painter, response.rect);
     let center = response.rect.center();
     let reach = (size.x.min(size.y) * 0.5 - 24.0).max(40.0);
+    // Orbits lie flat and use the width of the panel.
+    let wide = (size.x / size.y).clamp(1.0, 1.7);
 
     let order = display_order(planets);
     let parents: Vec<usize> = order
@@ -187,11 +183,14 @@ pub fn system_map(
         ring_of[*index] = radii[ring];
     }
     let max_radius = planets.iter().map(|p| p.radius_m).fold(1.0_f64, f64::max);
-    let orbit_stroke = Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(90, 120, 160, 60));
+    let orbit_stroke = Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(86, 168, 214, 92));
 
     let star_color = star_style(star).1;
-    painter.circle_filled(center, 7.0, star_color);
-    painter.circle_stroke(center, 12.0, Stroke::new(1.0_f32, star_color.gamma_multiply(0.3)));
+    for (r, glow) in [(30.0, 0.05), (22.0, 0.09), (16.0, 0.18), (12.0, 0.35)] {
+        painter.circle_filled(center, r, star_color.gamma_multiply(glow));
+    }
+    painter.circle_filled(center, 9.0, star_color);
+    painter.circle_filled(center, 5.5, Color32::from_rgb(255, 250, 232));
 
     let mut bodies: Vec<(usize, Pos2, f32)> = Vec::new();
     for index in order {
@@ -201,7 +200,7 @@ pub fn system_map(
             None => ring_of[index],
         };
         let (sin, cos) = body_angle(index).sin_cos();
-        let mut pos = center + Vec2::new(cos * parent_ring, sin * parent_ring * 0.62);
+        let mut pos = center + Vec2::new(cos * parent_ring * wide, sin * parent_ring * 0.78);
         let radius = if planet.moon_of.is_some() {
             painter.circle_stroke(pos, 11.0, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(90, 120, 160, 40)));
             pos += Vec2::new(cos * 11.0, sin * 11.0);
@@ -210,12 +209,16 @@ pub fn system_map(
             let mut points = Vec::with_capacity(49);
             for step in 0..=48 {
                 let a = step as f32 / 48.0 * std::f32::consts::TAU;
-                points.push(center + Vec2::new(a.cos() * parent_ring, a.sin() * parent_ring * 0.62));
+                points.push(center + Vec2::new(a.cos() * parent_ring * wide, a.sin() * parent_ring * 0.78));
             }
             painter.add(egui::Shape::line(points, orbit_stroke));
             body_radius(planet.radius_m, max_radius)
         };
-        painter.circle_filled(pos, radius, class_color(planet.class().id));
+        // Lit from the star's side.
+        let base = class_color(planet.class().id);
+        painter.circle_filled(pos, radius, base.gamma_multiply(0.55).to_opaque());
+        let lit = (center - pos).normalized() * radius * 0.28;
+        painter.circle_filled(pos + lit, radius * 0.72, base);
         if crate::universe::ecology::biosphere(planet.seed) {
             painter.circle_stroke(pos, radius + 1.5, Stroke::new(1.0_f32, super::good()));
         }
@@ -227,9 +230,9 @@ pub fn system_map(
         painter.text(
             pos + Vec2::new(0.0, -radius - 8.0),
             Align2::CENTER_CENTER,
-            if planet.moon_of.is_some() { String::new() } else { format!("P{index}") },
-            FontId::monospace(9.0),
-            Color32::from_gray(190),
+            if planet.moon_of.is_some() { String::new() } else if index == selected || index == current { crate::navigation::body_label(planets, index) } else { format!("P{index}") },
+            FontId::proportional(if index == selected { 13.0 } else { 11.0 }),
+            if index == selected { Color32::WHITE } else { Color32::from_gray(190) },
         );
         bodies.push((index, pos, radius));
     }

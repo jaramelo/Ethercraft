@@ -40,6 +40,46 @@ pub(super) fn handle_key(
     }
 }
 
+/// True when the key was taken by the flight.
+fn flight_key(code: KeyCode, pressed: bool, game: &mut Game) -> bool {
+    let free = game.transfer.is_none();
+    match code {
+        KeyCode::KeyC if game.mode == Mode::Ship => {
+            if pressed {
+                game.toggle_seat();
+            }
+        }
+        KeyCode::KeyR if game.space.helm || game.piloting() => {
+            if pressed && free {
+                game.pulse();
+            }
+        }
+        KeyCode::KeyJ if game.space.helm => {
+            if pressed {
+                game.star_leap();
+            }
+        }
+        KeyCode::KeyQ if game.piloting() => game.input.slide_left |= pressed,
+        KeyCode::KeyE if game.piloting() => game.input.slide_right |= pressed,
+        KeyCode::KeyG if game.piloting() => {
+            if pressed && free && game.space.drive.is_none() {
+                let low = game.altitude() < 120.0;
+                let sent = if low { game.begin_return_and_dock() } else if game.landing_site.is_some() { game.begin_transfer(true) } else { game.begin_landing_below() };
+                if !sent {
+                    game.chat.print("Aqui o piloto automático não consegue pousar.");
+                }
+            }
+        }
+        KeyCode::KeyH if game.piloting() => {
+            if pressed && free && game.space.drive.is_none() && !game.begin_return_and_dock() {
+                game.chat.print("A volta automática não pôde começar.");
+            }
+        }
+        _ => return false,
+    }
+    true
+}
+
 /// `code` is the default key of the action, whatever key or button caused it.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn handle_code(
@@ -83,6 +123,8 @@ pub(super) fn handle_code(
                 KeyCode::ArrowUp => game.input.pitch_up = false,
                 KeyCode::ArrowDown => game.input.pitch_down = false,
                 KeyCode::KeyR => game.input.mine = false,
+                KeyCode::KeyQ => game.input.slide_left = false,
+                KeyCode::KeyE => game.input.slide_right = false,
                 _ => {}
             }
         }
@@ -95,7 +137,7 @@ pub(super) fn handle_code(
         }
         if game.inventory_open && viewport.hud_ui.wants_keyboard()
             && !matches!(code, KeyCode::Escape) { return; }
-          let modal = game.inventory_open || game.journal_open || game.open_book.is_some() || game.core_open || game.demiurge.open || game.navigation.panel_open() || game.controls_open;
+          let modal = game.inventory_open || game.journal_open || game.open_book.is_some() || game.core_open || game.demiurge.open || game.space.shop || game.navigation.panel_open() || game.controls_open;
          // Its fields take text: no letter is a shortcut there.
          if game.demiurge.open && !matches!(code, KeyCode::Escape) && !(code == KeyCode::KeyU && !viewport.hud_ui.wants_keyboard()) { return; }
          if modal && !matches!(code, KeyCode::Escape | KeyCode::KeyN | KeyCode::KeyK | KeyCode::KeyU)
@@ -150,6 +192,8 @@ pub(super) fn handle_code(
                  return;
              }
          }
+         // The seat of the SSTO and the helm have their own letters.
+         if flight_key(code, pressed && !repeat, game) { return; }
          match code {
             KeyCode::F1 if pressed && !repeat => game.hud_hidden = !game.hud_hidden,
             KeyCode::F2 if pressed && !repeat => {
@@ -201,6 +245,7 @@ pub(super) fn handle_code(
                  game.core_open = false;
                  game.controls_open = false;
                  game.demiurge.open = false;
+                 game.space.shop = false;
                 if game.navigation.panel_open() { game.navigation.toggle_panel(); }
             }
             KeyCode::Escape if pressed => {
@@ -304,6 +349,7 @@ pub(super) fn handle_code(
                     game.input.pitch_down = pressed;
                 }
             }
+            KeyCode::KeyR if crate::handling::gun(game.held_id()).is_some() => if pressed && !repeat { game.start_reload() },
             KeyCode::KeyR => game.input.mine = pressed,
             KeyCode::KeyF if pressed && !repeat => { game.interact_on(Some(chunks)); },
             KeyCode::KeyB if pressed && !repeat => game.orbit_view = !game.orbit_view,

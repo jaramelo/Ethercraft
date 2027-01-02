@@ -55,6 +55,7 @@ enum Page {
     Save,
     Load,
     Credits,
+    Updates,
     NewUniverse,
     Multiplayer,
 }
@@ -264,8 +265,23 @@ impl MenuUi {
     }
 
     /// Diagnostic: the settings page, for a capture.
+    /// Captures only.
+    pub fn open_credits(&mut self) {
+        self.page = Page::Credits;
+    }
+
+    /// Captures only.
+    pub fn open_updates(&mut self) {
+        self.page = Page::Updates;
+    }
+
     pub fn open_settings(&mut self) {
         self.page = Page::Calibration;
+    }
+
+    /// Diagnostics only.
+    pub fn open_modes(&mut self) {
+        (self.page, self.new_mode) = (Page::NewUniverse, 2);
     }
 
     pub fn set_save_dir(&mut self, dir: Option<PathBuf>) {
@@ -794,9 +810,14 @@ impl MenuUi {
                     }
                 });
                 ui.add_space(30.0 * k);
-                if ui.button("CRÉDITOS").clicked() {
-                    *page = Page::Credits;
-                }
+                ui.horizontal(|ui| {
+                    if ui.button("ATUALIZAÇÕES").clicked() {
+                        *page = Page::Updates;
+                    }
+                    if ui.button("CRÉDITOS").clicked() {
+                        *page = Page::Credits;
+                    }
+                });
                 let profile = crate::rendering::sky_profile::SkyProfile::for_planet(&game.planet);
                 ui.label(
                     egui::RichText::new(format!(
@@ -960,6 +981,7 @@ impl MenuUi {
                     ui.selectable_value(&mut page, Page::System, "Início");
                     ui.selectable_value(&mut page, Page::Multiplayer, "Amigos");
                     ui.selectable_value(&mut page, Page::Calibration, "Configurações");
+                    ui.selectable_value(&mut page, Page::Updates, "Atualizações");
                     ui.selectable_value(&mut page, Page::Credits, "Créditos");
                     ui.selectable_value(&mut page, Page::Save, "Salvar");
                     if mode == MenuMode::MainMenu {
@@ -978,9 +1000,17 @@ impl MenuUi {
                         ui.heading("Novo universo");
                         ui.add_space(6.0);
                         ui.label("Modo de jogo");
-                        ui.radio_value(&mut self.new_mode, 0, "Sobrevivência · traje, fome, O₂, inimigos, fabricação e progressão");
-                        ui.radio_value(&mut self.new_mode, 1, "Criativo · blocos infinitos, voo, sem dano, catálogo completo e construtor");
-                        ui.radio_value(&mut self.new_mode, 2, "Demiurgo · criativo, com viagem livre pelas estrelas e criação de planetas e espécies (U)");
+                        use super::gameplay_hud::{icon_cell, Icon};
+                        for (k, icon, color, text) in [
+                            (0, Icon::Heart, [255, 110, 110], "Sobrevivência · traje, fome, O₂, inimigos, fabricação e progressão"),
+                            (1, Icon::Diamond, [130, 205, 245], "Criativo · blocos infinitos, voo, sem dano, catálogo completo e construtor"),
+                            (2, Icon::Demiurge, [255, 206, 110], "Demiurgo · criativo, com viagem livre pelas estrelas e criação de mundos e espécies (U)"),
+                        ] {
+                            ui.horizontal(|ui| {
+                                icon_cell(ui, icon, 24.0, egui::Color32::from_rgb(color[0], color[1], color[2]));
+                                ui.radio_value(&mut self.new_mode, k, text);
+                            });
+                        }
                         ui.small("Dá para trocar depois com /gamemode, mas o modo escolhido aqui é o do começo.");
                         ui.add_space(8.0);
                         ui.label("Seed (vazio = aleatória; aceita número ou texto)");
@@ -999,9 +1029,24 @@ impl MenuUi {
                         });
                     }
                     Page::Multiplayer => self.draw_multiplayer(ui, game, mode),
+                    Page::Updates => {
+                        ui.heading("Atualizações");
+                        for line in include_str!("../../docs/ATUALIZACOES.txt").lines() {
+                            match line.strip_prefix("# ") {
+                                Some(title) => {
+                                    ui.add_space(8.0);
+                                    ui.label(egui::RichText::new(title).size(16.0).color(super::AMBER));
+                                }
+                                None => drop(ui.label(line)),
+                            }
+                        }
+                    }
                     Page::Credits => {
                         ui.heading("Jaramelocraft");
                         ui.label(format!("Beta {VERSION} · uma jornada pela diáspora humana"));
+                        ui.separator();
+                        ui.label(egui::RichText::new("Jaramelo  ·  Jay  ·  Alisu").size(26.0).color(PHOSPHOR));
+                        ui.label("Criação");
                         ui.separator();
                         ui.label(egui::RichText::new("sua mãe").size(26.0).color(PHOSPHOR));
                         ui.label("Agradecimentos especiais");

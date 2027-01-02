@@ -167,15 +167,21 @@ pub struct Progress {
     /// save, drawn facing north.
     #[serde(default)]
     pub ship_way: [f64; 3],
-    /// Wear of the SSTO from hard landings, 0 to 1 (see `game::hull`).
-    #[serde(default)]
-    pub ship_strain: f64,
     /// The recipe the player pinned (see `game::goal`).
     #[serde(default)]
     pub goal: Option<crate::game::goal::Goal>,
     /// Hunted regions, felled trees and the chronicle (see `ecomemory`).
     #[serde(default)]
     pub memory: crate::ecomemory::Memory,
+    /// Field gear in use: extra protection per hazard and seconds left.
+    #[serde(default)]
+    pub guards: [(u8, f64); 5],
+    /// Compendium gear, robots, ship parts and bases (see `game::gear`).
+    #[serde(default)]
+    pub gear: crate::game::gear::Gear,
+    /// What the player is building (see `game::workshop`).
+    #[serde(default)]
+    pub project: Option<crate::game::workshop::Project>,
     /// Set by `tick` the moment a crash begins (for Vesper).
     #[serde(skip)]
     pub crash_started: bool,

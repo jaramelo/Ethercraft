@@ -19,6 +19,8 @@ pub mod food_plants;
 pub mod installations;
 pub mod underworld;
 pub mod formation;
+pub mod metropolis;
+pub mod vents;
 pub mod formation_v8;
 pub mod formations;
 #[cfg(test)]
@@ -30,6 +32,8 @@ pub mod ground_cover;
 pub mod airtide;
 pub mod heavens;
 pub mod hulk;
+pub mod warren;
+pub mod wfc;
 pub mod hydrology;
 pub mod landmarks;
 pub mod landmarks_v9;

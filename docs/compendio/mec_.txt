@@ -1,0 +1,50 @@
+b8 fe
+b8 fe
+b8 fe
+b4 fe
+a2 fe*2
+a3 fe*2
+a1 MEC6*3 fe
+a2 fe LIG17
+a3 bz
+a2 LIG29 fib*2
+a2 fe*3
+a2 fe*2
+b2 fib*6
+b4 fe
+a1 fe*2 MEC14 wat
+e1 MEC15 LIG45 coil
+a1 MEC8 MEC5
+a2 fe LIG29
+a2 LIG11
+a2 LIG11 MEC14
+e2 MEC19 coil
+a1 fe*2 mot
+a1 mot LIG29
+a1 mot LIG26
+a1 fe*2 MEC26
+b2 fe
+a1 fe*2 cu
+b2 LIG3 LIG41
+a1 LIG50*2
+a1 fe*4 LIG44 LIG43
+a1 fe*2 MEC19
+a1 mot MEC5
+e1 mot MEC6 ELE27 LIG49
+a1 MEC32*2 MEC33 LIG3*2
+a1 MEC31 MEC43
+a1 MEC8 fe*2
+a1 MEC8 fe*2
+b1 fe*5
+a1 LIG6*2
+a1 LIG9
+b4 fe LIG28
+e2 cu*3
+e1 fe cryf
+a1 fe*2 LIG29
+a2 LIG11 LIG29
+a2 LIG11 MEC19
+a2 cu LIG29 LIG14
+a2 LIG29 fe
+a1 MEC8*3
+a1 LIG6*2

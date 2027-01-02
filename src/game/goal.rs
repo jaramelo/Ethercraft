@@ -52,6 +52,8 @@ impl Game {
     pub fn toggle_goal(&mut self, id: u16) {
         let same = self.progress.goal.is_some_and(|g| g.id == id);
         self.progress.goal = (!same).then(|| Goal { id, had: held(&self.inventory, id) });
+        // The Rumo tab shows the whole tree of the same item.
+        self.pin((!same).then(|| super::workshop::Project::Item(id, self.stored(id) + 1)));
         self.sounds.push(crate::audio::Sfx::Click);
         let rock = self.goal_rock();
         self.ore_detector.follow_goal(rock, true);

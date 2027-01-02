@@ -1,0 +1,50 @@
+=400
+b2 fib*3
+=401
+raw tree 8
+raw flower 9
+raw tuber 7
+raw insect 1
+c2 BIO7*2 eNa
+raw shell 1
+raw fish 2
+raw bird 1
+=933
+raw mammal 1
+raw reptile 2
+raw mammal 2
+raw beast 2
+b2 BIO16 wat
+raw insect 3
+c2 BIO18 cu wat
+raw reptile 3
+raw worm 1
+raw glow 3
+raw flower 14
+raw fungus 3
+c2 BIO24 BIO2
+c2 BIO2*2 BIO24
+raw soil 20
+raw soil 24
+raw weed 4
+raw weed 5
+raw weed 7
+raw weed 6
+=569
+raw bird 2
+raw tree 14
+c2 BIO35 honey
+c2 BIO35 MIN30
+raw beast 3
+raw reptile 4
+raw reptile 5
+c2 BIO16 wat
+raw bird 3
+=932
+=931
+raw insect 4
+raw fish 2
+raw fish 4
+raw shell 2
+raw fossil 30
+raw soil 16

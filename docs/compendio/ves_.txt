@@ -1,0 +1,50 @@
+=1413
+s1 valv*2 LIG3*2 > wear mod o2=.25
+s1 valv*3 fe*3 > wear mod o2=.42,spd=-.05,car=-6
+s1 LIG38 LIG34 MEC24 > wear mod o2=.3,bat=-.02
+s1 MEC20*2 ELE27 > wear mod o2=.12,prs=1
+b2 LIG34 LIG33 > use guard tox 1 420
+=1403
+b2 LIG34 MIN28 > use guard tox 2 240|buff hp=.05 240
+b2 LIG34 MIN29 > use guard tox 3 240
+b2 LIG34 LIG38 > use guard tox 3 240
+e1 thf LIG33 > wear mod cold=1,mine=.04
+e1 MEC22 MEC27 > wear mod heat=2,bat=-.03
+s1 LIG29*2 MEC21 > wear mod swim=.15,o2=.08
+e1 PRO11 MEC25 libat > wear mod jmp=.3,fall=4,bat=-.02
+e1 PRO11*2 ELE37 > wear back jmp=.5,fall=8,bat=-.03
+e1 MEC32*2 bat1 > wear mod jmp=.3
+e1 MEC32*2 libat > wear mod spd=.16,bat=-.04
+e1 MEC32 MEC14*2 fe > wear mod clb=1,sta=.15
+e1 mot*2 LIG29 > wear mod swim=.35
+e1 ELE33 glass > wear mod mine=.06,hush=.1
+e1 ELE32 > wear mod sense=35
+e1 ELE34 LIG23 > wear mod yo=.12
+e1 LIG23 LIG21 > wear mod swim=.08,yh=.3
+e1 ELE4 ELE36 glass > wear mod spd=.03,xp=.1
+e1 ELE12 ELE2 > wear mod dmg=.12
+e1 ELE25 ELE27 > wear mod o2=.06,dose=.1,tox=1
+e1 ELE8 bat1 > wear mod xp=.06
+e1 ELE2 ELE4 > wear mod loot=.3
+e1 ELE4 ELE40 > wear mod xp=.1
+e1 ELE2 glass bat1 > wear mod xp=.08,wear=.05
+e1 ELE50 ELE30 > wear mod loot=.2
+e1 MEC32*2 ELE31 libat > wear mod car=24,bat=-.03
+c1 LIG34*2 MEC24 > wear mod hun=.2,o2=.05
+e1 MED1*2 MED7 ELE1 > wear mod hp=.12
+e1 MED22 MED17 ELE1 > wear mod hp=.2,arm=.05
+e1 MEC15*2 LIG26 > wear mod fall=9
+b1 LIG26*2 BIO11*2 > wear mod hush=.4
+e1 BIO10*2 MEC28 LIG33 > wear mod hush=.35,heat=-1
+e1 LIG29*2 eSi*2 > wear mod arm=.06,tox=1
+c1 LIG27*2 LIG33 > wear mod tox=2
+=1404
+a1 mot MEC12 > wear mod fall=6,clb=1
+e1 MIN25*2 coil > wear mod bat=.04
+e1 coil*2 ELE1 > wear mod mag=6
+e1 MEC34 ELE31 > wear mod mine=.1,wear=.1
+e1 ELE8 ELE48 > wear mod bots=.4
+e1 ELE8 MED22 > wear mod hp=.06,xp=.05
+u1 LIG8*2 MEC15*2 > wear mod prs=2
+c1 LIG25 LIG42*2 > wear mod prs=1,hp=.05,arm=.04
+b1 LIG33*2 LIG26 > wear mod car=10,hun=.1

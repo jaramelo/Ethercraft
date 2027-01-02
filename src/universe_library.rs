@@ -12,6 +12,17 @@ pub struct Entry {
     pub legacy: bool,
 }
 
+/// Two games in one folder would write over each other. Holds it until the
+/// file is dropped; a disk without locks lets everybody in.
+pub fn claim(root: &Path) -> io::Result<fs::File> {
+    fs::create_dir_all(root)?;
+    let file = fs::File::create(root.join("em-uso.lock"))?;
+    match file.try_lock() {
+        Err(fs::TryLockError::WouldBlock) => Err(io::Error::new(io::ErrorKind::ResourceBusy, "O jogo já está aberto com esta pasta de mundos. Feche a outra janela primeiro.")),
+        _ => Ok(file),
+    }
+}
+
 pub fn entries(root: &Path) -> Vec<Entry> {
     let mut list = Vec::new();
     if let Ok(Some(save)) = crate::mothership_store::load(root) {
@@ -172,6 +183,15 @@ mod tests {
         assert!(archived.join("mothership.ron.bak").exists());
         assert!(!root.join("mothership.ron.bak").exists());
         assert!(entries(&root).iter().all(|e| !e.legacy));
+    }
+    #[test]
+    fn one_game_at_a_time_holds_the_folder() {
+        let root = PathBuf::from(format!("target/claim-test-{}", std::process::id()));
+        let first = claim(&root).unwrap();
+        assert_eq!(claim(&root).unwrap_err().kind(), io::ErrorKind::ResourceBusy);
+        drop(first);
+        drop(claim(&root).unwrap());
+        fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn unknown_paths_are_rejected() {

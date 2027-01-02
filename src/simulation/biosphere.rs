@@ -164,6 +164,10 @@ pub struct Motion {
     pub wounds: f64,
     /// Food left on this body; a carcass lies there while it lasts.
     pub meat: f64,
+    /// Something stands between it and the player, and the time to the next look.
+    pub blind: bool,
+    pub look: f64,
+    /// The fight of a great hunter of the sea.
     /// Run by another player's machine.
     pub remote: Option<crate::net::track::Track>,
     /// What a giant of the sea makes of the swimmer near it.
@@ -596,7 +600,15 @@ impl Biosphere {
             let known = if self.studied.contains(&species.id) { crate::game::fieldlab::KNOWN_EASE } else { 1.0 };
             // Downwind of the player the smell arrives first; in water it does not.
             let smell = if animal.spawn.water.is_some() { 1.0 } else { airtide::scent(self.wind, animal.position - player) };
-            let felt = distance * self.ease * trust * known / smell;
+            animal.motion.look -= step;
+            if animal.motion.look <= 0.0 && distance < 60.0 {
+                animal.motion.look = 0.4;
+                animal.motion.blind = hidden(chunks, generator, radius, animal.position + up * species.size_m * 0.6, player);
+            }
+            // Behind rock, or behind its back, only the smell tells.
+            let facing = east * animal.heading.sin() + north * animal.heading.cos();
+            let sight = if smell > 1.0 { 1.0 } else if animal.motion.blind { 2.0 } else if (player - animal.position).normalize_or_zero().dot(facing) < -0.5 { 1.25 } else { 1.0 };
+            let felt = distance * self.ease * trust * known * sight / smell;
             if felt < 14.0 {
                 self.winded |= felt * smell > 16.0;
                 animal.motion.alert = (animal.motion.alert - step).max(4.0);
@@ -668,6 +680,7 @@ impl Biosphere {
                     let reach = (species.size_m * 0.6 + 1.35).min(2.5);
                     if (player.distance(animal.spawn.home) < 6.5 || animal.motion.alert > 4.2)
                         && distance < 14.0
+                        && !animal.motion.blind
                     {
                         if distance <= reach
                             && animal.motion.strike <= 0.0
@@ -1035,6 +1048,15 @@ impl Biosphere {
         self.animals.retain(|a| !gone.contains(&a.spawn.id));
     }
 }
+/// Something solid stands between an eye and the player.
+fn hidden(chunks: &ChunkStreamer, generator: &PlanetGenerator, radius: f64, from: DVec3, to: DVec3) -> bool {
+    let n = (from.distance(to) / 0.5) as u32;
+    (1..n).map(|i| from.lerp(to, f64::from(i) / f64::from(n))).any(|p| {
+        let v = chunks.voxel_at(p, generator, radius);
+        v.is_solid() && !v.is_see_through()
+    })
+}
+
 /// Ground velocity from heading and speed.
 fn course(a: &Animal) -> DVec3 {
     let up = a.position.normalize();

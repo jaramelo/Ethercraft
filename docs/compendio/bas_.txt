@@ -1,0 +1,50 @@
+a4 fe*3 MEC1*2 > dev wall 6|anchor 10
+a4 fe*2 > dev wall 5
+e4 fe*2 cu*2 > dev wall 5|boost .01
+e4 fe*2 thf > dev load .2|aura 4 cold=2
+a4 fe*2 LIG3 > dev wall 6
+a4 LIG3*2 LIG44 > dev wall 6|aura 4 o2=.35,prs=1
+a4 LIG31 LIG30 BIO26 > dev wall 4|aura 4 cold=1,heat=1
+a4 MIN7*3 fe > dev wall 7|aura 4 rad=2
+a4 LIG21*2 > dev wall 5|aura 3 prs=1
+a4 LIG3*2 LIG44 > dev wall 5|aura 4 o2=.35,prs=1
+a1 LIG21*3 LIG23 fe > dev wall 5|aura 8 xp=.1
+a1 fe*3 LIG44 MEC44 > dev wall 6|aura 4 o2=.3
+a1 BAS12*2 MEC22 > dev load 1|aura 6 o2=1,prs=2,tox=2
+a3 fe*2 > dev lift 8
+e1 mot*2 MEC12 fe*4 > dev load 1|lift 60
+a2 fe*3 > dev aura 8 spd=.15
+a2 fe*3 MEC1*2 > dev anchor 16
+a1 LIG33*4 MEC31 > dev aura 6 o2=.8,cold=2,heat=2,tox=2,hp=.1
+a1 BAS6*2 BAS13 fe*2 > dev load 2|aura 9 o2=1,cold=3,heat=3,tox=3,prs=3,hp=.3,bat=.3
+i1 BAS19*2 chas*2 > dev load 4|aura 18 o2=1,cold=4,heat=4,tox=4,prs=4,rad=2,hp=.5,bat=.5
+b1 LIG33*4 fe > dev aura 8 mine=.15,wear=.15
+a1 fe*4 > dev box
+a1 fe*4 LIG44 > dev box
+b1 fe*2 plank > dev aura 6 wear=.1
+e1 fe*3 MEC45 ELE41 > dev load 1|aura 4 bat=1,o2=.5,prs=1
+b1 plank*4 MEC44 > dev box
+a2 LIG29*2 mot fe > dev load .3|haul 8
+a2 LIG29*2 mot MEC11 > dev load .3|haul 12
+a4 fe fil > dev haul 5
+a4 LIG5 MEC46 ELE28 > dev boost .02
+a4 LIG5 MEC19 > dev aura 5 o2=.2
+e1 ELE29 MEC32 > dev load .5|haul 12
+e1 MEC34 ELE1 > dev load .5|haul 16
+e1 ELE29  fe > dev load .5|collect 12
+i1 MEC34*2 ELE2 fe*6 > dev load 2|box|haul 30|depot 40
+e1 ELE4 glass > dev term stock
+e1 ELE2 glass > dev term fab
+e1 ELE2 ELE43 > dev term power
+e1 ELE2 ELE4 > dev term colony
+e1 ELE8 glass > dev term mission
+e1 ELE2 ELE40 glass > dev term study|aura 8 xp=.3
+e1 ELE8 ELE50 > dev term trade
+e1 ELE11 libat ELE9 > dev beacon|aura 40 bots=.3
+e1 ELE10 ELE41 > dev beacon|aura 60 bots=.4
+e1 ELE10 glass*2 fe*3 > dev light|beacon|aura 20 call=.2
+a2 MEC12 mot > dev depot 30
+e1 mot*2 MEC35 fe*2 > dev load 1|aura 10 car=30
+a1 mot MEC25 fe*3 > dev load 1|make #550:2>BIO2:2 30|aura 8 clean=1
+c1 BIO28 LIG34*2 fe*3 > dev load 2|make #556:1>#563:1 40|make BIO28:1>#563:3 60
+e1 ELE50 ELE47 > dev alarm 12|aura 5 arm=.1

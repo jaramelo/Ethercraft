@@ -122,6 +122,7 @@ impl DynamicBlockRegistry {
         max = max.max(super::blocks_textures::turf_side_last());
         max = max.max(super::building_blocks::last_layer());
         max = max.max(super::blocks_textures::log_top_first() + 7);
+        max = max.max(super::compendium_art::last_layer());
         for biome in crate::universe::biome::CATALOG.iter() {
             max = max.max(self.get(biome.id).texture_index);
         }
@@ -129,6 +130,9 @@ impl DynamicBlockRegistry {
     }
 
     fn synthesize(id: u16) -> MaterialDef {
+        if let Some(material) = super::compendium_art::material(id) {
+            return material;
+        }
         if let Some(material) = super::rock_blocks::material(id) {
             return material;
         }

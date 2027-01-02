@@ -1,0 +1,50 @@
+a1 LIG28*2 LIG3 > melee 4 3 .7 1100 guard=1
+e1 ELE41 coil*2 libat > wear mod arm=.2,bat=-.05
+e1 fe*6 coil*2 > dev load 3|aura 5 arm=.35
+e1 ELE41*2 coil*4 > dev load 5|repel 18
+a1 fe*3 MEC32 > dev wall 6
+a1 LIG16*3 MEC44 > dev wall 9
+a1 fe*3 LIG44 MEC44 > dev wall 7|aura 4 tox=2,prs=2
+a1 LIG21*2 LIG28 > dev wall 6
+a2 fe*2 MEC26*2 > dev alarm 16|trap 2 2 1 4
+e2 cu*3 fe ELE43 > dev load 1|trap 8 2.5 2 1
+a2 fe*2 MEC26 > dev repel 6
+b1 plank*3 MEC14 > dev trap 10 2 10 30
+b1 MEC12 MEC14 > dev trap 2 2.5 12 25
+b1 fe*3 meat > dev catch 3
+b1 plank meat MEC14 > dev lure 20
+a1 MEC13*2 ELE29 > dev trap 1 5 12 25
+e1 coil*2 ELE29 > dev trap 4 4 8 15 mach
+c1 MIN32 cryf fe > dev repel 9
+c1 LIG42*2 MEC31 > dev trap 1 3 10 20
+e1 ELE29*2 ELE1 > dev alarm 60
+e1 MIN25 ELE1 > dev alarm 90
+e1 glass*2 ELE29 MEC33 > dev load 1|light|repel 10
+e1 ELE1 coil > dev alarm 30|repel 12
+e1 MIN25*2 ELE1 > dev load 1|repel 22
+c1 BIO37 mot > dev repel 28
+a1 MEC22 fe*3 > dev load 2|turret 1 14 .6 push
+a1 MEC22 LIG42*2 fe*2 > dev load 2|turret 1 12 2 stun
+e1 MIN25 ELE8 LIG29*2 > dev alarm 120|beacon
+a2 MEC13*4 LIG29 > dev repel 14
+a1 fe*4 LIG44*2 MEC32*2 > dev wall 8|aura 5 o2=.6
+e1 MEC21*2 ELE27 > dev aura 6 prs=2
+a1 MEC22*2 fe*2 > dev load 2|aura 8 o2=.4,prs=1
+c1 CON24 ELE29 fe > dev aura 7 heat=2
+a1 LIG30*2 LIG16 > dev aura 5 arm=.25
+a1 MIN7*4 fe > dev wall 8|aura 5 rad=3,dose=.6
+a1 LIG18*2 LIG31 > dev wall 7|aura 5 heat=3
+a1 LIG33*3 MEC25 > dev load 1|aura 6 tox=1,wear=.2
+e1 MED30 MEC44*2 > dev load 2|aura 4 dose=.7,clean=1,tox=2
+e1 coil*2 bat1 > dev aura 4 arm=.15
+a1 MEC20 MEC19*2 > dev aura 8 prs=2
+e1 chas*2 LIG42*2 CON23*2 > use home
+u1 chas LIG48*2 TRA49 > use home
+e1 mot*4 ELE33 libat > bot guard 180 15
+e1 mot*3 ELE33 ELE48 > dev load 1|alarm 50|turret 4 16 1
+b1 BIO10*2 LIG33*2 > dev repel 8
+b1 LIG29*2 MEC13 > carry swim=.1,o2=.05
+a1 MEC12 MEC44 > carry fall=3
+e1 LIG24*2 ELE29 > ship l 3 hull arm=.3
+i1 chas*2 LIG21*2 ELE29 > dev load 2|catch 6
+e1 ELE2 ELE29*2 > dev load 1|alarm 80

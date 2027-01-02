@@ -1,0 +1,50 @@
+=20
+=7
+raw sed 16
+raw ign 18
+=8
+raw vein 10
+raw meta 18
+raw vein 14
+=9
+raw deep 60
+raw ign 20
+raw deep 24
+raw sed 20
+raw vein 14
+raw deep 30
+raw deep 34
+raw meta 26
+raw sed 22
+raw ign 44
+raw ign 34
+raw ign 40
+raw rad 8
+raw rad 12
+raw sed 12
+raw cry 5
+raw cry 8
+raw cry 9
+raw cry 7
+raw sed 14
+raw hot 8
+raw sed 16
+raw sed 22
+raw meta 16
+raw deep 90
+raw sed 26
+raw ign 10
+raw hot 9
+raw hot 11
+=1181
+raw met 7
+raw met 12
+raw dust 9
+raw dust 40
+raw sea 7
+raw sea 9
+raw dust 7
+raw sed 11
+=405
+raw ice 9
+raw ice 12

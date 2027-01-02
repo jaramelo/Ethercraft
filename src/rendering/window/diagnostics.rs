@@ -71,6 +71,10 @@ impl Diagnostics {
         save_dir: Option<&std::path::Path>,
         target: &winit::event_loop::EventLoopWindowTarget<()>,
     ) {
+        // Diagnostic: AETHER_REFIT=<bits> shows those ship modules installed.
+        if let Some(bits) = std::env::var("AETHER_REFIT").ok().and_then(|v| v.parse::<u32>().ok()) {
+            game.ship_systems.refit = bits & crate::ship_modules::ALL;
+        }
         // Interface screenshots: once on foot after the landing, open the
         // requested screen (the open inventory then pauses the scenario).
         if let Some(shot) = self.ui_shot.clone() {
@@ -123,7 +127,7 @@ impl Diagnostics {
                 }
                 match shot.as_str() {
                     "controls" => game.controls_open = true,
-                    "demiurgo" | "demiurgo-planeta" | "demiurgo-especie" | "demiurgo-criacoes" => {
+                    "demiurgo" | "demiurgo-planeta" | "demiurgo-especie" | "demiurgo-planeta-gerar" | "demiurgo-especie-gerar" | "demiurgo-criacoes" => {
                         game.set_demiurge(true);
                         game.demiurge.open = true;
                         viewport.hud_ui.demiurge.open(shot.trim_start_matches("demiurgo").trim_start_matches('-'));
@@ -133,7 +137,40 @@ impl Diagnostics {
                         viewport.menu_ui.open_settings();
                         *app_state = AppState::Paused;
                     }
+                    "modos" => {
+                        viewport.menu_ui.open_modes();
+                        *app_state = AppState::Paused;
+                    }
                     "hud" => {}
+                    // A hostile near by: detector, radar and name.
+                    "alerta" => {
+                        let at = game.astronaut + game.forward_direction() * 18.0;
+                        game.enemies.spawn(crate::simulation::enemies::EnemyKind::Wendigo, at);
+                        game.landing_site = Some((game.astronaut + game.forward_direction() * 120.0 + game.right_direction() * 30.0).to_array());
+                    }
+                    "atualizacoes" => {
+                        viewport.menu_ui.open_updates();
+                        *app_state = AppState::Paused;
+                    }
+                    "creditos" => {
+                        viewport.menu_ui.open_credits();
+                        *app_state = AppState::Paused;
+                    }
+                    // A dive in the nearest deep sea.
+                    "mergulho" => {
+                        eprintln!("[DIVE] {}", game.visit_sea());
+                        let (up, r) = (game.astronaut.normalize(), game.planet.radius_m);
+                        let (e, n) = crate::universe::v10::frame(up);
+                        let deep = (1..20_000).find_map(|i| {
+                            let (far, turn) = (f64::from(i) * 6.0, f64::from(i) * 2.399_963);
+                            let there = (up * r + (e * turn.cos() + n * turn.sin()) * far).normalize();
+                            let c = game.generator.column(crate::core::math::Vec3d::new(there.x, there.y, there.z), r);
+                            c.liquid().filter(|(_, level)| level - c.ground() > 64.0).map(|l| there * (l.1 - 58.0))
+                        });
+                        eprintln!("[DIVE] deep={}", deep.is_some());
+                        if let Some(at) = deep { game.astronaut = at; }
+                        game.first_person = true;
+                    }
                     // The planet map with two marks and the way to the first.
                     "mapa" => {
                         let up = game.astronaut.normalize();
@@ -153,8 +190,8 @@ impl Diagnostics {
                     // The flight panel, held in the air (see below).
                     voo if voo.starts_with("voo") => {
                         game.mode = Mode::Ship;
-                        if let Some(s) = std::env::var("AETHER_SHIP_STRAIN").ok().and_then(|v| v.parse().ok()) {
-                            game.progress.ship_strain = s;
+                        if let Some(s) = std::env::var("AETHER_SHIP_HULL").ok().and_then(|v| v.parse().ok()) {
+                            game.ship_systems.craft.hull = s;
                         }
                     }
                     "craft" => {
@@ -171,7 +208,77 @@ impl Diagnostics {
                         game.progress.ruin_planets = answered;
                         game.navigation.toggle_panel();
                     }
+                    // A small working colony ahead; "base" opens its panel.
+                    "base" | "aparelhos" => {
+                        use crate::voxel::{block::Voxel, interaction::Cell};
+                        let (ahead, side) = (game.forward_direction(), game.right_direction());
+                        let all: Vec<u16> = crate::compendium::devices().collect();
+                        for (i, id) in all.iter().step_by(all.len() / 20).enumerate() {
+                            let p = game.astronaut + ahead * (5.0 + (i / 7) as f64 * 2.0) + side * ((i % 7) as f64 - 3.0) * 1.6;
+                            let floor = chunks.ground_below(p.normalize(), p.length() + 6.0, &game.generator, game.planet.radius_m);
+                            let cell = Cell::at(chunks.grid, p.normalize() * (floor + 0.5));
+                            let block = Voxel { id: *id, orientation: 0, state_data: 0 };
+                            if matches!(chunks.edit(cell.chunk, cell.xyz, block), Ok(true)) {
+                                game.open_device(cell, block);
+                            }
+                        }
+                        if let Some(b) = game.progress.gear.bases.first_mut() {
+                            [(534, 80), (540, 30), (563, 25), (530, 40)].into_iter().for_each(|(id, n)| { b.put(id, n); });
+                        }
+                        // The open window pauses the world: let it work first.
+                        for _ in 0..8 {
+                            game.tick_world(1.0, chunks);
+                        }
+                        game.inventory_open = shot == "base";
+                    }
+                    // A buried town: its kiosk, a hall, the vault.
+                    "cidade" | "cidade-sala" | "cidade-cofre" => {
+                        eprintln!("[TOWN] {}", game.visit_town());
+                        let radius = game.planet.radius_m;
+                        let grid = crate::voxel::cubesphere::Grid::new(radius);
+                        if let Some(t) = crate::universe::warren::closest(&game.generator, radius, game.astronaut) {
+                            let at = match shot.as_str() {
+                                "cidade-sala" => t.rooms().last(),
+                                "cidade-cofre" => Some(t.heart()),
+                                _ => None,
+                            };
+                            if let Some(c) = at {
+                                game.astronaut = t.position(grid, (c.0 + 1, c.1 + 1, c.2 + 1));
+                            }
+                            // The town must be there before anybody falls through it.
+                            let here = grid.chunk(game.astronaut);
+                            let around = (0..27).map(|i| grid.offset(here, [16; 3], [i % 3 - 1, i / 3 % 3 - 1, i / 9 - 1].map(|d| d * 32)).0);
+                            chunks.seed(around.map(|pos| (pos, crate::voxel::chunk::ChunkData::generate(pos, &game.generator, radius))));
+                            let (east, _, north) = game.basis();
+                            let look = t.position(grid, if shot == "cidade" { t.door() } else { (at.unwrap().0, at.unwrap().1 - 3, at.unwrap().2) }) - game.astronaut;
+                            (game.yaw, game.pitch) = (look.dot(east).atan2(look.dot(north)), -0.1);
+                        }
+                        game.first_person = shot != "cidade";
+                    }
+                    // Riding the first land vehicle, seen from behind.
+                    "veiculo" => {
+                        let ride = crate::compendium::ids().find(|id| crate::game::gear::ride(*id).is_some());
+                        game.inventory.slots[0] = crate::inventory::Stack { id: ride.unwrap_or(0), count: 1, wear: 0 };
+                        game.inventory.selected = 0;
+                        game.try_eat();
+                        game.first_person = false;
+                    }
                     tab => {
+                        if tab.starts_with("itens") {
+                            game.inventory.set_creative(true);
+                        }
+                        if tab == "suit" {
+                            for id in crate::compendium::ids().filter(|id| crate::game::gear::is_worn(*id)).step_by(7).take(14) {
+                                game.inventory.slots[20] = crate::inventory::Stack { id, count: 1, wear: 0 };
+                                game.put_on(20);
+                            }
+                        }
+                        if matches!(tab, "route" | "ship") {
+                            game.pin(Some(crate::game::workshop::Project::Module(crate::ship_modules::SENSOR)));
+                            if let Some(r) = crate::crafting::all_recipes().find(|r| r.result == crate::fabrication::FILAMENT) {
+                                game.order_batches(r, 3);
+                            }
+                        }
                         game.inventory_open = true;
                         viewport.hud_ui.select_tab(tab);
                     }
@@ -198,13 +305,90 @@ impl Diagnostics {
                     let delay = std::env::var("AETHER_CHAT_DELAY").ok().and_then(|v| v.parse().ok()).unwrap_or(4.0);
                     let next = *self.chat_next.get_or_insert(now + std::time::Duration::from_secs_f64(delay));
                     if self.chat_step < lines.len() && now >= next {
-                        let before = game.chat.log.len();
-                        game.chat.open_with(lines[self.chat_step]);
-                        crate::chat::submit(game);
-                        game.chat.open = false;
-                        eprintln!("[CHAT] {} -> {:?}", lines[self.chat_step], &game.chat.log[before.min(game.chat.log.len())..]);
+                        let line = lines[self.chat_step];
+                        let n: Vec<f64> = line.split(' ').skip(1).filter_map(|v| v.parse().ok()).collect();
+                        let mut pause = 0.7;
+                        match line.split(' ').next() {
+                            // `look <turn> <pitch> [1 = first person]` aims a capture.
+                            Some("look") => {
+                                game.yaw += n[0];
+                                game.pitch = n[1];
+                                game.first_person = n.len() > 2;
+                                game.creative_flying = true;
+                            }
+                            Some("wait") => pause = n[0],
+                            // `ride <start of its name>`: in hand and mounted.
+                            Some("ride") => {
+                                let name = line.trim_start_matches("ride ");
+                                let id = crate::compendium::ids().find(|id| crate::items::definition(*id).is_some_and(|d| d.name.starts_with(name))).unwrap_or(0);
+                                game.inventory.slots[0] = crate::inventory::Stack { id, count: 1, wear: 0 };
+                                game.inventory.selected = 0;
+                                eprintln!("[CHAT] {line} -> {id} {}", game.try_eat());
+                            }
+                            // `hold <start of its name>`, then `press fire|aim|reload|strike|none`.
+                            Some("hold") => {
+                                let name = line.trim_start_matches("hold ");
+                                let id = (500..600).chain(crate::arsenal::ids()).chain(crate::compendium::ids()).find(|id| crate::items::definition(*id).is_some_and(|d| d.name.starts_with(name))).unwrap_or(0);
+                                game.inventory.slots[0] = crate::inventory::Stack { id, count: 1, wear: 0 };
+                                game.inventory.selected = 0;
+                                eprintln!("[CHAT] {line} -> {id}");
+                            }
+                            // `deck <x> <z> <yaw> <pitch>` on the mothership, `cabin <x> <z> <yaw> <pitch>` standing.
+                            Some("deck") => {
+                                if let Some(grid) = &game.mothership {
+                                    let deck = (-grid.half_sizes[1] + 1) as f64 + crate::core::player::PLAYER_TORSO_HEIGHT_M;
+                                    game.astronaut = grid.to_world(DVec3::new(n[0], deck, n[1]));
+                                }
+                                (game.yaw, game.pitch, game.first_person) = (n[2], n[3], true);
+                            }
+                            Some("cabin") => {
+                                game.cabin.at = [n[0], n[1]];
+                                (game.yaw, game.pitch) = (n[2], n[3]);
+                            }
+                            // `face <n>`: the n-th thing with a name in the sky.
+                            Some("face") => {
+                                let marks = game.marks();
+                                if let Some(m) = marks.get(n[0] as usize) {
+                                    let d = (m.at - game.position()).normalize();
+                                    let (e, u, north) = game.basis();
+                                    (game.yaw, game.pitch) = (d.dot(e).atan2(d.dot(north)), d.dot(u).asin());
+                                }
+                                eprintln!("[CHAT] {:?}", marks.iter().map(|m| &m.name).collect::<Vec<_>>());
+                            }
+                            Some("press") => match line.trim_start_matches("press ") {
+                                "fire" => game.input.trigger = true,
+                                "aim" => game.input.aim = true,
+                                "reload" => game.start_reload(),
+                                "use" => eprintln!("[CHAT] use {}", game.interact()),
+                                "seat" => eprintln!("[CHAT] seat {}", game.toggle_seat()),
+                                "land" => eprintln!("[CHAT] land {}", game.begin_landing_below()),
+                                "pulse" => eprintln!("[CHAT] pulse {}", game.pulse()),
+                                "jump" => eprintln!("[CHAT] jump {}", game.star_leap()),
+                                "strike" => game.swing_arm(),
+                                // One of each build, struck down ahead: repeat it to catch the fall.
+                                "fell" => {
+                                    use crate::simulation::enemies::EnemyKind as K;
+                                    let (_, side, up) = game.directions();
+                                    let ahead = game.forward_direction();
+                                    let ahead = (ahead - up * ahead.dot(up)).normalize();
+                                    for (i, kind) in [K::Wolf, K::EnforcerMech, K::ScoutDrone].into_iter().enumerate() {
+                                        game.enemies.spawn(kind, game.astronaut + ahead * 4.0 + side * (i as f64 - 1.0) * 2.0 - up * 0.6);
+                                        game.fell_enemy(game.enemies.items.len() - 1);
+                                    }
+                                }
+                                "front" => (game.first_person, game.camera_front) = (false, true),
+                                _ => (game.input.trigger, game.input.aim) = (false, false),
+                            },
+                            _ => {
+                                let before = game.chat.log.len();
+                                game.chat.open_with(line);
+                                crate::chat::submit(game);
+                                game.chat.open = false;
+                                eprintln!("[CHAT] {line} -> {:?}", &game.chat.log[before.min(game.chat.log.len())..]);
+                            }
+                        }
                         self.chat_step += 1;
-                        self.chat_next = Some(now + std::time::Duration::from_millis(700));
+                        self.chat_next = Some(now + std::time::Duration::from_secs_f64(pause));
                     }
                 }
             }
@@ -336,7 +520,7 @@ impl Diagnostics {
             }
             // Hold on the ground for the capture instead of flying home.
             if self.ui_shot_done {
-                game.input = Default::default();
+                game.input = crate::game::Input { trigger: game.input.trigger, aim: game.input.aim, ..Default::default() };
                 // Optional framing for landscape captures (radians).
                 let angle = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<f64>().ok());
                 if let Some(pitch) = angle("AETHER_SHOT_PITCH") {

@@ -1,0 +1,50 @@
+e2 eSi*2 cu
+e1 ELE1*2 pcb
+e1 ELE2*2 LIG20 ELE7
+e1 ELE1 eSi*2
+e1 ELE4 MIN7
+=366
+e1 pcb*2 LIG27
+e1 pcb coil
+i1 ELE2 LIG47 cryf*2
+e1 cu*3 ELE8
+e1 cu*2
+e1 ELE1 LIG23 spec > scan life 40 3
+e1 ELE12 MEC36 > scan terrain 220 4
+e1 ELE10 ELE2 > scan cavity 48 5
+e1 ELE10 ELE1 > scan weather 1 4
+e1 LIG23 spec ELE1 > scan ore 40 3
+i1 ELE16 ELE3 LIG23 > scan world 1 8
+i1 ELE16*2 MEC30 > scan age 1 4
+e1 ELE1 MIN7 > carry dose=.25
+e1 ELE19 ELE30 > wear mod dose=.3
+e1 coil ELE1 1181 > scan iron 64 3
+e1 MIN25 ELE1 MEC14 > scan cavity 64 4
+=1174
+e1 ELE1 LIG34 > carry hun=.1
+e1 ELE1 LIG38 > carry o2=.1
+e1 ELE1 MED32 > scan life 24 2
+e2 MEC14 ELE30
+e2 ELE30 MEC6
+e2 ELE1 glass
+e4 cu fil
+e2 MEC14 cu fil BIO47
+e1 LIG23 spec > scan heat 60 3
+e1 LIG23 ELE1 > carry mine=.06,hush=.1
+e1 LIG23*2 spec > scan crystal 48 3
+e1 ELE12 glass
+e1 ELE8 ELE1 > scan home 1 1
+e1 ELE38 ELE1
+e1 MEC8 mot LIG9
+i1 cryf ELE2 MIN8*2
+e2 pcb eSi
+e1 coil LIG20
+e1 ELE41 coil
+e2 coil fe LIG14
+e4 cu glass
+e2 LIG46 fe
+e2 ELE4 fil
+e1 ELE46 LIG26
+i1 ELE3 ELE5 ELE4
+e1 MIN25 ELE1
+e1 ELE2 ELE5

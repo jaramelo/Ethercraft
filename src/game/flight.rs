@@ -354,7 +354,7 @@ impl Game {
                 if across.length() > FIRM_TOUCH_M_S {
                     self.camera_kick = self.camera_kick.max((across.length() / 40.0).min(1.0));
                     self.sounds.push(crate::audio::Sfx::Dug(crate::audio::mix::Surface::Stone));
-                    self.strain_ship(across.length());
+                    self.bump_ship(across.length());
                 }
                 self.ship = free;
                 self.ship_velocity = up * climb.min(0.0);
@@ -373,6 +373,13 @@ impl Game {
         if speed > FIRM_TOUCH_M_S {
             self.camera_kick = self.camera_kick.max((speed / 40.0).min(1.0));
         }
-        self.strain_ship(speed);
+        self.bump_ship(speed);
+    }
+
+    /// The hull met something at `speed`; a soft touch leaves nothing.
+    fn bump_ship(&mut self, speed: f64) {
+        if speed > 14.0 {
+            self.hit_ssto((speed - 14.0) * 0.9, true, "Batida!");
+        }
     }
 }

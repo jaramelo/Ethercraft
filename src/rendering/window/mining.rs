@@ -45,9 +45,23 @@ impl Viewport {
         if game.spectator {
             return MineOutcome::NoTarget;
         }
-        let Some(hit) =
-            interaction::raycast(game.eye_position(), game.forward_direction(), chunks, reach(game))
-        else {
+        let hit = interaction::raycast(game.eye_position(), game.forward_direction(), chunks, reach(game));
+        if let Some(near) = game.colossus_ahead(reach(game)) {
+            if hit.as_ref().is_none_or(|h| h.cell.center(chunks.grid).distance(game.eye_position()) > near) {
+                game.arm_phase = (game.arm_phase + dt * 2.5).fract();
+                game.arm_active = 1.0;
+                self.mining = None;
+                let wait = if game.inventory.creative { 0.2 } else { 0.45 };
+                if self.creative_break.is_some_and(|t| t.elapsed().as_secs_f64() < wait) {
+                    return MineOutcome::Working;
+                }
+                self.creative_break = Some(std::time::Instant::now());
+                let held = game.inventory.slots[game.inventory.selected];
+                let harm = crate::tools::melee_damage(if held.count > 0 { held.id } else { 0 });
+                return if game.dig_colossus(reach(game), harm) { MineOutcome::Broken } else { MineOutcome::NoTarget };
+            }
+        }
+        let Some(hit) = hit else {
             return MineOutcome::NoTarget;
         };
         // ~2.5 strikes per second while a target is being worked.
@@ -59,7 +73,8 @@ impl Viewport {
             // every ~0.2 s while the button stays down.
             if self.creative_break.is_some_and(|t| t.elapsed().as_secs_f64() < 0.35) { 0.2 } else { 0.0 }
         } else {
-            crate::tools::mining_seconds(hit.block.id, held) / game.progress.mining_factor()
+            let melt = if crate::handling::melts(game.held_id(), hit.block.id) { 0.33 } else { 1.0 };
+            crate::tools::mining_seconds(hit.block.id, held) * melt / game.progress.mining_factor()
         };
         match self.mining.clone() {
             Some(active) if active.cell == hit.cell && active.block_id == hit.block.id => {
@@ -270,18 +285,6 @@ impl Viewport {
         }
         let target =
             interaction::raycast(game.eye_position(), game.forward_direction(), chunks, reach(game));
-        // A shot flies past the hand's reach, but not through what stands there.
-        let wall = if game.inventory.slots[game.inventory.selected].id == crate::tools::BLASTER {
-            interaction::raycast(game.eye_position(), game.forward_direction(), chunks, crate::tools::BLASTER_RANGE_M * 1.5)
-        } else {
-            target
-        };
-        let wall = wall.map_or(f64::MAX, |h| {
-            h.cell.center(chunks.grid).distance(game.eye_position())
-        });
-        if game.try_fire(wall) {
-            return false;
-        }
         if let Some(hit) = target {
             if game.harvest_producer(hit.cell, hit.block, chunks) || game.fertilize(hit.cell, hit.block, chunks) {
                 return true;
@@ -362,6 +365,12 @@ impl Viewport {
             }
             return false;
         }
+        // Crouched, one builds against a device instead of opening it.
+        if let Some(hit) = target.filter(|_| !game.crouched) {
+            if game.open_device(hit.cell, hit.block) {
+                return false;
+            }
+        }
         let empty_hand = game.inventory.slots[game.inventory.selected].count == 0;
         if let Some(hit) = target.filter(|h| empty_hand && (h.block.id == crate::voxel::block::STAIRS || h.block.shape() == 1)) {
             game.sit_on(hit.cell, chunks);
@@ -374,7 +383,9 @@ impl Viewport {
         if game.use_rod(chunks) || game.try_guard() {
             return false;
         }
+        let used = game.held_id();
         if game.try_eat() {
+            game.show_use(used);
             return false;
         }
         let Some(hit) = target else {

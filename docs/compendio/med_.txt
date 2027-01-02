@@ -1,0 +1,50 @@
+=1407
+b2 LIG33 BIO8 > use hp 28
+c2 BIO41 LIG34 > use hp 24|clean
+c1 fe LIG33 MED9 > use hp 45
+b1 LIG3 LIG33 > use buff spd=.08,fall=4 240|hp 6
+c1 LIG42 LIG33 > use buff hp=.12,fall=3 300
+c3 wat eS > use buff sta=.3,arm=.06 180
+c2 MED7 res > use buff hp=.15 180
+c3 BIO45 wat > use clean|hp 6
+c2 BIO24 wat eS > use clean|buff hp=.2 180|sta -20
+c2 BIO32 wat eS > use clean|buff hp=.15 240
+c2 BIO25 eS AGR8 > use clean|guard tox 2 300
+c2 BIO20 wat > use clean|guard tox 3 240
+c2 eCa eP wat > use clean|dose 60
+=1406
+c2 wat MIN29 honey > use sta 80|food 8
+c1 MED8 MED18 > use hp 55|sta 40
+=1408
+c3 BIO20 wat > throw 0 20 2 sleep=40
+c2 BIO20 MED7 > use buff arm=.12 120
+c1 MED4*2 LIG15 MED9*2 MIN38 > use hp 90|clean
+e1 ELE30 ELE1 > carry hp=.05
+e1 ELE32 ELE1 MIN25 > carry hp=.1
+i1 MED22 MED23 chas libat MEC23 > dev load 3|aura 5 hp=2.5
+i1 BIO40 MED33 ELE2 > dev load 4|aura 4 hp=3.5
+i1 MED32*2 MED33 mot > dev load 3|make MED32:1,MED33:1>MED3:4 40
+c2 BIO19*2 wat > dev load 1|make BIO19:1,#563:1>MED28:2 60
+c2 wat BIO19 BIO17 > use hp 50
+c1 MED9 LIG34 wat > use clean|dose 40|hp 4
+a1 MEC24 LIG3*2 LIG34 > dev aura 4 dose=.5,clean=1
+e1 LIG21*3 LIG34*2 chas > dev load 2|aura 4 tox=3,hp=.4
+c2 BIO41 wat
+c2 BIO41 LIG34
+c3 BIO38 BIO25
+=1405
+c2 BIO28 milk > use clean|buff hun=.2 300
+c1 BIO25 MED34 > use guard tox 3 600
+c1 BIO20 MED34 > use guard tox 2 600|buff arm=.06 600
+c2 BIO20 BIO18 BIO39 > use clean|hp 30
+e1 ELE25 LIG33 > carry tox=1
+c3 glass LIG40 > scan study 1 0
+e1 LIG31 cryf valv > carry yb=.15,ys=.2
+i1 MED42*3 ELE4 chas > dev load 2|aura 20 yb=.2
+c1 MED33 AGR29 > use give #700:2
+b1 MED19 LIG33*2 > use feed
+b1 LIG3*2 LIG33*2 > carry car=6
+e1 ELE41*2 libat > use hp 60|sta 60
+c2 wat eMg > use o2 20|sta 30
+c2 LIG34*2 LIG38 MEC23 > use dose 220|clean
+e1 LIG15*2 mot*2 BIO16 > wear mod mine=.12,arm=.05,car=6

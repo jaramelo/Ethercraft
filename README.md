@@ -1,15 +1,16 @@
 # Aether-Voxel: Hard Frontier
 
-> **Geração atual:** universos novos usam a worldgen **v21**
-> ([WORLDGEN_V10.md](docs/WORLDGEN_V10.md), [COLONIAS_V15.md](docs/COLONIAS_V15.md), [BASALTO_V16.md](docs/BASALTO_V16.md), [CREPUSCULO_V17.md](docs/CREPUSCULO_V17.md), [JARDINS_V18.md](docs/JARDINS_V18.md), [COLINAS_V19.md](docs/COLINAS_V19.md), [MONTANHAS_MAGNETICAS_V20.md](docs/MONTANHAS_MAGNETICAS_V20.md), [ARCAS_V21.md](docs/ARCAS_V21.md)). Saves antigos preservam a
+> **Geração atual:** universos novos usam a worldgen **v23**
+> ([WORLDGEN_V10.md](docs/WORLDGEN_V10.md), [COLONIAS_V15.md](docs/COLONIAS_V15.md), [BASALTO_V16.md](docs/BASALTO_V16.md), [CREPUSCULO_V17.md](docs/CREPUSCULO_V17.md), [JARDINS_V18.md](docs/JARDINS_V18.md), [COLINAS_V19.md](docs/COLINAS_V19.md), [MONTANHAS_MAGNETICAS_V20.md](docs/MONTANHAS_MAGNETICAS_V20.md), [ARCAS_V21.md](docs/ARCAS_V21.md), [BIOSFERA.md](docs/BIOSFERA.md), [FISICA_E_COLOSSOS.md](docs/FISICA_E_COLOSSOS.md)). Saves antigos preservam a
 > versão com que nasceram (v9 e anteriores ficam congeladas);
 > `AETHER_WORLDGEN=9` cria um universo v9.
 > Algumas descrições históricas abaixo ainda se referem ao protótipo antigo.
 
-Protótipo jogável em Rust em **`D:\aether_engine`**: planeta determinístico, astronauta na superfície e nave pilotável. Requer Windows e GPU compatível com `wgpu`.
+Protótipo jogável em Rust: planeta determinístico, astronauta na superfície e nave pilotável. Requer Windows e GPU compatível com `wgpu`.
 
 ```powershell
-cd D:\aether_engine
+git clone https://github.com/jaramelo/Ethercraft
+cd Ethercraft
 cargo build --release
 .\target\release\Jaramelocraft.exe 12345 --play --save-dir .\saves
 ```

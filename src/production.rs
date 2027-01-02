@@ -65,7 +65,8 @@ fn smelted_from(id: u16) -> Option<u16> {
 pub fn recipe_for(id: u16, tier: u8) -> Option<&'static Recipe> {
     all_recipes()
         .filter(|r| r.result == id && r.amount > 0 && r.ingredients.iter().all(|i| i.exact != id))
-        .min_by_key(|r| (!station_allows(tier, r), r.tier, r.ingredients.len()))
+        // A short way that asks for the blood of a giant is not the simple one.
+        .min_by_key(|r| (r.ingredients.iter().any(|i| i.exact == crate::arsenal::BLOOD), !station_allows(tier, r), r.tier, r.ingredients.len()))
 }
 
 struct Chain<'a> {
@@ -192,7 +193,7 @@ pub fn source(id: u16) -> Option<String> {
         tools::CRYSTAL => return ore(b::CRYSTAL_ORE),
         _ => {}
     }
-    gathered(id).map(str::to_owned)
+    gathered(id).map(str::to_owned).or_else(|| crate::compendium::found_in(id))
 }
 
 /// The block to look for when `id` comes out of the ground.
@@ -274,7 +275,9 @@ fn gathered(id: u16) -> Option<&'static str> {
         tools::WOOL => "tosquie um animal domesticado",
         tools::EGG => "crie animais que põem ovos",
         tools::MEAT => "cace",
-        tools::HONEY => "colmeias",
+        tools::HONEY | tools::WAX => "colmeias",
+        tools::O2_CANISTER => "eletrolisador, com frasco de água e bateria",
+        crate::arsenal::BLOOD => "fira um colosso e passe pelo sangue",
         crate::comfort::FISH => "pesque",
         tools::WATER => "encha um frasco na água, ou derreta gelo na fornalha",
         804 => "mundos de carne e ossadas",
@@ -331,6 +334,12 @@ mod tests {
                 assert!(blocks < 100.0 || refined, "{}: {blocks:.0} blocks each", name(i.exact));
             }
         }
+    }
+
+    #[test]
+    fn the_blood_of_a_giant_is_never_the_simple_way() {
+        let steps = chain(fabrication::POWER_CORE, 1, &Inventory { slots: [Default::default(); 117], ..Inventory::default() }, 0, &source);
+        assert!(steps.len() > 1 && steps.iter().all(|s| s.id != crate::arsenal::BLOOD), "{steps:#?}");
     }
 
     #[test]

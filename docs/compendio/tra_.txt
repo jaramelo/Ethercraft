@@ -1,0 +1,50 @@
+s1 LIG33*4 MEC20 LIG44*2 > wear suit prs=2,cold=1,tox=1
+s1 LIG28*2 MEC45 MEC20 MIN26 > wear head prs=1,tox=1,o2=.15
+s1 LIG33*3 LIG31*3 MEC18 > wear suit cold=3,prs=2,heat=1
+s1 LIG18*3 LIG48*2 MEC22 > wear suit heat=4,tox=1,spd=-.06
+s1 LIG33*3 LIG31*4 thf > wear suit cold=4,prs=1
+s1 LIG29*4 MEC20 CON23 > wear suit swim=.35,prs=2,o2=.3,cold=1
+u1 LIG8*5 LIG18*2 MEC32*2 MEC20 > wear suit prs=5,cold=2,swim=.1,o2=.3,spd=-.12
+s1 LIG27*4 VES7*2 LIG33*2 > wear suit tox=4,prs=1
+s1 MIN7*6 LIG33*3 MEC22 > wear suit rad=4,dose=.5,spd=-.12
+s1 LIG33*3 LIG13*2 PRO11 > wear suit prs=2,jmp=.35,fall=4
+s1 LIG33*3 MEC32*2 MEC15*2 > wear suit prs=2,car=14,fall=5,sta=.2
+s1 LIG33*3 MEC13*2 MEC45 > wear suit clb=1,sta=.3,cold=1
+s1 LIG29*3 MEC20 > wear suit swim=.25,o2=.2
+s1 LIG28*2 LIG33*3 LIG26*2 BIO9 > wear suit arm=.18
+s1 LIG17*4 LIG8*2 LIG26*3 BIO14*3 > wear suit arm=.34,spd=-.1,fall=2
+s1 LIG33*3 LIG31 BIO11*3 > wear suit hush=.6,cold=1
+s1 LIG33*3 LIG34*2 CON46 > wear suit yb=.35,tox=2
+s1 LIG33*3 LIG26*2 MEC45 > wear suit wear=.35,car=6
+s1 LIG33*3 LIG26*2 VES6 > wear suit mine=.18,car=12,arm=.06
+s1 LIG33*3 MEC20 pcb > wear suit prs=2,thr=.1,fall=3
+b1 LIG33*2 thf > wear layer cold=1
+b1 LIG33*3 > wear layer wear=.12,tox=1
+b1 LIG33*2 > wear layer hun=.05,hp=.02
+b1 LIG33*2 LIG27 > wear layer tox=1
+b2 LIG33*2 > wear layer wear=.08,heat=1
+b1 LIG33*2 BIO43 > wear layer yb=.1,tox=1
+b1 LIG29*2 BIO42 > wear hands arm=.03,wear=.05
+b1 LIG29 LIG31 > wear hands cold=1,yi=.3
+b1 BIO13*2 LIG32 > wear hands heat=1,wear=.08
+b1 LIG33 LIG29 > wear hands yc=.12,yo=.05
+e1 LIG26*2 coil*2 bat1 > wear feet fall=4,mag=3
+s1 LIG26*2 MEC15 PRO11 > wear feet fall=8,jmp=.1
+b1 LIG26*2 fe*2 > wear feet clb=1,spd=.03
+b1 LIG29*2 fib > wear feet swim=.15
+b1 LIG17 LIG29*2 > wear feet heat=1,fall=2
+b1 LIG21 LIG29 > wear head arm=.05
+b1 LIG29 VES6 > wear head tox=1
+b1 LIG21 fe LIG33 > wear head heat=1,wear=.05
+b1 LIG33 LIG31 > wear head cold=1
+b1 BIO13*2 LIG11 > wear mod car=4,wear=.06
+b1 LIG33*3 LIG3 > wear back car=18,hush=-.15
+u1 MEC32*4 LIG8*3 libat*2 > wear back car=40,mine=.25,bat=-.05
+s1 LIG28*2 MEC12 MEC13 > wear back arm=.1,car=10,hp=.05
+b1 LIG29*2 CON23 > wear back swim=.1,o2=.1
+b1 LIG33*2 MIN7*2 > wear back swim=.2
+e1 thf bat1 LIG33 > wear mod cold=1,bat=-.02
+e1 MEC28 MEC22 LIG33 > wear mod heat=1,bat=-.02
+b1 MEC13*2 MEC14 LIG49 > wear mod fall=5
+b1 LIG33*4 MEC13*2 > wear back glide=1,fall=12
+b2 LIG44 MEC18 LIG43 > use guard prs 3 600

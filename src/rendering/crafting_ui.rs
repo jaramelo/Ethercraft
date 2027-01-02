@@ -22,16 +22,14 @@ impl ChainView {
         }
     }
 
-    /// The pinned goal in one block: what it is, how far, and what to do now.
-    pub fn goal_line(&mut self, ui: &mut egui::Ui, game: &Game, id: u16) {
+    /// The pinned goal: what it is and how far, and what to do now.
+    pub fn goal_line(&mut self, game: &Game, id: u16) -> Option<(String, String)> {
         self.refresh(game, id, game.crafting_tier());
         let name = crate::items::definition(id).map_or_else(|| format!("#{id}"), |d| d.name);
         let done = self.steps.iter().skip(1).filter(|s| s.have >= s.want).count();
         let of = self.steps.len().saturating_sub(1);
-        ui.label(RichText::new(if of > 0 { format!("★ META · {name} · {done}/{of}") } else { format!("★ META · {name}") }).small().strong().color(super::AMBER));
-        if let Some(step) = crate::game::goal::next_step(&self.steps) {
-            ui.label(RichText::new(crate::game::goal::advice(step)).color(Color32::from_rgb(225, 235, 240)));
-        }
+        let step = crate::game::goal::next_step(&self.steps)?;
+        Some((if of > 0 { format!("★ META · {name} · {done}/{of}") } else { format!("★ META · {name}") }, crate::game::goal::advice(step)))
     }
 
     /// Shows how to get `id`; returns an item whose own recipe was asked for.

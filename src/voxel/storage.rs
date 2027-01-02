@@ -23,7 +23,12 @@ pub struct DeltaStore {
     writes: Mutex<()>,
     /// A guest keeps the host's world only while connected.
     memory: Option<Mutex<Memory>>,
+    /// Chunks asked about lately, so that one question a block is not one file a block.
+    lately: Mutex<std::collections::HashMap<(u64, ChunkPos), Known>>,
 }
+
+/// What was changed in a chunk.
+pub type Known = std::sync::Arc<BTreeMap<u16, Voxel>>;
 
 type Memory = std::collections::HashMap<(u64, ChunkPos), BTreeMap<u16, Voxel>>;
 
@@ -60,7 +65,7 @@ impl DeltaStore {
         Self {
             root: root.into(),
             world_seed,
-            writes: Mutex::new(()),
+            writes: Mutex::new(()), lately: Mutex::default(),
             memory: None,
         }
     }
@@ -87,6 +92,21 @@ impl DeltaStore {
     /// Latest edits per voxel. Incomplete final records (e.g. crash during append)
     /// are ignored; a damaged log keeps the edits before the first bad record and
     /// a copy of the whole file is set aside as `.corrupt` (never fatal).
+    /// As `load`, kept in memory until the chunk changes.
+    pub fn known(&self, planet_seed: u64, pos: ChunkPos) -> io::Result<Known> {
+        let _guard = self.writes.lock().map_err(|_| io::Error::other("delta store lock poisoned"))?;
+        let mut lately = self.lately.lock().map_err(|_| io::Error::other("delta store lock poisoned"))?;
+        if let Some(known) = lately.get(&(planet_seed, pos)) {
+            return Ok(known.clone());
+        }
+        if lately.len() >= 512 {
+            lately.clear();
+        }
+        let known = Known::new(self.load(planet_seed, pos)?);
+        lately.insert((planet_seed, pos), known.clone());
+        Ok(known)
+    }
+
     pub fn load(&self, planet_seed: u64, pos: ChunkPos) -> io::Result<BTreeMap<u16, Voxel>> {
         if let Some(memory) = &self.memory {
             let memory = memory.lock().map_err(|_| io::Error::other("delta store lock poisoned"))?;
@@ -126,6 +146,12 @@ impl DeltaStore {
     /// creative builder fills thousands at once). A log that grew past
     /// twice the chunk volume is rewritten compactly, latest edit per voxel.
     pub fn edit_many(&self, planet_seed: u64, pos: ChunkPos, edits: &[([u8; 3], Voxel)]) -> io::Result<()> {
+        let done = self.append(planet_seed, pos, edits);
+        self.lately.lock().map_err(|_| io::Error::other("delta store lock poisoned"))?.remove(&(planet_seed, pos));
+        done
+    }
+
+    fn append(&self, planet_seed: u64, pos: ChunkPos, edits: &[([u8; 3], Voxel)]) -> io::Result<()> {
         if edits.iter().any(|(xyz, _)| xyz.iter().any(|&axis| axis as usize >= CHUNK_SIZE)) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,

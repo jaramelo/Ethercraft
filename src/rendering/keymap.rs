@@ -11,7 +11,7 @@ pub const ACTIONS: [(KeyCode, &str); 24] = [
     (KeyCode::Space, "Pular"),
     (KeyCode::ShiftLeft, "Agachar"),
     (KeyCode::ControlLeft, "Correr"),
-    (KeyCode::KeyR, "Minerar"),
+    (KeyCode::KeyR, "Minerar / recarregar"),
     (KeyCode::KeyF, "Interagir"),
     (KeyCode::KeyE, "Inventário"),
     (KeyCode::KeyQ, "Largar item"),

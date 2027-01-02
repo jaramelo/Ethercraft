@@ -1,8 +1,8 @@
-//! Flight panel of the small ship: what a pilot asks while flying by hand.
+//! Notes of the small ship beside the gauges of `gameplay_hud::cockpit`: phase,
+//! heading, ground below and way to the target.
 use super::AMBER;
 use crate::game::{
     flight::{ShipState, FIRM_TOUCH_M_S, PAD_SURVEY_M},
-    hull::Condition,
     Game, Mode,
 };
 use egui::{Color32, RichText};
@@ -26,7 +26,7 @@ pub fn panel(ctx: &egui::Context, game: &Game) {
     if game.mode != Mode::Ship || assisted || game.inventory_open || game.hud_hidden {
         return;
     }
-    let (speed, climb, height) = (game.ship_velocity.length(), game.ship_climb(), game.ship_height().max(0.0));
+    let (climb, height) = (game.ship_climb(), game.ship_height().max(0.0));
     let (forward, _, up) = game.directions();
     let (east, north) = super::minimap::local_axes(up);
     let heading = forward.dot(east).atan2(forward.dot(north)).to_degrees().rem_euclid(360.0);
@@ -45,21 +45,8 @@ pub fn panel(ctx: &egui::Context, game: &Game) {
                         ui.label(RichText::new(value).size(15.0).color(color));
                         ui.end_row();
                     };
-                    row("Altura", metres(height), INK);
-                    row("Velocidade", format!("{speed:.0} m/s"), INK);
-                    // Falling faster than the hull likes, close to the ground.
-                    let hard = climb < -FIRM_TOUCH_M_S && height < -climb * 4.0;
-                    let arrow = if climb > 0.5 { "▲" } else if climb < -0.5 { "▼" } else { "–" };
-                    row("Vertical", format!("{arrow} {:.0} m/s", climb.abs()), if hard { AMBER } else { INK });
-                    let strain = game.progress.ship_strain;
-                    if strain > 0.005 {
-                        row("Casco", format!("{:.0}%", (1.0 - strain) * 100.0), if game.ship_condition() == Condition::Sound { INK } else { AMBER });
-                    }
                     row("Rumo", format!("{heading:03.0}° {}", cardinal(heading)), INK);
                 });
-                if game.ship_condition() != Condition::Sound {
-                    ui.colored_label(AMBER, format!("SSTO {}", game.ship_condition().label()));
-                }
                 if climb < -FIRM_TOUCH_M_S && height < -climb * 4.0 {
                     ui.colored_label(AMBER, format!("Freie a descida: segure {}", game.keymap.say("Space")));
                 }

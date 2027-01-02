@@ -1,0 +1,50 @@
+a1 fe*5 coil*2 MEC5 > dev fuel 6 #530:40
+a1 fe*4 coil*2 BIO28 > dev fuel 5 BIO2:30
+a1 fe*5 coil*3 MEC5 > dev fuel 9 BIO5:45
+e1 eSi*4 glass*2 cu > dev pow 4 sun
+e1 eSi*6 LIG23 MEC33 > dev pow 9 sun
+i1 eSi*8 LIG24*2 > ship l 4 sun een=.25
+a1 LIG3*3 coil*2 MEC5 > dev pow 5 wind
+a1 LIG5*3 coil*2 MEC8 > dev pow 7 sea
+e1 MEC29 coil*3 LIG5*2 > dev pow 10 hot
+a1 fe*3 coil*3 MEC8 > dev pow 7 river
+i1 LIG37 LIG34*2 valv > dev fuel 9 #310:60
+i1 LIG38*2 valv*2 > dev fuel 8 MIN50:50
+i1 rxn MIN7*6 ELE43 eU*2 > dev fuel 30 MIN22:600
+i1 rxn LIG18*4 ELE43 > dev fuel 26 MIN23:700
+i1 LIG47*4 rxn*2 core > dev fuel 60 MIN43:900
+m1 ENE15 LIG47*4 ELE48 > dev pow 60 any
+i1 rtg LIG18 ENE50 > dev pow 3 any
+a1 MIN7*4 coal*2 wat > dev bank 300
+e1 libat*3 pcb > dev bank 600
+i1 LIG35*3 LIG18 libat > dev bank 1100
+e1 MIN29*4 LIG40*2 fe*2 > dev bank 900
+e1 LIG36*2 libat LIG31 > dev bank 700
+e1 LIG25 LIG35 > use bat 35
+i1 ENE23*4 ELE41 > dev bank 500|boost .2
+e1 ENE19*2 fe*3 > dev bank 1500
+e1 LIG35*2 MEC45 > use bat 60
+b1 eZn coal cu > use bat 20
+e1 eSi*2 ELE41 > carry bat=.05
+e1 coil*3 ELE41 > dev load 2|aura 5 bat=1.2
+e1 ELE41*2 MEC47*2 > dev load 2|aura 8 bat=.9
+i1 ELE41*3 MEC34 > ship l 3 chg sbat=1.5
+e1 ELE2 ELE43*2 > dev boost .25
+e1 ELE43 ELE44 > dev boost .1
+a1 coil*4 fe*2 > dev boost .15
+e1 ELE41 ELE44 > dev boost .1
+e1 ELE42*2 coil*2 > dev boost .15
+b4 cu fil
+a3 cu*3 LIG32
+i2 LIG47 cu*2 MEC46
+a1 fe*4 ENE38*2 ELE43 > dev boost .2
+e1 coil*2 LIG17 > dev aura 20 arm=.08|boost .05
+a1 thf*2 fe*2 > dev term power
+e1 ELE40 glass > dev term power
+e1 ELE40 ELE4 > dev term power
+a1 LIG18*3 LIG31 > dev bank 350|aura 6 cold=1
+a1 valv*2 fe*3 > dev bank 450
+i1 LIG9*3 MEC8*2 MEC30 > dev bank 500|boost .1
+i1 MIN17*4 LIG34*2 > dev bank 2200
+m1 rxn LIG47*2 eHe*2 > use bat 100|buff bat=.3 300
+e1 LIG20*2 cu*2 > wear mod bat=.05

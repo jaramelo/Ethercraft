@@ -24,6 +24,11 @@ const STALL_S: f64 = 1.8;
 const AIRBORNE_M: f64 = crate::core::player::PLAYER_TORSO_HEIGHT_M + 0.35;
 /// How far a hostile can notice and chase the astronaut.
 pub const SENSE_M: f64 = 30.0;
+/// Seconds between two looks, and how long a hunter searches after losing sight.
+const LOOK_S: f64 = 0.3;
+const TRAIL_S: f64 = 6.0;
+/// From the torso of its prey to the head, which shows over low walls.
+const HEAD_M: f64 = 0.6;
 /// Pursuit wears a creature out: after this long it loses interest and stops
 /// attacking even if the astronaut is still in sight.
 const CHASE_LIMIT_S: f64 = 16.0;
@@ -73,16 +78,23 @@ pub enum EnemyKind {
     TarWeaver,
     CaveBat,
     BogBrute,
+    /// War spiders of the Égide: eight legs under a weapon whose shot flies
+    /// and goes off for real (see `game::warfare`).
+    SpiderCannon,
+    SpiderMissile,
+    SpiderFlame,
+    SpiderCryo,
 }
 
 impl EnemyKind {
     #[cfg(test)]
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 29] = [
         Self::Wendigo, Self::SandStalker, Self::Wolf, Self::LavaBeast, Self::StoneGolem,
         Self::MeseWraith, Self::MudCrawler, Self::Spider, Self::Ogre, Self::ScoutDrone,
         Self::ScrapHound, Self::EnforcerMech, Self::BastionTurret, Self::Guardian, Self::Marksman,
         Self::Ram, Self::Harpy, Self::FrostWolf, Self::DuneScorpion, Self::EmberHound,
         Self::RustHusk, Self::Wisp, Self::TarWeaver, Self::CaveBat, Self::BogBrute,
+        Self::SpiderCannon, Self::SpiderMissile, Self::SpiderFlame, Self::SpiderCryo,
     ];
 }
 
@@ -93,6 +105,7 @@ pub enum Rig {
     Turret,
     Quadruped,
     Spider,
+    WarSpider,
     Biped,
 }
 
@@ -103,6 +116,7 @@ pub const fn rig(kind: EnemyKind) -> Rig {
         BastionTurret => Rig::Turret,
         Wolf | ScrapHound | FrostWolf | EmberHound => Rig::Quadruped,
         Spider | DuneScorpion | TarWeaver => Rig::Spider,
+        SpiderCannon | SpiderMissile | SpiderFlame | SpiderCryo => Rig::WarSpider,
         _ => Rig::Biped,
     }
 }
@@ -122,7 +136,9 @@ pub const fn hover_m(kind: EnemyKind) -> f64 {
 const fn band(kind: EnemyKind) -> (f64, f64) {
     match kind {
         EnemyKind::ScoutDrone => (0.0, 4.2),
-        EnemyKind::Marksman => (7.0, 11.0),
+        EnemyKind::Marksman | EnemyKind::SpiderCannon | EnemyKind::SpiderCryo => (7.0, 11.0),
+        EnemyKind::SpiderMissile => (10.0, 17.0),
+        EnemyKind::SpiderFlame => (3.0, 5.0),
         EnemyKind::Harpy | EnemyKind::CaveBat => (3.0, 5.0),
         _ => (0.0, ATTACK_M * 0.7),
     }
@@ -151,6 +167,10 @@ pub fn special(kind: EnemyKind, phase: u8) -> Option<Special> {
         EnemyKind::ScoutDrone => s(Move::Shot, (1.8, 7.5), 0.45, 1.0),
         EnemyKind::BastionTurret => s(Move::Shot, (1.8, 10.5), 0.45, 1.0),
         EnemyKind::Marksman => s(Move::Shot, (1.8, 16.0), 0.7, 1.0),
+        EnemyKind::SpiderCannon => s(Move::Shot, (4.0, 28.0), 1.0, 1.0),
+        EnemyKind::SpiderMissile => s(Move::Shot, (7.0, 30.0), 1.3, 1.0),
+        EnemyKind::SpiderFlame => s(Move::Shot, (1.8, 9.0), 0.6, 1.0),
+        EnemyKind::SpiderCryo => s(Move::Shot, (4.0, 24.0), 0.8, 1.0),
         EnemyKind::ScrapHound | EnemyKind::EmberHound | EnemyKind::CaveBat => s(Move::Charge, (2.4, 7.0), 0.45, 1.2),
         EnemyKind::Ram => s(Move::Charge, (3.0, 11.0), 0.8, 1.6),
         EnemyKind::Harpy => s(Move::Charge, (2.4, 8.0), 0.6, 1.2),
@@ -180,8 +200,23 @@ fn clear(ground: &impl Fn(DVec3, f64) -> f64, from: DVec3, to: DVec3) -> bool {
     })
 }
 
+/// Does an eye at `from` see `to`? Finer than `clear`: no wall slips between
+/// two samples.
+fn visible(ground: &impl Fn(DVec3, f64) -> f64, from: DVec3, to: DVec3) -> bool {
+    let n = (from.distance(to) / 0.6).ceil().max(2.0) as u32;
+    (1..n).all(|i| {
+        let p = from.lerp(to, f64::from(i) / f64::from(n));
+        let r = p.length();
+        ground(p / r, r) <= r + 0.3
+    })
+}
+
+pub const fn is_war_spider(kind: EnemyKind) -> bool {
+    matches!(rig(kind), Rig::WarSpider)
+}
+
 pub const fn is_robot(kind: EnemyKind) -> bool {
-    matches!(
+    is_war_spider(kind) || matches!(
         kind,
         EnemyKind::ScoutDrone
             | EnemyKind::ScrapHound
@@ -516,6 +551,50 @@ pub const fn spec(kind: EnemyKind) -> Spec {
             drop: 401,
             ..spec(EnemyKind::Ogre)
         },
+        EnemyKind::SpiderCannon => Spec {
+            name: "Aranha de guerra · Canhão",
+            health: 70.0,
+            damage: 12.0,
+            speed: 3.2,
+            size: 2.4,
+            color: [0.36, 0.40, 0.30],
+            xp: 40,
+            drop: crate::arsenal::FIRST,
+            ..spec(EnemyKind::EnforcerMech)
+        },
+        EnemyKind::SpiderMissile => Spec {
+            name: "Aranha de guerra · Mísseis",
+            health: 60.0,
+            damage: 12.0,
+            speed: 2.8,
+            size: 2.6,
+            color: [0.30, 0.34, 0.42],
+            xp: 45,
+            drop: crate::arsenal::MISSILE_FIRST,
+            ..spec(EnemyKind::EnforcerMech)
+        },
+        EnemyKind::SpiderFlame => Spec {
+            name: "Aranha de guerra · Lança-chamas",
+            health: 65.0,
+            damage: 9.0,
+            speed: 4.0,
+            size: 2.1,
+            color: [0.50, 0.22, 0.12],
+            xp: 40,
+            drop: crate::arsenal::MISSILE_FIRST + 1,
+            ..spec(EnemyKind::EnforcerMech)
+        },
+        EnemyKind::SpiderCryo => Spec {
+            name: "Aranha de guerra · Criogênica",
+            health: 60.0,
+            damage: 9.0,
+            speed: 3.2,
+            size: 2.2,
+            color: [0.50, 0.66, 0.78],
+            xp: 40,
+            drop: crate::arsenal::MISSILE_FIRST + 2,
+            ..spec(EnemyKind::EnforcerMech)
+        },
     }
 }
 
@@ -563,6 +642,12 @@ pub struct Enemy {
     pub dash_left: f64,
     /// Colossus phase (1..=4); always 1 for the others.
     pub phase: u8,
+    /// Where it last noticed its prey, the seconds it keeps looking there, the
+    /// time to the next look and what that look found.
+    last: DVec3,
+    trail: f64,
+    look: f64,
+    sees: bool,
     /// Current flying height.
     lift: f64,
     fall: f64,
@@ -587,6 +672,8 @@ pub struct Outcome {
     pub last_attacker: Option<usize>,
     /// Angry calls: clips, base volume and where the creature is.
     pub growls: Vec<(&'static [Clip], f32, DVec3)>,
+    /// War spiders that let go of their load: who, from where, at what.
+    pub launches: Vec<(EnemyKind, DVec3, DVec3)>,
 }
 
 /// Walkers climb at most one block per step; a taller rise is a wall and
@@ -653,6 +740,8 @@ pub struct Surroundings {
     pub shot: f64,
     /// How far the astronaut is noticed: half when sneaking, more when loud.
     pub sense_m: f64,
+    /// How far the astronaut is heard, metres; rock halves it.
+    pub noise: f64,
 }
 
 impl Enemies {
@@ -677,6 +766,10 @@ impl Enemies {
             dash: DVec3::ZERO,
             dash_left: 0.0,
             phase: 1,
+            last: position,
+            trail: 0.0,
+            look: 0.0,
+            sees: false,
             lift: hover_m(kind),
             fall: 0.0,
             trial: false,
@@ -690,6 +783,7 @@ impl Enemies {
             EnemyKind::BastionTurret => 0.0,
             EnemyKind::Guardian => 0.25,
             EnemyKind::EnforcerMech | EnemyKind::Ram => 0.35,
+            _ if is_war_spider(kind) => 0.3,
             EnemyKind::StoneGolem | EnemyKind::Ogre | EnemyKind::BogBrute => 0.45,
             _ => 1.0,
         }
@@ -766,23 +860,39 @@ impl Enemies {
             e.cooldown = (e.cooldown - dt).max(0.0);
             // It minds whoever is nearest.
             let other = self.prey.iter().filter(|p| !p.peaceful && (s.peaceful || p.at.distance_squared(e.position) < s.player.distance_squared(e.position))).min_by(|a, b| a.at.distance_squared(e.position).total_cmp(&b.at.distance_squared(e.position)));
-            let (player, peaceful, sense_m) = other.map_or((s.player, s.peaceful, s.sense_m), |p| (p.at, false, SENSE_M * if p.crouched { 0.5 } else { 1.0 }));
+            let (player, peaceful, sense_m, noise) = other.map_or((s.player, s.peaceful, s.sense_m, s.noise), |p| (p.at, false, SENSE_M * if p.crouched { 0.5 } else { 1.0 }, p.vibration * super::exobio::CARRY_M));
             let delta = player - e.position;
             let up = e.position.normalize();
-            let flat = delta - up * delta.dot(up);
             let distance = delta.length();
             // Pursuit is exhausting: tracking the player builds `chase`, and
             // once the kind's limit is reached the creature loses the trail
             // and idles for a while instead of biting forever.
             // Who is already hunting does not lose a crouching prey so easily.
             let sense = if e.chase > 0.0 { sense_m.max(SENSE_M) } else { sense_m };
+            // It follows what it sees or hears; otherwise it goes to the last
+            // place it noticed something and looks around there.
+            e.look -= dt;
+            if e.look <= 0.0 {
+                e.look = LOOK_S;
+                let eye = e.position + up * (f64::from(sp.size) * 0.7);
+                e.sees = distance < ATTACK_M || distance < sense && visible(&ground, eye, player + up * HEAD_M);
+            }
+            let found = e.trial || e.sees && distance < sense || distance < noise * if e.sees { 1.0 } else { 0.5 };
+            if found {
+                (e.last, e.trail) = (player, TRAIL_S);
+            } else {
+                // In the open it just loses interest beyond its senses.
+                e.trail = if e.sees { 0.0 } else { (e.trail - dt).max(0.0) };
+            }
+            let toward = e.last - e.position;
+            let flat = toward - up * toward.dot(up);
             if e.trial {
                 (e.chase, e.disengage) = (0.0, 0.0);
             }
             if e.disengage > 0.0 {
                 e.disengage = (e.disengage - dt).max(0.0);
                 e.chase = 0.0;
-            } else if !peaceful && distance < sense {
+            } else if !peaceful && e.trail > 0.0 {
                 e.chase += dt;
                 if e.chase >= chase_limit(e.kind) {
                     e.chase = 0.0;
@@ -793,7 +903,7 @@ impl Enemies {
             }
             // Beyond sensing range the trail goes cold: stop following instead
             // of chasing the astronaut across the whole planet.
-            let chasing = e.disengage <= 0.0 && distance < sense;
+            let chasing = e.disengage <= 0.0 && e.trail > 0.0;
             if peaceful || !chasing {
                 e.windup = 0.0;
                 e.dash_left = 0.0;
@@ -815,6 +925,11 @@ impl Enemies {
                 e.windup = (e.windup - dt).max(0.0);
                 if e.windup <= 0.0 {
                     e.cooldown = 1.0;
+                    let flies = is_war_spider(e.kind);
+                    if flies {
+                        e.cooldown = 2.4;
+                        out.launches.push((e.kind, e.position, player));
+                    }
                     let sight = e.position + up * (f64::from(sp.size) * 0.7);
                     let height = player.length() - ground(player.normalize(), player.length());
                     let lands = match plan.attack {
@@ -825,7 +940,9 @@ impl Enemies {
                         }
                         Move::Shot => {
                             ranged = true;
-                            distance < plan.range.1 && clear(&ground, sight, player)
+                            // What flies does its own harm; the one in another
+                            // machine is told of it as of any shot.
+                            (!flies || other.is_some()) && distance < plan.range.1 && clear(&ground, sight, player)
                         }
                         Move::Slam => distance < plan.range.1,
                         // Jump to let the shock wave pass underneath.
@@ -884,7 +1001,7 @@ impl Enemies {
                     step = (dir * pace + apart * 2.5) * dt;
                 }
                 if let Some(plan) = plan.filter(|p| {
-                    chasing && !peaceful && e.cooldown <= 0.0 && (p.range.0..p.range.1).contains(&distance)
+                    chasing && found && !peaceful && e.cooldown <= 0.0 && (p.range.0..p.range.1).contains(&distance)
                 }) {
                     let sight = e.position + up * (f64::from(sp.size) * 0.7);
                     if plan.attack != Move::Shot || clear(&ground, sight, player) {
@@ -1028,6 +1145,7 @@ mod tests {
                 gravity: 32.0,
                 shot: 1.0,
                 sense_m: SENSE_M,
+                noise: 0.0,
         }
     }
 
@@ -1101,6 +1219,7 @@ mod tests {
                 gravity: 32.0,
                 shot: 1.0,
                 sense_m: SENSE_M,
+                noise: 0.0,
             };
             let mut e = Enemies::default();
             for _ in 0..1200 {
@@ -1143,7 +1262,7 @@ mod tests {
 
     #[test]
     fn walkers_stop_at_walls_but_climb_one_block() {
-        let s = around(false, false);
+        let s = Surroundings { player: DVec3::X * (R + 1.0), ..around(false, false) };
         // A wall across the path, between the wolf (y = 10) and the player (y = 0).
         let wall = |height: f64| move |d: DVec3, _: f64| if (4.0 / R..6.0 / R).contains(&d.y) { R + height } else { R };
         for (height, crosses) in [(1.0, true), (3.0, false)] {
@@ -1170,8 +1289,28 @@ mod tests {
     }
 
     #[test]
+    fn a_wall_hides_but_noise_and_memory_give_away() {
+        // A house wall between both, from y = 8 to 9, too tall to climb.
+        let wall = |d: DVec3, r: f64| if (8.0 / R..9.5 / R).contains(&d.y) && r < R + 6.0 { R + 6.0 } else { R };
+        let run = |noise: f64, seen_first: bool| {
+            let mut e = alone(EnemyKind::Wolf, 20.0);
+            let s = Surroundings { noise, ..around(true, false) };
+            if seen_first {
+                e.tick(0.05, &s, flat);
+            }
+            for _ in 0..40 {
+                e.tick(0.05, &s, wall);
+            }
+            e.items[0].position.distance(at(20.0)) > 1.0
+        };
+        assert!(!run(0.0, false), "silent behind a wall");
+        assert!(run(60.0, false), "heard through it");
+        assert!(run(0.0, true), "remembered");
+    }
+
+    #[test]
     fn a_wolf_falls_off_a_cliff_instead_of_teleporting() {
-        let s = around(false, false);
+        let s = Surroundings { noise: 60.0, ..around(false, false) };
         let cliff = |d: DVec3, _: f64| if d.y * R > 6.0 { R + 8.0 } else { R };
         let mut e = Enemies::default();
         e.spawn(EnemyKind::Wolf, DVec3::new(R, 10.0, 0.0).normalize() * (R + 8.0));

@@ -334,8 +334,9 @@ impl Voxel {
     }
 
     /// Block light produced by this voxel, 0..=15.
-    pub const fn emission(self) -> u8 {
+    pub fn emission(self) -> u8 {
         match self.id {
+            id if crate::compendium::in_range(id) => crate::compendium::emission(id),
             LAMP_ID => 14,
             id if id >= crate::rendering::building_blocks::LAMP_FIRST
                 && id < crate::rendering::building_blocks::LAMP_FIRST + 16 => 14,

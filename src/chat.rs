@@ -2,7 +2,7 @@
 //! the other players; commands act on the game.
 use crate::{builder::Op, game::Game, voxel::block::Voxel};
 
-pub const COMMANDS: [&str; 48] = [
+pub const COMMANDS: [&str; 55] = [
     "/help",
     "/give",
     "/meta",
@@ -24,6 +24,13 @@ pub const COMMANDS: [&str; 48] = [
     "/tremor",
     "/ceu",
     "/praga",
+    "/explodir",
+    "/espaco",
+    "/gas",
+    "/colosso",
+    "/robo",
+    "/cometas",
+    "/vulcao",
     "/velocidade",
     "/hotbar",
     "/limpar_inimigos",
@@ -60,7 +67,7 @@ const MAX_LOG: usize = 100;
 const HELP_GROUPS: [(&str, &[&str]); 5] = [
     ("Mundo e jornada", &[
         "/help", "/clear", "/seed", "/coords", "/bioma", "/time", "/clima", "/regra",
-        "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/filo", "/anos", "/biosfera", "/jardim", "/dna", "/tremor", "/ceu", "/praga", "/velocidade", "/hotbar",
+        "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/filo", "/anos", "/biosfera", "/jardim", "/dna", "/tremor", "/ceu", "/praga", "/explodir", "/espaco", "/gas", "/colosso", "/robo", "/cometas", "/vulcao", "/velocidade", "/hotbar",
     ]),
     ("Com amigos", &["/ir", "/expulsar"]),
     ("Itens e mochila", &["/give", "/meta", "/peso"]),
@@ -449,6 +456,43 @@ fn execute(game: &mut Game, line: &str) -> String {
                 },
             }
         }
+        "/espaco" => creative_only(game).unwrap_or_else(|| game.visit_space(rest.trim())),
+        "/explodir" => {
+            if let Some(no) = creative_only(game) {
+                return no;
+            }
+            match rest.parse::<usize>() {
+                Ok(n) if (1..=10).contains(&n) => game.place_charge(n - 1),
+                _ => {
+                    let names: Vec<String> = crate::arsenal::CHARGES[..10].iter().enumerate().map(|(i, c)| format!("{} {}", i + 1, c.name)).collect();
+                    format!("Use: /explodir <1..10> ({})", names.join(", "))
+                }
+            }
+        }
+        "/gas" => {
+            if let Some(no) = creative_only(game) {
+                return no;
+            }
+            match (1..=118).map(crate::arsenal::element).find(|g| g.symbol.eq_ignore_ascii_case(rest) || rest.parse() == Ok(g.z)) {
+                Some(g) => game.open_canister(g.z),
+                None => "Use: /gas <símbolo ou número atômico> (ex.: /gas Cl)".into(),
+            }
+        }
+        "/colosso" => {
+            if let Some(no) = creative_only(game) {
+                return no;
+            }
+            match rest.parse::<usize>() {
+                Ok(n @ 1..=5) => game.call_colossus(n - 1),
+                _ => "Use: /colosso <1 Sentinela 60 | 2 Portador 250 | 3 Jardim 1200 | 4 Atlas-Zero 10000 | 5 Leviatã 1000>".into(),
+            }
+        }
+        "/robo" => creative_only(game).unwrap_or_else(|| match rest.parse::<usize>() {
+            Ok(n @ 1..=4) => game.call_spider(n - 1),
+            _ => "Use: /robo <1 canhão | 2 mísseis | 3 lança-chamas | 4 criogênica>".into(),
+        }),
+        "/cometas" => creative_only(game).unwrap_or_else(|| game.call_comets()),
+        "/vulcao" => creative_only(game).unwrap_or_else(|| if rest == "aqui" { game.plant_volcano() } else { game.visit_volcano() }),
         "/tp" => {
             if let Some(no) = creative_only(game) {
                 return no;
@@ -472,6 +516,11 @@ fn execute(game: &mut Game, line: &str) -> String {
                 "mar" => game.visit_sea(),
                 "fundo" => game.visit_deep(),
                 "arca" => game.visit_ark(),
+                "enterrada" => game.visit_town(),
+                "topo" => game.visit_crown(),
+                "abismo" => game.visit_abyss(),
+                "termal" => game.visit_vents(),
+                _ if rest.starts_with("metropole") || rest.starts_with("metrópole") => game.visit_metropolis(rest.split_once(' ').map_or("", |r| r.1.trim())),
                 "ima" | "ímã" => game.visit_lode(),
                 "cultivo" => game.visit_field(),
                 "colonia" => game.visit_nest(),
@@ -504,7 +553,7 @@ fn execute(game: &mut Game, line: &str) -> String {
                 _ => {
                     let n: Vec<f64> = rest.split_whitespace().filter_map(|v| v.parse().ok()).collect();
                     if n.len() != 3 {
-                        return "Use: /tp nave | nucleo | caverna | clareira | colonia | basalto | jardim | colina | pedra | parasita | mar | fundo | arca | ima | cultivo | crepusculo | dia | noite | maravilha | gigante [nome] | especie [nome] | costas | tunel | cima | <frente> <direita> <cima> (metros)".into();
+                        return "Use: /tp nave | nucleo | caverna | clareira | colonia | basalto | jardim | colina | pedra | parasita | mar | fundo | arca | enterrada | metropole [floresta/seca] | termal | abismo | topo | ima | cultivo | crepusculo | dia | noite | maravilha | gigante [nome] | especie [nome] | costas | tunel | cima | <frente> <direita> <cima> (metros)".into();
                     }
                     let flat = |v: glam::DVec3| (v - up * v.dot(up)).normalize_or_zero();
                     game.astronaut +=

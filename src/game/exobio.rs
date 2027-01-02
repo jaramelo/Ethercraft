@@ -48,7 +48,7 @@ fn clips(voice: Voice) -> &'static [crate::audio::mix::Clip] {
 const THUD: &[crate::audio::mix::Clip] = &[crate::audio::mix::Clip::File("ambience/thunder.ogg")];
 
 impl Game {
-    pub(super) fn feet(&self) -> DVec3 {
+    pub(crate) fn feet(&self) -> DVec3 {
         let torso = if self.crouched { crate::core::player::PLAYER_CROUCH_TORSO_HEIGHT_M } else { crate::core::player::PLAYER_TORSO_HEIGHT_M };
         self.astronaut - self.astronaut.normalize_or_zero() * torso
     }
@@ -105,6 +105,7 @@ impl Game {
         } else {
             1.0
         };
+        let vibration = vibration * self.gear_cut(crate::compendium::K::Hush);
         Senses {
             player: self.feet(),
             eye: self.eye_position(),
@@ -294,6 +295,7 @@ impl Game {
             Some(h) => 1.0 - 0.17 * f64::from(self.environment.suit.protection[h]),
             None => self.guard_damage_factor() * self.armor_factor(),
         };
+        self.note_wound(hazard.map_or(Wound::Blow, Wound::Hazard), raw * shield.max(0.1));
         self.health = (self.health - raw * shield.max(0.1) * self.progress.damage_factor() * self.difficulty.factor()).max(0.0);
         if hazard.is_none() {
             self.camera_kick = (self.camera_kick + 0.7).min(1.0);
@@ -557,6 +559,18 @@ impl Game {
                 }
             }
         }
+        if !self.colossi.is_empty() {
+            use crate::simulation::colossus::Touch;
+            match self.meet_colossi(feet, ahead) {
+                Touch::Free => {}
+                Touch::Floor(r) => return (next, ground.max(r), None),
+                Touch::Wall => {
+                    self.exo.gripping = true;
+                    return (up, ground, Some(CLIMB_M_S));
+                }
+                Touch::Inside(out) => return ((self.astronaut + out * 6.0 * dt).normalize(), ground, None),
+            }
+        }
         (next, ground, None)
     }
 
@@ -807,7 +821,7 @@ impl Game {
         // among the changes that somebody made.
         if v.id == crate::simulation::block_ticks::MOSS {
             let index = crate::voxel::chunk::ChunkData::index(x.into(), y.into(), z.into()) as u16;
-            let wild = chunks.store.as_ref().is_some_and(|store| store.load(self.planet.seed, pos).is_ok_and(|edits| !edits.contains_key(&index)));
+            let wild = chunks.store.as_ref().is_some_and(|store| store.known(self.planet.seed, pos).is_ok_and(|edits| !edits.contains_key(&index)));
             return (chunks.store.is_none() || wild).then_some(v);
         }
         let mid = chunks.grid.chunk_point(pos, f64::from(x) + 0.5, f64::from(y) + 0.5, f64::from(z) + 0.5);

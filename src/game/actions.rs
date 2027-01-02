@@ -70,6 +70,7 @@ impl Game {
                     self.touch_plant(&prop);
                     self.storm_harvest(&prop);
                     self.feral_harvest(&prop);
+                    self.plant_finds(&prop);
                     self.take_prop(&prop);
                     self.progress.xp += 1;
                     self.sounds.push(Sfx::Dug(mix::surface_of(prop.yields)));
@@ -91,8 +92,7 @@ impl Game {
                 let held = self.inventory.slots[self.inventory.selected];
                 let weapon = if held.count > 0 { held.id } else { 0 };
                 self.attack_cooldown = crate::tools::attack_delay(weapon);
-                self.arm_active = 1.0;
-                self.arm_phase = 0.0;
+                self.swing_arm();
                 let critical = !self.grounded && self.vertical_speed < -0.5;
                 if self.feedback_bursts.len() < 32 {
                     self.feedback_bursts.push((
@@ -141,6 +141,10 @@ impl Game {
                 let push = animal.position - astronaut;
                 let knock = (push - up * push.dot(up)).normalize_or_zero() * if critical { 7.0 } else { 5.0 };
                 self.sounds.push(Sfx::Swing);
+                if let Some((.., hit)) = crate::compendium::melee(weapon) {
+                    self.hit_animal(index, damage * self.bonus(crate::compendium::K::Damage), hit, astronaut);
+                    return true;
+                }
                 if let Some(track) = animal.motion.remote {
                     animal.motion.hurt = 0.4;
                     let mob = crate::net::proto::MobId::Animal(animal.spawn.id);
@@ -174,7 +178,8 @@ impl Game {
         }
         let taken = self.animal_hits.entry(id).or_insert(0);
         *taken += (damage * 10.0) as u32;
-        if f64::from(*taken) / 10.0 >= max {
+        let share = f64::from(*taken) / 10.0 / max;
+        if share >= 1.0 {
             self.animal_hits.remove(&id);
             self.record_kill(index);
             let animal = &mut self.biosphere.animals[index];
@@ -199,6 +204,9 @@ impl Game {
                 if let Some(mat) = extra {
                     self.drops.spawn(mat, 1, at, up * 2.2 - push * 0.5);
                 }
+            }
+            for found in self.animal_finds(index, 0) {
+                self.drops.spawn(found, 1, at, up * 2.4 - push * 0.3);
             }
             3 + meat
         } else {

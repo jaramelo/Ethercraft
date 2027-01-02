@@ -92,7 +92,7 @@ impl Viewport {
         let water_depth = crate::rendering::water_depth::WaterDepth::new(&device, (size.width, size.height));
         let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("camera"),
-            contents: bytemuck::cast_slice(&[0.0_f32; 60]),
+            contents: bytemuck::cast_slice(&[0.0_f32; 124]),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         let camera_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {

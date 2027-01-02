@@ -17,6 +17,9 @@ use std::sync::Arc;
 
 /// Voxel color by material id, shared by terrain meshing and the orbit globe.
 pub fn voxel_color(id: u16) -> [f32; 3] {
+    if let Some(color) = super::compendium_art::color(id) {
+        return color;
+    }
     // Biome catalog entries carry their own (class-derived) colors; legacy ids
     // 5/10/12/18 resolve the same way and reproduce the historical palette.
     if let Some(biome) = crate::universe::biome::Biome::from_surface_id(id) {
@@ -1317,7 +1320,8 @@ fn push_wonder_silhouettes(
     let basalt = crate::universe::resonance::silhouettes(generator, radius_m, player, 3_000.0);
     let gardens = crate::universe::terragarden::silhouettes(generator, radius_m, player, 3_000.0);
     let arks = crate::universe::hulk::silhouettes(generator, radius_m, player, 3_000.0);
-    for part in wonders.chain(citadels).chain(towers_v10).chain(trees).chain(nests).chain(basalt).chain(gardens).chain(arks) {
+    let towns = crate::universe::warren::silhouettes(generator, radius_m, player, 1_500.0);
+    for part in wonders.chain(citadels).chain(towers_v10).chain(trees).chain(nests).chain(basalt).chain(gardens).chain(arks).chain(towns) {
         let mid = part.base + part.axis * (part.length * 0.5);
         if loaded.contains_key(&grid.chunk(mid)) || loaded.contains_key(&grid.chunk(part.base + part.axis * 1.5)) {
             continue;
@@ -1328,6 +1332,15 @@ fn push_wonder_silhouettes(
         }
         let texture = registry.get(part.block).texture_index;
         push_frustum(mesh, part.base, part.axis, part.length, part.base_r, part.top_r, texture, origin, basis);
+    }
+    for tower in crate::universe::metropolis::skyline(generator, radius_m, player, 3_600.0, 900) {
+        let axis = tower.base.normalize();
+        if loaded.contains_key(&grid.chunk(tower.base + axis * 6.0)) {
+            continue;
+        }
+        let texture = registry.get(tower.block).texture_index;
+        let fe = (tower.corner - tower.base).normalize();
+        push_prism(mesh, 4, fe, tower.base, axis, tower.height, tower.half * std::f64::consts::SQRT_2, tower.half * std::f64::consts::SQRT_2, texture, origin, basis);
     }
 }
 
@@ -1353,17 +1366,34 @@ fn push_frustum(
     origin: DVec3,
     basis: (DVec3, DVec3, DVec3),
 ) {
-    const SIDES: usize = 8;
     let fe = axis.cross(if axis.z.abs() > 0.95 { DVec3::X } else { DVec3::Z }).normalize();
+    push_prism(mesh, 8, fe, base, axis, length, base_r, top_r, texture, origin, basis);
+}
+
+/// A tapered column of any number of sides, its first corner towards `fe`.
+#[allow(clippy::too_many_arguments)]
+fn push_prism(
+    mesh: &mut crate::voxel::vertex::TexturedMesh,
+    sides: usize,
+    fe: DVec3,
+    base: DVec3,
+    axis: DVec3,
+    length: f64,
+    base_r: f64,
+    top_r: f64,
+    texture: u32,
+    origin: DVec3,
+    basis: (DVec3, DVec3, DVec3),
+) {
     let fn_ = axis.cross(fe);
     let top = base + axis * length;
     let to_local = |p: DVec3| local(p, origin, basis).to_array();
     let dir_local = |d: DVec3| (local(origin + d, origin, basis)).normalize_or_zero().to_array();
     let ring = |angle: f64, r: f64, at: DVec3| at + (fe * angle.cos() + fn_ * angle.sin()) * r;
     let slope = (base_r - top_r) / length.max(0.1);
-    for side in 0..SIDES {
-        let a0 = side as f64 * std::f64::consts::TAU / SIDES as f64;
-        let a1 = (side + 1) as f64 * std::f64::consts::TAU / SIDES as f64;
+    for side in 0..sides {
+        let a0 = side as f64 * std::f64::consts::TAU / sides as f64;
+        let a1 = (side + 1) as f64 * std::f64::consts::TAU / sides as f64;
         let quad = [ring(a0, base_r, base), ring(a1, base_r, base), ring(a1, top_r, top), ring(a0, top_r, top)];
         let mid = (a0 + a1) * 0.5;
         let normal = ((fe * mid.cos() + fn_ * mid.sin()) + axis * slope).normalize();
@@ -1389,8 +1419,8 @@ fn push_frustum(
         texture_index: texture,
         ao_light: 1.0,
     });
-    for side in 0..SIDES {
-        let angle = side as f64 * std::f64::consts::TAU / SIDES as f64;
+    for side in 0..sides {
+        let angle = side as f64 * std::f64::consts::TAU / sides as f64;
         mesh.vertices.push(crate::voxel::vertex::VoxelVertex {
             position: to_local(ring(angle, top_r, top)),
             normal: dir_local(axis),
@@ -1399,9 +1429,9 @@ fn push_frustum(
             ao_light: 1.0,
         });
     }
-    for side in 0..SIDES as u32 {
+    for side in 0..sides as u32 {
         let a = center + 1 + side;
-        let b = center + 1 + (side + 1) % SIDES as u32;
+        let b = center + 1 + (side + 1) % sides as u32;
         mesh.indices.extend_from_slice(&[center, a, b, center, b, a]);
     }
 }
@@ -1629,6 +1659,7 @@ fn add_vesper_bat(mesh: &mut Mesh, bat: &crate::vesper::Bat, origin: DVec3, basi
 pub fn characters(game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) -> Mesh {
     let mut mesh = Mesh::default();
     super::exo_models::add(&mut mesh, game, origin, basis);
+    super::colossus_art::add(&mut mesh, game, origin, basis);
     for (cell, liquid) in game.fluids.cells() {
         let world = (DVec3::new(cell[0] as f64, cell[1] as f64, cell[2] as f64)
             + DVec3::splat(0.5))
@@ -1700,9 +1731,13 @@ pub fn characters(game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) -> M
             enemy,
             game.astronaut,
             game.environment.time_s,
+            0.0,
             origin,
             basis,
         );
+    }
+    for f in &game.hands.fallen {
+        add_enemy(&mut mesh, &f.enemy, f.faced, 0.0, f.age.max(1e-3) as f32, origin, basis);
     }
     for villager in &game.villagers.items {
         add_villager(&mut mesh, villager, game.environment.time_s, origin, basis);
@@ -1710,6 +1745,7 @@ pub fn characters(game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) -> M
     if game.mode == Mode::Foot && !game.spectator {
         add_vesper_bat(&mut mesh, &game.bat, origin, basis);
         add_drone(&mut mesh, game, origin, basis);
+        add_vehicle(&mut mesh, game, origin, basis);
     }
     add_installation(&mut mesh, game, origin, basis);
     if let Some(line) = &game.line {
@@ -1728,11 +1764,7 @@ pub fn characters(game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) -> M
     for tree in &game.falling_trees {
         add_falling_tree(&mut mesh, tree, origin, basis);
     }
-    if game.mode != Mode::Foot {
-        if let Some(grid) = &game.mothership {
-            add_asteroids(&mut mesh, game, |center, p| local(grid.anchor + center + p, origin, basis));
-        }
-    }
+    super::cabin_art::add(&mut mesh, game, origin, basis);
     for animal in &game.biosphere.animals {
         if animal.active && animal.position.distance_squared(game.astronaut) < 110.0_f64.powi(2) && super::exo_models::in_view(game, animal.position, animal.spawn.maturity_scale()) {
             add_fauna(
@@ -1766,10 +1798,12 @@ pub fn characters(game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) -> M
             sprint: game.sprint_blend as f32,
             swim: game.swim_blend as f32,
             walk: game.walk_phase,
-            arm: game.arm_active as f32 * (game.arm_phase as f32 * std::f32::consts::TAU).sin(),
+            arm: game.arm_sway(),
             worn: game.inventory.suit,
             cloth: CLOTH,
-            held: 0,
+            held: game.hands.shown,
+            pitch: game.pitch as f32,
+            stance: (game.hands.aim > 0.5, game.hands.reload > 0.0, game.guard_timer > 0.0),
             headless: own_body,
         });
     }
@@ -1777,24 +1811,16 @@ pub fn characters(game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) -> M
         add_peer(&mut mesh, game, peer, origin, basis);
     }
     if game.mode == Mode::Foot && game.first_person {
-        first_person_arm(&mut mesh, game, origin, basis);
+        super::hand_art::first_person(&mut mesh, game, origin, basis);
     }
+    super::hand_art::in_flight(&mut mesh, game, origin, basis);
     add_horizon_call(&mut mesh, game, origin, basis);
-    let ship_position = local(game.ship, origin, basis);
-    add_ship(
-        &mut mesh,
-        ship_position,
-        // Parked, it stays as it was left and not as the player looks.
-        Mat3::from_rotation_y(if game.mode == Mode::Ship { game.yaw as f32 } else { parked(game.ship, DVec3::from_array(game.progress.ship_way), basis) }),
-        1.0,
-    );
+    // From inside only the cabin is drawn.
+    let aboard = game.mode == Mode::Ship && game.first_person && game.cabin.place == crate::craft::Place::Ssto;
+    if !aboard {
+        add_ship(&mut mesh, &full_size(game.ship, game.ship_axes(), origin, basis), game.ship_systems.refit);
+    }
     mesh
-}
-
-/// Turn of a ship at `at` that points along `way`, or north when nobody knows.
-fn parked(at: DVec3, way: DVec3, basis: (DVec3, DVec3, DVec3)) -> f32 {
-    let way = if way == DVec3::ZERO { crate::net::party::heading(at, 0.0).0 } else { way };
-    way.dot(basis.0).atan2(way.dot(basis.2)) as f32
 }
 
 const CLOTH: [f32; 3] = [0.25, 0.36, 0.43];
@@ -1814,6 +1840,10 @@ struct Figure {
     worn: [u16; crate::equipment::SUIT_SLOTS],
     cloth: [f32; 3],
     held: u16,
+    /// Where it looks, up or down.
+    pitch: f32,
+    /// Aiming, reloading, on guard.
+    stance: (bool, bool, bool),
     /// Seen from inside: no head and no arms.
     headless: bool,
 }
@@ -1844,11 +1874,14 @@ fn add_peer(mesh: &mut Mesh, game: &Game, peer: &crate::net::party::Peer, origin
             worn: pose.suit,
             cloth: CLOTHS[usize::from(peer.id) % CLOTHS.len()],
             held: pose.held,
+            pitch: pose.pitch as f32,
+            stance: (pose.flags & flag::AIMING != 0, pose.flags & flag::RELOADING != 0, pose.flags & flag::GUARDING != 0),
             headless: false,
         });
     }
     if pose.flags & flag::SHIP_OUT != 0 && peer.ship.distance_squared(origin) < 3000.0_f64.powi(2) {
-        add_ship(mesh, local(peer.ship, origin, basis), Mat3::from_rotation_y(parked(peer.ship, peer.ship_way, basis)), 1.0);
+        let (ahead, up) = (peer.ship_way, peer.ship.normalize_or_zero());
+        add_ship(mesh, &full_size(peer.ship, (up.cross(ahead), up, ahead), origin, basis), 0);
     }
 }
 
@@ -1879,6 +1912,40 @@ fn add_astronaut(mesh: &mut Mesh, who: &Figure) {
     let dark = [0.18, 0.22, 0.24];
     let orange = [0.82, 0.38, 0.12];
     let stride = (who.speed / 3.0).clamp(0.0, 1.0);
+    // The mirrored view puts the right hand at -x.
+    let make = crate::handling::make(who.held);
+    let gun = crate::handling::gun(who.held).is_some();
+    let both = crate::handling::both_hands(make);
+    let (aiming, reloading, guarding) = who.stance;
+    let arm_turn = |side: f32| -> Mat3 {
+        let walk = who.walk.sin() as f32 * stride * side * 0.55 * (1.0 + who.sprint * 0.35);
+        let swim = (who.walk as f32 + side * 1.5).sin() * 1.6 - 0.8;
+        let mut angle = walk + (swim - walk) * who.swim;
+        let mut inward = 0.0;
+        if who.held != 0 && who.swim < 0.5 {
+            let right = side < 0.0;
+            if gun && (right || both) {
+                // Level with the view, lower when only carried.
+                angle = -1.5 - who.pitch + if aiming { 0.0 } else { 0.45 } - if right { who.arm * 0.18 } else { 0.0 };
+                inward = if right { 0.10 } else { 0.55 };
+            } else if right {
+                angle = angle * 0.4 - 0.45 - who.arm * 1.1;
+            } else if both {
+                angle = -0.7 - who.arm * 0.9;
+                inward = 0.5;
+            }
+            if reloading && !right {
+                angle = -0.9 + (who.walk as f32).sin() * 0.05;
+                inward = 0.6;
+            }
+            if guarding && right {
+                (angle, inward) = (-1.25, 0.6);
+            }
+        } else if side < 0.0 {
+            angle -= who.arm * 0.9;
+        }
+        Mat3::from_rotation_y(-side * inward) * Mat3::from_rotation_x(angle)
+    };
     let mut part = |center: [f32; 3], size: [f32; 3], color: [f32; 3]| {
         // Bare arm and sleeve share the same shoulder pivot, so clothing
         // follows the limb rather than remaining rigid on the torso.
@@ -1890,21 +1957,13 @@ fn add_astronaut(mesh: &mut Mesh, who: &Figure) {
         if arm || leg {
             let side = center[0].signum();
             let pivot = Vec3::new(center[0], if arm { 0.86 } else { 0.1 }, 0.0);
-            let walk = who.walk.sin() as f32
-                * stride
-                * side
-                * if arm { 0.55 } else { -0.70 }
-                * (1.0 + who.sprint * 0.35);
-            let swim = if arm {
-                (who.walk as f32 + side * 1.5).sin() * 1.6 - 0.8
+            let swing = if arm {
+                arm_turn(side)
             } else {
-                (who.walk * 1.7).sin() as f32 * side * 0.35
+                let walk = who.walk.sin() as f32 * stride * side * -0.70 * (1.0 + who.sprint * 0.35);
+                let swim = (who.walk * 1.7).sin() as f32 * side * 0.35;
+                Mat3::from_rotation_x(walk + (swim - walk) * who.swim)
             };
-            let mut angle = walk + (swim - walk) * who.swim;
-            if arm && side > 0.0 {
-                angle += who.arm * 0.9;
-            }
-            let swing = Mat3::from_rotation_x(angle);
             mesh.block(
                 Vec3::from_array(center) * s,
                 Vec3::from_array(size) * s,
@@ -1990,8 +2049,14 @@ fn add_astronaut(mesh: &mut Mesh, who: &Figure) {
     if worn[8] != 0 {
         part([0.0, 0.26, -0.20], [0.26, 0.20, 0.10], [1.0, 0.70, 0.24]);
     }
-        if who.held != 0 {
-        part([0.38, 0.12, 0.22], [0.16, 0.16, 0.30], voxel_color(who.held));
+    if who.held != 0 && !who.headless {
+        let (pivot, swing) = (Vec3::new(-0.35, 0.86, 0.0), arm_turn(-1.0));
+        let motion = super::hand_art::Motion { kick: if gun { who.arm.max(0.0) } else { 0.0 }, reload: if reloading { 0.5 } else { 0.0 }, loaded: !reloading, ..Default::default() };
+        // The forearm points where the barrel does; a tool stands across it.
+        super::hand_art::draw(mesh, who.held, motion, |p| {
+            let p = p * 1.25;
+            transform((pivot + swing * (Vec3::new(0.0, -0.75, 0.04) + Vec3::new(-p.x, -p.z, p.y))) * s)
+        });
     }
 }
 
@@ -2020,241 +2085,17 @@ fn add_horizon_call(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: (DVec3, 
     mesh.creature_block(Vec3::Y * tall * 0.8, Vec3::new(wide * 0.4, tall * 1.2, wide * 0.4), color, 0.0, 2.0, put);
 }
 
-/// Right forearm and the held item, posed in camera space: x right, y up,
-/// z forward. While mining the arm strikes from the shoulder (fast down,
-/// slower recovery); while walking it bobs with the stride.
-fn first_person_arm(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) {
-    // Work in render-local space with the camera's own convention
-    // (`right = forward × Y`), so the arm sits on the screen's right side
-    // whatever the handedness of the planet basis.
-    let dir = |d: DVec3| {
-        Vec3::new(
-            d.dot(basis.0) as f32,
-            d.dot(basis.1) as f32,
-            d.dot(basis.2) as f32,
-        )
-    };
-    let forward = dir(game.forward_direction()).normalize_or_zero();
-    let right = forward.cross(Vec3::Y).normalize_or_zero();
-    if right == Vec3::ZERO {
-        return;
-    }
-    let up = right.cross(forward);
-    let eye = local(game.eye_position(), origin, basis);
-    // Pickaxe chop: the cycle starts wound up (raised), drives down and in
-    // toward the crosshair by 35%, then lifts back for the next blow.
-    let t = game.arm_phase as f32;
-    let s = if t < 0.35 {
-        (t / 0.35).powf(0.6)
-    } else {
-        1.0 - ((t - 0.35) / 0.65)
-    };
-    let active = game.arm_active as f32;
-    let motion = (game.foot_velocity.length() as f32 / 3.0).clamp(0.0, 1.0);
-    let running = game.sprint_blend as f32;
-    let swimming = game.swim_blend as f32 * (1.0 - active);
-    let bob = (game.walk_phase.sin() as f32) * (0.012 + running * 0.012) * motion * game.view_bob;
-    // Negative pitch raises the hand, positive lowers it; negative yaw
-    // brings it in toward the screen centre.
-    let pitch = active * (-0.28 + 0.42 * s) - running * 0.12
-        + swimming * (game.walk_phase.sin() as f32) * 0.25;
-    let yaw = active * (-0.30 * s) + swimming * 0.2;
-    let shoulder = Vec3::new(0.30, -0.24 + bob - running * 0.025, 0.10);
-    let pose = Mat3::from_rotation_y(yaw) * Mat3::from_rotation_x(pitch);
-    let thrust = if crate::tools::is_spear(game.inventory.slots[game.inventory.selected].id) {
-        active * s * 0.16
-    } else {
-        0.0
-    };
-    let place = |p: Vec3| {
-        let q = shoulder + pose * (p - shoulder) + Vec3::Z * thrust;
-        eye + right * q.x + up * q.y + forward * q.z
-    };
-    let suited = game.inventory.suit[1] != 0;
-    let sleeve = if suited {
-        [0.72, 0.73, 0.68]
-    } else {
-        [0.20, 0.24, 0.30]
-    };
-    let skin = [0.78, 0.58, 0.46];
-    // Forearm reaching forward from below the camera, then the hand.
-    mesh.block(
-        Vec3::new(0.30, -0.30, 0.32),
-        Vec3::new(0.10, 0.10, 0.42),
-        sleeve,
-        place,
-    );
-    let glove = if suited { [0.18, 0.22, 0.24] } else { skin };
-    mesh.block(
-        Vec3::new(0.30, -0.28, 0.56),
-        Vec3::new(0.09, 0.10, 0.10),
-        glove,
-        place,
-    );
-    if swimming > 0.05 {
-        let stroke = (game.walk_phase + std::f64::consts::PI).sin() as f32;
-        mesh.block(
-            Vec3::new(-0.30, -0.30 + stroke * 0.05, 0.30 + stroke * 0.08),
-            Vec3::new(0.10, 0.10, 0.40),
-            sleeve,
-            place,
-        );
-        mesh.block(
-            Vec3::new(-0.30, -0.28 + stroke * 0.05, 0.52 + stroke * 0.08),
-            Vec3::new(0.09, 0.10, 0.10),
-            glove,
-            place,
-        );
-    }
-    let held = game.inventory.slots[game.inventory.selected];
-    if held.count == 0 {
-        return;
-    }
-    let color = voxel_color(held.id);
-    if let Some(tool) = crate::tools::tool(held.id) {
-        use crate::tools::ToolKind;
-        let color = crate::tools::material_color(held.id);
-        let guard_shift = if game.guard_timer > 0.0 {
-            Vec3::new(-0.14, 0.10, -0.04)
-        } else {
-            Vec3::ZERO
-        };
-        if crate::tools::is_spear(held.id) {
-            mesh.block(
-                Vec3::new(0.30, -0.20, 0.80) + guard_shift,
-                Vec3::new(0.025, 0.025, 0.65),
-                [0.42, 0.30, 0.18],
-                place,
-            );
-            mesh.block(
-                Vec3::new(0.30, -0.20, 1.17) + guard_shift,
-                Vec3::new(0.06, 0.025, 0.16),
-                color,
-                place,
-            );
-            return;
-        }
-        if tool.kind == ToolKind::Shield {
-            mesh.block(
-                Vec3::new(0.28, -0.10, 0.56) + guard_shift,
-                Vec3::new(0.30, 0.36, 0.04),
-                color,
-                place,
-            );
-            mesh.block(
-                Vec3::new(0.28, -0.10, 0.59) + guard_shift,
-                Vec3::new(0.10, 0.10, 0.03),
-                [0.82, 0.86, 0.90],
-                place,
-            );
-            return;
-        }
-        // Tool: a handle out of the fist and a head across its tip.
-        mesh.block(
-            Vec3::new(0.30, -0.20, 0.58) + guard_shift,
-            Vec3::new(0.03, 0.26, 0.03),
-            [0.42, 0.30, 0.18],
-            place,
-        );
-        // Dark grip wraps and a pommel cap so the handle is not one flat bar.
-        for dy in [-0.09_f32, -0.03, 0.03] {
-            mesh.block(
-                Vec3::new(0.30, -0.20 + dy, 0.58) + guard_shift,
-                Vec3::new(0.036, 0.018, 0.036),
-                [0.24, 0.17, 0.11],
-                place,
-            );
-        }
-        mesh.block(
-            Vec3::new(0.30, -0.345, 0.58) + guard_shift,
-            Vec3::new(0.045, 0.03, 0.045),
-            [0.55, 0.45, 0.30],
-            place,
-        );
-        let (center, size) = match tool.kind {
-            ToolKind::Pick => (Vec3::new(0.30, -0.07, 0.58), Vec3::new(0.05, 0.05, 0.25)),
-            ToolKind::Axe => (Vec3::new(0.30, -0.04, 0.63), Vec3::new(0.05, 0.14, 0.17)),
-            ToolKind::Shovel => (Vec3::new(0.30, 0.01, 0.58), Vec3::new(0.12, 0.17, 0.025)),
-            ToolKind::Sword => (Vec3::new(0.30, 0.10, 0.58), Vec3::new(0.065, 0.38, 0.025)),
-            ToolKind::Blaster => (Vec3::new(0.30, -0.12, 0.67), Vec3::new(0.12, 0.10, 0.35)),
-            ToolKind::Shield => unreachable!("handled above"),
-        };
-        mesh.block(center + guard_shift, size, color, place);
-        // Stepped silhouettes so the head reads as a tool, not a plain bar.
-        let bright = color.map(|c| (c * 1.3).min(1.0));
-        match tool.kind {
-            ToolKind::Pick => {
-                for s in [-1.0_f32, 1.0] {
-                    mesh.block(
-                        center + Vec3::new(0.0, -0.035, s * 0.155) + guard_shift,
-                        Vec3::new(0.045, 0.045, 0.09),
-                        bright,
-                        place,
-                    );
-                }
-            }
-            ToolKind::Axe => {
-                mesh.block(
-                    center + Vec3::new(0.0, 0.0, 0.105) + guard_shift,
-                    Vec3::new(0.055, 0.16, 0.035),
-                    bright,
-                    place,
-                );
-            }
-            ToolKind::Shovel => {
-                mesh.block(
-                    Vec3::new(0.30, -0.05, 0.58) + guard_shift,
-                    Vec3::new(0.05, 0.06, 0.05),
-                    [0.30, 0.22, 0.14],
-                    place,
-                );
-            }
-            ToolKind::Sword => {
-                mesh.block(
-                    center + Vec3::new(0.0, 0.22, 0.0) + guard_shift,
-                    Vec3::new(0.045, 0.08, 0.022),
-                    bright,
-                    place,
-                );
-            }
-            ToolKind::Blaster => {
-                mesh.block(
-                    center + Vec3::new(0.0, 0.03, 0.20) + guard_shift,
-                    Vec3::new(0.05, 0.05, 0.10),
-                    bright,
-                    place,
-                );
-            }
-            ToolKind::Shield => {}
-        }
-        if tool.kind == ToolKind::Sword {
-            mesh.block(
-                Vec3::new(0.30, -0.07, 0.58) + guard_shift,
-                Vec3::new(0.18, 0.035, 0.035),
-                color,
-                place,
-            );
-        }
-    } else {
-        // Block or item: a small cube held in the fist.
-        mesh.block(
-            Vec3::new(0.30, -0.22, 0.60),
-            Vec3::splat(0.14),
-            color,
-            place,
-        );
-    }
-}
-
 fn add_enemy(
     mesh: &mut Mesh,
     enemy: &crate::simulation::enemies::Enemy,
     player: DVec3,
     time: f64,
+    // Seconds since it died; 0 while it lives.
+    dead: f32,
     origin: DVec3,
     basis: (DVec3, DVec3, DVec3),
 ) {
-    use crate::simulation::enemies::{rig, spec, special, EnemyKind, Move, Rig};
+    use crate::simulation::enemies::{hover_m, rig, spec, special, EnemyKind, Move, Rig};
     let sp = spec(enemy.kind);
     let up = enemy.position.normalize();
     let delta = player - enemy.position;
@@ -2280,7 +2121,7 @@ fn add_enemy(
     let dark = color.map(|c| c * 0.68);
     let s = sp.size;
     let stride = (time as f32 * sp.speed as f32 * 2.2).sin();
-    let transform = |p: Vec3| {
+    let level = |p: Vec3| {
         local(
             enemy.position
                 + right * f64::from(p.x)
@@ -2290,6 +2131,18 @@ fn add_enemy(
             basis,
         )
     };
+    // The body leans back before a blow and when struck, forward in a charge,
+    // and goes down when it dies.
+    let wound_up = special(enemy.kind, enemy.phase).filter(|_| enemy.windup > 0.0).map_or(0.0, |p| 1.0 - (enemy.windup / p.windup) as f32);
+    let (lean, drop) = if dead > 0.0 {
+        let hover = hover_m(enemy.kind) as f32;
+        ((dead / 0.55).min(1.0).powi(2) * -1.5, (4.9 * dead * dead).min(hover) + (dead - 1.6).max(0.0) * s * 0.7)
+    } else {
+        let dash = if enemy.dash_left > 0.0 { 0.30 } else { 0.0 };
+        (-(enemy.flash / 0.18).min(1.0) as f32 * 0.24 - wound_up.max(0.0) * 0.30 + dash, wound_up.max(0.0) * s * 0.06)
+    };
+    let bend = Mat3::from_rotation_x(lean);
+    let transform = |p: Vec3| level(bend * p - Vec3::Y * drop);
     let (surf, pat, glow): (u32, u32, f32) = match enemy.kind {
         EnemyKind::Wolf | EnemyKind::Wendigo | EnemyKind::FrostWolf | EnemyKind::CaveBat => (1, 3, 0.0),
         EnemyKind::Spider | EnemyKind::DuneScorpion | EnemyKind::TarWeaver => (3, 1, 0.0),
@@ -2299,7 +2152,11 @@ fn add_enemy(
         | EnemyKind::Marksman
         | EnemyKind::Ram
         | EnemyKind::Harpy
-        | EnemyKind::BastionTurret => (3, 4, 0.12),
+        | EnemyKind::BastionTurret
+        | EnemyKind::SpiderCannon
+        | EnemyKind::SpiderMissile
+        | EnemyKind::SpiderFlame
+        | EnemyKind::SpiderCryo => (3, 4, 0.12),
         EnemyKind::LavaBeast | EnemyKind::EmberHound => (6, 6, 0.72),
         EnemyKind::MeseWraith | EnemyKind::Wisp => (6, 6, 0.85),
         EnemyKind::Guardian => (6, 4, 0.35),
@@ -2468,6 +2325,12 @@ fn add_enemy(
                 transform,
             );
         }
+        Rig::WarSpider => {
+            // Over its feet when it stands still, in stride when it walks.
+            let walks = enemy.windup <= 0.0 && enemy.cooldown < 1.2;
+            let look = super::spider_art::Look { size: s, color, dark, step: if walks { time as f32 * 7.0 } else { 0.0 }, charge: wound_up.max(0.0) };
+            super::spider_art::build(mesh, enemy.kind, &look, transform);
+        }
         Rig::Spider => {
             // Eight-legged cavern arachnid
             mesh.creature_block(
@@ -2622,7 +2485,7 @@ fn add_enemy(
             let reach = plan.range.1 as f32;
             for i in 0..28 {
                 let (sin, cos) = (i as f32 * std::f32::consts::TAU / 28.0).sin_cos();
-                mesh.creature_block(Vec3::new(sin * reach, 0.12, cos * reach), Vec3::new(0.35, 0.10, 0.35), warn, 0.0, 0.95, transform);
+                mesh.creature_block(Vec3::new(sin * reach, 0.12, cos * reach), Vec3::new(0.35, 0.10, 0.35), warn, 0.0, 0.95, level);
             }
         }
         // Aim line from the muzzle to the target, or the charge lane.
@@ -2696,6 +2559,65 @@ fn add_drone(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: (DVec3, DVec3, 
     }
 }
 
+/// The vehicle of the Compendium under the astronaut, in the color of its icon.
+fn add_vehicle(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) {
+    use crate::compendium::Terrain;
+    let Some((id, on)) = game.riding_vehicle() else { return };
+    let feet = game.feet();
+    let up = feet.normalize();
+    let look = game.forward_direction();
+    let front = (look - up * look.dot(up)).try_normalize().unwrap_or_else(|| up.any_orthonormal_vector());
+    let right = up.cross(front);
+    let paint = crate::tools::material_color(id);
+    let dark = [0.13, 0.14, 0.17];
+    let mut part = |center: [f32; 3], size: [f32; 3], color: [f32; 3], glow: f32| {
+        mesh.creature_block(Vec3::from_array(center), Vec3::from_array(size), color, 0.0, glow, |p| {
+            local(feet + right * f64::from(p.x) + up * f64::from(p.y) + front * f64::from(p.z), origin, basis)
+        });
+    };
+    if on == Terrain::Deep {
+        // A hull one rides inside of, with its tower, planes and screw.
+        let turn = game.environment.time_s as f32 * 7.0;
+        for (y, w) in [(0.0, 1.3), (0.28, 1.1), (-0.28, 1.1)] {
+            part([0.0, 0.35 + y, -0.4], [w, 0.34, 4.4], paint, 0.0);
+        }
+        part([0.0, 0.35, 2.0], [0.9, 0.62, 0.7], paint, 0.0);
+        part([0.0, 0.35, -2.9], [0.6, 0.5, 0.8], paint, 0.0);
+        part([0.0, 0.98, -0.3], [0.55, 0.5, 1.2], dark, 0.0);
+        part([0.0, 1.35, -0.1], [0.07, 0.5, 0.07], dark, 0.0);
+        for side in [-1.0_f32, 1.0] {
+            part([side * 0.9, 0.35, 0.9], [0.7, 0.07, 0.45], dark, 0.0);
+            part([side * 0.6, 0.35, -2.7], [0.8, 0.07, 0.4], dark, 0.0);
+            part([side * 0.28, 0.28, 2.38], [0.24, 0.24, 0.08], [1.0, 0.96, 0.78], 1.3);
+            for z in [-1.4_f32, -0.5, 0.4, 1.3] {
+                part([side * 0.66, 0.42, z], [0.04, 0.2, 0.2], [0.55, 0.90, 1.0], 0.9);
+            }
+        }
+        part([0.0, 0.85, -2.9], [0.07, 0.7, 0.4], dark, 0.0);
+        for k in 0..3 {
+            let (sin, cos) = (turn + k as f32 * 2.094).sin_cos();
+            part([cos * 0.28, 0.35 + sin * 0.28, -3.4], [0.12 + cos.abs() * 0.34, 0.12 + sin.abs() * 0.34, 0.06], [0.72, 0.52, 0.22], 0.0);
+        }
+        return;
+    }
+    part([0.0, 0.22, 0.1], [0.9, 0.18, 1.7], paint, 0.0);
+    part([0.0, 0.45, 0.85], [0.7, 0.35, 0.22], paint, 0.0);
+    part([0.0, 0.48, 0.97], [0.5, 0.08, 0.04], [1.0, 0.95, 0.75], 0.95);
+    for side in [-1.0_f32, 1.0] {
+        match on {
+            Terrain::Land | Terrain::Both => {
+                part([side * 0.5, 0.15, 0.7], [0.16, 0.34, 0.34], dark, 0.0);
+                part([side * 0.5, 0.15, -0.5], [0.16, 0.34, 0.34], dark, 0.0);
+            }
+            Terrain::Air => {
+                part([side * 0.8, 0.25, 0.1], [0.5, 0.10, 0.5], dark, 0.0);
+                part([side * 0.8, 0.17, 0.1], [0.3, 0.05, 0.3], [0.35, 0.80, 1.0], 0.9);
+            }
+            Terrain::Sea | Terrain::Deep => part([side * 0.5, 0.12, 0.1], [0.22, 0.24, 1.9], dark, 0.0),
+        }
+    }
+}
+
 /// The core and the working drones of an ancient installation.
 fn add_installation(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: (DVec3, DVec3, DVec3)) {
     /// Centre, size, color and glow.
@@ -2758,31 +2680,6 @@ fn add_installation(mesh: &mut Mesh, game: &Game, origin: DVec3, basis: (DVec3, 
 
 /// Rocks drifting around the mothership in belt and ring systems. `place` gets
 /// the rock's offset from the ship and the vertex's offset from the rock.
-fn add_asteroids(mesh: &mut Mesh, game: &Game, place: impl Fn(DVec3, DVec3) -> Vec3) {
-    use crate::core::seed::{mix64, unit_float};
-    use crate::game::space_harvest::Source;
-    if !game.sources_nearby().iter().any(|s| matches!(s, Source::Belt | Source::Ring)) {
-        return;
-    }
-    for i in 0..48_u64 {
-        let h = mix64(game.planet.seed ^ 0x524f_434b ^ (i << 32));
-        let roll = |salt: u64| unit_float(mix64(h ^ salt));
-        let z = roll(1) * 2.0 - 1.0;
-        let a = roll(2) * std::f64::consts::TAU;
-        let ring = (1.0 - z * z).sqrt();
-        let center = DVec3::new(ring * a.cos(), ring * a.sin(), z) * (160.0 + roll(3) * 420.0);
-        let axis = DVec3::new(roll(4) - 0.5, roll(5) - 0.5, roll(6) - 0.5).normalize_or(DVec3::X);
-        let turn = glam::DQuat::from_axis_angle(axis, game.environment.time_s * (0.03 + roll(7) * 0.12));
-        let size = 2.0 + roll(8) as f32 * 9.0;
-        let grey = 0.24 + roll(9) as f32 * 0.22;
-        for (offset, scale) in [([0.0, 0.0, 0.0], [1.0, 0.8, 0.9]), ([0.4, 0.2, -0.2], [0.6, 0.7, 0.6]), ([-0.35, -0.2, 0.3], [0.6, 0.5, 0.7_f32])] {
-            mesh.block(Vec3::from_array(offset) * size, Vec3::from_array(scale) * size, [grey, grey * 0.93, grey * 0.84], |p| {
-                place(center, turn * p.as_dvec3())
-            });
-        }
-    }
-}
-
 fn add_villager(
     mesh: &mut Mesh,
     v: &crate::simulation::villagers::Villager,
@@ -3110,7 +3007,7 @@ fn add_fauna(
         )
     };
     // Minecraft-style damage tint: the whole body flashes red.
-    let tint = if m.hurt > 0.0 || m.dead() && m.dying < crate::simulation::biosphere::DEATH_SECONDS { 0.65 } else { 0.0 };
+    let tint = if m.hurt > 0.0 || m.dead() && m.dying < crate::simulation::biosphere::DEATH_SECONDS { 0.65 } else if m.mind.stage == crate::simulation::leviathan::Stage::Warn { 0.45 + 0.35 * (time * 14.0).sin() as f32 } else { 0.0 };
     let parts =
         crate::universe::animal_model::build(&s.taxon, &genome, genome.models[4], phase as f32);
     let rest = crate::universe::animal_model::build(&s.taxon, &genome, genome.models[4], 0.0);
@@ -3231,11 +3128,20 @@ fn add_fauna(
     }
 }
 
+/// The model as it stands in the world: long and high enough for the cabin
+/// one walks in, with the legs squeezed so that it still rests 1.3 m below
+/// its middle.
+fn full_size(at: DVec3, axes: (DVec3, DVec3, DVec3), origin: DVec3, basis: (DVec3, DVec3, DVec3)) -> impl Fn(Vec3) -> Vec3 {
+    move |p| {
+        let y = if p.y >= -0.165 { p.y * 3.4 } else { -0.561 + (p.y + 0.165) * 1.76 };
+        local(at + axes.0 * f64::from(p.x * 2.6) + axes.1 * f64::from(y) + axes.2 * f64::from(p.z * 2.6), origin, basis)
+    }
+}
+
 /// SSTO: wedge-shaped lifting body with a flat heat-shielded belly, short
 /// delta wings, two canted fins and a wide engine block across the stern.
 /// Original model; +z is the nose, +y the top.
-fn add_ship(mesh: &mut Mesh, position: Vec3, rotation: Mat3, scale: f32) {
-    let transform = |p: Vec3| position + rotation * (p * scale);
+fn add_ship(mesh: &mut Mesh, transform: &dyn Fn(Vec3) -> Vec3, refit: u32) {
     const SKIN: [f32; 3] = [0.82, 0.84, 0.86];
     const TILES: [f32; 3] = [0.10, 0.10, 0.11];
     const TRIM: [f32; 3] = [0.40, 0.44, 0.48];
@@ -3315,6 +3221,36 @@ fn add_ship(mesh: &mut Mesh, position: Vec3, rotation: Mat3, scale: f32) {
         TILES,
         transform,
     );
+    // Installed modules, outside the shell and inside the original span.
+    {
+        use crate::ship_modules as modules;
+        const LAMP: [f32; 3] = [0.30, 0.85, 1.0];
+        let has = |m: u8| refit & (1 << m) != 0;
+        if has(modules::HOLD) {
+            mesh.block(Vec3::new(0.0, 0.76, -0.55), Vec3::new(0.95, 0.30, 1.15), [0.72, 0.52, 0.22], transform);
+            for z in [-0.90, -0.20] {
+                mesh.block(Vec3::new(0.0, 0.77, z), Vec3::new(1.00, 0.34, 0.07), TRIM, transform);
+            }
+        }
+        for side in [-1.0_f32, 1.0] {
+            if has(modules::AIRLOCK) {
+                mesh.block(Vec3::new(side * 1.12, 0.52, 0.05), Vec3::new(0.22, 0.22, 0.95), [0.90, 0.93, 0.96], transform);
+                mesh.block(Vec3::new(side * 1.12, 0.52, 0.56), Vec3::new(0.12, 0.12, 0.10), LAMP, transform);
+            }
+            if has(modules::THRUST) {
+                mesh.block(Vec3::new(side * 0.72, 0.50, -1.90), Vec3::new(0.46, 0.34, 0.70), TRIM, transform);
+                mesh.block(Vec3::new(side * 0.72, 0.50, -2.27), Vec3::new(0.34, 0.22, 0.05), [1.0, 0.55, 0.18], transform);
+            }
+            if has(modules::SHELTER) {
+                mesh.block(Vec3::new(side * 1.30, 0.66, -1.25), Vec3::new(0.06, 0.80, 0.06), TRIM, transform);
+                mesh.block(Vec3::new(side * 1.30, 1.10, -1.25), Vec3::new(0.16, 0.10, 0.16), LAMP, transform);
+            }
+        }
+        if has(modules::LIDAR) {
+            mesh.block(Vec3::new(0.0, 0.36, 2.05), Vec3::new(0.20, 0.16, 0.20), TILES, transform);
+            mesh.block(Vec3::new(0.0, 0.37, 2.16), Vec3::new(0.12, 0.07, 0.03), [1.0, 0.25, 0.22], transform);
+        }
+    }
     // Canopy windows near the nose.
     both(
         mesh,
@@ -3640,7 +3576,7 @@ pub fn orbit_ship(game: &Game) -> Mesh {
     let east = reference.cross(up).normalize();
     let north = up.cross(east).normalize();
     let rotation = Mat3::from_cols(east, up, north) * Mat3::from_rotation_y(game.yaw as f32);
-    add_ship(&mut mesh, position, rotation, 0.35);
+    add_ship(&mut mesh, &|p| position + rotation * (p * 0.35), game.ship_systems.refit);
     if let Some(grid) = game
         .mothership
         .as_ref()
@@ -3658,7 +3594,9 @@ pub fn orbit_ship(game: &Game) -> Mesh {
         let place = |p: Vec3| at + frame * (p * MODEL_SCALE);
         super::ship_art::orbital_model(&mut mesh, grid.half_sizes, &place);
         // Pulled in and enlarged: at true scale they would be single pixels.
-        add_asteroids(&mut mesh, game, |center, p| at + center.as_vec3() * 0.005 + p.as_vec3() * 0.018);
+        for rock in game.rocks() {
+            mesh.block(at + (rock.at - grid.anchor).as_vec3() * 0.005, Vec3::splat(rock.size as f32 * 0.018), [0.34, 0.32, 0.29], |p| p);
+        }
     }
     mesh
 }
@@ -3669,11 +3607,17 @@ mod tests {
     #[test]
     fn a_parked_ship_keeps_its_way_and_a_shape_seen_from_inside_is_not_drawn() {
         use glam::DVec3;
-        let basis = (DVec3::X, DVec3::Y, DVec3::Z);
-        let at = DVec3::Y * 6.0e6;
-        assert!((super::parked(at, DVec3::X, basis) - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
-        let north = crate::net::party::heading(at, 0.0).0;
-        assert_eq!(super::parked(at, DVec3::ZERO, basis), super::parked(at, north, basis));
+        let world = || crate::game::Game::new(crate::universe::planet::Planet::generate(72, 0), 17);
+        let mut g = world();
+        crate::rendering::window::dock_mothership(&mut g);
+        let way = crate::net::party::heading(g.ship, 1.0).0;
+        g.progress.ship_way = way.to_array();
+        let save = crate::mothership_store::snapshot(&g).unwrap();
+        let mut back = world();
+        crate::mothership_store::apply_carried(&mut back, &save);
+        crate::mothership_store::apply_location(&mut back, &save);
+        back.yaw = 2.5;
+        assert!(back.ship_axes().2.dot(way) > 0.999);
         let inside = |p: DVec3| super::inside_frustum(p, DVec3::ZERO, DVec3::Y, 100.0, 50.0, 10.0);
         assert!(inside(DVec3::new(40.0, 5.0, 0.0)) && inside(DVec3::new(0.0, 99.0, 0.0)));
         assert!(!inside(DVec3::new(40.0, 90.0, 0.0)) && !inside(DVec3::new(0.0, 120.0, 0.0)));
@@ -3700,7 +3644,7 @@ mod tests {
     #[test]
     fn detailed_ssto_mesh_is_finite_and_stays_compact() {
         let mut mesh = super::Mesh::default();
-        super::add_ship(&mut mesh, glam::Vec3::ZERO, glam::Mat3::IDENTITY, 1.0);
+        super::add_ship(&mut mesh, &|p| p, u32::MAX);
         assert!(!mesh.vertices.is_empty());
         for vertex in &mesh.vertices {
             let p = glam::Vec3::from_array(vertex.position);

@@ -451,6 +451,12 @@ fn shade(in: VertexOutput, grid_uv: vec2<f32>) -> vec4<f32> {
     let to_lamp = camera.exo_lamp.xyz - in.world_pos;
     let reach = camera.exo_lamp.w / (1.0 + dot(to_lamp, to_lamp) * 0.10);
     color += tex_color.rgb*tint*camera.exo_tint.rgb*reach*(0.25+0.75*max(dot(face_normal, normalize(to_lamp + vec3(0.0, 0.001, 0.0))), 0.0))*(1.0 - camera.eye_day.w*sky_reach*0.75)*in.ao_light;
+    for (var i = 0; i < 16; i += 2) {
+        if camera.lights[i].w <= 0.0 { break; }
+        let to = camera.lights[i].xyz - in.world_pos;
+        let near = camera.lights[i].w / (1.0 + dot(to, to) * 0.12);
+        color += tex_color.rgb*tint*camera.lights[i + 1].rgb*near*(0.3+0.7*max(dot(face_normal, normalize(to + vec3(0.0, 0.001, 0.0))), 0.0))*(1.0 - camera.eye_day.w*sky_reach*0.55)*in.ao_light;
+    }
     // Ice: sunlight scatters inside and leaves blue on the shaded faces,
     // strongest when looking towards the sun.
     // Leaves: the same, but only against the sun, in their own colour warmed.

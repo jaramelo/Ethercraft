@@ -1,4 +1,69 @@
 # STATUS (23/12/2026)
+- **Junção com a revisão das 95 teses (02/01/2027; 1121 testes passaram em `--release`, um deles só sozinho, 43 ignorados; terreno igual; protocolo de rede `/25`):**
+  - um sistema só de cada: marcadores (`Game::mark_notes`), gigantes do mar (`leviathan::Mind`), dano da SSTO (`craft`), item fixado (`progress.goal`, com a árvore na aba Rumo);
+  - direção de mapas e bússola segue `core::compass`; linha de produção em `shipyard.rs`, cadeia de receitas em `production.rs`;
+  - saves dos dois ramos abrem; nomes e tipos de marcadores antigos são convertidos;
+  - **falta:** jogar em duas máquinas e medir o quadro; `a_whole_expedition_from_the_ship_and_back` pode estourar 90 s com a máquina ocupada.
+- **Mecânicas ligadas entre si (02/01/2027; 1063 testes passaram em `--release`, 37 ignorados; terreno e saves iguais; protocolo de rede `/24`):**
+  - auditoria: lava, cometas e fogo natural poupam construções; uma janela por pasta de mundos; expulsar troca o convite; `DeltaStore::known` evita reler o disco;
+  - cometas que explodem, vulcões ativos, sangue de colosso, 4 aranhas de guerra, lança-mísseis com 6 mísseis; ver `docs/FISICA_E_COLOSSOS.md`;
+  - `game/warfare.rs` (projéteis, sangue, aranhas), `game/eruptions.rs`, `rendering/spider_art.rs`; explosões da natureza passam por `wild_blast`, que poupa construções;
+  - Demiurgo: gerar mundo leva e deixa a pé nele; criar espécie a faz nascer à frente; ícones; ver `docs/DEMIURGO.md`;
+  - criativo: aba Explosivos e colossos com 8 prateleiras; comandos `/robo`, `/cometas`, `/vulcao`;
+  - captura: `AETHER_UI_SHOT=modos|demiurgo-planeta-gerar|demiurgo-especie-gerar`;
+  - **falta:** equilíbrio e quadro não medidos; não jogado em duas máquinas; mísseis em voo não aparecem para amigos.
+- **Naves (02/01/2027; 1055 testes passaram em `--release`, 37 ignorados; terreno e formato de rede iguais; saves antigos abrem com a SSTO inteira):**
+  - SSTO por dentro, voo com pulso, nave-mãe com leme, propelente, dano, resgate, piratas, nave à deriva e estação; ver `docs/NAVES.md`;
+  - `craft.rs`, `game/cabin.rs`, `game/space.rs`, `rendering/cabin_art.rs`, `rendering/space_hud.rs`;
+  - criativo: `/espaco nave|ssto|estacao|deriva|pedra|pirata`;
+  - captura: `AETHER_CHAT` aceita `deck`, `cabin`, `face` e `press use|seat|pulse|jump|land`;
+  - **falta:** equilíbrio e quadro não medidos; não jogado em duas máquinas; piratas e interiores não aparecem para amigos.
+- **Armas, ferramentas e animações (02/01/2027; 1045 testes passaram em `--release`, 37 ignorados; terreno, saves e formato de rede iguais):**
+  - modelo próprio por família na mão, em primeira e terceira pessoa; ver `docs/ARMAS_E_FERRAMENTAS.md`;
+  - controle novo: esquerdo atira, direito mira, R recarrega; arco puxa e solta;
+  - `handling.rs`, `game/hands.rs`, `rendering/hand_art.rs`: pente, coice, clarão, luneta, projéteis em voo e golpes;
+  - brocas furam fundo, martelos abrem 3×3, serras derrubam a árvore, canhão de mineração abre 3×3×2;
+  - inimigos recuam, preparam o golpe com o corpo e tombam ao morrer;
+  - **falta:** equilíbrio não medido; amigos não veem os projéteis nem a luz do tiro; não jogado em duas máquinas; quadro não medido.
+- **Física e colossos, worldgen v23 (02/01/2027; 1036 testes passaram em `--release`, 37 ignorados; terrenos v0 a v22 intocados):**
+  - 10 explosões, fogo que se espalha e ilumina, 118 gases, 4 colossos (60 a 10.000 blocos), leviatã de 1.000, fontes hidrotermais e metrópoles; ver `docs/FISICA_E_COLOSSOS.md`;
+  - criativo: aba Explosivos e colossos; comandos `/explodir`, `/gas`, `/colosso`, `/tp metropole|termal|abismo|topo`;
+  - construção que perde o apoio cai animada; escombros voltam a ser bloco;
+  - universo novo com semente 2: tudo no primeiro planeta; v23 congelada em `frozen_terrain.rs`;
+  - captura: `AETHER_UI_SHOT=hud` com `AETHER_CHAT="/cmd;look <giro> <inclinação>;wait <s>"`;
+  - quadro medido na máquina de desenvolvimento: 60 por segundo na metrópole e com o Atlas-Zero; nuclear cai para cerca de 30 por 7 s;
+  - **falta:** só o cloro foi conferido em imagem entre os gases; lutas não equilibradas; multiplayer não testado.
+- **Biosfera e cidades enterradas, worldgen v22 (02/01/2027; 1016 testes passaram em `--release`, 37 ignorados; terrenos v0 a v21 intocados):**
+  - inimigos e animais não enxergam através de parede; inimigos ouvem e procuram no último lugar; ver `docs/BIOSFERA.md`;
+  - `simulation/leviathan.rs`: leviatãs caçadores cercam, avisam, investem e cansam;
+  - `game/collapse.rs`: construção que perde o apoio cai inteira;
+  - `universe/wfc.rs` e `universe/warren.rs`: cidades enterradas de dois andares, só em universos novos; criativo: `/tp enterrada`;
+  - marcadores com categoria e cor; prioridade de energia e estudo de amostras na base;
+  - v22 congelada em `frozen_terrain.rs`; captura: `AETHER_UI_SHOT=cidade|cidade-sala|cidade-cofre`;
+  - **falta:** dificuldade não medida jogando; queda sem animação; cidades fora do atlas vivo; não jogado em duas máquinas reais.
+- **Compêndio de 1000 itens (02/01/2027; bateria completa em `--release`: 1002 passaram, nenhuma falha, 37 ignorados; terreno intocado):**
+  - 1000 itens com origem e uso: 51 já existiam, 90 vêm da natureza, 859 têm receita; ver `docs/COMPENDIO.md`;
+  - `compendium.rs`: lê `assets/compendium.tsv`, gerado e conferido por `tools/compendium.py`;
+  - `game/gear.rs`: roupas, módulos, consumíveis, leituras, armas, robôs, veículos, peças de nave e relatório da queda;
+  - `game/base.rs`: bases com energia, máquinas, estoque, defesas, pedidos e trabalho na ausência (aba Base);
+  - aba Compêndio no criativo; marcadores com nome no atlas;
+  - corrigido junto: mapa e bússola mostravam leste e oeste trocados em relação ao mundo;
+  - saves antigos abrem; protocolo de rede `/23`; captura: `AETHER_UI_SHOT=base|aparelhos|veiculo|suit`;
+  - **falta:** equilíbrio não medido; cada jogador roda só os próprios aparelhos; ciclo não jogado à mão; não jogado em duas máquinas reais; não medido em GPU fraca.
+- **HUD de gameplay (01/01/2027; bateria completa em `--release`: 987 passaram, nenhuma falha, 37 ignorados; terreno, saves e rede iguais):**
+  - `rendering/gameplay_hud.rs`: cartões de vidro, ícones vetoriais, vitais, barra rápida, miras, ações com tecla, painel de voo e radar redondo; ver `docs/HUD.md`;
+  - mapa de navegação em tela cheia, com abas e ficha de destino; a HUD some enquanto ele está aberto;
+  - `game/field_senses.rs`: pressão por profundidade (50 m por nível de traje), detector de movimento e aviso de tempestade;
+  - créditos: Jaramelo, Jay e Alisu;
+  - conferido em captura: a pé, mergulho, voo, nave-mãe, mapa e créditos;
+  - **falta:** aviso de tempestade e botões de voo não acionados em jogo; não visto em telas pequenas nem com a interface ampliada.
+- **Ciclo de expedição (01/01/2027; bateria completa em `--release`: 982 passaram, nenhuma falha, 37 ignorados; terreno intocado):**
+  - aba Rumo: projeto fixado, próximo passo na tela e cadeia de receitas até a matéria-prima; ver `docs/CICLO_DE_EXPEDICAO.md`;
+  - aba Nave: linha de produção que trabalha com o jogador no planeta, e 13 módulos da Lázaro-09 e da SSTO;
+  - desmontar itens; 18 itens de expedição (1400 a 1417); o mapa compara os perigos do destino com o traje;
+  - saves antigos abrem; protocolo de rede `/22`; captura: `AETHER_REFIT=<bits>` e `AETHER_SHIP_SHOT=refit`;
+  - conferido em captura do jogo: abas Rumo, Nave e Fabricação, mapa, parede de módulos e aviso do lidar;
+  - **falta:** módulos no casco da SSTO não vistos de perto; ciclo inteiro não jogado à mão; equilíbrio de custos não medido; não jogado em duas máquinas reais.
 - **Revisão das 95 teses (01/01/2027; terreno v21 igual; protocolo de rede `/22`):** ver `docs/REVISAO_95_TESES.md`.
   - bússola e mapas na mesma mão da tela, norte sem salto, vista que não gira sozinha, nave pousada que fica parada;
   - nadador sai da água, campo de treino no menu, meta fixada, rota com custo, mapa do que se viu, catálogo de seres;

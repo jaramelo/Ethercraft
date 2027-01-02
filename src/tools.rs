@@ -179,7 +179,10 @@ pub const GOODS: [(u16, &str, &str); 76] = [
     (570, "Núcleo Estelar", "Objetivo"),
 ];
 
-pub const fn tool(id: u16) -> Option<Tool> {
+pub fn tool(id: u16) -> Option<Tool> {
+    if crate::compendium::in_range(id) {
+        return crate::compendium::tool(id);
+    }
     let (kind, level, speed, durability) = match id {
         500 => (ToolKind::Pick, 1, 2.5, 130),
         501 => (ToolKind::Shovel, 1, 2.5, 130),
@@ -247,7 +250,10 @@ pub fn parry_window(id: u16) -> f64 {
 }
 
 /// Melee damage of a held item; bare hands still hurt a little.
-pub const fn melee_damage(id: u16) -> f64 {
+pub fn melee_damage(id: u16) -> f64 {
+    if let Some((damage, ..)) = crate::compendium::melee(id) {
+        return damage;
+    }
     match id {
         503 => 5.0,
         502 => 4.0,
@@ -279,7 +285,10 @@ pub const fn melee_damage(id: u16) -> f64 {
     }
 }
 
-pub const fn melee_reach(id: u16) -> f64 {
+pub fn melee_reach(id: u16) -> f64 {
+    if let Some((_, reach, ..)) = crate::compendium::melee(id) {
+        return reach;
+    }
     match id {
         STEEL_SPEAR | 516 => 4.6,
         529 => 4.8,
@@ -291,6 +300,9 @@ pub const fn melee_reach(id: u16) -> f64 {
 }
 
 pub fn attack_delay(id: u16) -> f64 {
+    if let Some((_, _, delay, _)) = crate::compendium::melee(id) {
+        return delay;
+    }
     match id {
         509 | 515 => 0.85,
         _ if is_spear(id) => 0.75,
@@ -313,6 +325,11 @@ pub fn material_color(id: u16) -> [f32; 3] {
         crate::codices::RELIC_TUBAL_BLADE => [0.88, 0.74, 0.36],
         SHIELD => [0.36, 0.52, 0.64],
         BLASTER => [0.30, 0.43, 0.52],
+        _ if crate::arsenal::in_range(id) => crate::arsenal::color(id),
+        _ if crate::compendium::in_range(id) => {
+            let v = crate::core::seed::mix64(u64::from(id));
+            [0, 8, 16].map(|s| 0.35 + (v >> s & 0xFF) as f32 / 255.0 * 0.55)
+        }
         _ => [0.53, 0.55, 0.52],
     }
 }
@@ -408,8 +425,9 @@ pub fn loot(block: u16, held: Option<Tool>) -> Option<u16> {
     })
 }
 
-pub const fn is_station(block: u16) -> bool {
-    matches!(
+pub fn is_station(block: u16) -> bool {
+    crate::compendium::bench(block) > 0
+        || matches!(
         block,
         FURNACE
             | CHEST

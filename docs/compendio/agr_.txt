@@ -1,0 +1,50 @@
+raw grass 24 > use give #705:3
+raw grass 20 > use give #580:3
+raw grass 26 > use give #707:3
+raw grass 28 > use give #584:3
+raw grass 30 > use give #709:3
+raw weed 9
+raw fungus 8
+raw fungus 14
+raw tree 22 > use give #586:2
+raw tree 26 > use give #1200:2
+raw tree 30 > use give #1201:2
+b1 fil LIG33 > dev farm 6 .25
+=1135
+a1 MEC22 fil*2 > dev load 1|farm 8 .5
+a1 MEC22 fil*2 LIG3 > dev load 2|make #563:1,LIG40:1>#590:4 60
+a1 mot MEC22 > dev load 1|farm 14 .4
+b2 MEC20 LIG29 ELE28 > dev farm 6 .3
+e1 ELE30 cu > dev farm 8 .2
+e1 ELE40 cu > dev farm 8 .2
+e1 glass cu*2 > dev load 1|light|farm 8 .5
+b1 LIG3 glass > dev farm 7 .2
+a1 LIG21*3 fe*3 MEC44 > dev load 2|farm 12 .6|aura 6 o2=.5,prs=1
+a1 LIG21*3 LIG31*2 thf > dev load 2|farm 12 .6|aura 6 cold=2
+a1 LIG21*3 MEC24 AGR7*2 AGR35 > dev load 1|make #563:1,BIO2:2>#551:4 50
+a1 LIG21*3 MEC22 MEC13 > dev load 2|farm 10 .7
+=1161
+b1 plank*4 BIO50 > dev make BIO2:2>#976:3 70
+c1 BIO27*2 fe*4 > dev load 2|make BIO2:2,BIO27:1>AGR29:6 60
+c3 MIN32 MIN49 > use fert 3
+c3 MIN31 BIO2 > use fert 3
+c3 eK*2 MIN29 > use fert 3
+b3 MIN36 BIO34 > use fert 2
+b3 BIO2 coal > use fert 2
+b2 LIG33 MIN36
+b2 BIO2*2 BIO24
+b1 fib*2 honey > dev farm 12 .35
+e1 mot*2 ELE29 BIO11 > bot farm 120 8
+b1 plank*2 LIG33 > dev repel 12|farm 5 .1
+b1 MEC26 fib*3 > dev farm 8 .15
+b2 BIO21 plank > dev farm 8 .15|make #563:1>BIO7:1 180
+a1 MEC34 fe > dev load 1|farm 10 .3
+a1 mot*2 fe*4 MEC10 > dev load 3|make BIO2:1,AGR34:1>#590:5 45
+a1 mot fe*3 MEC6*2 > dev load 2|make #400:3>BIO2:4 30
+a1 fe*3 MEC5 MEC26 > dev load 1|make AGR5:1>BIO5:3 30|make BIO29:2>BIO5:2 30
+a1 MEC5 mot fe*2 > dev load 1|make #590:2>BIO6:3 25
+c1 fe*3 thf LIG34 > dev load 1|make BIO6:2,#563:1>#596:3 40|make #556:3>CON15:2 60
+b1 plank*3 glass > dev make #550:2>CON11:2 60|make #557:2>CON8:2 80
+b1 plank*3 fe coal > dev make #974:2,#530:1>CON9:3 40|make #557:2,#530:1>CON8:3 50
+e1 MED42 ELE1 > dev load 1|aura 16 ys=.5
+c1 LIG21*2 MEC22 LIG34 BIO30 > dev load 2|farm 9 .4|make #563:1,BIO32:1>#974:2 90

@@ -52,7 +52,7 @@ impl AtlasView {
     pub fn show(&mut self, ui: &mut egui::Ui, game: &mut Game) {
         let all = &game.atlas.rows;
         let elsewhere = game.progress.memory.atlas.iter().filter(|p| p.planet != game.planet.seed).count();
-        if all.is_empty() && elsewhere == 0 {
+        if all.is_empty() && elsewhere == 0 && game.planet_waypoints().next().is_none() {
             return;
         }
         let changed = all.iter().filter(|r| r.now.is_some() && r.place.kind != Kind::Route).count();

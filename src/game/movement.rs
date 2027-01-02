@@ -1,6 +1,7 @@
 //! Per-mode locomotion: on foot, SSTO flight and mothership deck walking.
 //! Split out of step_grounded; behaviour unchanged.
 use super::*;
+use crate::compendium::K;
 
 /// Frame-invariant control inputs resolved once per tick.
 #[derive(Clone, Copy)]
@@ -147,7 +148,7 @@ impl Game {
         let load = (self.inventory.weight_kg() / self.inventory.capacity_kg).clamp(0.0, 1.0);
         let moving = throttle != 0.0 || strafe != 0.0;
         let climbing_gear =
-            self.inventory.slots[self.inventory.selected].id == crate::tools::CLIMBING_GEAR;
+            self.inventory.slots[self.inventory.selected].id == crate::tools::CLIMBING_GEAR || self.has(K::Climb);
         if self.stamina <= 0.1 {
             self.sprint_exhausted = true;
         }
@@ -169,8 +170,10 @@ impl Game {
             && (self.environment.battery <= 0.0 || self.environment.hazard_gap()[crate::equipment::COLD] > 0);
         self.chill = (self.chill + if frozen && !self.exo.warm { dt } else { -2.0 * dt }).clamp(0.0, 7.0);
         let mut speed = 4.317 * self.progress.speed_factor() * self.exo.pace_factor() * self.crust_factor() * (1.0 - self.chill / 14.0);
+        let (ride, vehicle) = self.ride_pace();
+        speed *= self.bonus(K::Speed) * (1.0 + ride);
         if self.swimming {
-            speed *= 0.55 * self.bath().swim().pace;
+            speed *= 0.55 * self.bath().swim().pace * self.bonus(K::Swim);
         }
         if self.crouched {
             speed *= 0.3;
@@ -291,7 +294,7 @@ impl Game {
                 }
                 let moved = (at + part).normalize();
                 // Slabs up to half a block are walked up without jumping.
-                if !blocked(moved, 0.0) || self.grounded && !blocked(moved, 0.55) {
+                if !blocked(moved, 0.0) || self.grounded && !blocked(moved, if vehicle.is_some() { 1.05 } else { 0.55 }) {
                     at += part;
                 } else {
                     // The velocity into the wall is kept: a running jump
@@ -412,7 +415,7 @@ impl Game {
             // air at Earth gravity); lighter worlds let the same legs carry
             // the body higher.
             let g = self.player_gravity();
-            self.vertical_speed = (2.0 * g * JUMP_APEX_M).sqrt().max(8.3);
+            self.vertical_speed = (2.0 * g * JUMP_APEX_M).sqrt().max(8.3) * self.bonus(K::Jump).sqrt();
             if sprinting {
                 let ahead = (forward - up * forward.dot(up)).normalize_or_zero();
                 self.foot_velocity += ahead * SPRINT_JUMP_BOOST;
@@ -468,7 +471,9 @@ impl Game {
             self.grounded = false;
             self.stamina = (self.stamina - dt * 18.0).max(0.0);
         }
-        if grip.is_some() || bank {
+        // A ladder, a lift or a flying vehicle carries the body by itself.
+        let grip = grip.or_else(|| self.lift_speed()).or_else(|| self.ride_climb());
+        if grip.is_some_and(|climb| climb > 0.0) || grip.is_some() && !self.grounded || bank {
             self.grounded = false;
         }
         if !self.grounded {
@@ -490,6 +495,9 @@ impl Game {
                 if self.input.up && self.vertical_speed < -6.0 && self.environment.battery > 0.0 && self.inventory.carries(crate::biomatter::STABILIZER) {
                     self.vertical_speed = -6.0;
                     self.environment.battery = (self.environment.battery - dt * 0.4).max(0.0);
+                }
+                if self.input.up && self.vertical_speed < -3.0 && self.has(K::Glide) {
+                    self.vertical_speed = -3.0;
                 }
             }
             let radius = self.astronaut.length() + self.vertical_speed * dt;
@@ -521,6 +529,7 @@ impl Game {
                     self.camera_kick = (self.camera_kick + 0.5).min(1.0);
                 }
                 if impact < -safe && !self.swimming && !self.exo.cushion {
+                    self.note_wound(Wound::Fall, (-impact - safe) * 4.0);
                     self.health = (self.health - (-impact - safe) * 4.0).max(0.0);
                 }
                 // Living cushions throw the body back up.
@@ -548,17 +557,36 @@ impl Game {
         let lift = (self.input.up as i32 - self.input.down as i32) as f64;
         // Stick inputs ease in and out (~0.3 s) instead of jumping: Shift
         // used to slam -45 m/s² of descent in a single frame.
-        let target = DVec3::new(throttle, strafe, lift);
+        let slide = f64::from(self.input.slide_left as i8 - self.input.slide_right as i8);
+        let target = if self.cabin.standing { DVec3::ZERO } else { DVec3::new(throttle, slide, lift) };
         self.ship_stick += (target - self.ship_stick) * (1.0 - (-dt.max(0.0) * 6.0).exp());
-        let (throttle, strafe, lift) = (self.ship_stick.x, self.ship_stick.y, self.ship_stick.z);
-        let (push, boosts) = self.ship_push();
-        let boost = push * if self.input.sprint && boosts { 1.5 } else { 1.0 };
+        let (throttle, slide, lift) = (self.ship_stick.x, self.ship_stick.y, self.ship_stick.z);
+        let boost = if self.input.sprint { 1.5 } else { 1.0 };
+        // Nobody at the stick, or a drive charging: the computer holds still.
+        let held = self.cabin.standing || self.space.drive.is_some();
+        let effort = throttle.abs() * boost + lift.abs() + slide.abs() * 0.5;
+        let thrust = self.ship_systems.craft.push() * if self.ship_module(crate::ship_modules::THRUST) { 1.35 } else { 1.0 } * (1.0 + self.kit.ship.get(K::Thrust));
         let radial = self.ship.normalize();
         let r = self.ship.length();
         let gravity =
             -radial * self.planet.surface_gravity_m_s2 * (self.planet.radius_m / r).powi(2);
+        // In the void "up" is the roof of the ship, not away from the planet,
+        // and the computer carries its weight.
+        let void = self.altitude() >= SERVICE_CEILING_M;
+        let (right, up) = if void { let axes = self.ship_axes(); (axes.0, axes.1) } else { (right, up) };
         let acceleration =
-            forward * throttle * 38.0 * boost + right * strafe * 18.0 + up * lift * 45.0 + gravity;
+            (forward * throttle * 38.0 * boost + right * slide * 18.0 + up * lift * 45.0) * thrust + if void || held { DVec3::ZERO } else { gravity };
+        self.spend_fuel(effort * dt * 0.06);
+        // A and D bank. In the air a bank turns and levels off by itself.
+        if !held {
+            let roll = &mut self.cabin.roll;
+            if void {
+                *roll = (*roll + strafe * 1.1 * dt + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+            } else {
+                *roll += (strafe * 0.6 - *roll) * (1.0 - (-3.0 * dt).exp());
+                self.yaw += *roll * 0.7 * dt;
+            }
+        }
         // SSTO: drag applies *only* below the service ceiling; above it
         // the craft flies inertially, so orbital velocity persists
         // unpowered — the atmospheric/vacuum reference switch.
@@ -569,10 +597,24 @@ impl Game {
             FlightPhase::Atmospheric
         };
         self.ship_velocity += acceleration * dt;
+        if held || void && effort < 0.05 {
+            self.ship_velocity *= (-dt * if held { 1.5 } else { 0.4 }).exp();
+        }
+        // The landing computer softens the last hundred metres.
+        if self.kit.ship.get(K::Landing) > 0.0 && altitude < 120.0 && lift < 0.1 {
+            let (falling, soft) = (-self.ship_velocity.dot(radial), 2.0 + altitude.max(0.0) * 0.3);
+            if falling > soft {
+                self.ship_velocity += radial * (falling - soft);
+            }
+        }
         if self.flight_phase == FlightPhase::Atmospheric {
             let ratio = self.planet.air_density_ratio(altitude);
             let decay = (-AERO_DRAG * ratio * self.ship_velocity.length() * dt).exp();
             self.ship_velocity *= decay;
+            let hot = (self.ship_velocity.length() - 700.0) / 400.0;
+            if hot > 0.0 && ratio > 0.02 {
+                self.hit_ssto(hot * 3.0 * dt, false, "Entrada rápida demais, o casco está queimando!");
+            }
             // Low flight has a safe top speed: past it the air bites harder,
             // so terrain streaming keeps up and a pitched-up W stays in the sky.
             let speed = self.ship_velocity.length();
@@ -631,6 +673,15 @@ impl Game {
             throttle,
             strafe,
         } = c;
+        // At the helm the feet rest and A and D move the ship.
+        let (throttle, strafe) = if self.space.helm || self.space.drive.is_some() {
+            if strafe != 0.0 && self.space.drive.is_none() && self.altitude() > 120.0 {
+                self.shift_orbit(strafe, dt);
+            }
+            (0.0, 0.0)
+        } else {
+            (throttle, strafe)
+        };
         let Some(grid) = self.mothership.as_mut() else {
             self.mode = Mode::Foot;
             return;

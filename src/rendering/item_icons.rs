@@ -45,6 +45,51 @@ fn tool_icon(id: u16) -> Option<egui::ColorImage> {
     Some(image)
 }
 
+/// Field gear: the container tells the use, the band tells the target.
+fn gear_icon(id: u16) -> Option<egui::ColorImage> {
+    use crate::expedition_kit::Use;
+    let gear = crate::expedition_kit::get(id)?;
+    const HAZARD: [[u8; 3]; 5] = [[90, 200, 250], [245, 130, 60], [190, 196, 204], [250, 214, 60], [150, 220, 80]];
+    let (shape, band): (u8, [u8; 3]) = match gear.effect {
+        Use::Guard(h, ..) => (if h.len() > 1 { 2 } else { 0 }, HAZARD[h[0]]),
+        Use::Oxygen(_) => (1, [120, 200, 250]),
+        Use::Battery(n) => (3, if n > 50.0 { [110, 220, 130] } else { [245, 176, 60] }),
+        Use::Health(_) => (4, [226, 74, 74]),
+        Use::Stamina(_) => (1, [250, 150, 190]),
+        Use::Rush(..) => (2, [250, 90, 60]),
+        Use::Dose(_) => (2, [250, 214, 60]),
+        Use::Food(_) => (4, [196, 138, 74]),
+        Use::Repair(_) => (0, [160, 168, 180]),
+        Use::CargoPod => (5, [245, 176, 60]),
+        Use::Probe => (5, [120, 200, 250]),
+        Use::Part => (6, [110, 220, 150]),
+    };
+    let mut image = egui::ColorImage::new([ICON_SIZE; 2], egui::Color32::TRANSPARENT);
+    for y in 0..ICON_SIZE {
+        for x in 0..ICON_SIZE {
+            let (u, v) = ((x / 2) as f32 - 12.0, (y / 2) as f32 - 12.0);
+            let (body, mark, skin) = match shape {
+                // Cartridge, bottle, injector, battery.
+                0 => (u.abs() <= 5.0 && v.abs() <= 7.0, v.abs() <= 2.0, [84, 94, 108]),
+                1 => ((u.abs() <= 5.0 && (-5.0..=9.0).contains(&v)) || (u.abs() <= 2.0 && (-9.0..-5.0).contains(&v)), (0.0..=5.0).contains(&v), [206, 216, 224]),
+                2 => ((u.abs() <= 3.0 && (-6.0..=6.0).contains(&v)) || (u == 0.0 && (6.0..=10.0).contains(&v)) || (u.abs() <= 4.0 && (-9.0..=-8.0).contains(&v)) || (u == 0.0 && v == -7.0), u.abs() <= 1.0 && (-2.0..=5.0).contains(&v), [206, 216, 224]),
+                3 => ((u.abs() <= 6.0 && (-6.0..=8.0).contains(&v)) || (u.abs() == 3.0 && (-8.0..-6.0).contains(&v)), (u + v * 0.5 - 1.0).abs() <= 1.0 && v.abs() <= 5.0, [58, 66, 80]),
+                // Packet with a cross, capsule, circuit.
+                4 => (u.abs() <= 8.0 && v.abs() <= 6.0, (u.abs() <= 1.0 && v.abs() <= 4.0) || (v.abs() <= 1.0 && u.abs() <= 4.0), [232, 228, 216]),
+                5 => ((u.abs() <= 4.0 && v >= -4.0 && v <= 6.0) || (v < -4.0 && u.abs() <= v + 9.0) || (u.abs() <= 7.0 && (5.0..=9.0).contains(&v) && u.abs() >= 4.0), v.abs() <= 1.0, [206, 216, 224]),
+                _ => (u.abs() <= 8.0 && v.abs() <= 8.0, (u.abs() <= 3.0 && v.abs() <= 3.0) || (u as i32 % 4 == 0 && v.abs() >= 5.0), [34, 74, 60]),
+            };
+            if body {
+                let shade = if u + v < -4.0 { 1.12 } else if u + v > 7.0 { 0.74 } else { 0.95 };
+                let c = if mark { band } else { skin };
+                let [r, g, b] = c.map(|c| (f32::from(c) * shade).min(255.0) as u8);
+                image.pixels[y * ICON_SIZE + x] = egui::Color32::from_rgb(r, g, b);
+            }
+        }
+    }
+    Some(image)
+}
+
 /// Rod, fish and fertiliser, drawn on the same 24x24 grid as the tools.
 fn field_icon(id: u16) -> Option<egui::ColorImage> {
     use crate::comfort::{BIOFUNGICIDE, BIO_COMPASS, CORE_DRILL, CUTTING_CASE, FERTILIZER, FISH, FORK, GRILLED_FISH, MODULE_ANALYSIS, MODULE_SCOUTING, MODULE_SOCIAL, MODULE_UPKEEP, PORTABLE_LAB, ROD};
@@ -444,6 +489,16 @@ fn gadget(id: u16) -> egui::ColorImage {
         crate::fabrication::COMPONENT_FIRST..=crate::fabrication::COMPONENT_LAST => {
             ([70, 96, 124], [120, 220, 240])
         }
+        _ if crate::arsenal::in_range(id) => {
+            let c = crate::arsenal::color(id).map(|v| (v * 255.0) as u8);
+            match id {
+                crate::arsenal::VOLCANO => ([92, 78, 74], [255, 120, 30]),
+                crate::arsenal::LAUNCHER => (c, [214, 120, 50]),
+                3018..=3023 => ([205, 210, 212], c),
+                3025..=3028 => (c, [255, 70, 40]),
+                _ => (c, c.map(|v| v / 2 + 127)),
+            }
+        }
         _ => ([170, 205, 70], [230, 255, 140]),
     };
     let s = ICON_SIZE as f32;
@@ -524,6 +579,37 @@ fn gadget(id: u16) -> egui::ColorImage {
                         || in_box(-0.22, 0.22, -0.76, -0.40),
                     in_box(-0.30, 0.30, -0.82, -0.68) || (v - 0.08).abs() < 0.10 && u.abs() < 0.48,
                 ),
+                crate::arsenal::LAUNCHER => (
+                    in_box(-0.85, 0.85, -0.35, 0.05) || in_box(-0.15, 0.05, 0.05, 0.65) || in_box(0.35, 0.50, 0.05, 0.45),
+                    in_box(0.62, 0.85, -0.45, 0.15) || in_box(-0.85, -0.70, -0.42, 0.12) || in_box(-0.25, 0.15, -0.55, -0.40),
+                ),
+                3018..=3023 => {
+                    // On its tail: nose, body and fins.
+                    let nose = v < -0.45 && u.abs() < (v + 0.95) * 0.5;
+                    let fins = v > 0.35 && v < 0.8 && u.abs() < 0.2 + (v - 0.35) * 0.9;
+                    (in_box(-0.22, 0.22, -0.45, 0.72) || fins, nose || in_box(-0.22, 0.22, -0.1, 0.05) || fins && u.abs() > 0.25)
+                }
+                crate::arsenal::BLOOD => (
+                    in_box(-0.18, 0.18, -0.85, -0.5) || u * u + (v - 0.2) * (v - 0.2) < 0.42,
+                    in_box(-0.26, 0.26, -0.92, -0.76) || (u + 0.25).powi(2) + (v - 0.05).powi(2) < 0.03,
+                ),
+                3025..=3028 => {
+                    let leg = |k: f32| {
+                        let x = u.abs();
+                        (v - (-0.35 + k * 0.28 + (x - 0.55).abs() * 1.1)).abs() < 0.07 && x > 0.2 && x < 0.95
+                    };
+                    (u * u * 1.6 + v * v < 0.16 || leg(0.0) || leg(1.0) || leg(2.0) || leg(-0.9), (u.abs() - 0.11).abs() < 0.06 && v.abs() < 0.07 || in_box(-0.07, 0.07, -0.62, -0.25))
+                }
+                crate::arsenal::COMETS => {
+                    let (x, y) = (u + 0.35, v - 0.35);
+                    let along = (x - y) * 0.707;
+                    let off = (x + y).abs() * 0.707;
+                    (along > 0.0 && along < 1.25 && off < 0.34 * (1.0 - along / 1.3), x * x + y * y < 0.09)
+                }
+                crate::arsenal::VOLCANO => {
+                    let slope = 0.22 + (v + 0.15) * 0.75;
+                    (v > -0.15 && v < 0.8 && u.abs() < slope, v > -0.2 && v < 0.15 && u.abs() < 0.2 || in_box(0.05, 0.16, 0.1, 0.5) || (v < -0.3 && (u * u + (v + 0.55).powi(2)) < 0.06))
+                }
                 // Harvested goods: faceted gem shape.
                 _ => (
                     u.abs() * 0.8 + v.abs() < 0.85,
@@ -554,7 +640,10 @@ pub fn build(
             if let Some(art) = tool_icon(item.id) {
                 return (item.id, art);
             }
-            if let Some(art) = field_icon(item.id).or_else(|| food_icon(item.id)) {
+            if let Some(art) = super::compendium_art::icon(item.id, ICON_SIZE) {
+                return (item.id, art);
+            }
+            if let Some(art) = gear_icon(item.id).or_else(|| field_icon(item.id)).or_else(|| food_icon(item.id)) {
                 return (item.id, art);
             }
             if let Some(art) = super::blocks_pixel::icon(item.id, ICON_SIZE) {

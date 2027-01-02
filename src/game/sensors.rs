@@ -682,7 +682,10 @@ mod tests {
             assert_eq!(g.sensors.reports.len(), 3);
             assert!(g.sensors.reports.iter().all(|r| r.lines.len() >= 2));
             for signal in g.sensors.signals.iter().filter(|s| s.heard.len() == 3) {
-                assert_eq!(signal.spots.len(), 1, "{signal:?}");
+                // Almost in line with the widest pair, both mirrored places are
+                // closer to each other than the instruments can tell.
+                let one = signal.spots.len() == 1 || signal.spots.len() == 2 && signal.spots[0].distance(signal.spots[1]) < 150.0;
+                assert!(one, "{signal:?}");
                 println!("{} · {} · {:?}", signal.label, signal.detail, signal.heard);
                 sources.insert(signal.source as u8);
             }

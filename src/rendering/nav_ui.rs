@@ -5,6 +5,7 @@
 //! mutate the [`MothershipNavigationController`] directly for orbit toggles
 //! and push [`UiCommand::JumpTo`] for system jumps — the caller re-seeds the
 //! world for jumps (it needs the chunk streamer and the viewport).
+use super::gameplay_hud as hud;
 use crate::{
     game::Game,
     navigation::{MothershipNavigationController, NavTab, PanelAction},
@@ -155,11 +156,23 @@ impl NavUi {
         let full_output = ctx.run(raw_input, |ctx| {
             let sector = galaxy_sector_of(&game.navigation);
             if game.navigation.panel_open() { egui::Window::new("Nave Mãe — Painel NAV")
-                .default_pos([24.0, 24.0])
-                .default_width(620.0)
-                .collapsible(false)
-                .resizable(true)
+                .title_bar(false)
+                .frame(hud::glass(hud::CYAN.gamma_multiply(0.5)).fill(egui::Color32::from_rgba_unmultiplied(7, 14, 24, 250)).rounding(10.0))
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .fixed_size(egui::vec2((ctx.screen_rect().width() - 60.0).min(980.0), (ctx.screen_rect().height() - 60.0).min(760.0)))
                 .show(ctx, |ui| {
+                    egui::TopBottomPanel::top("nav_tabs").frame(egui::Frame::none().inner_margin(egui::Margin { bottom: 8.0, ..Default::default() })).show_separator_line(false).show_inside(ui, |ui| {
+                        ui.vertical_centered(|ui| {
+                            let current = usize::from(game.navigation.tab() == NavTab::Galaxy);
+                            if hud::tabs(ui, &["SISTEMA", "GALÁXIA"], current).is_some_and(|i| i != current) {
+                                game.navigation.toggle_tab();
+                            }
+                        });
+                    });
+                    egui::SidePanel::right("nav_facts").resizable(false).exact_width(218.0).show_separator_line(false)
+                        .frame(egui::Frame::none().inner_margin(egui::Margin { left: 12.0, ..Default::default() }))
+                        .show_inside(ui, |ui| facts(ui, game));
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     ui.label(format!(
                         "Setor [{}, {}, {}]   ·   Sistema {}",
                         sector.x,
@@ -214,23 +227,6 @@ impl NavUi {
                             self.panel_actions.push(PanelAction::LandSsto);
                         }
                     }
-                    ui.separator();
-                    ui.horizontal(|ui| {
-                        if ui
-                            .selectable_label(game.navigation.tab() == NavTab::System, "SISTEMA")
-                            .clicked()
-                            && game.navigation.tab() != NavTab::System
-                        {
-                            game.navigation.toggle_tab();
-                        }
-                        if ui
-                            .selectable_label(game.navigation.tab() == NavTab::Galaxy, "GALÁXIA")
-                            .clicked()
-                            && game.navigation.tab() != NavTab::Galaxy
-                        {
-                            game.navigation.toggle_tab();
-                        }
-                    });
                     ui.separator();
                     match game.navigation.tab() {
                         NavTab::System => {
@@ -289,6 +285,12 @@ impl NavUi {
                                         game.progress.ruin_planets.contains(&planet.seed),
                                     );
                                     expedition(ui, &sheet, &crate::game::planet_rules::rules(planet));
+                                    for line in game.briefing(planet) {
+                                        ui.small(egui::RichText::new(line).color(super::AMBER));
+                                    }
+                                    if game.ship_module(crate::ship_modules::SENSOR) {
+                                        ui.small(super::workshop_ui::elements(game, planet.seed));
+                                    }
                                     if selected == game.active_planet {
                                         ui.small("Você está em órbita deste mundo ou sobre ele.");
                                     } else if ui.add_enabled(!busy, egui::Button::new("VIAJAR PARA ESTE MUNDO")).clicked() {
@@ -421,6 +423,7 @@ impl NavUi {
                     }
                     ui.separator();
                     ui.label("N: fecha painel  ·  nave-mãe viaja, SSTO desce e retorna");
+                    });
                 });
             } self.scanner.show(ctx, game);
         });
@@ -468,6 +471,51 @@ impl NavUi {
             self.commands.push(UiCommand::Loop(years));
         }
         let _ = full_output.platform_output;
+    }
+}
+
+/// Where the ship is, where it may go and what that costs in years.
+fn facts(ui: &mut egui::Ui, game: &Game) {
+    use hud::Icon;
+    let nav = &game.navigation;
+    hud::glass(hud::CYAN.gamma_multiply(0.5)).show(ui, |ui| {
+        ui.set_width(184.0);
+        hud::fact(ui, None, "SISTEMA ATUAL", &nav.system_name());
+        if nav.tab() == NavTab::System {
+            hud::fact(ui, None, "DESTINO", &nav.body_label(nav.selected()));
+            if let (Some(to), Some(from)) = (nav.planets().get(nav.selected()), nav.planets().get(game.active_planet)) {
+                let au = (to.semi_major_axis_m - from.semi_major_axis_m).abs() / crate::universe::formation::AU;
+                hud::fact(ui, Some(Icon::Orbit), "ENTRE AS ÓRBITAS", &format!("{au:.2} UA"));
+            }
+        } else if let Some((cell, system)) = nav.neighbor_systems().get(nav.selected()) {
+            let here = nav.sector();
+            let far = (((cell.x - here.x).pow(2) + (cell.y - here.y).pow(2) + (cell.z - here.z).pow(2)) as f64).sqrt() * crate::travel::LIGHT_YEARS_PER_CELL;
+            hud::fact(ui, None, "DESTINO", &crate::navigation::system_name(system.system_seed));
+            hud::fact(ui, Some(Icon::Orbit), "DISTÂNCIA", &format!("{far:.0} anos-luz"));
+            hud::fact(ui, Some(Icon::Clock), "TEMPO DE VIAGEM", &format!("{:.0} anos", far / game.progress.memory.time.cruise().speed));
+        }
+        hud::fact(ui, Some(Icon::Clock), "TEMPO DECORRIDO", &format!("{:.0} anos", game.progress.years));
+        let power = if game.ship_systems.powered() { super::good() } else { super::bad() };
+        ui.horizontal(|ui| {
+            hud::icon_cell(ui, Icon::Ship, 22.0, hud::CYAN);
+            ui.label(egui::RichText::new("Lázaro-09").size(15.0).strong().color(power));
+        });
+        ui.label(egui::RichText::new(game.ship_systems.label()).size(11.5));
+    });
+    if let Some(i) = crate::campaign::next_clue(nav.planets(), nav.galaxy_seed(), &game.progress.ruin_planets).filter(|_| nav.tab() == NavTab::System) {
+        ui.add_space(8.0);
+        let amber = super::AMBER;
+        hud::glass(amber).show(ui, |ui| {
+            ui.set_width(184.0);
+            ui.horizontal(|ui| {
+                hud::icon_cell(ui, Icon::Signal, 22.0, amber);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    ui.label(egui::RichText::new("SINAL DE ECO").size(13.0).strong().color(amber));
+                    ui.label(egui::RichText::new(nav.body_label(i)).size(12.0).color(amber));
+                });
+            });
+        });
     }
 }
 

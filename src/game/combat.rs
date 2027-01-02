@@ -9,7 +9,7 @@ impl Game {
             .iter()
             .filter(|id| **id != 0)
             .count();
-        1.0 - 0.12 * worn as f64
+        (1.0 - 0.12 * worn as f64) * self.gear_cut(crate::compendium::K::Armor)
     }
 
     /// What the astronaut is experiencing, for the sound engine.
@@ -111,12 +111,17 @@ impl Game {
     pub(crate) fn fell_enemy(&mut self, index: usize) -> (u32, u32) {
         use crate::simulation::enemies::{is_robot, spec, EnemyKind};
         let enemy = self.enemies.items.remove(index);
+        self.hands.fell(enemy.clone(), self.astronaut);
         let (kind, sp) = (enemy.kind, spec(enemy.kind));
         let up = enemy.position.normalize();
         let at = enemy.position + up * 0.4;
         self.drops.spawn(sp.drop, 1 + u32::from(kind == EnemyKind::Guardian) * 2, at, up * 2.0);
         if matches!(kind, EnemyKind::EnforcerMech | EnemyKind::Guardian) {
             self.drops.spawn(404, 1, at, up * 2.2);
+        }
+        let more = self.kit.stats.get(crate::compendium::K::Loot) + if is_robot(kind) { self.kit.stats.get(crate::compendium::K::YieldScrap) } else { 0.0 };
+        if planet_rules::chance(self.environment.time_s.to_bits() ^ enemy.uid, more) {
+            self.drops.spawn(sp.drop, 1, at, up * 2.4);
         }
         let robot = if is_robot(kind) { crate::progression::FLAG_ROBOT } else { 0 };
         let boss = if kind == EnemyKind::Guardian { crate::progression::FLAG_BOSS } else { 0 };
@@ -142,8 +147,7 @@ impl Game {
             }
             self.swing_trail = true;
             self.attack_cooldown = crate::tools::attack_delay(id);
-            self.arm_active = 1.0;
-            self.arm_phase = 0.0;
+            self.swing_arm();
             if self.inventory.selected_tool().is_some() && self.wear_tool(self.environment.time_s.to_bits()) {
                 self.sounds.push(crate::audio::Sfx::ToolBreak);
             }
@@ -152,11 +156,10 @@ impl Game {
         self.swing_trail = true;
         self.guard_timer = 0.0;
         self.attack_cooldown = crate::tools::attack_delay(id);
-        self.arm_active = 1.0;
-        self.arm_phase = 0.0;
+        self.swing_arm();
         self.sounds.push(crate::audio::Sfx::Swing);
         let critical = !self.grounded && self.vertical_speed < -0.5;
-        let damage = crate::tools::melee_damage(id) * if critical { planet_rules::drop_blow(self.gravity_ratio()) } else { 1.0 };
+        let damage = crate::tools::melee_damage(id) * self.bonus(crate::compendium::K::Damage) * if critical { planet_rules::drop_blow(self.gravity_ratio()) } else { 1.0 };
         let spear_push = if crate::tools::is_spear(id) {
             8.5
         } else if critical {
@@ -164,7 +167,10 @@ impl Game {
         } else {
             5.8
         };
-        self.strike(index, damage, critical, spear_push);
+        match crate::compendium::melee(id) {
+            Some((.., hit)) => self.hit_enemy(index, damage, hit),
+            None => self.strike(index, damage, critical, spear_push),
+        }
         let combat_tool = self.inventory.selected_tool().is_some_and(|t| {
             matches!(
                 t.kind,
@@ -249,10 +255,26 @@ impl Game {
         (1.0 - self.attack_cooldown / crate::tools::attack_delay(id)).clamp(0.0, 1.0) as f32
     }
 
-    /// Right click with the blaster; each shot burns one energy cell.
+    /// The trigger of the gun in the hand; false when there is none.
     pub fn try_fire(&mut self, wall_m: f64) -> bool {
+        if self.hands.reload > 0.0 && crate::handling::gun(self.held_id()).is_some() {
+            return true;
+        }
+        let had = self.shoot(wall_m);
+        self.recoil();
+        had
+    }
+
+    /// Each shot of the blaster burns one energy cell.
+    fn shoot(&mut self, wall_m: f64) -> bool {
         use crate::tools::{BLASTER, BLASTER_DAMAGE, BLASTER_RANGE_M, ENERGY_CELL};
         let selected = self.inventory.slots[self.inventory.selected];
+        if selected.count > 0 && selected.id == crate::arsenal::LAUNCHER {
+            return self.fire_missile();
+        }
+        if selected.count > 0 && self.fire_gun(selected.id, wall_m) {
+            return true;
+        }
         if selected.id != BLASTER || selected.count == 0 {
             return false;
         }
@@ -275,6 +297,7 @@ impl Game {
             }
         }
         self.attack_cooldown = 0.35;
+        self.hands.went_off(BLASTER);
         self.sounds.push(crate::audio::Sfx::Fire);
         self.shot_rings = 0.5;
         let (eye, forward) = (self.eye_position(), self.forward_direction());
@@ -284,6 +307,7 @@ impl Game {
         let flown = enemy.map(|i| self.enemies.items[i].position.distance(eye)).or_else(|| self.exo.aimed(eye, forward, reach).map(|(_, m)| m));
         let (slowed, magnet) = self.exo.shot(eye, forward, flown.unwrap_or(reach));
         let damage = BLASTER_DAMAGE * slowed;
+        self.trace_shot(BLASTER, flown.unwrap_or(reach));
         if let Some(i) = magnet {
             self.wound_life(i, damage);
         } else if let Some(i) = enemy {

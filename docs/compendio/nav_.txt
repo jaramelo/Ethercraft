@@ -1,0 +1,50 @@
+a1 chas*2 LIG21*2 LIG44 > ship s 3 cab so2=1,sbat=.5
+a1 chas*2 MEC50 > ship l 4 hold cap=12000
+a1 chas MEC44*2 > ship s 3 hold beam=.3
+a1 fe*3 MEC22 > ship l 2 wat wat=.02
+u1 LIG3*4 MEC46 > ship l 4 fuel jump=.15
+a1 LIG3*2 PRO34 > ship l 2 fuel jump=.08
+e1 MEC25 LIG34*2 valv*2 > ship s 3 air so2=2
+c1 CON24*2 MEC25 > ship l 2 air hpa=.1,wat=.005
+c1 LIG34*2 MEC22 MEC29 BIO30 > ship l 3 wat wat=.03
+i1 mot*4 LIG8*4 > ship l 7 grav hpa=.4,hun=.3
+i1 cryf*2 LIG21 chas > ship l 5 bed jump=.1,hun=.3
+i1 MED24 MED23 > ship l 4 med hpa=1.5
+e1 LIG22*3 ELE16 > ship l 4 lab xp=.25
+e1 mot*3 MEC12 ELE2 > ship l 4 fab arms=1
+i1 MEC34 FER10 chas > ship l 7 mine ore=1
+e1 LIG31*2 cryf > ship l 3 cold food=.5
+a1 LIG21*3 LIG23*2 > ship l 3 eye scn=1,sig=1
+e1 ELE2*2 ELE39 > ship l 3 nav call=.1,sig=1
+e1 ELE10*2 ELE41 ELE9 > ship l 3 com sig=1,beam=.1
+e1 ELE11 ELE8 > ship s 1 com call=.1,beam=.05
+e1 ELE10 ELE3 > ship l 3 eye scn=1
+e1 ELE12 ELE33 > ship s 2 eye scn=1,land=1
+i1 ELE17 ELE14 > ship l 4 eye scn=1,ore=.3
+a1 MEC12*2 mot*2 > ship l 3 arm beam=.2
+a1 chas MEC44*2 MEC8 > ship l 3 dock call=.2
+a1 MEC44*2 MEC22 > ship s 2 door so2=.8
+a1 fe*3 MEC32 > ship s 1 door land=1
+a1 MIN7*6 wat*2 > ship s 4 hull srad=2
+a1 LIG16*2 LIG24 ELE49 > ship l 3 hull arm=.3
+e1 MEC27*2 MEC22 > ship l 3 cool een=.1,fast=.1
+e1 MEC27*2 MEC32*2 > ship l 4 cool een=.2,fast=.1
+e1 ELE38*2 PRO11 > ship s 3 man thr=.08,call=.1
+e1 ENE19 ELE41 > ship l 4 pow een=.2
+i1 rxn MIN7*4 ELE43 ENE39 > ship l 8 pow een=.5
+e1 ELE5*3 ELE45 > ship l 2 data xp=.15
+e1 chas CON23*3 MED1*3 > ship l 4 safe save=1
+i1 ARM32 ELE8 > ship s 4 gun sgun=1
+a1 plank*4 LIG33*4 > ship l 4 bed hpa=.3,hun=.2
+a1 fe*3 thf MEC22 > ship l 3 cook food=.8
+a1 AGR20 AGR14 LIG21 > ship l 5 farm food=1.2,hpa=.1
+a1 MEC38 FER34 ELE49 > ship l 3 fix algn=1
+e1 MEC43*2 MEC35 > ship l 3 arm beam=.25
+c1 CON46*3 fe*2 > ship l 2 data cap=3000
+e1 chas MEC44 ELE8 > ship s 3 bay bots=.5
+a1 chas*2 MEC32*2 > ship s 5 bay rides=1
+i1 LIG23*2 ELE39 > ship l 3 nav sig=1,jump=.1
+e1 ELE4*2 > ship s 1 data call=.15
+e1 ELE10 glass > ship s 1 com call=.1
+a1 MEC44*2 MEC47*2 > ship l 2 dock cap=4000,beam=.05
+i1 ELE48 ELE30*2 chas > ship l 5 cmd fast=.25,call=.1

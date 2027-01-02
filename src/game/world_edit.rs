@@ -10,7 +10,7 @@ impl Game {
         if self.inventory.creative {
             0.2
         } else {
-            crate::tools::mining_seconds(block_id, self.inventory.selected_tool()) / self.progress.mining_factor()
+            crate::tools::mining_seconds(block_id, self.inventory.selected_tool()) / (self.progress.mining_factor() * self.bonus(crate::compendium::K::Mining))
         }
     }
 
@@ -18,7 +18,7 @@ impl Game {
     /// tool's Mark takes along. False if the edit failed.
     pub fn finish_break(&mut self, chunks: &mut ChunkStreamer, cell: Cell, block: Voxel) -> bool {
         use crate::universe::vegetation::{BARK, FOLIAGE};
-        let held = self.inventory.selected_tool();
+        let held = self.digging_tool();
         let id = block.id;
         let center = cell.center(chunks.grid);
         let mut cells = vec![(cell, block)];
@@ -61,7 +61,7 @@ impl Game {
         if id == crate::voxel::block::CROP {
             self.harvest_crop(cell, block.state_data, block.orientation, center);
         }
-        let felled = id == BARK && cells.len() > 1 && crate::tools::mark(self.inventory.slots[self.inventory.selected].id) == 6;
+        let felled = id == BARK && cells.len() > 1 && self.fells_trees();
         if natural[0] && held.is_some_and(|t| t.kind == crate::tools::ToolKind::Pick) {
             self.reveal_vein(chunks, center);
         }
@@ -113,6 +113,16 @@ impl Game {
                 // Natural blocks also release element units
                 // from their real geochemistry (Fab-Core feedstock).
                 if natural {
+                    let groups = super::gear::ground_groups(self, id, center);
+                    if let Some(first) = groups.first() {
+                        let more = self.kit.stats.get(crate::compendium::yield_key(first));
+                        if let Some(item) = crate::tools::loot(id, held).filter(|_| super::planet_rules::chance(roll ^ 0x594C, more)) {
+                            *loot.entry(item).or_insert(0) += 1;
+                        }
+                    }
+                    for item in self.ground_finds(&groups, roll) {
+                        *loot.entry(item).or_insert(0) += 1;
+                    }
                     // A rock family read in the laboratory gives more now and then.
                     let known = crate::core::seed::mix64(roll ^ 0x4c41_4252) % 3 == 0 && self.lab_rock(id);
                     let extra = if known { self.extract_elements(id, center, roll ^ 0x1AB) } else { Vec::new() };
@@ -138,6 +148,7 @@ impl Game {
             let blocks = cells.iter().map(|(c, v)| (c.center(chunks.grid) - center, v.id)).collect();
             self.start_falling(center, blocks);
         }
+        self.collapse(chunks, &cells.iter().map(|c| c.0).collect::<Vec<_>>());
         true
     }
 
@@ -248,6 +259,7 @@ impl Game {
             return false;
         }
         self.set_instrument(cell, place.id);
+        self.set_device(cell, place.id);
         self.set_plot(cell, place.id);
         self.set_reserve(cell, place.id);
         self.sounds.push(crate::audio::Sfx::Place(crate::audio::mix::surface_of(place.id)));
