@@ -201,7 +201,7 @@ impl DemiurgeUi {
                 });
                 ui.separator();
                 if let Some((good, text)) = &self.message {
-                    ui.colored_label(if *good { GREEN } else { RED }, text);
+                    ui.colored_label(if *good { super::good() } else { super::bad() }, text);
                 }
                 egui::ScrollArea::vertical().id_source("demiurge").auto_shrink([false, false]).max_height(screen.height() - 220.0).show(ui, |ui| match self.tab {
                     Tab::Travel => trip = self.travel(ui, game),
@@ -292,9 +292,9 @@ impl DemiurgeUi {
                     let made = demiurge::name_of(planet.seed).is_some();
                     let title = RichText::new(crate::navigation::body_label(&system.planets, index)).strong();
                     ui.horizontal(|ui| {
-                        ui.label(if made { title.color(GOLD) } else { title });
+                        ui.label(if made { title.color(super::AMBER) } else { title });
                         if ecology::biosphere(planet.seed) {
-                            ui.colored_label(GREEN, "vida");
+                            ui.colored_label(super::good(), "vida");
                         }
                         if current {
                             ui.small("você está aqui");
@@ -364,7 +364,7 @@ impl DemiurgeUi {
             let Some((_, _, made)) = &self.made else { return };
             match made {
                 Err(why) => {
-                    ui.colored_label(RED, *why);
+                    ui.colored_label(super::bad(), *why);
                 }
                 Ok(world) => {
                     let planet = world.planet();
@@ -375,7 +375,7 @@ impl DemiurgeUi {
                     ui.label(describe(&planet));
                     ui.label(format!("Órbita a {:.2} UA da estrela", world.orbit_m / formation::AU));
                     if ecology::biosphere(planet.seed) {
-                        ui.colored_label(GREEN, "Tem vida própria: matas e animais.");
+                        ui.colored_label(super::good(), "Tem vida própria: matas e animais.");
                     } else {
                         ui.label("Sem vida própria. Você ainda pode soltar aqui espécies criadas que aguentem o clima.");
                     }
@@ -507,9 +507,9 @@ impl DemiurgeUi {
             ui.small("Arraste para girar.");
             let air = game.planet.atmosphere().surface_temperature_k - 273.15;
             if (b.celsius[0]..=b.celsius[1]).contains(&air) {
-                ui.colored_label(GREEN, format!("Aguenta o clima daqui ({air:.0} °C em média)."));
+                ui.colored_label(super::good(), format!("Aguenta o clima daqui ({air:.0} °C em média)."));
             } else {
-                ui.colored_label(RED, format!("Não vive aqui: a média deste mundo é {air:.0} °C."));
+                ui.colored_label(super::bad(), format!("Não vive aqui: a média deste mundo é {air:.0} °C."));
             }
             if b.body() == BodyPlan::Swimmer {
                 ui.label("Vive na água funda. Só aparece onde há mar.");
@@ -555,7 +555,7 @@ impl DemiurgeUi {
                 let [x, y, z] = w.sector;
                 let cell = GalaxyCell { x, y, z };
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(&w.name).strong().color(GOLD));
+                    ui.label(RichText::new(&w.name).strong().color(super::AMBER));
                     ui.small(format!("setor [{x}, {y}, {z}]"));
                 });
                 let planet = w.planet();
@@ -580,7 +580,7 @@ impl DemiurgeUi {
             ui.group(|ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(&b.name).strong().color(GOLD));
+                    ui.label(RichText::new(&b.name).strong().color(super::AMBER));
                     ui.small(format!("{} · {:.1} m · vive em {} planeta(s)", body_name(b.body()), b.size_m, b.planets.len()));
                 });
                 ui.horizontal(|ui| {

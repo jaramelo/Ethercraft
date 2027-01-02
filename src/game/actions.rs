@@ -38,9 +38,8 @@ impl Game {
             .iter()
             .enumerate()
             .filter_map(|(i, a)| {
-                let center = a.position + a.position.normalize() * 0.6;
                 (a.active && !a.motion.dead())
-                    .then(|| hit(center, 0.85))
+                    .then(|| super::deep::touch(a, eye, forward, reach))
                     .flatten()
                     .map(|t| (t, Aim::Animal(i)))
             });
@@ -115,6 +114,19 @@ impl Game {
                 if shelled_tucked {
                     damage *= 0.5;
                 }
+                let animal = &self.biosphere.animals[index];
+                if super::deep::is_giant(animal) {
+                    use crate::simulation::leviathan::Spot;
+                    let spot = super::deep::spot(animal, eye, forward, reach);
+                    let share = spot.share(animal.spawn.species.id);
+                    damage *= share;
+                    if share > 1.0 {
+                        self.feedback_bursts.push((self.astronaut + self.forward_direction() * 1.5, [1.0, 0.9, 0.3]));
+                        self.say_calmly("giant_weak", crate::vesper::Mood::Info, "Ponto fraco: o golpe vale o dobro.".into());
+                    } else if spot == Spot::Head {
+                        self.say_calmly("giant_head", crate::vesper::Mood::Info, "A cabeça é dura: metade do golpe. Ataque por outro lado.".into());
+                    }
+                }
                 if crate::tools::tool(weapon).is_some_and(|t| {
                     matches!(
                         t.kind,
@@ -148,7 +160,6 @@ impl Game {
     /// One blow on an animal kept here; returns the experience if it died.
     pub(crate) fn wound_animal(&mut self, index: usize, damage: f64, knock: DVec3) -> u32 {
         let animal = &mut self.biosphere.animals[index];
-        let damage = damage * animal.motion.duel.exposed();
         let id = animal.spawn.id;
         let up = animal.position.normalize();
         let push = knock.normalize_or_zero();
@@ -168,7 +179,6 @@ impl Game {
         let taken = self.animal_hits.entry(id).or_insert(0);
         *taken += (damage * 10.0) as u32;
         let share = f64::from(*taken) / 10.0 / max;
-        self.biosphere.animals[index].motion.duel.hurt = share;
         if share >= 1.0 {
             self.animal_hits.remove(&id);
             self.record_kill(index);

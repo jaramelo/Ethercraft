@@ -1,6 +1,6 @@
 //! "Rumo": what to do now, next and later, and the pinned project as a tree
 //! from the finished piece down to the ground.
-use super::hud_ui::AMBER;
+use super::AMBER;
 use crate::{game::Game, recipe_chain::{How, Node}};
 use egui::{Color32, RichText};
 
@@ -33,13 +33,13 @@ pub(super) fn show(ui: &mut egui::Ui, game: &mut Game) {
     });
     ui.small("Conta o que está na mochila e no depósito da nave.");
     let mut raw = Vec::new();
-    game.route.tree.iter().for_each(|n| n.raw(&mut raw));
+    game.project_path.tree.iter().for_each(|n| n.raw(&mut raw));
     if !raw.is_empty() {
         let list: Vec<String> = raw.iter().map(|(name, n)| format!("{n}× {name}")).collect();
         ui.label(format!("Falta coletar: {}.", list.join(", ")));
     }
     ui.add_space(4.0);
-    for (i, node) in game.route.tree.iter().enumerate() {
+    for (i, node) in game.project_path.tree.iter().enumerate() {
         branch(ui, node, 0, &i.to_string());
     }
 }

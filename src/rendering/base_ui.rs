@@ -1,6 +1,6 @@
 //! "Base": the stock, the machines and the terminals of the colony around
 //! the astronaut; also the worn pieces (Traje) and the ship parts (Nave).
-use super::hud_ui::AMBER;
+use super::AMBER;
 use crate::{
     compendium::{self as comp, SLOTS},
     game::{base, gear, Game},

@@ -51,7 +51,7 @@ fn biome_name(id: u16) -> &'static str {
 }
 
 impl Game {
-    fn world_name(&self, planet: u64) -> String {
+    pub(crate) fn world_name(&self, planet: u64) -> String {
         self.progress.memory.time.visits.iter().find(|v| v.planet == planet).map_or_else(|| "mundo sem registro".into(), |v| v.name.clone())
     }
 

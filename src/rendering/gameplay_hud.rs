@@ -1,7 +1,7 @@
 //! The screen while playing: glass cards with drawn icons, vital bars, bare
 //! hotbar, reticles, prompts and the flight instruments. Only draws: every
 //! number comes from the game.
-use super::hud_ui::{news, HudCommand, AMBER};
+use super::{hud_ui::{news, HudCommand}, AMBER};
 use crate::game::{Game, Mode};
 use egui::{pos2, vec2, Align2, Color32, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke};
 use std::collections::HashMap;
@@ -334,8 +334,9 @@ fn chip(ui: &mut egui::Ui, s: String, color: Color32) {
     note(ui, Icon::Warning, 15.0, color, color, &[(s, 12.5, color)]);
 }
 
-pub(super) fn objective(ctx: &egui::Context, game: &Game, extra: Option<String>) {
-    let goal = game.short_objective();
+pub(super) fn objective(ctx: &egui::Context, game: &Game, pinned: Option<(String, String)>, extra: Option<String>) {
+    // What the player pinned speaks louder than the campaign.
+    let (head, goal) = pinned.unwrap_or_else(|| (game.lesson().map_or(String::new(), |(n, of, _)| format!("TREINO · {n}/{of}")), game.short_objective()));
     let motion = game.motion_nearby();
     // The sky is asked once a second: it samples noise.
     let id = egui::Id::new("storm_ahead");
@@ -352,7 +353,12 @@ pub(super) fn objective(ctx: &egui::Context, game: &Game, extra: Option<String>)
         ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             if !goal.is_empty() {
-                let mut lines = vec![(game.keymap.prompt(&goal).into_owned(), 13.0, TEXT)];
+                // A lesson already names the keys the player chose.
+                let said = if game.training.is_some() { goal.clone() } else { game.keymap.prompt(&goal).into_owned() };
+                let mut lines = vec![(said, 13.0, TEXT)];
+                if !head.is_empty() {
+                    lines.insert(0, (head, 11.5, AMBER));
+                }
                 if let Some(site) = game.landing_site.filter(|_| game.mode == Mode::Foot) {
                     let far = (glam::DVec3::from_array(site).normalize_or_zero() * game.astronaut.length()).distance(game.astronaut);
                     if far > 30.0 {
@@ -364,6 +370,9 @@ pub(super) fn objective(ctx: &egui::Context, game: &Game, extra: Option<String>)
                     lines.push((game.keymap.prompt("J: detalhes").into_owned(), 11.0, DIM));
                 }
                 note(ui, Icon::Diamond, 22.0, AMBER, AMBER.gamma_multiply(0.45), &lines);
+            }
+            if let Some(why) = game.slowed() {
+                chip(ui, format!("▼ {why}"), AMBER);
             }
             if let Some(far) = motion {
                 chip(ui, format!("MOVIMENTO DETECTADO · {far:.0} m"), AMBER);

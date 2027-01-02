@@ -49,10 +49,7 @@ impl Game {
         }
         let toward = foodweb::passage(planet, self.astronaut, day)?;
         let days = (1..30).find(|d| foodweb::passage(planet, self.astronaut, day + d).is_none()).unwrap_or(30);
-        let (east, north) = crate::rendering::minimap::local_axes(self.astronaut.normalize());
-        let turn = toward.dot(east).atan2(toward.dot(north)).to_degrees().rem_euclid(360.0);
-        let names = ["norte", "nordeste", "leste", "sudeste", "sul", "sudoeste", "oeste", "noroeste"];
-        Some((names[(turn / 45.0).round() as usize % 8], days))
+        Some((crate::core::compass::point(self.astronaut, toward), days))
     }
 
     /// Migrating animals walk within sight.

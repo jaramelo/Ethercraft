@@ -31,6 +31,12 @@ mod water_fx;
 mod warren;
 mod digging;
 pub mod demiurge;
+mod deep;
+pub mod goal;
+pub mod route;
+mod snapshot;
+pub mod explored;
+pub mod training;
 mod dome;
 mod genetics;
 pub mod herd;
@@ -65,11 +71,14 @@ mod fauna;
 pub mod horizon;
 mod life;
 mod movement;
+pub use movement::SKY_M;
+pub mod flight;
+mod muffle;
 mod currents;
 mod regrowth;
 pub mod planet_rules;
 mod survival;
-mod waypoints;
+pub mod waypoints;
 mod world_edit;
 mod cozy;
 mod airtide;
@@ -261,11 +270,18 @@ pub struct Game {
     pub bed_spawn: Option<(u64, [f64; 3])>,
     /// Player waypoints `(planet_seed, world_position)`, P to drop, Shift+P to clear.
     pub waypoints: Vec<(u64, [f64; 3])>,
+    /// Names, types and authors of some of `waypoints`.
+    pub mark_notes: Vec<waypoints::MarkNote>,
     /// Feet position while sitting on a stair; any move key stands up.
     pub seated: Option<[f64; 3]>,
     /// Smoothed ship stick (throttle, strafe, lift).
     pub ship_stick: DVec3,
     ceiling_warned: bool,
+    /// The hull touched ground, sea or a block on the last step.
+    pub ship_resting: bool,
+    /// Reading of the ground under a low ship (`Game::tick_pad`).
+    pub pad: Option<flight::Pad>,
+    pub(crate) pad_clock: f64,
     /// Seconds left on a recall flare channel.
     pub recall_in: Option<f64>,
     /// Remaining impact freeze after a melee hit (s).
@@ -294,6 +310,8 @@ pub struct Game {
     pub swimming: bool,
     /// Metres of sea over the astronaut.
     pub depth_m: f64,
+    /// The giants of the sea around the player.
+    pub deep: deep::Deep,
     /// What the torso is in.
     pub torso_liquid: Option<u16>,
     pub brine: brine::Brine,
@@ -358,6 +376,11 @@ pub struct Game {
     /// `environment.time_s` at death). Cleared on reaching it or when the
     /// dropped items would have despawned.
     pub death_site: Option<(u64, DVec3, f64)>,
+    /// Ways found to a mark (not saved).
+    pub route: Option<route::Plan>,
+    goal_clock: (f64, u64),
+    /// Hunters, then exotic creatures, before the last step.
+    mobs_before: Vec<DVec3>,
     /// Large store aboard the mothership (see `depot.rs`).
     pub depot: crate::depot::Depot,
     pub hud_hidden: bool,
@@ -445,7 +468,7 @@ pub struct Game {
     pub aboard_station: Option<u8>,
     /// Zero-point core, coolant and alignment of the mothership.
     pub ship_systems: ship::ShipSystems,
-    pub route: workshop::Route,
+    pub project_path: workshop::Route,
     pub hunger: f64,
     pub block_ticks: crate::simulation::block_ticks::BlockTicks,
     pub water: crate::simulation::water::Water,
@@ -464,6 +487,14 @@ pub struct Game {
     sprint_exhausted: bool,
     pub auto_jump: bool,
     pub view_bob: f32,
+    /// Mouse or stick up looks down.
+    pub invert_look: bool,
+    /// The lessons of the training ground, when this is it.
+    pub training: Option<training::Training>,
+    /// Planet and place of the last look at the land (`game::explored`).
+    explored_at: Option<(u64, DVec3)>,
+    /// Softer flashes, tilt and glow (preferences).
+    pub calm_view: bool,
     pub dynamic_fov: bool,
     /// Tutorial guide A.I. of the stasis capsule.
     pub vesper: crate::vesper::Vesper,
@@ -487,6 +518,10 @@ pub struct Game {
     pub feedback_bursts: Vec<(DVec3, [f32; 3])>,
     pub fluids: crate::simulation::fluids::FluidWorld,
     pub(crate) jump_latched: bool,
+    /// Seconds left of pulling up onto a bank (see `movement::ledge_ahead`).
+    pub(crate) hauling: f64,
+    /// A bank within arm's reach of the swimmer.
+    pub bank_ahead: bool,
     /// Última posição onde o jogador esteve no chão com certeza.
     /// Usado para evitar reposicionamento acidental para o SDF analítico
     /// quando chunks abaixo não estão carregados durante uma queda.
@@ -498,6 +533,23 @@ pub fn surface_axes(up: DVec3) -> (DVec3, DVec3) {
     let reference = if up.z.abs() > 0.95 { DVec3::X } else { DVec3::Z };
     let east = reference.cross(up).normalize();
     (east, up.cross(east).normalize())
+}
+
+/// The yaw that looks the same way after going from `from` to `to`. The zero
+/// of the yaw turns with the ground, and leaps where `surface_axes` changes
+/// its reference: left alone, the view and the compass turned by themselves.
+pub fn carry_yaw(yaw: f64, from: DVec3, to: DVec3) -> f64 {
+    let (from, to) = (from.normalize_or_zero(), to.normalize_or_zero());
+    if from == to || from.dot(to) < 0.9 {
+        return yaw;
+    }
+    let (e0, n0) = surface_axes(from);
+    let (e1, n1) = surface_axes(to);
+    // Another reference, or the same one a little farther: how far its north
+    // turned over the ground.
+    let n = glam::DQuat::from_rotation_arc(from, to) * (e0 * yaw.sin() + n0 * yaw.cos());
+    let turned = n.dot(e1).atan2(n.dot(n1)) - yaw;
+    yaw + (turned + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
 }
 
 impl Game {
@@ -559,9 +611,13 @@ impl Game {
             landing_site: None,
             bed_spawn: None,
             waypoints: Vec::new(),
+            mark_notes: Vec::new(),
             seated: None,
             ship_stick: DVec3::ZERO,
             ceiling_warned: false,
+            ship_resting: false,
+            pad: None,
+            pad_clock: 0.0,
             recall_in: None,
             hitstop: 0.0,
             camera_kick: 0.0,
@@ -582,6 +638,7 @@ impl Game {
             geoscan_timer: 0.0,
             swimming: false,
             depth_m: 0.0,
+            deep: Default::default(),
             torso_liquid: None,
             brine: Default::default(),
             thermal_bath: false,
@@ -628,8 +685,11 @@ impl Game {
             last_health: 100.0,
             hurt_flash: 0.0,
             death_site: None,
+            route: None,
+            goal_clock: (0.0, 0),
+            mobs_before: Vec::new(),
             depot: Default::default(),
-            route: Default::default(),
+            project_path: Default::default(),
             hud_hidden: false,
             debug_overlay: false,
             advanced_tooltips: false,
@@ -709,6 +769,10 @@ impl Game {
             sprint_exhausted: false,
             auto_jump: false,
             view_bob: 0.6,
+            invert_look: false,
+            training: None,
+            explored_at: None,
+            calm_view: false,
             dynamic_fov: true,
             vesper: crate::vesper::Vesper::new(),
             journal_open: false,
@@ -726,6 +790,8 @@ impl Game {
             feedback_bursts: Vec::new(),
             fluids: crate::simulation::fluids::FluidWorld::default(),
             jump_latched: false,
+            hauling: 0.0,
+            bank_ahead: false,
             last_safe_position: DVec3::ZERO,
         }
     }
@@ -957,17 +1023,24 @@ impl Game {
     ) -> Option<crate::audio::Sfx> {
         let (distance, bearing) = self.bearing_to(at);
         crate::audio::spatialize(volume, distance, bearing, range)
-            .map(|(v, pan, behind)| crate::audio::Sfx::AnyAt(clips, v, pan, behind))
+            .map(|(v, pan, behind)| crate::audio::Sfx::AnyAt(clips, v, pan, behind, at))
     }
 
     /// Distance (m) and bearing (radians, 0 = straight ahead, positive to the
-    /// world's right, which the mirrored render shows on the left) from the astronaut to a planet-space point, on the local horizon.
+    /// right of the screen) from the player to a planet-space point, on the
+    /// local horizon.
     pub fn bearing_to(&self, point: DVec3) -> (f64, f64) {
         let (forward, right, up) = self.directions();
-        let delta = point - self.astronaut;
+        let delta = point - self.body();
         let flat = delta - up * delta.dot(up);
         let ahead = (forward - up * forward.dot(up)).normalize_or_zero();
-        (delta.length(), flat.dot(right).atan2(flat.dot(ahead)))
+        // The scene is mirrored (see `core::compass`): the screen's right is `-right`.
+        (delta.length(), (-flat.dot(right)).atan2(flat.dot(ahead)))
+    }
+
+    /// Where the player's eyes are: the ship while flying it.
+    fn body(&self) -> DVec3 {
+        if self.mode == Mode::Ship { self.ship } else { self.astronaut }
     }
 
     fn ground_along(&self, direction: DVec3, chunks: Option<&ChunkStreamer>, search_m: f64) -> f64 {
@@ -1229,14 +1302,22 @@ impl Game {
 
     /// The HUD objective line for the current mode.
     pub fn short_objective(&self) -> String {
-        if let Some(name) = self.project_name().filter(|_| !self.route.step.is_empty()) {
-            return format!("{name}: {}", self.route.step);
+        if let Some((_, _, text)) = self.lesson() {
+            return text;
+        }
+        if let Some(name) = self.project_name().filter(|_| !self.project_path.step.is_empty()) {
+            return format!("{name}: {}", self.project_path.step);
         }
         match self.mode {
             Mode::Mothership => "Abra o mapa (M), escolha um destino e desça com F".into(),
             Mode::Ship => "Pouse e saia com F; para voltar, use a navegação".into(),
             _ => self.progress.short_objective(),
         }
+    }
+
+    /// Sign of the vertical look axis.
+    pub fn look_up(&self) -> f64 {
+        if self.invert_look { -1.0 } else { 1.0 }
     }
 
     pub fn right_direction(&self) -> DVec3 {
@@ -1492,7 +1573,12 @@ impl Game {
     /// spawn point (docked at 13 m, center ~25.6 m away).
     pub const HULL_BOARDING_REACH_M: f64 = 50.0;
 
+    /// F, without knowing the loaded ground (scripts and tests).
     pub fn interact(&mut self) -> bool {
+        self.interact_on(None)
+    }
+
+    pub fn interact_on(&mut self, chunks: Option<&ChunkStreamer>) -> bool {
         if self.tend_deck() || self.use_machine() || self.use_spot() || self.board() {
             return true;
         }
@@ -1562,29 +1648,7 @@ impl Game {
             Mode::Foot => {
                 self.interact_core() || self.interact_villager() || self.interact_animal() || self.take_sample() || self.harvest_nearest()
             }
-            Mode::Ship if self.ship_velocity.length() < 3.0 && self.altitude() < 5.0 => self.step_out(),
-            _ => false,
-        }
-    }
-
-    /// Out of the landed SSTO, clear of its wing.
-    pub(crate) fn step_out(&mut self) -> bool {
-        {
-            {
-                let direction = (self.ship + self.ship_axes().0 * 6.5).normalize();
-                self.astronaut = direction
-                    * (self
-                        .generator
-                        .exterior_radius(to_core(direction), self.planet.radius_m)
-                        + 1.0);
-                self.mode = Mode::Foot;
-                self.orbit_view = false;
-                self.foot_velocity = DVec3::ZERO;
-                self.height_above_ground = 0.0;
-                self.vertical_speed = 0.0;
-                self.grounded = true;
-                true
-            }
+            Mode::Ship => self.step_out(chunks),
         }
     }
 
@@ -1844,7 +1908,7 @@ impl Game {
             if let Some(stream) = chunks {
                 let gravity = self.player_gravity();
                 self.biosphere.noise = self.senses().noise;
-                self.biosphere.safe = self.inventory.creative || self.mode != Mode::Foot;
+                self.biosphere.swim_speed = self.foot_velocity.length();
                 self.biosphere.day = self.ecology_day();
                 self.biosphere.year = self.world_year();
                 self.biosphere.tick(
@@ -1859,12 +1923,11 @@ impl Game {
                 );
             }
         }
-        for at in std::mem::take(&mut self.biosphere.roars) {
-            if let Some(sound) = self.sound_at(&[crate::audio::mix::Clip::File("ambience/thunder.ogg")], 0.9, at, 60.0) {
-                self.sounds.push(sound);
-            }
-            self.vesper.announce("leviathan", crate::vesper::Mood::Alert, "Um leviatã está te cercando! Quando ele parar e brilhar, saia da linha dele. Depois da investida ele cansa: bata ou fuja. Atrás de uma rocha ele te perde.".to_owned());
-        }
+        self.tick_deep(dt);
+        self.tick_goal(dt);
+        self.tick_route();
+        self.tick_explored();
+        self.tick_training(dt, chunks);
         let raw_bites = std::mem::take(&mut self.biosphere.bites);
         let bites = raw_bites * self.armor_factor() * self.guard_damage_factor();
         if raw_bites > 0.0 && self.is_parrying() {
@@ -2004,6 +2067,7 @@ impl Game {
         }
         let dt = dt.clamp(0.0, 0.05);
         self.tick_ssto_recall(dt);
+        self.tick_pad(dt, chunks);
         if self.tick_transfer(dt) {
             return;
         }
@@ -2030,8 +2094,14 @@ impl Game {
         };
         match self.mode {
             Mode::Foot => self.step_foot(dt, chunks, controls),
-            Mode::Ship => self.step_ship(dt, controls),
-            Mode::Mothership => self.step_mothership(dt, controls),
+            Mode::Ship => {
+                self.step_ship(dt, chunks, controls);
+                // Kept for whoever steps out: the parked ship stays as it was left.
+                self.progress.ship_way = crate::net::party::heading(self.ship, self.yaw).0.to_array();
+            }
+            Mode::Mothership => {
+                self.step_mothership(dt, controls);
+            }
         }
     }
 }
@@ -2042,6 +2112,10 @@ pub fn to_core(v: DVec3) -> Vec3d {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod playground;
+#[cfg(test)]
+mod expedition_run;
 
 /// A game in the seat of the SSTO, in orbit.
 #[cfg(test)]

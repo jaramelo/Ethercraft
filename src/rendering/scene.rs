@@ -1326,6 +1326,10 @@ fn push_wonder_silhouettes(
         if loaded.contains_key(&grid.chunk(mid)) || loaded.contains_key(&grid.chunk(part.base + part.axis * 1.5)) {
             continue;
         }
+        // Seen from inside, its walls would shut out the whole sky.
+        if inside_frustum(player, part.base, part.axis, part.length, part.base_r, part.top_r) {
+            continue;
+        }
         let texture = registry.get(part.block).texture_index;
         push_frustum(mesh, part.base, part.axis, part.length, part.base_r, part.top_r, texture, origin, basis);
     }
@@ -1338,6 +1342,15 @@ fn push_wonder_silhouettes(
         let fe = (tower.corner - tower.base).normalize();
         push_prism(mesh, 4, fe, tower.base, axis, tower.height, tower.half * std::f64::consts::SQRT_2, tower.half * std::f64::consts::SQRT_2, texture, origin, basis);
     }
+}
+
+/// Whether `at` stands within a tapered column, or so near that its walls
+/// would pass through the eye.
+fn inside_frustum(at: DVec3, base: DVec3, axis: DVec3, length: f64, base_r: f64, top_r: f64) -> bool {
+    const NEAR_M: f64 = 3.0;
+    let along = (at - base).dot(axis);
+    let r = base_r + (top_r - base_r) * (along / length.max(0.1)).clamp(0.0, 1.0);
+    (-NEAR_M..length + NEAR_M).contains(&along) && (at - base - axis * along).length() < r + NEAR_M
 }
 
 /// An eight-sided tapered column with a top cap, both windings.
@@ -1867,7 +1880,7 @@ fn add_peer(mesh: &mut Mesh, game: &Game, peer: &crate::net::party::Peer, origin
         });
     }
     if pose.flags & flag::SHIP_OUT != 0 && peer.ship.distance_squared(origin) < 3000.0_f64.powi(2) {
-        let (ahead, up) = (crate::net::party::heading(peer.ship, pose.yaw).0, peer.ship.normalize_or_zero());
+        let (ahead, up) = (peer.ship_way, peer.ship.normalize_or_zero());
         add_ship(mesh, &full_size(peer.ship, (up.cross(ahead), up, ahead), origin, basis), 0);
     }
 }
@@ -2994,7 +3007,7 @@ fn add_fauna(
         )
     };
     // Minecraft-style damage tint: the whole body flashes red.
-    let tint = if m.hurt > 0.0 || m.dead() && m.dying < crate::simulation::biosphere::DEATH_SECONDS { 0.65 } else if m.duel.act == crate::simulation::leviathan::Act::Warn { 0.45 + 0.35 * (time * 14.0).sin() as f32 } else { 0.0 };
+    let tint = if m.hurt > 0.0 || m.dead() && m.dying < crate::simulation::biosphere::DEATH_SECONDS { 0.65 } else if m.mind.stage == crate::simulation::leviathan::Stage::Warn { 0.45 + 0.35 * (time * 14.0).sin() as f32 } else { 0.0 };
     let parts =
         crate::universe::animal_model::build(&s.taxon, &genome, genome.models[4], phase as f32);
     let rest = crate::universe::animal_model::build(&s.taxon, &genome, genome.models[4], 0.0);
@@ -3590,6 +3603,26 @@ pub fn orbit_ship(game: &Game) -> Mesh {
 
 #[cfg(test)]
 mod tests {
+    /// Looking around on foot must not turn the ship that was left behind.
+    #[test]
+    fn a_parked_ship_keeps_its_way_and_a_shape_seen_from_inside_is_not_drawn() {
+        use glam::DVec3;
+        let world = || crate::game::Game::new(crate::universe::planet::Planet::generate(72, 0), 17);
+        let mut g = world();
+        crate::rendering::window::dock_mothership(&mut g);
+        let way = crate::net::party::heading(g.ship, 1.0).0;
+        g.progress.ship_way = way.to_array();
+        let save = crate::mothership_store::snapshot(&g).unwrap();
+        let mut back = world();
+        crate::mothership_store::apply_carried(&mut back, &save);
+        crate::mothership_store::apply_location(&mut back, &save);
+        back.yaw = 2.5;
+        assert!(back.ship_axes().2.dot(way) > 0.999);
+        let inside = |p: DVec3| super::inside_frustum(p, DVec3::ZERO, DVec3::Y, 100.0, 50.0, 10.0);
+        assert!(inside(DVec3::new(40.0, 5.0, 0.0)) && inside(DVec3::new(0.0, 99.0, 0.0)));
+        assert!(!inside(DVec3::new(40.0, 90.0, 0.0)) && !inside(DVec3::new(0.0, 120.0, 0.0)));
+    }
+
     #[test]
     fn window_cells_are_not_drawn() {
         use glam::DVec3;

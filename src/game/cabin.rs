@@ -195,7 +195,7 @@ impl Game {
             Use::Systems => self.service_ssto(),
             Use::Hatch => {
                 if self.landed() {
-                    return self.step_out();
+                    return self.step_out(None);
                 }
                 self.chat.print("A escotilha só abre com a nave pousada.");
             }

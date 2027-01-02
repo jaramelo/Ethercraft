@@ -1,8 +1,8 @@
 //! "Nave": the production line and the modules of the Lázaro-09 and the SSTO.
-use super::hud_ui::AMBER;
+use super::AMBER;
 use crate::{
     game::{workshop::Project, Game, Mode},
-    production::{BATCH_S, MAX_ORDERS},
+    shipyard::{BATCH_S, MAX_ORDERS},
     ship_modules::{MODULES, SSTO_FIRST},
 };
 use egui::{Color32, RichText};
@@ -127,7 +127,7 @@ pub(super) fn elements(game: &Game, planet: u64) -> String {
         }
         node.parts.iter().for_each(|p| missing(p, out));
     }
-    game.route.tree.iter().for_each(|n| missing(n, &mut wanted));
+    game.project_path.tree.iter().for_each(|n| missing(n, &mut wanted));
     let mut text = format!("Sensor: rochas com {}.", top.join(", "));
     if !wanted.is_empty() {
         let list: Vec<String> = wanted.iter().map(|id| format!("{} {:.1}%", name(*id), all.iter().find(|e| e.0 == *id).map_or(0.0, |e| e.1) * 100.0)).collect();

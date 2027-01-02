@@ -2,7 +2,7 @@
 //! two faces, the way back to the belt and what Vesper says about it.
 use super::*;
 use crate::{
-    universe::{twilight::{self, Zone}, v10::frame},
+    universe::twilight::{self, Zone},
     vesper::Mood,
 };
 
@@ -69,11 +69,8 @@ impl Game {
             }
         });
         let up = self.astronaut.normalize_or_zero();
-        let (east, north) = frame(up);
         let to = twilight::wind(seed, up);
-        const POINTS: [&str; 8] = ["norte", "nordeste", "leste", "sudeste", "sul", "sudoeste", "oeste", "noroeste"];
-        let way = to.dot(east).atan2(to.dot(north)).to_degrees().rem_euclid(360.0);
-        lines.push(format!("O Sol fica a {} e o vento frio sopra para lá", POINTS[(way / 45.0).round() as usize % 8]));
+        lines.push(format!("O Sol fica a {} e o vento frio sopra para lá", crate::core::compass::point(up, to)));
         Some(lines)
     }
 

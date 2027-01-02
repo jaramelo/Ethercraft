@@ -42,7 +42,8 @@ pub enum Sfx {
     /// A positioned clip list: volume already attenuated by distance, stereo
     /// pan from -1 (left) to 1 (right), and whether the source is behind the
     /// listener (rendered slightly muffled so front and back differ).
-    AnyAt(&'static [Clip], f32, f32, bool),
+    /// The place it comes from lets walls in between dull it (`game::muffle`).
+    AnyAt(&'static [Clip], f32, f32, bool, glam::DVec3),
     /// One generated tone, placed like `AnyAt`.
     Tone(synth::Gen, f32, f32, bool),
 }
@@ -65,8 +66,7 @@ pub fn spatialize(base: f32, distance: f64, bearing: f64, range: f64) -> Option<
     let volume = base * (1.0 - t as f32).powi(2);
     // Pan follows the lateral component; close sounds stay nearly centred.
     let spread = (distance / 4.0).clamp(0.0, 1.0);
-    // The world is drawn mirrored: a positive bearing shows on the left.
-    let pan = -(bearing.sin() * spread) as f32 * 0.85;
+    let pan = (bearing.sin() * spread) as f32 * 0.85;
     let behind = bearing.cos() < -0.2;
     (volume > 0.005).then_some((volume, pan, behind))
 }
@@ -335,7 +335,7 @@ impl AudioEngine {
                 0.4,
             ),
             Sfx::Tone(tone, volume, pan, behind) => self.emit(Clip::Gen(tone), volume * self.effects_gain, Some((pan, behind))),
-            Sfx::AnyAt(list, volume, pan, behind) => {
+            Sfx::AnyAt(list, volume, pan, behind, _) => {
                 if !list.is_empty() {
                     let clip = list[self.roll() as usize % list.len()];
                     self.emit(clip, volume * self.effects_gain, Some((pan, behind)));
@@ -532,8 +532,8 @@ mod tests {
         let (mid, ..) = spatialize(1.0, 15.0, 0.0, 30.0).unwrap();
         assert!(near > mid && mid > 0.0);
         assert!(spatialize(1.0, 30.0, 0.0, 30.0).is_none(), "out of earshot");
-        let (_, right, _) = spatialize(1.0, 10.0, -std::f64::consts::FRAC_PI_2, 30.0).unwrap();
-        let (_, left, _) = spatialize(1.0, 10.0, std::f64::consts::FRAC_PI_2, 30.0).unwrap();
+        let (_, right, _) = spatialize(1.0, 10.0, std::f64::consts::FRAC_PI_2, 30.0).unwrap();
+        let (_, left, _) = spatialize(1.0, 10.0, -std::f64::consts::FRAC_PI_2, 30.0).unwrap();
         assert!(right > 0.5 && left < -0.5);
         let (.., behind) = spatialize(1.0, 10.0, std::f64::consts::PI, 30.0).unwrap();
         assert!(behind);

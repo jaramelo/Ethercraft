@@ -23,6 +23,13 @@ fn ui_context() -> egui::Context {
     ctx
 }
 
+/// The accents every panel shares (docs/ESTILO_HUD.md). Amber: what asks for
+/// attention or is chosen. Cyan: a reading of an instrument. Faint: notes.
+/// Right and danger are `good()` and `bad()`, which follow the colour option.
+pub const AMBER: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xB0, 0x00);
+pub const CYAN: egui::Color32 = egui::Color32::from_rgb(120, 215, 235);
+pub const FAINT: egui::Color32 = egui::Color32::from_rgb(160, 168, 178);
+
 /// Colour-blind option: blue and orange instead of green and red.
 static ALT_COLORS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -50,6 +57,8 @@ mod blocks_surface;
 pub mod blocks_textures;
 pub mod clouds;
 mod crack_overlay;
+mod catalog_ui;
+mod portrait;
 mod creative_ui;
 mod dome_ui;
 mod frame_capture;
@@ -59,6 +68,9 @@ pub mod gpu_particles;
 mod exo_models;
 mod ground_cover;
 pub mod hud_ui;
+mod crafting_ui;
+mod flight_ui;
+mod marks_ui;
 pub mod look_info;
 mod item_icons;
 mod journey;

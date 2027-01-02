@@ -171,6 +171,34 @@ impl Diagnostics {
                         if let Some(at) = deep { game.astronaut = at; }
                         game.first_person = true;
                     }
+                    // The planet map with two marks and the way to the first.
+                    "mapa" => {
+                        let up = game.astronaut.normalize();
+                        let side = up.any_orthonormal_vector();
+                        for (east, north) in [(2600.0, 900.0), (-700.0, 1500.0)] {
+                            let d = (up + (side * east + up.cross(side) * north) / game.planet.radius_m).normalize();
+                            game.mark_waypoint(d * game.planet.radius_m);
+                        }
+                        if let Some(m) = game.marks().first().cloned() {
+                            if game.plan_route(m.at, m.title()).is_ok() {
+                                game.route.as_mut().expect("just planned").chosen = Some(0);
+                            }
+                        }
+                        viewport.ui.open_scanner_local(up);
+                        game.inventory.set_creative(false);
+                    }
+                    // The flight panel, held in the air (see below).
+                    voo if voo.starts_with("voo") => {
+                        game.mode = Mode::Ship;
+                        if let Some(s) = std::env::var("AETHER_SHIP_HULL").ok().and_then(|v| v.parse().ok()) {
+                            game.ship_systems.craft.hull = s;
+                        }
+                    }
+                    "craft" => {
+                        game.inventory.set_creative(false);
+                        game.inventory_open = true;
+                        viewport.hud_ui.select_tab("craft");
+                    }
                     "dossie" => {
                         game.progress.phyla = (0..216).step_by(7).collect();
                         game.journal_open = true;
@@ -255,6 +283,20 @@ impl Diagnostics {
                         viewport.hud_ui.select_tab(tab);
                     }
                 }
+            }
+            if self.ui_shot_done && shot.starts_with("voo") && game.mode == Mode::Ship && game.altitude() < shot[3..].parse().unwrap_or(70.0) {
+                game.ship += game.ship.normalize() * 2.0_f64.max(shot[3..].parse().unwrap_or(0.0) * 0.02);
+                game.ship_velocity = game.forward_direction() * 14.0;
+            }
+            // Flown over the land at this speed, for counting what is missing.
+            if let Some(speed) = std::env::var("AETHER_SHOT_SPEED").ok().and_then(|v| v.parse::<f64>().ok()).filter(|_| self.ui_shot_done && shot.starts_with("voo") && game.mode == Mode::Ship) {
+                let up = game.ship.normalize();
+                let ahead = (game.forward_direction() - up * game.forward_direction().dot(up)).normalize_or_zero();
+                // The physics carries the ship along; here only the height is held.
+                let to = game.ship.normalize();
+                let ground = game.generator.exterior_radius(crate::core::math::Vec3d::new(to.x, to.y, to.z), game.planet.radius_m);
+                game.ship = to * (ground + shot[3..].parse::<f64>().unwrap_or(70.0));
+                game.ship_velocity = ahead * speed;
             }
             // Optional: hover above the nearest v9 prismatic hot spring.
             if self.ui_shot_done {

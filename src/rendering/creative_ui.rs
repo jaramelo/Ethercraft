@@ -286,7 +286,7 @@ impl CreativeUi {
             };
             ui.allocate_ui_with_layout(vec2(240.0, 24.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.set_min_width(240.0);
-                ui.label(egui::RichText::new(title).strong().size(17.0).color(super::hud_ui::AMBER));
+                ui.label(egui::RichText::new(title).strong().size(17.0).color(super::AMBER));
             });
             ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Buscar nome, aba ou número…").desired_width(230.0));
             if !self.search.is_empty() && ui.button("Limpar").clicked() {
@@ -355,7 +355,7 @@ impl CreativeUi {
                         response.on_hover_ui(|ui| {
                             ui.set_max_width(330.0);
                             ui.label(crate::items::tooltip(crate::inventory::Stack { id: item.id, count: 1, wear: 0 }));
-                            ui.colored_label(super::hud_ui::AMBER, format!("{} › {}", TABS[*tab].name, capital(TABS[*tab].shelves[*shelf])));
+                            ui.colored_label(super::AMBER, format!("{} › {}", TABS[*tab].name, capital(TABS[*tab].shelves[*shelf])));
                             ui.small(format!("Nº {} · clique ou 1–9: pôr na barra", item.id));
                         });
                     }
@@ -396,7 +396,7 @@ fn slot(ui: &mut Ui, icons: &Icons, id: u16, size: f32, on: bool) -> egui::Respo
         p.line_segment([r.right_top(), r.right_bottom()], light);
         p.line_segment([r.left_bottom(), r.right_bottom()], light);
         if on {
-            p.rect_stroke(rect, 2.0, Stroke::new(2.0_f32, super::hud_ui::AMBER));
+            p.rect_stroke(rect, 2.0, Stroke::new(2.0_f32, super::AMBER));
         }
         if let Some(icon) = icons.get(&id) {
             p.image(icon.id(), rect.shrink(5.0), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);

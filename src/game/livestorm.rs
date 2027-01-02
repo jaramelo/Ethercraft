@@ -49,11 +49,8 @@ fn step(x: f64) -> f64 {
 
 /// Compass point and distance from one place to a far one.
 pub(super) fn whence(at: DVec3, from: DVec3) -> String {
-    let (east, north) = crate::universe::v10::frame(at.normalize());
     let d = from.normalize() - at.normalize();
-    const POINTS: [&str; 8] = ["norte", "nordeste", "leste", "sudeste", "sul", "sudoeste", "oeste", "noroeste"];
-    let turn = d.dot(east).atan2(d.dot(north)).to_degrees().rem_euclid(360.0);
-    format!("{:.0} km a {}", at.normalize().angle_between(from.normalize()) * at.length() / 1000.0, POINTS[(turn / 45.0).round() as usize % 8])
+    format!("{:.0} km a {}", at.normalize().angle_between(from.normalize()) * at.length() / 1000.0, crate::core::compass::point(at, d))
 }
 
 impl Game {

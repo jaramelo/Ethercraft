@@ -289,3 +289,40 @@ fn v22_towns_keep_their_voxels() {
     println!("TOWN {h:#x}");
     assert_eq!((seen, h), (3, 0x58dc87fa1f20dd46));
 }
+
+/// Whoever comes from the north, digs from below or runs with more threads
+/// must meet the same blocks: the way in is not part of the seed.
+#[test]
+fn the_order_of_arrival_does_not_change_the_land() {
+    use rayon::prelude::*;
+    let hash = |pos: ChunkPos, generator: &PlanetGenerator, radius: f64| {
+        ChunkData::generate(pos, generator, radius).voxels().iter().fold(0x7E44_u64, |h, v| {
+            mix64(h ^ (u64::from(v.id) << 16) ^ (u64::from(v.orientation) << 8) ^ u64::from(v.state_data))
+        })
+    };
+    for version in [3, 9, 14, 21] {
+        let world = (0..).flat_map(|s| StarSystem::generate_version(mix64(s ^ 0x7E44A), version, true).planets).find(|p| p.landable()).unwrap();
+        let fresh = || PlanetGenerator::new(world.seed);
+        let d = glam::DVec3::new(0.3, 0.8, 0.52).normalize();
+        let generator = fresh();
+        let top = Grid::new(world.radius_m).chunk(d * generator.surface_radius(Vec3d::new(d.x, d.y, d.z), world.radius_m));
+        let mut patch: Vec<ChunkPos> = (0..18).map(|i| ChunkPos::new(top.x + i % 3 - 1, top.y + i / 3 % 3 - 1, top.z - i / 9)).collect();
+        let walked: Vec<u64> = patch.iter().map(|p| hash(*p, &generator, world.radius_m)).collect();
+        // Backwards, with a generator that saw nothing yet, after a visit to the
+        // far side of the planet.
+        let other = fresh();
+        hash(Grid::new(world.radius_m).chunk(-d * world.radius_m), &other, world.radius_m);
+        let mut back: Vec<u64> = patch.iter().rev().map(|p| hash(*p, &other, world.radius_m)).collect();
+        back.reverse();
+        assert_eq!(walked, back, "v{version}: arrival from the other side");
+        // Every thread on its own, with no neighbour made before.
+        let alone: Vec<u64> = patch.par_iter().map(|p| hash(*p, &fresh(), world.radius_m)).collect();
+        assert_eq!(walked, alone, "v{version}: many threads");
+        // Shuffled, as the priority queue of a fast ship does.
+        let mut order: Vec<usize> = (0..patch.len()).collect();
+        order.sort_by_key(|i| mix64(*i as u64 ^ 0x51));
+        patch = order.iter().map(|i| patch[*i]).collect();
+        let shuffled: Vec<u64> = patch.iter().map(|p| hash(*p, &generator, world.radius_m)).collect();
+        assert!(order.iter().zip(&shuffled).all(|(i, h)| walked[*i] == *h), "v{version}: shuffled queue");
+    }
+}

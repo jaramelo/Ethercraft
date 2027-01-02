@@ -227,7 +227,7 @@ impl Game {
     }
 
     /// Everything worth a name from the seat or the helm.
-    pub fn marks(&self) -> Vec<Mark> {
+    pub fn space_marks(&self) -> Vec<Mark> {
         let helm = self.steering_mother();
         if !(self.in_space() && (self.piloting() || helm)) {
             return Vec::new();
@@ -676,7 +676,7 @@ impl Game {
         }
         if self.space.drive.is_none() {
             let ahead = if self.mode == Mode::Ship { self.cabin_view().1 .2 } else { self.forward_direction() };
-            let marks = if self.piloting() || self.space.helm { self.marks() } else { Vec::new() };
+            let marks = if self.piloting() || self.space.helm { self.space_marks() } else { Vec::new() };
             let eye = self.position();
             self.space.aim = marks
                 .iter()

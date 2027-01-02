@@ -1,6 +1,6 @@
 //! Panel of the instruments, in the expedition page, and their marks on the
 //! small map.
-use super::hud_ui::AMBER;
+use super::AMBER;
 use crate::{
     game::{sensors::{metres, placed, Source}, Game},
     sensors::Kind,

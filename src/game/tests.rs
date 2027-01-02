@@ -1142,8 +1142,9 @@ fn waypoints_drop_toggle_cap_and_clear_per_planet() {
         g.astronaut = (up + side * (i as f64 * 1e-5)).normalize() * g.astronaut.length();
         g.drop_waypoint(false);
     }
-    assert_eq!(g.planet_waypoints().count(), crate::game::MAX_WAYPOINTS, "capped, oldest dropped");
-    // Dropping again on the same spot removes it.
+    assert_eq!(g.planet_waypoints().count(), crate::game::MAX_WAYPOINTS, "capped, the new ones are refused");
+    // Dropping on the spot of a mark removes it.
+    g.astronaut = g.planet_waypoints().last().unwrap().1;
     g.drop_waypoint(false);
     assert_eq!(g.planet_waypoints().count(), crate::game::MAX_WAYPOINTS - 1);
     g.waypoints.push((g.planet.seed ^ 1, [9.0, 9.0, 9.0]));

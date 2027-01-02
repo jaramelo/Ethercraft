@@ -20,9 +20,7 @@ impl Game {
         if door.distance(self.astronaut) < NOTICE_M && self.awakened_ruins.insert(t.hash ^ 1) {
             self.vesper.announce("town", Mood::Info, format!("Aquele quiosque é a entrada de {}, uma cidade enterrada. A escada desce em espiral até o andar de cima; o cofre fica no de baixo.", t.name()));
             if !self.planet_waypoints().any(|w| w.1.distance(door) < 4.0) {
-                self.mark_waypoint(door);
-                self.name_waypoint(door, t.name());
-                self.set_waypoint_kind(door, 4);
+                self.mark_as(door, t.name(), super::waypoints::MarkKind::Entrance, "");
             }
         }
         if warren::inside(&self.generator, radius, self.astronaut).is_none() || !self.awakened_ruins.insert(t.hash) {

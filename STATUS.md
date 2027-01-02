@@ -1,4 +1,9 @@
 # STATUS (23/12/2026)
+- **Junção com a revisão das 95 teses (02/01/2027; 1121 testes passaram em `--release`, um deles só sozinho, 43 ignorados; terreno igual; protocolo de rede `/25`):**
+  - um sistema só de cada: marcadores (`Game::mark_notes`), gigantes do mar (`leviathan::Mind`), dano da SSTO (`craft`), item fixado (`progress.goal`, com a árvore na aba Rumo);
+  - direção de mapas e bússola segue `core::compass`; linha de produção em `shipyard.rs`, cadeia de receitas em `production.rs`;
+  - saves dos dois ramos abrem; nomes e tipos de marcadores antigos são convertidos;
+  - **falta:** jogar em duas máquinas e medir o quadro; `a_whole_expedition_from_the_ship_and_back` pode estourar 90 s com a máquina ocupada.
 - **Mecânicas ligadas entre si (02/01/2027; 1063 testes passaram em `--release`, 37 ignorados; terreno e saves iguais; protocolo de rede `/24`):**
   - auditoria: lava, cometas e fogo natural poupam construções; uma janela por pasta de mundos; expulsar troca o convite; `DeltaStore::known` evita reler o disco;
   - cometas que explodem, vulcões ativos, sangue de colosso, 4 aranhas de guerra, lança-mísseis com 6 mísseis; ver `docs/FISICA_E_COLOSSOS.md`;
@@ -59,6 +64,11 @@
   - saves antigos abrem; protocolo de rede `/22`; captura: `AETHER_REFIT=<bits>` e `AETHER_SHIP_SHOT=refit`;
   - conferido em captura do jogo: abas Rumo, Nave e Fabricação, mapa, parede de módulos e aviso do lidar;
   - **falta:** módulos no casco da SSTO não vistos de perto; ciclo inteiro não jogado à mão; equilíbrio de custos não medido; não jogado em duas máquinas reais.
+- **Revisão das 95 teses (01/01/2027; terreno v21 igual; protocolo de rede `/22`):** ver `docs/REVISAO_95_TESES.md`.
+  - bússola e mapas na mesma mão da tela, norte sem salto, vista que não gira sozinha, nave pousada que fica parada;
+  - nadador sai da água, campo de treino no menu, meta fixada, rota com custo, mapa do que se viu, catálogo de seres;
+  - gigantes do mar avisam antes de atacar; Refinaria e pigmentos com receita; painel de voo; chão até 3 km;
+  - **falta:** jogar com uma pessoa nova, duas redes reais, máquina mínima e Windows 10.
 - **Marés do ar (28/12/2026; bateria completa com a arte real: 951 passaram, nenhuma falha; terreno, saves e rede iguais):**
   - `universe/airtide.rs` e `game/airtide.rs`: a estrela e o gigante gasoso puxam o ar; a pressão sobe e desce duas vezes por dia e o vento sopra nas viradas; ver `docs/MARES_DO_AR.md`;
   - o vento leva o cheiro do jogador até os animais, junta as manadas, carrega as aves em V e recolhe os insetos; pressão em queda faz os peixes morderem antes;

@@ -1,3 +1,14 @@
+# Revisão das 95 teses (02/01/2027)
+- Campo de treino no menu principal.
+- Meta fixada: a tela mostra o próximo passo até o item ficar pronto.
+- Mapa do que você já viu, rota a pé com tempo e riscos, e 24 marcadores por planeta.
+- Gigantes do mar avisam antes de atacar e têm ponto fraco.
+- No voo: rumo, estado da nave e se dá para pousar embaixo.
+- Nadando, você consegue subir na margem.
+- Chão visível até 3 km e catálogo de seres.
+- O norte dos mapas mudou de lado; bússola, radar e mapa agora concordam.
+- Minério de urânio solta hélio.
+
 # Guerra, vulcões e Demiurgo novo (02/01/2027)
 - Cometas explodem ao cair; os grandes abrem cratera com minério.
 - Vulcões ativos: fumaça, cinzas, tremor e bombas de lava.

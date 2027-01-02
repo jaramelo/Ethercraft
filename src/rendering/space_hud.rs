@@ -115,5 +115,5 @@ pub fn signs(game: &Game, on_glass: impl Fn(glam::DVec3) -> Option<[f32; 2]>) ->
     if game.mode == Mode::Foot || game.transfer.is_some() {
         return Vec::new();
     }
-    game.marks().into_iter().filter_map(|m| Some(Sign { at: on_glass(m.at)?, name: m.name, note: m.note, tint: m.tint, aim: m.aim })).collect()
+    game.space_marks().into_iter().filter_map(|m| Some(Sign { at: on_glass(m.at)?, name: m.name, note: m.note, tint: m.tint, aim: m.aim })).collect()
 }

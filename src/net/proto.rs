@@ -17,7 +17,7 @@ pub const HOST: PlayerId = 0;
 /// Everybody but the sender.
 pub const ALL: PlayerId = 255;
 /// Players of different builds would decode each other's messages wrongly.
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/24");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "/25");
 pub const MAX_PLAYERS: usize = 16;
 /// A profile carries a whole hull; nothing else comes close.
 pub const MAX_MESSAGE: usize = 16 << 20;
@@ -156,7 +156,7 @@ pub enum MobId {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Mob {
     Enemy { uid: u64, kind: EnemyKind, at: DVec3, health: f64, windup: f32, flash: f32, phase: u8, trial: bool },
-    Animal { id: u64, biome: u16, species: u64, home: DVec3, at: DVec3, heading: f64, hurt: f32, dying: f32, strike: f32, resting: f32 },
+    Animal { id: u64, biome: u16, species: u64, home: DVec3, at: DVec3, heading: f64, hurt: f32, dying: f32, strike: f32, resting: f32, mind: u8 },
     Creature { key: u64, id: u16, at: DVec3, heading: DVec3, size: f64, health: f64, state: u8, clock: f64, flash: f32, aim: DVec3, tilt: (f64, f64) },
     Villager { id: u64, at: DVec3, heading: f64 },
 }
@@ -184,6 +184,8 @@ pub enum Deed {
     Adopt(Mob),
     /// The worm of this nest was woken and will break out at `at`.
     Worm { slot: u64, at: DVec3 },
+    /// A mark shown to the others.
+    Mark(crate::game::waypoints::MarkNote),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -271,6 +273,7 @@ impl Msg {
                 Deed::Adopt(mob) => mob.valid(),
                 Deed::Gone(_) => true,
                 Deed::Worm { at, .. } => place(*at) && at.length() > 1.0,
+                Deed::Mark(m) => m.valid() && place(DVec3::from(m.at)),
             },
             Self::Pose(_, p) => {
                 p.mode < 3 && [p.at, p.ship].iter().all(|v| place(*v)) && [p.velocity, p.ship_velocity].iter().all(|v| v.is_finite())

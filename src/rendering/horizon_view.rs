@@ -28,6 +28,8 @@ const FAR: f32 = 40_000.0;
 const MASK: i64 = 32;
 const MAX_TILES: usize = 1200;
 /// Tiles out of use stay this long, for whoever turns back.
+/// Faster than this over the land, its finest tiles pass by unseen.
+const SKIM_M_S: f64 = 150.0;
 const KEEP: Duration = Duration::from_secs(20);
 
 /// Half a `VoxelVertex`: positions as fractions of the mesh's reach, metres of
@@ -125,7 +127,7 @@ pub const INSTANCE: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout
     attributes: &[wgpu::VertexAttribute { offset: 0, shader_location: 5, format: wgpu::VertexFormat::Float32x4 }],
 };
 
-fn work(jobs: &Mutex<mpsc::Receiver<Job>>, done: &mpsc::Sender<Done>, open: &Mutex<Option<(u64, Option<Arc<Cache>>)>>, blocks: &DynamicBlockRegistry) {
+fn work(jobs: &Mutex<mpsc::Receiver<Job>>, done: &mpsc::Sender<Done>, open: &Mutex<Option<(u64, Option<Arc<Cache>>)>>, blocks: &DynamicBlockRegistry, tones: &[[f32; 3]]) {
     crate::core::threads::lower_current_priority();
     loop {
         let Ok(job) = jobs.lock().expect("horizon queue").recv() else { return };
@@ -157,7 +159,7 @@ fn work(jobs: &Mutex<mpsc::Receiver<Job>>, done: &mpsc::Sender<Done>, open: &Mut
             }
         }
         let center = job.key.center(grid, samples.middle());
-        let mesh = horizon::mesh(&samples, job.key, grid, blocks, center);
+        let mesh = horizon::mesh(&samples, job.key, grid, blocks, tones, center);
         let (vertices, reach) = pack(&mesh);
         if done.send(Done { planet: job.planet, key: job.key, center, vertices, indices: mesh.indices, reach }).is_err() {
             return;
@@ -166,16 +168,16 @@ fn work(jobs: &Mutex<mpsc::Receiver<Job>>, done: &mpsc::Sender<Done>, open: &Mut
 }
 
 impl Horizon {
-    pub fn new(device: &wgpu::Device, blocks: Arc<DynamicBlockRegistry>, layout: &wgpu::BindGroupLayout) -> Self {
-        let workers = (crate::core::threads::logical_cpus() / 2).clamp(1, 4);
-        let (input, jobs) = mpsc::sync_channel(workers);
+    pub fn new(device: &wgpu::Device, blocks: Arc<DynamicBlockRegistry>, tones: Arc<[[f32; 3]]>, layout: &wgpu::BindGroupLayout) -> Self {
+        let workers = (crate::core::threads::logical_cpus() / 2).clamp(1, 6);
+        let (input, jobs) = mpsc::sync_channel(workers * 3); // Enough for a slow frame not to leave them idle.
         let (done, output) = mpsc::channel();
         let (jobs, open) = (Arc::new(Mutex::new(jobs)), Arc::new(Mutex::new(None)));
         for i in 0..workers {
-            let (jobs, done, open, blocks) = (jobs.clone(), done.clone(), open.clone(), blocks.clone());
+            let (jobs, done, open, blocks, tones) = (jobs.clone(), done.clone(), open.clone(), blocks.clone(), tones.clone());
             std::thread::Builder::new()
                 .name(format!("horizon-{i}"))
-                .spawn(move || work(&jobs, &done, &open, &blocks))
+                .spawn(move || work(&jobs, &done, &open, &blocks, &tones))
                 .expect("horizon worker");
         }
         let buffer = |label, size, usage| {
@@ -201,7 +203,9 @@ impl Horizon {
             selected: (DVec3::ZERO, Instant::now()),
             fresh: true,
             full: None,
-            arena: MeshArena::new(device, 112, 40),
+            // A wooded world asks for some 80 MB at once (`probe_horizon_memory`);
+            // the rest is for what is being left behind in flight.
+            arena: MeshArena::new(device, 160, 56),
             silhouettes: (TerrainGpuMesh::empty(), DVec3::ZERO, 1.0),
             instances: buffer("horizon offsets", (MAX_TILES as u64 + 1) * 16, wgpu::BufferUsages::VERTEX),
             uniform,
@@ -223,7 +227,7 @@ impl Horizon {
 
     /// `busy`: near chunks still wait for the CPU, which they get first.
     #[allow(clippy::too_many_arguments)]
-    pub fn service(&mut self, queue: &wgpu::Queue, planet: u64, radius: f64, eye: DVec3, store: Option<&Arc<DeltaStore>>, busy: bool) {
+    pub fn service(&mut self, queue: &wgpu::Queue, planet: u64, radius: f64, eye: DVec3, drift: DVec3, store: Option<&Arc<DeltaStore>>, busy: bool) {
         if self.planet != planet {
             (self.planet, self.radius) = (planet, radius);
             self.tiles.clear();
@@ -239,10 +243,8 @@ impl Horizon {
             if done.planet != planet {
                 continue;
             }
-            let Some(mesh) = self.arena.upload_as(queue, bytemuck::cast_slice(&done.vertices), &done.indices) else {
-                let in_use = self.tiles.len();
-                self.tiles.retain(|_, t| t.used.elapsed() < Duration::from_millis(500));
-                self.full = Some(start + Duration::from_secs(if self.tiles.len() < in_use { 0 } else { 5 }));
+            let Some(mesh) = self.upload_making_room(queue, &done) else {
+                self.full = Some(start + Duration::from_secs(5));
                 continue;
             };
             self.tiles.insert(done.key, Tile { mesh, center: done.center, reach: done.reach, used: start });
@@ -250,7 +252,9 @@ impl Horizon {
         }
         if self.selected.0.distance(eye) > 8.0 || self.fresh && self.selected.1.elapsed() > Duration::from_millis(100) {
             let used = RefCell::new(Vec::new());
-            let (draw, want) = horizon::select(Grid::new(radius), radius, eye, |k| {
+            // What a fast flight meets next is made first.
+            let ahead = eye + drift * 2.0;
+            let (draw, want) = horizon::select(Grid::new(radius), radius, eye, ahead, u8::from(drift.length() > SKIM_M_S), |k| {
                 let ready = self.tiles.contains_key(&k);
                 if ready { used.borrow_mut().push(k) }
                 ready
@@ -266,7 +270,7 @@ impl Horizon {
             return;
         }
         self.full = None;
-        let next: Vec<Key> = self.want.iter().chain(&self.stale).copied().filter(|k| !self.pending.contains(k)).take(4).collect();
+        let next: Vec<Key> = self.want.iter().chain(&self.stale).copied().filter(|k| !self.pending.contains(k)).take(8).collect();
         for key in next {
             if busy && !self.pending.is_empty() {
                 break;
@@ -276,6 +280,29 @@ impl Horizon {
             }
             self.pending.insert(key);
             self.stale.remove(&key);
+        }
+    }
+
+    /// Tiles left behind give way, the longest unseen first and only as many
+    /// as it takes: the rest still serve whoever turns back. Without it a fast
+    /// flight filled the arena and the new land stayed missing.
+    fn upload_making_room(&mut self, queue: &wgpu::Queue, done: &Done) -> Option<TerrainGpuMesh> {
+        let bytes: &[u8] = bytemuck::cast_slice(&done.vertices);
+        let mut behind: Option<Vec<Key>> = None;
+        loop {
+            if let Some(mesh) = self.arena.upload_as(queue, bytes, &done.indices) {
+                return Some(mesh);
+            }
+            let behind = behind.get_or_insert_with(|| {
+                // The last selection marked all it shows and what lies under it.
+                let mut old: Vec<(Instant, Key)> = self.tiles.iter().filter(|(_, t)| t.used < self.selected.1).map(|(k, t)| (t.used, *k)).collect();
+                old.sort_by(|a, b| b.0.cmp(&a.0));
+                old.into_iter().map(|t| t.1).collect()
+            });
+            let from = behind.len().checked_sub(1)?.saturating_sub(7);
+            for key in behind.drain(from..) {
+                self.tiles.remove(&key);
+            }
         }
     }
 

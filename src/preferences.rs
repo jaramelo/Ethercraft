@@ -55,6 +55,9 @@ pub struct Preferences {
     #[serde(rename = "auto_jump_obstacles")]
     pub auto_jump: bool,
     pub view_bob: f32,
+    pub invert_look: bool,
+    /// Softer flashes, tilt and glow.
+    pub calm_view: bool,
     pub dynamic_fov: bool,
     pub difficulty: Difficulty,
     /// Blue and orange instead of green and red.
@@ -84,6 +87,8 @@ impl Default for Preferences {
             tutorial: true,
             auto_jump: false,
             view_bob: 0.6,
+            invert_look: false,
+            calm_view: false,
             dynamic_fov: true,
             difficulty: Difficulty::default(),
             alt_colors: false,
@@ -114,6 +119,8 @@ impl Preferences {
         game.vesper.muted = !self.tutorial;
         game.auto_jump = self.auto_jump;
         game.view_bob = self.view_bob;
+        game.invert_look = self.invert_look;
+        game.calm_view = self.calm_view;
         game.dynamic_fov = self.dynamic_fov;
         game.difficulty = self.difficulty;
         crate::rendering::set_alt_colors(self.alt_colors);
@@ -141,6 +148,8 @@ impl Preferences {
             tutorial: !game.vesper.muted,
             auto_jump: game.auto_jump,
             view_bob: game.view_bob,
+            invert_look: game.invert_look,
+            calm_view: game.calm_view,
             dynamic_fov: game.dynamic_fov,
             difficulty: game.difficulty,
             alt_colors: crate::rendering::alt_colors(),

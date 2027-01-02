@@ -2,9 +2,10 @@
 //! the other players; commands act on the game.
 use crate::{builder::Op, game::Game, voxel::block::Voxel};
 
-pub const COMMANDS: [&str; 54] = [
+pub const COMMANDS: [&str; 55] = [
     "/help",
     "/give",
+    "/meta",
     "/peso",
     "/bioma",
     "/time",
@@ -69,7 +70,7 @@ const HELP_GROUPS: [(&str, &[&str]); 5] = [
         "/volume", "/gamemode", "/xp", "/curar", "/limpar_inimigos", "/tp", "/filo", "/anos", "/biosfera", "/jardim", "/dna", "/tremor", "/ceu", "/praga", "/explodir", "/espaco", "/gas", "/colosso", "/robo", "/cometas", "/vulcao", "/velocidade", "/hotbar",
     ]),
     ("Com amigos", &["/ir", "/expulsar"]),
-    ("Itens e mochila", &["/give", "/peso"]),
+    ("Itens e mochila", &["/give", "/meta", "/peso"]),
     ("Bot e Vesper", &["/bot", "/vesper"]),
     ("Construção", &[
         "/construtor", "/pos1", "/pos2", "/sel", "/preencher", "/trocar", "/paredes", "/oco",
@@ -103,13 +104,13 @@ impl Chat {
 
     /// Tab: completes a command name, or an item name after `/give `.
     pub fn autocomplete(&mut self) {
-        if let Some(query) = self.input.strip_prefix("/give ") {
+        if let Some((command, query)) = ["/give", "/meta"].into_iter().find_map(|c| Some((c, self.input.strip_prefix(c)?.strip_prefix(' ')?))) {
             let query = crate::items::fold(query);
             if let Some(item) = crate::items::catalog()
                 .into_iter()
                 .find(|i| crate::items::fold(&i.name).starts_with(&query))
             {
-                self.input = format!("/give {}", item.name);
+                self.input = format!("{command} {}", item.name);
             }
             return;
         }
@@ -260,6 +261,18 @@ fn execute(game: &mut Game, line: &str) -> String {
             } else {
                 format!("Recebido: {given} de {name}")
             }
+        }
+        "/meta" => {
+            if rest.trim().is_empty() {
+                game.progress.goal = None;
+                return "Meta solta. Use: /meta <item>".into();
+            }
+            let Some(id) = find_item(rest) else {
+                return format!("Item desconhecido: {rest}");
+            };
+            let name = crate::items::definition(id).map_or(String::new(), |d| d.name);
+            game.toggle_goal(id);
+            if game.progress.goal.is_some() { format!("Meta: {name}. O próximo passo aparece no canto da tela.") } else { format!("Meta solta: {name}") }
         }
         "/peso" | "/mochila" => {
             let inv = &game.inventory;
@@ -501,6 +514,7 @@ fn execute(game: &mut Game, line: &str) -> String {
                 "pedra" => game.visit_stone(),
                 "parasita" => game.visit_woods(),
                 "mar" => game.visit_sea(),
+                "fundo" => game.visit_deep(),
                 "arca" => game.visit_ark(),
                 "enterrada" => game.visit_town(),
                 "topo" => game.visit_crown(),
@@ -539,7 +553,7 @@ fn execute(game: &mut Game, line: &str) -> String {
                 _ => {
                     let n: Vec<f64> = rest.split_whitespace().filter_map(|v| v.parse().ok()).collect();
                     if n.len() != 3 {
-                        return "Use: /tp nave | nucleo | caverna | clareira | colonia | basalto | jardim | colina | pedra | parasita | mar | arca | enterrada | metropole [floresta/seca] | termal | abismo | topo | ima | cultivo | crepusculo | dia | noite | maravilha | gigante [nome] | especie [nome] | costas | tunel | cima | <frente> <direita> <cima> (metros)".into();
+                        return "Use: /tp nave | nucleo | caverna | clareira | colonia | basalto | jardim | colina | pedra | parasita | mar | fundo | arca | enterrada | metropole [floresta/seca] | termal | abismo | topo | ima | cultivo | crepusculo | dia | noite | maravilha | gigante [nome] | especie [nome] | costas | tunel | cima | <frente> <direita> <cima> (metros)".into();
                     }
                     let flat = |v: glam::DVec3| (v - up * v.dot(up)).normalize_or_zero();
                     game.astronaut +=

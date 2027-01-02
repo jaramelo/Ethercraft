@@ -764,6 +764,7 @@ impl Game {
         if self.trial_left().is_some() {
             out.push(("PROVAÇÃO", true));
         }
+        out.extend(self.deep_warning());
         if self.chill > 2.0 {
             out.push(("FRIO: MAIS LENTO", true));
         }

@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod acoustics;
+mod production;
 mod agent;
 mod app;
 mod audio;
@@ -22,6 +23,7 @@ mod depot;
 mod automata;
 mod ecomemory;
 mod equipment;
+mod expedition;
 mod expedition_kit;
 mod fabrication;
 mod graphics;
@@ -41,7 +43,6 @@ mod mothership_store;
 mod navigation;
 mod net;
 mod preferences;
-mod production;
 mod progression;
 mod recipe_chain;
 mod relativity;
@@ -50,6 +51,7 @@ mod session_save;
 mod simulation;
 mod craft;
 mod ship_modules;
+mod shipyard;
 mod spawn;
 mod fieldwork;
 mod memorial;

@@ -41,6 +41,11 @@ pub struct MothershipSave {
     #[serde(default)]
     pub waypoints: Vec<(u64, [f64; 3])>,
     #[serde(default)]
+    pub mark_notes: Vec<crate::game::waypoints::MarkNote>,
+    /// Backpack lost in the last death: planet, place, world clock then.
+    #[serde(default)]
+    pub lost_pack: Option<(u64, [f64; 3], f64)>,
+    #[serde(default)]
     pub suit: Vec<u16>,
     #[serde(default)]
     pub harvested: Vec<u64>,
@@ -215,6 +220,8 @@ pub fn snapshot(game: &Game) -> Option<MothershipSave> {
         landing_site: game.landing_site,
         bed_spawn: game.bed_spawn,
         waypoints: game.waypoints.clone(),
+        mark_notes: game.mark_notes.clone(),
+        lost_pack: game.death_site.map(|(p, at, t)| (p, at.to_array(), t)),
         suit: game.inventory.suit.to_vec(),
         harvested: game.harvested.iter().copied().collect(),
         stations: game
@@ -419,9 +426,10 @@ pub fn apply_carried(game: &mut Game, save: &MothershipSave) {
             None
         }
     });
-    game.waypoints = save.waypoints.iter().copied()
-        .filter(|(_, p)| p.iter().all(|v| v.is_finite()))
-        .take(crate::game::MAX_WAYPOINTS).collect();
+    game.waypoints = save.waypoints.clone();
+    game.mark_notes = save.mark_notes.clone();
+    game.death_site = save.lost_pack.filter(|(_, at, t)| t.is_finite() && at.iter().all(|v| v.is_finite())).map(|(p, at, t)| (p, glam::DVec3::from_array(at), t));
+    game.tidy_marks();
     game.bed_spawn = save.bed_spawn.filter(|(_, p)| {
         p.iter().all(|v| v.is_finite()) && glam::DVec3::from_array(*p).length_squared() > 1.0
     });
@@ -487,6 +495,12 @@ pub fn apply_location(game: &mut Game, save: &MothershipSave) {
     }
     game.astronaut = DVec3::from_array(p.astronaut);
     game.ship = DVec3::from_array(p.ship);
+    // Parked, it points the way it was left.
+    let way = DVec3::from_array(game.progress.ship_way);
+    if way != DVec3::ZERO {
+        let (east, north) = crate::game::surface_axes(game.ship.normalize_or(DVec3::Y));
+        game.cabin.heading = [way.dot(east).atan2(way.dot(north)), 0.0, 0.0];
+    }
     game.ship_velocity = DVec3::from_array(p.velocity);
     if let Some(grid) = &mut game.mothership {
         grid.anchor = DVec3::from_array(p.hull_anchor);
@@ -609,6 +623,8 @@ mod tests {
             landing_site: None,
             bed_spawn: Some((12, [100.0, 0.0, 0.0])),
             waypoints: Vec::new(),
+            mark_notes: Vec::new(),
+            lost_pack: None,
             suit: Vec::new(),
             harvested: Vec::new(),
             stations: Vec::new(),
@@ -658,6 +674,8 @@ mod tests {
             landing_site: None,
             bed_spawn: None,
             waypoints: Vec::new(),
+            mark_notes: Vec::new(),
+            lost_pack: None,
             suit: Vec::new(),
             harvested: Vec::new(),
             stations: Vec::new(),

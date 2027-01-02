@@ -6,7 +6,7 @@ use crate::{
     compendium::K,
     crafting::Recipe,
     expedition_kit::{self as kit, Use},
-    production,
+    shipyard,
     recipe_chain::{chain, How, Node},
     ship_modules::{self as modules, MODULES},
 };
@@ -209,8 +209,8 @@ impl Game {
                 self.deliver(id);
             }
         }
-        self.route.timer -= dt;
-        if self.route.timer <= 0.0 {
+        self.project_path.timer -= dt;
+        if self.project_path.timer <= 0.0 {
             self.refresh_route();
         }
     }
@@ -240,7 +240,7 @@ impl Game {
             return None;
         }
         let rate = (if self.ship_module(modules::UPKEEP) { 0.75 } else { 0.5 } + self.kit.stats.get(K::YieldScrap) * 0.5).min(0.9);
-        production::salvage(self.inventory.slots[self.inventory.selected], rate)
+        shipyard::salvage(self.inventory.slots[self.inventory.selected], rate)
     }
 
     /// All or nothing: with no room for the parts the item stays whole.
@@ -374,12 +374,9 @@ impl Game {
 
     pub fn pin(&mut self, project: Option<Project>) {
         self.progress.project = project;
+        // Only one thing is pinned at a time.
+        self.progress.goal = self.progress.goal.filter(|g| matches!(project, Some(Project::Item(id, _)) if id == g.id));
         self.refresh_route();
-    }
-
-    /// Pins one more of an item than there is now.
-    pub fn pin_item(&mut self, id: u16) {
-        self.pin(Some(Project::Item(id, self.stored(id) + 1)));
     }
 
     pub fn project_name(&self) -> Option<String> {
@@ -390,9 +387,9 @@ impl Game {
     }
 
     fn refresh_route(&mut self) {
-        self.route.timer = REFRESH_S;
+        self.project_path.timer = REFRESH_S;
         let Some(project) = self.progress.project.filter(|_| !self.inventory.creative) else {
-            self.route = Route { timer: REFRESH_S, ..Default::default() };
+            self.project_path = Route { timer: REFRESH_S, ..Default::default() };
             return;
         };
         let mut stock = Stock::of(&self.inventory);
@@ -400,11 +397,11 @@ impl Game {
             stock.add(*id, *n);
         }
         let planet = self.planet.seed;
-        self.route.tree = match project {
+        self.project_path.tree = match project {
             Project::Item(id, count) => vec![chain(id, count, &mut stock, planet)],
             Project::Module(m) => MODULES[usize::from(m)].cost.iter().map(|(id, n)| chain(*id, u32::from(*n), &mut stock, planet)).collect(),
         };
-        self.route.step = match (self.route.tree.iter().find_map(Node::next), project) {
+        self.project_path.step = match (self.project_path.tree.iter().find_map(Node::next), project) {
             (Some(next), _) => {
                 let mut step = next.order();
                 if let How::Craft(recipe) = next.how {
@@ -422,7 +419,7 @@ impl Game {
                 let name = self.project_name().unwrap_or_default();
                 self.chat.print(format!("Projeto concluído: {name}."));
                 self.progress.project = None;
-                self.route = Route { timer: REFRESH_S, ..Default::default() };
+                self.project_path = Route { timer: REFRESH_S, ..Default::default() };
                 return;
             }
         };
@@ -430,8 +427,8 @@ impl Game {
 
     /// Three directions: now, next and far, each with its reason.
     pub fn paths(&self) -> [Path; 3] {
-        let now = match self.project_name().filter(|_| !self.route.step.is_empty()) {
-            Some(name) => Path { when: "AGORA", what: self.route.step.clone(), why: format!("Falta isso para o seu projeto: {name}.") },
+        let now = match self.project_name().filter(|_| !self.project_path.step.is_empty()) {
+            Some(name) => Path { when: "AGORA", what: self.project_path.step.clone(), why: format!("Falta isso para o seu projeto: {name}.") },
             None => {
                 let (title, action) = self.guidance();
                 Path { when: "AGORA", what: title.into(), why: action.into() }
@@ -483,7 +480,7 @@ mod tests {
         give(&mut g, MODULES[1].cost);
         assert!(!g.install_module(modules::CARGO_CONTROL), "power comes first");
         g.pin(Some(Project::Module(modules::AUX_POWER)));
-        assert!(g.route.step.contains("instale"), "{}", g.route.step);
+        assert!(g.project_path.step.contains("instale"), "{}", g.project_path.step);
         let before = g.restored();
         assert!(g.install_module(modules::AUX_POWER) && !g.install_module(modules::AUX_POWER));
         assert!(g.restored() > before && g.progress.project.is_none());
@@ -505,14 +502,14 @@ mod tests {
     fn a_project_guides_to_the_end_and_then_leaves() {
         let mut g = game();
         g.mode = Mode::Foot;
-        g.pin_item(block::PLANKS);
+        g.toggle_goal(block::PLANKS);
         assert!(g.short_objective().contains("Tronco"), "{}", g.short_objective());
         g.inventory.slots[0] = Stack { id: 130, count: 1, wear: 0 };
         g.refresh_route();
-        assert!(g.route.step.contains("fabrique"), "{}", g.route.step);
+        assert!(g.project_path.step.contains("fabrique"), "{}", g.project_path.step);
         g.inventory.slots[1] = Stack { id: block::PLANKS, count: 1, wear: 0 };
         g.refresh_route();
-        assert!(g.progress.project.is_none() && g.route.step.is_empty());
+        assert!(g.progress.project.is_none() && g.project_path.step.is_empty());
         assert_eq!(g.paths().map(|p| p.when), ["AGORA", "DEPOIS", "LONGE"]);
     }
 

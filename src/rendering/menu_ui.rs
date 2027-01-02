@@ -26,6 +26,8 @@ pub enum MenuCommand {
     /// Criar um universo novo: modo criativo ou sobrevivência, e uma seed
     /// escolhida (texto ou número) ou aleatória.
     NewGame { creative: bool, demiurge: bool, seed: Option<u64> },
+    /// The training ground; the open universe waits, saved.
+    Training,
     QuitToMenu,
     LoadSave,
     Quit,
@@ -59,7 +61,6 @@ enum Page {
 }
 
 const PHOSPHOR: egui::Color32 = egui::Color32::from_rgb(205, 228, 238);
-const AMBER: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xB0, 0x00);
 
 fn radmin_steps(ui: &mut egui::Ui) {
     ui.collapsing("Como jogar pelo Radmin VPN", |ui| {
@@ -215,6 +216,12 @@ pub struct MenuUi {
 }
 
 impl MenuUi {
+    /// Esc on the title screen: from any page back to the title.
+    pub fn back(&mut self) {
+        self.page = Page::System;
+        self.confirm_trash = None;
+    }
+
     pub fn new(
         window: &winit::window::Window,
         device: &wgpu::Device,
@@ -349,7 +356,7 @@ impl MenuUi {
             radmin_steps(ui);
         }
         if !self.net.status.is_empty() {
-            ui.colored_label(AMBER, &self.net.status);
+            ui.colored_label(super::AMBER, &self.net.status);
         }
         if !self.net.active {
             return;
@@ -383,7 +390,7 @@ impl MenuUi {
         ui.strong("Mundos abertos no Radmin VPN e na rede local");
         self.my_address(ui);
         let Some(Some(search)) = &self.search else {
-            ui.colored_label(AMBER, "O sistema não deixou procurar na rede. Use o convite.");
+            ui.colored_label(super::AMBER, "O sistema não deixou procurar na rede. Use o convite.");
             return;
         };
         let worlds = search.worlds();
@@ -404,9 +411,9 @@ impl MenuUi {
                 ui.small(format!("{players} · {}", world.at.ip()));
             });
             if let Some(version) = &world.other_version {
-                ui.colored_label(AMBER, format!("Versão diferente da sua ({version}). Os dois precisam do mesmo jogo."));
+                ui.colored_label(super::AMBER, format!("Versão diferente da sua ({version}). Os dois precisam do mesmo jogo."));
             } else if world.full() {
-                ui.colored_label(AMBER, "Este mundo está cheio.");
+                ui.colored_label(super::AMBER, "Este mundo está cheio.");
             }
         }
         ui.horizontal(|ui| {
@@ -696,7 +703,9 @@ impl MenuUi {
         );
         self.backdrop(ctx, false, false, tint);
         let has_save = self.library_root.is_some();
+        // Areas that take clicks are Tab stops of their own, with nothing to show.
         egui::Area::new(egui::Id::new("main_frontend"))
+            .sense(egui::Sense::hover())
             .anchor(
                 egui::Align2::LEFT_CENTER,
                 [ctx.screen_rect().width() * 0.08, 0.0],
@@ -704,10 +713,13 @@ impl MenuUi {
             .show(ctx, |ui| {
                 Self::style_frontend(ui);
                 let width = 330.0_f32.min(ctx.screen_rect().width() * 0.75);
+                // A low window gets a tighter menu: the last buttons fell off it.
+                let k = (ctx.screen_rect().height() / 720.0).clamp(0.55, 1.0);
+                ui.spacing_mut().item_spacing.y *= k;
                 ui.set_width(width);
                 ui.label(
                     egui::RichText::new("Jaramelocraft")
-                        .size(42.0)
+                        .size(42.0 * k)
                         .color(egui::Color32::from_rgb(228, 240, 246)),
                 );
                 ui.label(
@@ -720,14 +732,14 @@ impl MenuUi {
                     ui.allocate_exact_size(egui::vec2(width, 1.0), egui::Sense::hover());
                 ui.painter()
                     .rect_filled(rect, 0.0, egui::Color32::from_rgb(38, 66, 84));
-                ui.add_space(14.0);
+                ui.add_space(14.0 * k);
                 ui.label(
                     egui::RichText::new(
                         "Um universo determinístico. Planetas inteiros por explorar.",
                     )
                     .size(13.0),
                 );
-                ui.add_space(26.0);
+                ui.add_space(26.0 * k);
                 let entries = [
                     (
                         "CONTINUAR",
@@ -739,6 +751,12 @@ impl MenuUi {
                         "NOVO UNIVERSO",
                         "Escolher o modo e a seed de uma galáxia nova",
                         MenuCommand::NewGame { creative: false, demiurge: false, seed: None },
+                        true,
+                    ),
+                    (
+                        "CAMPO DE TREINO",
+                        "Andar, pular, nadar e construir sem risco; seu universo fica guardado",
+                        MenuCommand::Training,
                         true,
                     ),
                     (
@@ -758,7 +776,7 @@ impl MenuUi {
                     let text = egui::RichText::new(format!("  {label}")).size(17.0);
                     let response = ui.add_enabled(
                         enabled,
-                        egui::Button::new(text).min_size(egui::vec2(width, 46.0)),
+                        egui::Button::new(text).min_size(egui::vec2(width, 46.0 * k)),
                     );
                     if response.clicked() {
                         if matches!(command, MenuCommand::LoadSave) {
@@ -773,25 +791,25 @@ impl MenuUi {
                         }
                     }
                     response.on_hover_text(hint);
-                    ui.add_space(6.0);
+                    ui.add_space(6.0 * k);
                 }
-                ui.add_space(6.0);
+                ui.add_space(6.0 * k);
                 ui.horizontal(|ui| {
                     let half = (width - ui.spacing().item_spacing.x) / 2.0;
                     if ui
-                        .add_sized([half, 34.0], egui::Button::new("CONFIGURAÇÕES"))
+                        .add_sized([half, 34.0 * k], egui::Button::new("CONFIGURAÇÕES"))
                         .clicked()
                     {
                         *page = Page::Calibration;
                     }
                     if ui
-                        .add_sized([half, 34.0], egui::Button::new("SAIR"))
+                        .add_sized([half, 34.0 * k], egui::Button::new("SAIR"))
                         .clicked()
                     {
                         self.commands.push(MenuCommand::Quit);
                     }
                 });
-                ui.add_space(30.0);
+                ui.add_space(30.0 * k);
                 ui.horizontal(|ui| {
                     if ui.button("ATUALIZAÇÕES").clicked() {
                         *page = Page::Updates;
@@ -815,6 +833,7 @@ impl MenuUi {
                 );
             });
         egui::Area::new(egui::Id::new("frontend_version"))
+            .sense(egui::Sense::hover())
             .anchor(egui::Align2::RIGHT_BOTTOM, [-18.0, -12.0])
             .show(ctx, |ui| {
                 ui.label(
@@ -875,7 +894,7 @@ impl MenuUi {
             .resizable(false)
             .collapsible(false)
             .show(ctx, |ui| {
-                ui.colored_label(AMBER, "Não consegui gravar seu progresso no disco. Se sair agora, você perde o que fez desde o último save.");
+                ui.colored_label(super::AMBER, "Não consegui gravar seu progresso no disco. Se sair agora, você perde o que fez desde o último save.");
                 if let Some(error) = crate::session_save::last_error() {
                     ui.small(error);
                 }
@@ -912,7 +931,8 @@ impl MenuUi {
     ) {
         self.fps_ema = self.fps_ema * 0.9 + fps_ema * 0.1;
         self.ctx.set_zoom_factor(game.ui_scale);
-        let raw_input = self.state.take_egui_input(window);
+        let mut raw_input = self.state.take_egui_input(window);
+        enter_by_arrows(&self.ctx, &mut raw_input);
         let save_dir = self.save_dir.clone();
         // Load page only makes sense in the main menu; fall back otherwise.
         if (self.page == Page::Load) && mode == MenuMode::Pause {
@@ -1015,7 +1035,7 @@ impl MenuUi {
                             match line.strip_prefix("# ") {
                                 Some(title) => {
                                     ui.add_space(8.0);
-                                    ui.label(egui::RichText::new(title).size(16.0).color(AMBER));
+                                    ui.label(egui::RichText::new(title).size(16.0).color(super::AMBER));
                                 }
                                 None => drop(ui.label(line)),
                             }
@@ -1071,6 +1091,9 @@ impl MenuUi {
                                 }
                             }
                             MenuMode::MainMenu => {
+                                if ui.button("Campo de treino").on_hover_text("Andar, pular, nadar, mergulhar, quebrar e colocar blocos, sem risco e sem mexer no seu universo.").clicked() {
+                                    self.commands.push(MenuCommand::Training);
+                                }
                                 if ui
                                     .button(egui::RichText::new("Novo universo"))
                                     .clicked()
@@ -1151,7 +1174,9 @@ impl MenuUi {
                          ui.add(egui::Slider::new(&mut game.ambience_volume, 0.0..=1.0).text("Ambiente e clima"));
                          ui.checkbox(&mut game.auto_jump, "Pulo automático em obstáculos");
                          ui.checkbox(&mut game.dynamic_fov, "FOV dinâmico ao correr/nadar");
-                         ui.add(egui::Slider::new(&mut game.view_bob, 0.0..=1.0).text("Balanço visual"));
+                         ui.add(egui::Slider::new(&mut game.view_bob, 0.0..=1.0).text("Balanço e tremor da câmera"));
+                         ui.checkbox(&mut game.invert_look, "Inverter o eixo vertical do olhar");
+                         ui.checkbox(&mut game.calm_view, "Reduzir clarões, inclinação e brilho");
                          // Applied when the slider is released, so the menu does not resize under the cursor.
                          let mut scale = game.ui_scale;
                          let slider = ui.add(egui::Slider::new(&mut scale, 0.75..=2.0).step_by(0.05).text("Escala da interface"));
@@ -1183,10 +1208,16 @@ impl MenuUi {
                                      if i % 2 == 1 { ui.end_row(); }
                                  }
                              });
-                             if ui.button("Restaurar teclas padrão").clicked() {
-                                 game.keymap.reset();
-                                 game.rebinding = None;
-                             }
+                             ui.horizontal(|ui| {
+                                 if ui.button("Restaurar teclas padrão").clicked() {
+                                     game.keymap.reset();
+                                     game.rebinding = None;
+                                 }
+                                 if ui.button("Usar conjunto para canhoto").on_hover_text("Andar em I J K L e as ações em volta, com o mouse na mão esquerda. Troca as teclas que você mudou.").clicked() {
+                                     game.keymap.left_handed();
+                                     game.rebinding = None;
+                                 }
+                             });
                          });
                         let mut tutorial = !game.vesper.muted;
                         if ui.checkbox(&mut tutorial, "Orientação de Vesper").changed() { game.vesper.muted = !tutorial; }
@@ -1227,7 +1258,7 @@ impl MenuUi {
                                     if ui.add_enabled(!active,egui::Button::new("Excluir...")).clicked() {self.confirm_trash=Some(entry.path.clone());}
                                 });
                                 if self.confirm_trash.as_ref()==Some(&entry.path) {
-                                    ui.colored_label(AMBER,"Confirmar exclusão deste universo da biblioteca?");
+                                    ui.colored_label(super::AMBER,"Confirmar exclusão deste universo da biblioteca?");
                                     if entry.legacy {ui.label("Legado: somente o registro será arquivado. Dados auxiliares serão preservados.");}
                                     ui.horizontal(|ui| {
                                         if ui.button("SIM, MOVER PARA LIXEIRA").clicked() {
@@ -1285,6 +1316,21 @@ impl MenuUi {
 }
 
 /// A text seed, hashed the same way every time (FNV-1a, 64 bit).
+/// Arrows move the focus once something has it; this gives the first one.
+fn enter_by_arrows(ctx: &egui::Context, input: &mut egui::RawInput) {
+    use egui::{Event, Key};
+    if ctx.memory(|m| m.focused()).is_some() {
+        return;
+    }
+    for event in &mut input.events {
+        if let Event::Key { key, pressed: true, modifiers, .. } = event {
+            if matches!(key, Key::ArrowDown | Key::ArrowUp) {
+                (*key, modifiers.shift) = (Key::Tab, *key == Key::ArrowUp);
+            }
+        }
+    }
+}
+
 fn seed_from_text(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
 }

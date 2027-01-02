@@ -22,7 +22,7 @@ pub struct ShipSystems {
     /// Modules of both ships, one bit each (see `ship_modules`).
     pub refit: u32,
     /// Orders worked while the astronaut is anywhere.
-    pub line: crate::production::Line,
+    pub line: crate::shipyard::Line,
     /// Propellant, hull and engines of the SSTO.
     pub craft: crate::craft::Craft,
     /// Seconds towards the next ration (runtime only).

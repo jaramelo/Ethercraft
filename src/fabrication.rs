@@ -233,6 +233,8 @@ pub const SUPERALLOY_STATION: u16 = 813;
 pub const ISOTOPE_LAB: u16 = 814;
 pub const SALVAGE_JUMP: u16 = 815;
 pub const MASTER_FABRICATOR: u16 = 816;
+/// Ground of the electrum ridges of metallic worlds (surface biome 264).
+pub const ELECTRUM_RIDGE: u16 = 264;
 pub const BENCH_FIRST: u16 = CHEM_BENCH;
 pub const BENCH_LAST: u16 = MASTER_FABRICATOR;
 
@@ -241,7 +243,7 @@ pub const BENCHES: [(u16, u8, &str, &str); 8] = [
     (CHEM_BENCH, station::CHEMISTRY, "Bancada Química", "Solventes, ácidos, resinas e liga Al-Mg"),
     (SUIT_STATION, station::SUIT_GEAR, "Estação de Trajes e Exoesqueleto", "Peças do traje e módulos de mochila"),
     (ELECTRONICS_BENCH, station::ELECTRONICS, "Bancada de Eletrônica e Robótica", "Disparador, sensores e controladores"),
-    (REFINERY, station::REFINERY, "Refinaria Química e de Destilação", "Separação e purificação avançadas"),
+    (REFINERY, station::REFINERY, "Refinaria Química e de Destilação", "Concentra platinoides e neodímio de rocha comum"),
     (SUPERALLOY_STATION, station::SUPERALLOY, "Fabricador de Superligas e Compósitos", "Superligas, fibra de carbono, ímãs e óptica"),
     (ISOTOPE_LAB, station::ISOTOPE_LAB, "Laboratório de Energia e Isótopos", "Supercondutores, blindagem e combustíveis"),
     (SALVAGE_JUMP, station::SALVAGE_JUMP, "Engenharia de Salvamento e Salto", "Circuitos de precisão e tecnologia recuperada"),
@@ -368,6 +370,17 @@ pub static BENCH_RECIPES: &[Recipe] = &[
     at(PRECISION_CIRCUIT, 2, station::SALVAGE_JUMP, &[n(CIRCUIT_BOARD, 2), n(el::AU, 1), n(el::PD, 1)]),
     at(PGM_SUPERALLOY, 1, station::MASTER, &[n(el::PT, 1), n(el::IR, 1), n(el::OS, 1), n(el::RH, 1)]),
     at(EXOTIC_COMPOSITE, 1, station::MASTER, &[n(SUPERALLOY, 1), n(CARBON_COMPOSITE, 1), n(MAGNET, 1)]),
+    // —— Refinery: the traces of common rock, concentrated. One unit by the
+    // pick alone takes hundreds of blocks; metallic worlds are the short way. ——
+    at(el::PD, 1, station::REFINERY, &[n(crate::universe::geology::PERIDOTITE, 10), n(SULFURIC_ACID, 1)]),
+    at(el::PT, 1, station::REFINERY, &[n(crate::universe::geology::PERIDOTITE, 12), n(SULFURIC_ACID, 1)]),
+    at(el::IR, 1, station::REFINERY, &[n(ELECTRUM_RIDGE, 8), n(SULFURIC_ACID, 1)]),
+    at(el::IR, 1, station::REFINERY, &[n(crate::universe::geology::PERIDOTITE, 20), n(SULFURIC_ACID, 2)]),
+    at(el::OS, 1, station::REFINERY, &[n(ELECTRUM_RIDGE, 8), n(SULFURIC_ACID, 2)]),
+    at(el::OS, 1, station::REFINERY, &[n(crate::universe::geology::PERIDOTITE, 20), n(SULFURIC_ACID, 3)]),
+    at(el::RH, 1, station::REFINERY, &[n(ELECTRUM_RIDGE, 12), n(SULFURIC_ACID, 2)]),
+    at(el::RH, 1, station::REFINERY, &[n(crate::universe::geology::PERIDOTITE, 24), n(SULFURIC_ACID, 3)]),
+    at(el::ND, 2, station::REFINERY, &[n(crate::universe::geology::SANDSTONE, 12), n(SULFURIC_ACID, 1)]),
     // —— Tools and weapons (replace the ingot recipes) ——
     at(505, 1, station::ASSEMBLER, &[n(TOOL_HOUSING, 1), n(crate::tools::BRONZE_INGOT, 2)]),
     at(506, 1, station::ASSEMBLER, &[n(TOOL_HOUSING, 1), n(crate::tools::BRONZE_INGOT, 1)]),
@@ -477,7 +490,8 @@ fn ore_bonus(block: u16) -> &'static [(u8, f64)] {
         294 | 295 => &[(14, 2.5)],
         296 => &[(9, 1.5), (20, 1.0)],
         297 => &[(83, 2.0)],
-        298 => &[(92, 0.8), (90, 0.8), (14, 1.0)],
+        // Helium is what decaying uranium leaves, and the crystal keeps it.
+        298 => &[(92, 0.8), (90, 0.8), (14, 1.0), (2, 0.3)],
         299 => &[(25, 2.0), (28, 0.5), (27, 0.4), (29, 0.3)],
         _ => &[],
     }
@@ -552,6 +566,18 @@ pub fn extract(block: u16, depth_m: f64, planet_seed: u64, p: Vec3d, roll: u64) 
         })
         .collect()
 }
+
+/// Is this one of the blocks that carry a metal of their own?
+pub fn is_ore(block: u16) -> bool {
+    !ore_bonus(block).is_empty()
+}
+
+/// Chance of each unit mined from `block`, ten metres down, being `item`.
+pub fn share(block: u16, item: u16, planet_seed: u64) -> Option<f64> {
+    let weights = weights(block, 10.0, planet_seed, Vec3d::new(0.0, 0.0, 0.0));
+    let total: f64 = weights.iter().map(|(_, w)| w).sum();
+    Some(weights.iter().find(|w| w.0 == item)?.1 / total)
+}
 
 /// "Ferro (Fe)"-style label for an element item.
 pub fn element_name(item: u16) -> Option<String> {

@@ -35,6 +35,37 @@ pub struct NavUi {
     scanner: super::planet_scanner::PlanetScanner,
 }
 
+/// What to know before going down (see `expedition`).
+fn expedition(ui: &mut egui::Ui, sheet: &crate::expedition::Sheet, rules: &[String]) {
+    ui.horizontal_wrapped(|ui| {
+        if sheet.dangers.is_empty() {
+            ui.small(egui::RichText::new("Sem perigo ambiental").color(super::good()));
+        }
+        for d in &sheet.dangers {
+            let (tint, say) = if d.covered() { (super::good(), "traje segura") } else { (super::bad(), "traje não segura") };
+            ui.small(egui::RichText::new(format!("{} {}: {say}", d.name, d.level)).color(tint))
+                .on_hover_text(format!("Perigo nível {} de 5; seu traje cobre até {}", d.level, d.cover));
+        }
+    });
+    for rule in rules {
+        ui.small(rule);
+    }
+    if !sheet.rich.is_empty() {
+        let list: Vec<String> = sheet.rich.iter().map(|(e, times, rock)| if *times > 50.0 { format!("{e} em {rock}, quase ausente noutros mundos") } else { format!("{e} {times:.1}× em {rock}") }).collect();
+        ui.small(format!("Estimativa orbital, acima do comum: {}", list.join(" · ")));
+    }
+    if !sheet.reasons.is_empty() {
+        ui.small(format!("Motivos para ir: {}", sheet.reasons.join(" · ")));
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.small("Levar:");
+        for item in &sheet.pack {
+            let (mark, tint) = if item.have { ("✔", super::good()) } else { ("○", super::bad()) };
+            ui.small(egui::RichText::new(format!("{mark} {}", item.what)).color(tint)).on_hover_text(item.why);
+        }
+    });
+}
+
 impl NavUi {
     pub fn new(
         window: &winit::window::Window,
@@ -77,6 +108,9 @@ impl NavUi {
     }
     pub fn open_scanner_region(&mut self, direction: glam::DVec3) {
         self.scanner.focus_region(direction);
+    }
+    pub fn open_scanner_local(&mut self, direction: glam::DVec3) {
+        self.scanner.focus_local(direction);
     }
 
     /// Feed a window event to egui; returns whether egui consumed it.
@@ -235,9 +269,6 @@ impl NavUi {
                             }
                             let selected = game.navigation.selected();
                             if let Some(planet) = planets.get(selected) {
-                                let hazards = crate::simulation::environment::planet_hazards(planet);
-                                let mark = hazards.iter().copied().max().unwrap_or(0).min(5);
-                                let roman = ["0", "I", "II", "III", "IV", "V"][usize::from(mark)];
                                 ui.group(|ui| {
                                     ui.strong(game.navigation.body_label(selected));
                                     ui.small(format!(
@@ -247,22 +278,23 @@ impl NavUi {
                                         planet.surface_gravity_m_s2,
                                         planet.semi_major_axis_m / crate::universe::formation::AU
                                     ));
-                                    ui.small(format!(
-                                        "Perigos C/F/P/R/Co: {}/{}/{}/{}/{} · traje Mark {} recomendado",
-                                        hazards[0], hazards[1], hazards[2], hazards[3], hazards[4], roman
-                                    ));
-                                    let missing = game.briefing(planet);
-                                    if missing.is_empty() {
-                                        ui.colored_label(super::good(), "Seu traje cobre todos os perigos deste mundo.");
-                                    }
-                                    for line in missing {
-                                        ui.colored_label(egui::Color32::from_rgb(255, 190, 80), line);
+                                    let sheet = crate::expedition::sheet(
+                                        planet,
+                                        &game.inventory,
+                                        game.progress.landed.contains(&planet.seed),
+                                        game.progress.ruin_planets.contains(&planet.seed),
+                                    );
+                                    expedition(ui, &sheet, &crate::game::planet_rules::rules(planet));
+                                    for line in game.briefing(planet) {
+                                        ui.small(egui::RichText::new(line).color(super::AMBER));
                                     }
                                     if game.ship_module(crate::ship_modules::SENSOR) {
                                         ui.small(super::workshop_ui::elements(game, planet.seed));
                                     }
-                                    for rule in crate::game::planet_rules::rules(planet) {
-                                        ui.small(rule);
+                                    if selected == game.active_planet {
+                                        ui.small("Você está em órbita deste mundo ou sobre ele.");
+                                    } else if ui.add_enabled(!busy, egui::Button::new("VIAJAR PARA ESTE MUNDO")).clicked() {
+                                        self.panel_actions.push(PanelAction::EnteredOrbit { planet: selected });
                                     }
                                 });
                             }
@@ -301,13 +333,9 @@ impl NavUi {
                                     flesh_tag,
                                     ruin_tag
                                 );
-                                if ui
-                                    .add_enabled(!here && !busy, egui::Button::new(label))
-                                    .clicked()
-                                {
+                                // Choosing shows the sheet; the trip has its own button.
+                                if ui.selectable_label(index == selected, label).clicked() {
                                     game.navigation.set_selected(index);
-                                    self.panel_actions
-                                        .push(PanelAction::EnteredOrbit { planet: index });
                                 }
                             }
                         }
@@ -476,7 +504,7 @@ fn facts(ui: &mut egui::Ui, game: &Game) {
     });
     if let Some(i) = crate::campaign::next_clue(nav.planets(), nav.galaxy_seed(), &game.progress.ruin_planets).filter(|_| nav.tab() == NavTab::System) {
         ui.add_space(8.0);
-        let amber = super::hud_ui::AMBER;
+        let amber = super::AMBER;
         hud::glass(amber).show(ui, |ui| {
             ui.set_width(184.0);
             ui.horizontal(|ui| {

@@ -44,24 +44,12 @@ pub struct Gear {
     pub studied: Vec<u16>,
     /// What hurt the astronaut before the last fall, line by line.
     pub report: Vec<String>,
-    /// Names given to waypoints: planet, place, text.
+    /// Names and kinds of waypoints as they were kept before `Game::mark_notes`.
     pub marks: Vec<(u64, [f64; 3], String)>,
-    /// What waypoints are about, an index in `MARK_KINDS`; 0 is not kept.
     pub mark_kinds: Vec<(u64, [f64; 3], u8)>,
     /// Wild giants already brought down.
     pub slain: Vec<u64>,
 }
-
-/// Name, symbol and colour of each kind of waypoint.
-pub const MARK_KINDS: [(&str, &str, [u8; 3]); 7] = [
-    ("Livre", "●", [120, 200, 255]),
-    ("Recurso", "◆", [255, 200, 90]),
-    ("Perigo", "▲", [255, 110, 100]),
-    ("Abrigo", "■", [150, 230, 150]),
-    ("Ruína", "✚", [200, 170, 255]),
-    ("Fauna", "♣", [120, 220, 170]),
-    ("Voltar depois", "★", [255, 240, 150]),
-];
 
 impl Gear {
     /// Drops what this version of the game does not know.
@@ -372,37 +360,6 @@ impl Game {
         self.progress.gear.report = lines;
     }
 
-    // ---- named marks ------------------------------------------------------
-
-    pub fn waypoint_name(&self, at: DVec3) -> Option<&str> {
-        self.progress.gear.marks.iter().find(|m| m.0 == self.planet.seed && DVec3::from_array(m.1).distance(at) < 1.0).map(|m| m.2.as_str())
-    }
-
-    pub fn waypoint_kind(&self, at: DVec3) -> usize {
-        let found = self.progress.gear.mark_kinds.iter().find(|m| m.0 == self.planet.seed && DVec3::from_array(m.1).distance(at) < 1.0);
-        found.map_or(0, |m| usize::from(m.2)).min(MARK_KINDS.len() - 1)
-    }
-
-    pub fn set_waypoint_kind(&mut self, at: DVec3, kind: usize) {
-        let (seed, kept) = (self.planet.seed, self.waypoints.clone());
-        let kinds = &mut self.progress.gear.mark_kinds;
-        kinds.retain(|m| kept.contains(&(m.0, m.1)) && !(m.0 == seed && DVec3::from_array(m.1).distance(at) < 1.0));
-        if (1..MARK_KINDS.len()).contains(&kind) {
-            kinds.push((seed, at.to_array(), kind as u8));
-        }
-    }
-
-    /// Names a waypoint; an empty text takes the name away.
-    pub fn name_waypoint(&mut self, at: DVec3, name: &str) {
-        let (seed, name) = (self.planet.seed, name.trim_start().chars().take(24).collect::<String>());
-        // Names of marks already gone go with them.
-        let kept: Vec<(u64, [f64; 3])> = self.waypoints.clone();
-        let marks = &mut self.progress.gear.marks;
-        marks.retain(|m| kept.contains(&(m.0, m.1)) && !(m.0 == seed && DVec3::from_array(m.1).distance(at) < 1.0));
-        if !name.is_empty() {
-            marks.push((seed, at.to_array(), name));
-        }
-    }
 
     // ---- stats ------------------------------------------------------------
 
@@ -1693,16 +1650,5 @@ mod tests {
         g.note_wound(Wound::Bite, 20.0);
         g.write_report("teste");
         assert!(g.progress.gear.report[1].starts_with("mordidas de animais: 40"), "{:?}", g.progress.gear.report);
-        let at = g.astronaut;
-        g.mark_waypoint(at);
-        g.name_waypoint(at, "mina de ferro");
-        assert_eq!(g.waypoint_name(at), Some("mina de ferro"));
-        g.set_waypoint_kind(at, 1);
-        assert_eq!(g.waypoint_kind(at), 1);
-        g.set_waypoint_kind(at, 0);
-        assert!(g.progress.gear.mark_kinds.is_empty());
-        g.waypoints.clear();
-        g.name_waypoint(at, "");
-        assert_eq!(g.waypoint_name(at), None);
     }
 }

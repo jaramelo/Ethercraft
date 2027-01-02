@@ -11,15 +11,11 @@ use std::sync::mpsc;
 const PIXELS: usize = 72;
 const METERS_PER_PIXEL: f64 = 6.0;
 const PANEL: f32 = 148.0;
+/// Width it takes from the right side of the screen, margin and frame included.
+pub(super) const TAKES: f32 = PANEL + 12.0 + 16.0;
 
 pub(crate) fn local_axes(up: DVec3) -> (DVec3, DVec3) {
-    let pole = if up.y.abs() > 0.98 {
-        DVec3::X
-    } else {
-        DVec3::Y
-    };
-    let north = (pole - up * pole.dot(up)).normalize();
-    (north.cross(up).normalize(), north)
+    crate::core::compass::axes(up)
 }
 
 struct Request {
@@ -220,10 +216,7 @@ impl Minimap {
             self.texture = Some(ctx.load_texture("minimap", image, egui::TextureOptions::NEAREST));
         }
         let up = position.normalize();
-        // The world is drawn mirrored, so the dish is too: east on the left,
-        // or a turn to the right would show as one to the left.
         let (east, north) = local_axes(up);
-        let east = -east;
         let forward = game.forward_direction();
         let heading = forward.dot(east).atan2(forward.dot(north));
         let mark = game.landing_site.map(DVec3::from_array);
@@ -242,13 +235,13 @@ impl Minimap {
                             let span = (PIXELS as f64 * METERS_PER_PIXEL) as f32;
                             let offset = position - self.center;
                             let shift =
-                                egui::vec2(-offset.dot(east) as f32, -offset.dot(north) as f32)
+                                egui::vec2(offset.dot(east) as f32, -offset.dot(north) as f32)
                                     / span;
                             super::gameplay_hud::round_image(&painter, c, r, texture.id(), shift);
                         }
                         super::gameplay_hud::dish(&painter, c, r, edge);
-                        let lost = -game.compass_error() as f32;
-                        for (k, letter) in ["N", "O", "S", "L"].into_iter().enumerate() {
+                        let lost = game.compass_error() as f32;
+                        for (k, letter) in ["N", "L", "S", "O"].into_iter().enumerate() {
                             let (sin, cos) = (k as f32 * std::f32::consts::FRAC_PI_2 + lost).sin_cos();
                             painter.text(
                                 c + egui::vec2(sin, -cos) * (r - 13.0),
@@ -285,6 +278,20 @@ impl Minimap {
                         super::strata_ui::marks(&painter, rect, game, round);
                         super::atlas_ui::marks(&painter, rect, game, round);
                         super::sensors_ui::marks(&painter, rect, game, round);
+                        if let Some(way) = game.route.as_ref().and_then(|r| r.ways.get(r.chosen?).filter(|_| r.planet == game.planet.seed)) {
+                            for pair in way.path.windows(2) {
+                                let (a, b) = (rect.center() + round(pair[0]), rect.center() + round(pair[1]));
+                                if rect.contains(a) && rect.contains(b) {
+                                    painter.line_segment([a, b], egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(120, 235, 200)));
+                                }
+                            }
+                        }
+                        for m in game.marks() {
+                            let v = round(m.at);
+                            if rect.shrink(6.0).contains(rect.center() + v) {
+                                super::marks_ui::dot(&painter, rect.center() + v, &m);
+                            }
+                        }
                         for t in &game.exo.titans {
                             for p in t.trail(game.planet.radius_m) {
                                 painter.circle_filled(rect.center() + round(p), 1.5, violet.gamma_multiply(0.7));
@@ -313,8 +320,8 @@ impl Minimap {
                         }
                         if game.debug_overlay { ui.small(format!(
                             "Lat {:.2}° · Lon {:.2}° · Alt {:.0} m",
-                            up.y.asin().to_degrees(),
-                            up.z.atan2(up.x).to_degrees(),
+                            crate::core::compass::latitude_longitude(up).0,
+                            crate::core::compass::latitude_longitude(up).1,
                             altitude
                         )); }
             });

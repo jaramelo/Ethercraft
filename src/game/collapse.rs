@@ -165,10 +165,10 @@ impl Game {
         }
         let (there, still): (Vec<Fall>, Vec<Fall>) = falls.into_iter().partition(|f| f.down >= f64::from(f.drop));
         self.wild.falls.extend(still);
-        there.into_iter().map(|f| self.touch_down(chunks, f)).sum()
+        there.into_iter().map(|f| self.land_fall(chunks, f)).sum()
     }
 
-    fn touch_down(&mut self, chunks: &mut ChunkStreamer, f: Fall) -> usize {
+    fn land_fall(&mut self, chunks: &mut ChunkStreamer, f: Fall) -> usize {
         let Fall { part, landed, drop, .. } = f;
         let own: HashSet<Key> = part.iter().map(|c| c.0).collect();
         let grid = chunks.grid;
